@@ -7,6 +7,9 @@ import { connectRedis, redis } from "./redis.js";
 import { healthRoutes } from "./routes/health.js";
 import { clockRoutes } from "./routes/clock.js";
 import { authRoutes } from "./routes/auth.js";
+import { workRoutes } from "./routes/work.js";
+import { bankRoutes } from "./routes/bank.js";
+import { startSalaryTick } from "./worker/salaryTick.js";
 
 async function main() {
   const app = Fastify({
@@ -25,6 +28,8 @@ async function main() {
   await app.register(healthRoutes);
   await app.register(clockRoutes);
   await app.register(authRoutes);
+  await app.register(workRoutes);
+  await app.register(bankRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {
@@ -43,10 +48,13 @@ async function main() {
     throw err;
   }
 
+  const salaryTimer = startSalaryTick(app.log);
+
   await app.listen({ port: config.port, host: "0.0.0.0" });
   app.log.info(`H4CK server listening on :${config.port}`);
 
   const shutdown = async () => {
+    clearInterval(salaryTimer);
     await app.close();
     await pool.end();
     try {

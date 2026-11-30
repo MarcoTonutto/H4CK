@@ -7,6 +7,8 @@ import { HomeGrid } from "./components/HomeGrid";
 import { Dock } from "./components/Dock";
 import { AppStub } from "./components/AppStub";
 import { AuthPanel } from "./components/AuthPanel";
+import { WorkWorkWorkApp } from "./apps/WorkWorkWork";
+import { MoneyBankApp } from "./apps/MoneyBank";
 import styles from "./App.module.css";
 
 export function App() {
@@ -41,6 +43,17 @@ export function App() {
     }
   }
 
+  function renderOpenApp() {
+    if (!openApp) return null;
+    if (openApp === "workworkwork") {
+      return <WorkWorkWorkApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "moneybank") {
+      return <MoneyBankApp onClose={() => setOpenApp(null)} />;
+    }
+    return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
+  }
+
   return (
     <div className={styles.os}>
       <div className={styles.wallpaper} aria-hidden="true" />
@@ -63,11 +76,7 @@ export function App() {
                 Log out
               </button>
             </div>
-            {openApp ? (
-              <AppStub appId={openApp} onClose={() => setOpenApp(null)} />
-            ) : (
-              <HomeGrid onOpenApp={setOpenApp} />
-            )}
+            {openApp ? renderOpenApp() : <HomeGrid onOpenApp={setOpenApp} />}
             <Dock onHome={() => setOpenApp(null)} />
           </>
         )}

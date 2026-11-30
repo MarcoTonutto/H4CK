@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — minimal alpha schema
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001 + 002)
 -- Hidden account id = accounts.id (UUID). Public identity (UserFaces nick) comes later.
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_account_id_idx ON sessions(account_id);
 CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions(expires_at);
 
--- Core player economy stub (filled in later slices; keeps FK path ready)
+-- Core player economy
 CREATE TABLE IF NOT EXISTS player_state (
   account_id      UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   money           BIGINT NOT NULL DEFAULT 0 CHECK (money >= 0),
@@ -35,7 +35,31 @@ CREATE TABLE IF NOT EXISTS player_state (
   memory_used     INT NOT NULL DEFAULT 0 CHECK (memory_used >= 0),
   has_server      BOOLEAN NOT NULL DEFAULT FALSE,
   police_lock_until TIMESTAMPTZ,
+  active_job_id   TEXT,
+  last_salary_game_day DATE,
+  last_login_game_day DATE,
+  salary_absence_days INT NOT NULL DEFAULT 0
+    CHECK (salary_absence_days >= 0 AND salary_absence_days <= 30),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS money_ledger (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id      UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  amount          BIGINT NOT NULL,
+  balance_after   BIGINT NOT NULL CHECK (balance_after >= 0),
+  kind            TEXT NOT NULL,
+  memo            TEXT NOT NULL DEFAULT '',
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS money_ledger_account_created_idx
+  ON money_ledger (account_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS world_state (
+  key             TEXT PRIMARY KEY,
+  value           TEXT NOT NULL,
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

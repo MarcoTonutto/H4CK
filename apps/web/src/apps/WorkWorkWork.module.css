@@ -1,0 +1,197 @@
+.shell {
+  position: absolute;
+  inset: var(--os-status-h) 0 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: #cfc9b8;
+  color: #111;
+  font-family: Tahoma, "MS Sans Serif", "Segoe UI", sans-serif;
+  font-size: 13px;
+  animation: rise 200ms ease both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #003399;
+  color: #fff;
+  border-bottom: 3px solid #ffcc00;
+}
+
+.homeLink {
+  border: 1px outset #99aacc;
+  background: #6688cc;
+  color: #fff;
+  cursor: pointer;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.portalId {
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.banner {
+  background: #e8e4d4;
+  border-bottom: 1px solid #999;
+  padding: 8px 12px;
+  color: #003399;
+}
+
+.marquee {
+  background: #ffffcc;
+  border-bottom: 1px dashed #999;
+  padding: 6px 12px;
+  color: #660000;
+  font-size: 12px;
+}
+
+.main {
+  padding: 12px;
+  max-width: 720px;
+}
+
+.h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  color: #003399;
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+.blurb {
+  margin: 0 0 14px;
+  line-height: 1.4;
+  background: #eeeada;
+  border: 1px solid #999;
+  padding: 8px;
+}
+
+.current,
+.unemployed {
+  border: 2px solid #003399;
+  background: #f5f2e6;
+  padding: 10px;
+  margin-bottom: 12px;
+}
+
+.currentTitle {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: #003399;
+}
+
+.meta {
+  margin: 6px 0 10px;
+  color: #333;
+}
+
+.resign,
+.apply {
+  font-family: inherit;
+  cursor: pointer;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 2px outset #bbb;
+  background: #ddd;
+  color: #000;
+}
+
+.apply:disabled,
+.resign:disabled {
+  cursor: not-allowed;
+  color: #666;
+}
+
+.apply:not(:disabled):hover,
+.resign:not(:disabled):hover {
+  background: #eee;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border: 2px solid #666;
+  margin-bottom: 12px;
+}
+
+.table caption {
+  text-align: left;
+  font-weight: 700;
+  padding: 4px 0;
+  color: #333;
+}
+
+.table th,
+.table td {
+  border: 1px solid #999;
+  padding: 8px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  background: #003399;
+  color: #fff;
+  font-weight: 700;
+}
+
+.activeRow {
+  background: #e0ecd8;
+}
+
+.error {
+  color: #900;
+  background: #ffe0e0;
+  border: 1px solid #900;
+  padding: 8px;
+  margin-bottom: 10px;
+}
+
+.loading {
+  color: #444;
+}
+
+.footer {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid #999;
+  color: #555;
+  font-size: 11px;
+}
+
+.link {
+  color: #0000ee;
+  text-decoration: underline;
+}
+
+@media (min-width: 900px) {
+  .shell {
+    inset: calc(var(--os-status-h) + 24px) 24px 96px;
+    border-radius: 0;
+    border: 4px ridge #888;
+    max-width: 760px;
+    margin: 0 auto;
+    box-shadow: 4px 4px 0 #444;
+  }
+}

@@ -1,38 +1,23 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { config } from "../config.js";
 import {
   destroySession,
   getUserBySessionToken,
   loginAccount,
   registerAccount,
 } from "../auth/service.js";
+import {
+  clearSessionCookie,
+  COOKIE_NAME,
+  readSessionToken,
+  setSessionCookie,
+} from "../auth/session.js";
+import { markAttendanceAndPay } from "../economy/salary.js";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(128),
 });
-
-const COOKIE_NAME = "h4ck_session";
-
-function setSessionCookie(
-  reply: { setCookie: (name: string, value: string, opts: object) => unknown },
-  token: string,
-) {
-  reply.setCookie(COOKIE_NAME, token, {
-    path: "/",
-    httpOnly: true,
-    sameSite: "lax",
-    secure: config.nodeEnv === "production",
-    maxAge: config.sessionTtlSeconds,
-  });
-}
-
-function clearSessionCookie(reply: {
-  clearCookie: (name: string, opts: object) => unknown;
-}) {
-  reply.clearCookie(COOKIE_NAME, { path: "/" });
-}
 
 export async function authRoutes(app: FastifyInstance) {
   app.post("/api/auth/register", async (request, reply) => {
@@ -47,6 +32,7 @@ export async function authRoutes(app: FastifyInstance) {
         parsed.data.password,
       );
       setSessionCookie(reply, sessionToken);
+      await markAttendanceAndPay(user.id);
       return { user };
     } catch (err: unknown) {
       const status =
@@ -71,6 +57,8 @@ export async function authRoutes(app: FastifyInstance) {
         parsed.data.password,
       );
       setSessionCookie(reply, sessionToken);
+      // Authoritative full salary claim for the current UTC game day
+      await markAttendanceAndPay(user.id);
       return { user };
     } catch (err: unknown) {
       const status =
@@ -83,7 +71,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/auth/logout", async (request, reply) => {
-    const token = request.cookies?.[COOKIE_NAME];
+    const token = readSessionToken(request);
     await destroySession(token);
     clearSessionCookie(reply);
     return { ok: true };
@@ -92,6 +80,10 @@ export async function authRoutes(app: FastifyInstance) {
   app.get("/api/auth/me", async (request) => {
     const token = request.cookies?.[COOKIE_NAME];
     const user = await getUserBySessionToken(token);
+    if (user) {
+      // Returning with a valid session counts as attendance for salary day
+      await markAttendanceAndPay(user.id);
+    }
     return { user };
   });
 

@@ -1,0 +1,195 @@
+/**
+ * Local smoke for WorkWorkWork + MoneyBank (no HTTP server required).
+ * Uses DATABASE_URL; applies salary rules with injectable dates.
+ */
+import "dotenv/config";
+import {
+  JOBS,
+  SALARY_ABSENCE_CAP_DAYS,
+  SALARY_PARTIAL_RATE,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import {
+  addGameDays,
+  markAttendanceAndPay,
+  quitJob,
+  runMidnightSalarySettlement,
+  takeJob,
+} from "../economy/salary.js";
+import { listLedger } from "../economy/ledger.js";
+import { hashPassword } from "../auth/crypto.js";
+import { getGlobalClock } from "../clock.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function main() {
+  const email = `smoke-work-${Date.now()}@example.com`;
+  const passwordHash = await hashPassword("smoketest-password");
+
+  const { rows: accounts } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2)
+     RETURNING id`,
+    [email, passwordHash],
+  );
+  const accountId = accounts[0]!.id;
+  await pool.query(`INSERT INTO player_state (account_id) VALUES ($1)`, [
+    accountId,
+  ]);
+
+  const today = getGlobalClock().gameDayUtc;
+  const yesterday = addGameDays(today, -1);
+  const twoDaysAgo = addGameDays(today, -2);
+
+  // Take Software Engineer → full 100 today
+  await takeJob(accountId, "software_engineer");
+  {
+    const { rows } = await pool.query<{ money: string; active_job_id: string }>(
+      `SELECT money::text, active_job_id FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    assert(Number(rows[0]!.money) === 100, `expected 100 after takeJob, got ${rows[0]!.money}`);
+    assert(rows[0]!.active_job_id === "software_engineer", "job not set");
+  }
+
+  // Idempotent attendance same day
+  await markAttendanceAndPay(accountId);
+  {
+    const { rows } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    assert(Number(rows[0]!.money) === 100, "double-pay on same day");
+  }
+
+  // Simulate absence: rewind salary/login cursors to two days ago paid,
+  // then midnight-settle yesterday as absent → +30
+  await pool.query(
+    `UPDATE player_state
+     SET last_salary_game_day = $2::date,
+         last_login_game_day = $2::date,
+         salary_absence_days = 0
+     WHERE account_id = $1`,
+    [accountId, twoDaysAgo],
+  );
+  await pool.query(`DELETE FROM world_state WHERE key = 'salary_last_settled_game_day'`);
+
+  const settlementNow = new Date(`${today}T00:05:00.000Z`);
+  const result = await runMidnightSalarySettlement(settlementNow);
+  assert(result.settledDay === yesterday, `settledDay expected ${yesterday}, got ${result.settledDay}`);
+
+  let moneyAfterPartial = 0;
+  {
+    const { rows } = await pool.query<{
+      money: string;
+      salary_absence_days: number;
+      last_salary_game_day: string;
+    }>(
+      `SELECT money::text, salary_absence_days, last_salary_game_day::text
+       FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    const partial = Math.floor(
+      JOBS.software_engineer.dailySalary * SALARY_PARTIAL_RATE,
+    );
+    moneyAfterPartial = Number(rows[0]!.money);
+    assert(
+      moneyAfterPartial === 100 + partial,
+      `expected ${100 + partial} after absence partial, got ${rows[0]!.money}`,
+    );
+    assert(rows[0]!.salary_absence_days === 1, "absence streak should be 1");
+    assert(rows[0]!.last_salary_game_day === yesterday, "salary day should advance");
+  }
+
+  // Cap: set absence to 30, rewind one unpaid day, settle → no more money
+  await pool.query(
+    `UPDATE player_state
+     SET last_salary_game_day = $2::date,
+         last_login_game_day = $2::date,
+         salary_absence_days = $3
+     WHERE account_id = $1`,
+    [accountId, twoDaysAgo, SALARY_ABSENCE_CAP_DAYS],
+  );
+  await pool.query(`DELETE FROM world_state WHERE key = 'salary_last_settled_game_day'`);
+  await runMidnightSalarySettlement(settlementNow);
+  {
+    const { rows } = await pool.query<{
+      money: string;
+      salary_absence_days: number;
+    }>(
+      `SELECT money::text, salary_absence_days FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    assert(Number(rows[0]!.money) === moneyAfterPartial, "cap 30 should block further partials");
+    assert(
+      rows[0]!.salary_absence_days === SALARY_ABSENCE_CAP_DAYS,
+      "cap streak unchanged",
+    );
+  }
+
+  // Switch to Crypto Lover after marking today already paid
+  await pool.query(
+    `UPDATE player_state
+     SET last_salary_game_day = $2::date,
+         last_login_game_day = $2::date,
+         salary_absence_days = 0,
+         money = 100
+     WHERE account_id = $1`,
+    [accountId, today],
+  );
+  await takeJob(accountId, "crypto_lover");
+  {
+    const { rows } = await pool.query<{ money: string; active_job_id: string | null }>(
+      `SELECT money::text, active_job_id FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    assert(rows[0]!.active_job_id === "crypto_lover", "should switch job");
+    assert(Number(rows[0]!.money) === 100, "no double pay when today already paid");
+  }
+
+  await quitJob(accountId);
+  {
+    const { rows } = await pool.query<{ active_job_id: string | null }>(
+      `SELECT active_job_id FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    assert(rows[0]!.active_job_id === null, "quit should clear job");
+  }
+
+  const ledger = await listLedger(accountId, 20);
+  assert(ledger.length >= 1, "ledger should have entries");
+  assert(
+    ledger.some((e) => e.kind === "salary_full"),
+    "ledger missing salary_full",
+  );
+  assert(
+    ledger.some((e) => e.kind === "salary_partial"),
+    "ledger missing salary_partial",
+  );
+
+  await pool.query(`DELETE FROM accounts WHERE id = $1`, [accountId]);
+
+  console.log("SMOKE OK: work + money salary/ledger rules");
+  console.log(
+    JSON.stringify(
+      {
+        partialRate: SALARY_PARTIAL_RATE,
+        absenceCap: SALARY_ABSENCE_CAP_DAYS,
+        gameDayUtc: today,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await pool.end();
+  });
