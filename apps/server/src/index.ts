@@ -9,6 +9,9 @@ import { clockRoutes } from "./routes/clock.js";
 import { authRoutes } from "./routes/auth.js";
 import { workRoutes } from "./routes/work.js";
 import { bankRoutes } from "./routes/bank.js";
+import { storeRoutes } from "./routes/store.js";
+import { serverHubRoutes } from "./routes/serverhub.js";
+import { memoryRoutes } from "./routes/memory.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
 
 async function main() {
@@ -30,6 +33,9 @@ async function main() {
   await app.register(authRoutes);
   await app.register(workRoutes);
   await app.register(bankRoutes);
+  await app.register(storeRoutes);
+  await app.register(serverHubRoutes);
+  await app.register(memoryRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {

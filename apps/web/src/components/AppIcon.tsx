@@ -1,11 +1,11 @@
-import type { StubAppId } from "@h4ck/shared";
+import type { OsAppId } from "@h4ck/shared";
 import styles from "./AppIcon.module.css";
 
 interface AppIconProps {
-  id: StubAppId;
+  id: OsAppId;
   name: string;
   label: string;
-  onOpen: (id: StubAppId) => void;
+  onOpen: (id: OsAppId) => void;
 }
 
 export function AppIcon({ id, name, label, onOpen }: AppIconProps) {

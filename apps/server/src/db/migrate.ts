@@ -18,12 +18,12 @@ function resolvePath(candidates: string[]): string {
   return found;
 }
 
-function migration002Sql(): string {
+function migrationFile(name: string): string {
   return readFileSync(
     resolvePath([
-      join(__dirname, "migrations/002_work_money.sql"),
-      join(__dirname, "../../src/db/migrations/002_work_money.sql"),
-      join(process.cwd(), "src/db/migrations/002_work_money.sql"),
+      join(__dirname, "migrations", name),
+      join(__dirname, "../../src/db/migrations", name),
+      join(process.cwd(), "src/db/migrations", name),
     ]),
     "utf8",
   );
@@ -32,6 +32,7 @@ function migration002Sql(): string {
 /**
  * 001 bootstraps accounts/sessions/player_state (original alpha skeleton).
  * 002 adds employment columns + money_ledger + world_state.
+ * 003 adds Store installs + ServerHub backups.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -82,7 +83,11 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   },
   {
     id: "002_work_money",
-    resolveSql: migration002Sql,
+    resolveSql: () => migrationFile("002_work_money.sql"),
+  },
+  {
+    id: "003_store_serverhub",
+    resolveSql: () => migrationFile("003_store_serverhub.sql"),
   },
 ];
 

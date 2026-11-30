@@ -1,13 +1,13 @@
-import { STUB_APPS, type StubAppId } from "@h4ck/shared";
+import { OS_APPS, type OsAppId } from "@h4ck/shared";
 import styles from "./AppStub.module.css";
 
 interface AppStubProps {
-  appId: StubAppId;
+  appId: OsAppId;
   onClose: () => void;
 }
 
 export function AppStub({ appId, onClose }: AppStubProps) {
-  const app = STUB_APPS[appId];
+  const app = OS_APPS[appId];
 
   return (
     <div className={styles.shell} data-app={appId} role="dialog" aria-modal="true">

@@ -56,6 +56,14 @@ export async function registerAccount(
       [account.id],
     );
 
+    // UserFaces is preinstalled for every new account
+    await query(
+      `INSERT INTO installed_apps (account_id, app_id, paid_price)
+       VALUES ($1, 'userfaces', 0)
+       ON CONFLICT DO NOTHING`,
+      [account.id],
+    );
+
     const sessionToken = await createSession(account.id);
     return { user: toPublic(account), sessionToken };
   } catch (err: unknown) {

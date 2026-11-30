@@ -14,6 +14,9 @@ function formatMoney(value: number): string {
 function kindLabel(kind: string): string {
   if (kind === "salary_full") return "Salary";
   if (kind === "salary_partial") return "Absence salary";
+  if (kind === "store_install") return "Store install";
+  if (kind === "server_purchase") return "Server";
+  if (kind === "backup") return "Backup";
   return kind;
 }
 
