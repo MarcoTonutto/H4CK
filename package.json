@@ -1,0 +1,21 @@
+{
+  "name": "h4ck",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Future Hackers / H4CK — alpha monorepo",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:web": "npm run dev -w @h4ck/web",
+    "dev:server": "npm run dev -w @h4ck/server",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:migrate": "npm run db:migrate -w @h4ck/server"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
