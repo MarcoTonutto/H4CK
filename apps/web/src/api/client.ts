@@ -1,9 +1,11 @@
 import type {
   AuthResponse,
+  BankSummaryResponse,
   GlobalClock,
   LoginRequest,
   MeResponse,
   RegisterRequest,
+  WorkStatusResponse,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -56,4 +58,23 @@ export function login(body: LoginRequest): Promise<AuthResponse> {
 
 export function logout(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
+}
+
+export function fetchWorkStatus(): Promise<WorkStatusResponse> {
+  return request<WorkStatusResponse>("/api/work");
+}
+
+export function takeJob(jobId: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/api/work/take", {
+    method: "POST",
+    body: JSON.stringify({ jobId }),
+  });
+}
+
+export function quitJob(): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/api/work/quit", { method: "POST" });
+}
+
+export function fetchBank(): Promise<BankSummaryResponse> {
+  return request<BankSummaryResponse>("/api/bank");
 }

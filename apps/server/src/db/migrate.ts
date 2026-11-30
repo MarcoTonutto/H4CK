@@ -4,20 +4,87 @@ import { fileURLToPath } from "node:url";
 import { pool } from "./pool.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const MIGRATION_ID = "001_minimal_alpha";
 
-function resolveSchemaPath(): string {
-  const candidates = [
-    join(__dirname, "schema.sql"),
-    join(__dirname, "../../src/db/schema.sql"),
-    join(process.cwd(), "src/db/schema.sql"),
-  ];
+interface Migration {
+  id: string;
+  resolveSql: () => string;
+}
+
+function resolvePath(candidates: string[]): string {
   const found = candidates.find((p) => existsSync(p));
   if (!found) {
-    throw new Error(`schema.sql not found (tried: ${candidates.join(", ")})`);
+    throw new Error(`File not found (tried: ${candidates.join(", ")})`);
   }
   return found;
 }
+
+function migration002Sql(): string {
+  return readFileSync(
+    resolvePath([
+      join(__dirname, "migrations/002_work_money.sql"),
+      join(__dirname, "../../src/db/migrations/002_work_money.sql"),
+      join(process.cwd(), "src/db/migrations/002_work_money.sql"),
+    ]),
+    "utf8",
+  );
+}
+
+/**
+ * 001 bootstraps accounts/sessions/player_state (original alpha skeleton).
+ * 002 adds employment columns + money_ledger + world_state.
+ * `schema.sql` is the cumulative human-readable shape.
+ */
+const MIGRATIONS: Migration[] = [
+  {
+    id: "001_minimal_alpha",
+    resolveSql: () => `
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email           TEXT NOT NULL UNIQUE,
+  password_hash   TEXT NOT NULL,
+  google_sub      TEXT UNIQUE,
+  apple_sub       TEXT UNIQUE,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id      UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  token_hash      TEXT NOT NULL UNIQUE,
+  expires_at      TIMESTAMPTZ NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS sessions_account_id_idx ON sessions(account_id);
+CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS player_state (
+  account_id      UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  money           BIGINT NOT NULL DEFAULT 0 CHECK (money >= 0),
+  fame            BIGINT NOT NULL DEFAULT 0 CHECK (fame >= 0),
+  tracking        REAL NOT NULL DEFAULT 0 CHECK (tracking >= 0 AND tracking <= 1),
+  memory_cap      INT NOT NULL DEFAULT 100,
+  memory_used     INT NOT NULL DEFAULT 0 CHECK (memory_used >= 0),
+  has_server      BOOLEAN NOT NULL DEFAULT FALSE,
+  police_lock_until TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  id              TEXT PRIMARY KEY,
+  applied_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
+  {
+    id: "002_work_money",
+    resolveSql: migration002Sql,
+  },
+];
 
 async function migrate() {
   const client = await pool.connect();
@@ -29,27 +96,31 @@ async function migrate() {
       );
     `);
 
-    const { rows } = await client.query<{ id: string }>(
-      "SELECT id FROM schema_migrations WHERE id = $1",
-      [MIGRATION_ID],
-    );
-    if (rows.length > 0) {
-      console.log(`Migration ${MIGRATION_ID} already applied`);
-      return;
-    }
+    for (const migration of MIGRATIONS) {
+      const { rows } = await client.query<{ id: string }>(
+        "SELECT id FROM schema_migrations WHERE id = $1",
+        [migration.id],
+      );
+      if (rows.length > 0) {
+        console.log(`Migration ${migration.id} already applied`);
+        continue;
+      }
 
-    const sql = readFileSync(resolveSchemaPath(), "utf8");
-    await client.query("BEGIN");
-    await client.query(sql);
-    await client.query(
-      "INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT DO NOTHING",
-      [MIGRATION_ID],
-    );
-    await client.query("COMMIT");
-    console.log(`Applied migration ${MIGRATION_ID}`);
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw err;
+      const sql = migration.resolveSql();
+      await client.query("BEGIN");
+      try {
+        await client.query(sql);
+        await client.query(
+          "INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT DO NOTHING",
+          [migration.id],
+        );
+        await client.query("COMMIT");
+        console.log(`Applied migration ${migration.id}`);
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      }
+    }
   } finally {
     client.release();
     await pool.end();
