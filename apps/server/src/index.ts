@@ -1,0 +1,67 @@
+import Fastify from "fastify";
+import cors from "@fastify/cors";
+import cookie from "@fastify/cookie";
+import { config } from "./config.js";
+import { pool } from "./db/pool.js";
+import { connectRedis, redis } from "./redis.js";
+import { healthRoutes } from "./routes/health.js";
+import { clockRoutes } from "./routes/clock.js";
+import { authRoutes } from "./routes/auth.js";
+
+async function main() {
+  const app = Fastify({
+    logger: config.nodeEnv !== "test",
+  });
+
+  await app.register(cors, {
+    origin: config.corsOrigin,
+    credentials: true,
+  });
+
+  await app.register(cookie, {
+    secret: config.sessionSecret,
+  });
+
+  await app.register(healthRoutes);
+  await app.register(clockRoutes);
+  await app.register(authRoutes);
+
+  // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
+  try {
+    await connectRedis();
+    app.log.info("Redis connected");
+  } catch (err) {
+    app.log.warn({ err }, "Redis not available yet — continuing (stub ready)");
+  }
+
+  // Fail fast if Postgres is down (authoritative world needs it)
+  try {
+    await pool.query("SELECT 1");
+    app.log.info("Postgres connected");
+  } catch (err) {
+    app.log.error({ err }, "Postgres connection failed");
+    throw err;
+  }
+
+  await app.listen({ port: config.port, host: "0.0.0.0" });
+  app.log.info(`H4CK server listening on :${config.port}`);
+
+  const shutdown = async () => {
+    await app.close();
+    await pool.end();
+    try {
+      redis.disconnect();
+    } catch {
+      /* ignore */
+    }
+    process.exit(0);
+  };
+
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

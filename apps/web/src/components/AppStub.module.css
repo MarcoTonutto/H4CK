@@ -1,0 +1,104 @@
+.shell {
+  position: absolute;
+  inset: var(--os-status-h) 0 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--os-surface);
+  color: var(--os-text);
+  z-index: 15;
+  animation: slideUp 220ms ease both;
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--os-chrome-line);
+  min-height: 52px;
+}
+
+.back {
+  border: none;
+  background: transparent;
+  color: var(--os-accent);
+  font-family: var(--os-font);
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.body {
+  padding: 24px 18px;
+  max-width: 480px;
+}
+
+.lead {
+  margin: 0 0 10px;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.copy {
+  margin: 0;
+  color: var(--os-muted);
+  line-height: 1.45;
+  font-size: 0.95rem;
+}
+
+/* Per-app epoch tint (light token isolation for stubs) */
+.shell[data-app="h4ck"] {
+  background: #07140e;
+  color: #b7f5cf;
+}
+.shell[data-app="h4ck"] .copy {
+  color: #7db894;
+}
+.shell[data-app="moneybank"] {
+  background: #f4f7fb;
+  color: #0f2744;
+}
+.shell[data-app="moneybank"] .copy {
+  color: #4a6078;
+}
+.shell[data-app="workworkwork"] {
+  background: #d8d4c8;
+  color: #222;
+}
+.shell[data-app="workworkwork"] .copy {
+  color: #444;
+}
+.shell[data-app="userfaces"] {
+  background: #f7fbff;
+  color: #152033;
+}
+
+@media (min-width: 900px) {
+  .shell {
+    inset: calc(var(--os-status-h) + 24px) 24px 96px;
+    border-radius: 12px;
+    border: 1px solid var(--os-chrome-line);
+    box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
+    max-width: 720px;
+    margin: 0 auto;
+  }
+}
