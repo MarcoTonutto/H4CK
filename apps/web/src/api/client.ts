@@ -1,18 +1,38 @@
 import type {
   AuthResponse,
   BankSummaryResponse,
+  ChatConversationSummary,
+  ChatMessage,
+  ConversationsResponse,
   GlobalClock,
   LoginRequest,
   MarketStatusResponse,
   MeResponse,
   MemoryStatus,
+  MessagesResponse,
+  MuteBlockRequest,
+  OpenConversationRequest,
   RegisterRequest,
+  ReportRequest,
+  SearchProfilesResponse,
   ServerHubStatusResponse,
   StoreStatusResponse,
+  UpsertProfileRequest,
+  UserFacesMeResponse,
+  UserFacesProfile,
   WorkStatusResponse,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
+
+export function wsUrl(): string {
+  if (API_BASE) {
+    const base = API_BASE.replace(/^http/, "ws").replace(/\/$/, "");
+    return `${base}/ws`;
+  }
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${proto}//${window.location.host}/ws`;
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -147,5 +167,101 @@ export function buyDataHook(body?: {
   return request("/api/market/buy-data", {
     method: "POST",
     body: JSON.stringify(body ?? {}),
+  });
+}
+
+export function fetchUserFacesMe(): Promise<UserFacesMeResponse> {
+  return request<UserFacesMeResponse>("/api/userfaces/me");
+}
+
+export function upsertUserFacesProfile(
+  body: UpsertProfileRequest,
+): Promise<{ profile: UserFacesProfile }> {
+  return request("/api/userfaces/me", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function searchUserFaces(q: string): Promise<SearchProfilesResponse> {
+  return request<SearchProfilesResponse>(
+    `/api/userfaces/search?q=${encodeURIComponent(q)}`,
+  );
+}
+
+export function fetchUserFacesProfile(
+  nick: string,
+): Promise<{ profile: UserFacesProfile }> {
+  return request(`/api/userfaces/profile/${encodeURIComponent(nick)}`);
+}
+
+export function fetchConversations(): Promise<ConversationsResponse> {
+  return request<ConversationsResponse>("/api/userfaces/conversations");
+}
+
+export function openConversation(
+  nick: string,
+): Promise<{ conversation: ChatConversationSummary }> {
+  const body: OpenConversationRequest = { nick };
+  return request("/api/userfaces/conversations", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchUserFacesMessages(
+  conversationId: string,
+  before?: string,
+): Promise<MessagesResponse> {
+  const qs = before ? `?before=${encodeURIComponent(before)}` : "";
+  return request(
+    `/api/userfaces/conversations/${conversationId}/messages${qs}`,
+  );
+}
+
+export function sendChatMessageHttp(
+  conversationId: string,
+  body: string,
+): Promise<{ message: ChatMessage }> {
+  return request(`/api/userfaces/conversations/${conversationId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function muteNick(nick: string): Promise<{ ok: boolean }> {
+  const body: MuteBlockRequest = { nick };
+  return request("/api/userfaces/mute", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function unmuteNick(nick: string): Promise<{ ok: boolean }> {
+  return request(`/api/userfaces/mute/${encodeURIComponent(nick)}`, {
+    method: "DELETE",
+  });
+}
+
+export function blockNick(nick: string): Promise<{ ok: boolean }> {
+  const body: MuteBlockRequest = { nick };
+  return request("/api/userfaces/block", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function unblockNick(nick: string): Promise<{ ok: boolean }> {
+  return request(`/api/userfaces/block/${encodeURIComponent(nick)}`, {
+    method: "DELETE",
+  });
+}
+
+export function reportNick(
+  body: ReportRequest,
+): Promise<{ ok: boolean; reportId: string }> {
+  return request("/api/userfaces/report", {
+    method: "POST",
+    body: JSON.stringify(body),
   });
 }

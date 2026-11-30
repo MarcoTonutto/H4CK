@@ -33,6 +33,7 @@ function migrationFile(name: string): string {
  * 001 bootstraps accounts/sessions/player_state (original alpha skeleton).
  * 002 adds employment columns + money_ledger + world_state.
  * 003 adds Store installs + ServerHub backups.
+ * 004 adds UserFaces nick/profile/chat + mute/block/report.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -88,6 +89,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "003_store_serverhub",
     resolveSql: () => migrationFile("003_store_serverhub.sql"),
+  },
+  {
+    id: "004_userfaces",
+    resolveSql: () => migrationFile("004_userfaces.sql"),
   },
 ];
 

@@ -1,0 +1,272 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import {
+  REPORT_REASONS,
+  USERFACES_BIO_MAX,
+  USERFACES_NICK_MAX,
+  USERFACES_NICK_MIN,
+} from "@h4ck/shared";
+import { requireUser } from "../auth/session.js";
+import { SocialError } from "../social/errors.js";
+import {
+  listConversations,
+  listMessages,
+  openConversationWithNick,
+  sendMessage,
+} from "../social/chat.js";
+import {
+  getMeStatus,
+  getProfileByNick,
+  searchProfiles,
+  upsertMyProfile,
+} from "../social/profile.js";
+import {
+  blockNick,
+  isReportReason,
+  muteNick,
+  reportNick,
+  unblockNick,
+  unmuteNick,
+} from "../social/relations.js";
+import { sendToAccount } from "../realtime/hub.js";
+
+function sendSocialError(
+  reply: { status: (code: number) => { send: (body: unknown) => unknown } },
+  err: unknown,
+) {
+  if (err instanceof SocialError) {
+    return reply.status(err.statusCode).send({
+      error: err.message,
+      code: err.code,
+    });
+  }
+  throw err;
+}
+
+const nickSchema = z
+  .string()
+  .min(USERFACES_NICK_MIN)
+  .max(USERFACES_NICK_MAX)
+  .regex(/^[A-Za-z0-9_]+$/);
+
+const upsertSchema = z.object({
+  nick: nickSchema,
+  bio: z.string().max(USERFACES_BIO_MAX).optional(),
+});
+
+const openChatSchema = z.object({
+  nick: nickSchema,
+});
+
+const sendSchema = z.object({
+  body: z.string().min(1).max(500),
+});
+
+const nickBodySchema = z.object({
+  nick: nickSchema,
+});
+
+const reportSchema = z.object({
+  nick: nickSchema,
+  reason: z.enum(REPORT_REASONS),
+  note: z.string().max(500).optional(),
+  messageId: z.string().uuid().optional(),
+});
+
+export async function userFacesRoutes(app: FastifyInstance) {
+  app.get("/api/userfaces/me", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    return getMeStatus(user.id);
+  });
+
+  app.put("/api/userfaces/me", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = upsertSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid nick or bio" });
+    }
+    try {
+      const profile = await upsertMyProfile(
+        user.id,
+        parsed.data.nick,
+        parsed.data.bio,
+      );
+      return { profile };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.get("/api/userfaces/search", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const q =
+      typeof (request.query as { q?: string }).q === "string"
+        ? (request.query as { q: string }).q
+        : "";
+    const results = await searchProfiles(q);
+    return { results };
+  });
+
+  app.get("/api/userfaces/profile/:nick", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const { nick } = request.params as { nick: string };
+    const profile = await getProfileByNick(nick);
+    if (!profile) {
+      return reply.status(404).send({ error: "Player not found" });
+    }
+    return { profile };
+  });
+
+  app.get("/api/userfaces/conversations", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      const conversations = await listConversations(user.id);
+      return { conversations };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.post("/api/userfaces/conversations", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = openChatSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid nick" });
+    }
+    try {
+      const conversation = await openConversationWithNick(
+        user.id,
+        parsed.data.nick,
+      );
+      return { conversation };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.get(
+    "/api/userfaces/conversations/:id/messages",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const { id } = request.params as { id: string };
+      const query = request.query as { before?: string; limit?: string };
+      const before =
+        typeof query.before === "string" ? query.before : undefined;
+      const limit = query.limit ? Number(query.limit) : 50;
+      try {
+        const messages = await listMessages(user.id, id, before, limit);
+        return { messages };
+      } catch (err) {
+        return sendSocialError(reply, err);
+      }
+    },
+  );
+
+  app.post(
+    "/api/userfaces/conversations/:id/messages",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const { id } = request.params as { id: string };
+      const parsed = sendSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid message body" });
+      }
+      try {
+        const { message, peerId, peerMutedSender } = await sendMessage(
+          user.id,
+          id,
+          parsed.data.body,
+        );
+        if (!peerMutedSender) {
+          sendToAccount(peerId, { type: "chat.message", message });
+        }
+        return { message };
+      } catch (err) {
+        return sendSocialError(reply, err);
+      }
+    },
+  );
+
+  app.post("/api/userfaces/mute", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = nickBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid nick" });
+    }
+    try {
+      await muteNick(user.id, parsed.data.nick);
+      return { ok: true };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.delete("/api/userfaces/mute/:nick", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const { nick } = request.params as { nick: string };
+    try {
+      await unmuteNick(user.id, nick);
+      return { ok: true };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.post("/api/userfaces/block", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = nickBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid nick" });
+    }
+    try {
+      await blockNick(user.id, parsed.data.nick);
+      return { ok: true };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.delete("/api/userfaces/block/:nick", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const { nick } = request.params as { nick: string };
+    try {
+      await unblockNick(user.id, nick);
+      return { ok: true };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.post("/api/userfaces/report", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = reportSchema.safeParse(request.body);
+    if (!parsed.success || !isReportReason(parsed.data?.reason ?? "")) {
+      return reply.status(400).send({ error: "Invalid report payload" });
+    }
+    try {
+      const result = await reportNick(
+        user.id,
+        parsed.data.nick,
+        parsed.data.reason,
+        parsed.data.note,
+        parsed.data.messageId,
+      );
+      return { ok: true, reportId: result.id };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+}

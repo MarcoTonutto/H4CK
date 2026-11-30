@@ -1,0 +1,257 @@
+/**
+ * Local smoke for UserFaces: unique nick, DM chat, mute/block/report.
+ */
+import "dotenv/config";
+import { createServer } from "node:http";
+import { WebSocket } from "ws";
+import {
+  CHAT_SEND_MIN_INTERVAL_MS,
+  type ChatMessage,
+  type WsServerMessage,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import { hashPassword } from "../auth/crypto.js";
+import {
+  clearChatRateLimitsForTests,
+  listMessages,
+  openConversationWithNick,
+  sendMessage,
+} from "../social/chat.js";
+import {
+  getMeStatus,
+  getProfileByNick,
+  upsertMyProfile,
+} from "../social/profile.js";
+import {
+  blockNick,
+  isBlockedEitherWay,
+  muteNick,
+  reportNick,
+  unmuteNick,
+} from "../social/relations.js";
+import { registerSocket, sendToAccount, unregisterSocket } from "../realtime/hub.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function createAccount(email: string): Promise<string> {
+  const passwordHash = await hashPassword("smoketest-password");
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2)
+     RETURNING id`,
+    [email, passwordHash],
+  );
+  const accountId = rows[0]!.id;
+  await pool.query(`INSERT INTO player_state (account_id) VALUES ($1)`, [
+    accountId,
+  ]);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'userfaces', 0)`,
+    [accountId],
+  );
+  return accountId;
+}
+
+function waitForMessage(
+  socket: WebSocket,
+  predicate: (msg: WsServerMessage) => boolean,
+  timeoutMs = 3000,
+): Promise<WsServerMessage> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("WS message timeout"));
+    }, timeoutMs);
+
+    function onMessage(raw: WebSocket.RawData) {
+      let parsed: WsServerMessage;
+      try {
+        parsed = JSON.parse(String(raw)) as WsServerMessage;
+      } catch {
+        return;
+      }
+      if (predicate(parsed)) {
+        cleanup();
+        resolve(parsed);
+      }
+    }
+
+    function cleanup() {
+      clearTimeout(timer);
+      socket.off("message", onMessage);
+    }
+
+    socket.on("message", onMessage);
+  });
+}
+
+async function main() {
+  const stamp = Date.now();
+  const aliceId = await createAccount(`smoke-uf-a-${stamp}@example.com`);
+  const bobId = await createAccount(`smoke-uf-b-${stamp}@example.com`);
+
+  // Nick claim + uniqueness
+  const alice = await upsertMyProfile(aliceId, "Alice_UF", "hi from alice");
+  assert(alice.nick === "Alice_UF", "alice nick");
+  let taken = false;
+  try {
+    await upsertMyProfile(bobId, "alice_uf", "clash");
+  } catch (err) {
+    taken =
+      err instanceof Error &&
+      "code" in err &&
+      (err as { code: string }).code === "NICK_TAKEN";
+  }
+  assert(taken, "case-insensitive nick UNIQUE");
+
+  const bob = await upsertMyProfile(bobId, "Bob_UF", "bob here");
+  assert((await getProfileByNick("bob_uf"))?.accountId === bobId, "lookup nick");
+
+  const me = await getMeStatus(aliceId);
+  assert(me.profile?.nick === "Alice_UF", "me profile");
+  assert(me.feedAvailable === false, "no feed in alpha");
+
+  // DM chat
+  clearChatRateLimitsForTests();
+  const conv = await openConversationWithNick(aliceId, "Bob_UF");
+  assert(conv.peerNick === "Bob_UF", "open DM peer");
+  const sent = await sendMessage(aliceId, conv.id, "Hello Bob");
+  assert(sent.message.body === "Hello Bob", "send body");
+  assert(sent.peerId === bobId, "peer id");
+
+  // Rate limit
+  let rateLimited = false;
+  try {
+    await sendMessage(aliceId, conv.id, "too fast");
+  } catch (err) {
+    rateLimited =
+      err instanceof Error &&
+      "code" in err &&
+      (err as { code: string }).code === "RATE_LIMIT";
+  }
+  assert(rateLimited, "chat rate limit");
+
+  await new Promise((r) => setTimeout(r, CHAT_SEND_MIN_INTERVAL_MS + 20));
+  clearChatRateLimitsForTests();
+  await sendMessage(bobId, conv.id, "Hey Alice");
+
+  const aliceMsgs = await listMessages(aliceId, conv.id);
+  assert(aliceMsgs.length === 2, `alice sees 2 msgs, got ${aliceMsgs.length}`);
+
+  // Mute hides peer messages for muted viewer
+  await muteNick(aliceId, "Bob_UF");
+  clearChatRateLimitsForTests();
+  await sendMessage(bobId, conv.id, "you should not see this");
+  const mutedView = await listMessages(aliceId, conv.id);
+  assert(
+    mutedView.every((m) => m.senderId !== bobId),
+    "muted hides peer messages",
+  );
+  assert(
+    mutedView.some((m) => m.body === "Hello Bob"),
+    "own messages still visible",
+  );
+  await unmuteNick(aliceId, "Bob_UF");
+
+  // Block blocks messaging both ways
+  await blockNick(aliceId, "Bob_UF");
+  assert(await isBlockedEitherWay(aliceId, bobId), "blocked either way");
+  clearChatRateLimitsForTests();
+  let blockedSend = false;
+  try {
+    await sendMessage(bobId, conv.id, "blocked?");
+  } catch (err) {
+    blockedSend =
+      err instanceof Error &&
+      "code" in err &&
+      (err as { code: string }).code === "BLOCKED";
+  }
+  assert(blockedSend, "blocked peer cannot send");
+
+  // Report logs
+  const report = await reportNick(aliceId, "Bob_UF", "spam", "smoke report");
+  assert(Boolean(report.id), "report id");
+  const { rows: reportRows } = await pool.query(
+    `SELECT id FROM userfaces_reports WHERE id = $1`,
+    [report.id],
+  );
+  assert(reportRows.length === 1, "report persisted");
+
+  // WebSocket delivery smoke (in-process hub + real ws client)
+  const httpServer = createServer();
+  await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+  const port = (httpServer.address() as { port: number }).port;
+  const { WebSocketServer } = await import("ws");
+  const wss = new WebSocketServer({ server: httpServer });
+
+  const bobSocketPromise = new Promise<WebSocket>((resolve) => {
+    wss.on("connection", (socket: WebSocket) => {
+      registerSocket(bobId, socket);
+      socket.on("close", () => unregisterSocket(bobId, socket));
+      resolve(socket);
+    });
+  });
+
+  const bobClient = new WebSocket(`ws://127.0.0.1:${port}`);
+  await new Promise<void>((resolve, reject) => {
+    bobClient.once("open", () => resolve());
+    bobClient.once("error", reject);
+  });
+  await bobSocketPromise;
+
+  // Unblock so we can send again for WS path
+  await pool.query(
+    `DELETE FROM userfaces_blocks WHERE account_id = $1 AND blocked_account_id = $2`,
+    [aliceId, bobId],
+  );
+  clearChatRateLimitsForTests();
+
+  const waitPromise = waitForMessage(
+    bobClient,
+    (m) => m.type === "chat.message",
+  );
+  const live = await sendMessage(aliceId, conv.id, "ws ping");
+  sendToAccount(bobId, { type: "chat.message", message: live.message });
+  const delivered = (await waitPromise) as {
+    type: "chat.message";
+    message: ChatMessage;
+  };
+  assert(delivered.message.body === "ws ping", "ws delivered body");
+
+  bobClient.close();
+  wss.close();
+  await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+
+  await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
+    [aliceId, bobId],
+  ]);
+
+  console.log("SMOKE OK: userfaces nick + chat + mute/block/report + ws hub");
+  console.log(
+    JSON.stringify(
+      {
+        nickUnique: true,
+        chatDm: true,
+        mute: true,
+        block: true,
+        report: true,
+        wsHub: true,
+        feed: false,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await pool.end();
+  });
