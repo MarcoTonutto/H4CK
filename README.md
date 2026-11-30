@@ -43,17 +43,18 @@ The Vite dev server proxies `/api` and `/health` to the API.
 ## What’s in this slice
 
 1. **Monorepo** workspaces: `apps/web`, `apps/server`, `packages/shared`
-2. **Postgres** schema (`accounts`, `sessions`, `player_state`, `money_ledger`, `world_state`) + **Redis** client ready
+2. **Postgres** schema + migrations `001`–`003` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global clock** UTC at `GET /api/clock` (game midnight = `00:00 UTC`)
-5. **WorkWorkWork** — 5 jobs, one active job, server-side salary:
-   - full daily pay on login / valid session for the UTC day
-   - 30% absence pay at midnight UTC if no login that day (cap 30 days)
+5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
 6. **MoneyBank** — balance + ledger movements
-7. **OS shell** opens real WorkWorkWork (public-admin “ugly” board) and MoneyBank (sober bank UI); other apps stay stubs
-8. This README
+7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK, ServerHub); **UserFaces** preinstalled; **BigBlackMarket** paid gate **100000** (listings stub)
+8. **ServerHub** — no server → cap **100**, ~**8h** placeholder; first server **1000** → cap **1000**, times ÷~**3**; **Backup** **10000** snapshot
+9. **Memory full** blocks Steal data / new Backup / buy data (`POST /api/h4ck/steal-data`, `/api/serverhub/backup`, `/api/market/buy-data`)
+10. **OS shell** wires Store (showcase), ServerHub (rack), BigBlackMarket stub, Work, MoneyBank; home shows installed apps only
+11. This README
 
-Next slices follow architecture §10 (Store → UserFaces → H4CK → …).
+Next slices follow architecture §10 (UserFaces chat → H4CK loop → …).
 
 ## API (this slice)
 
@@ -63,6 +64,15 @@ Next slices follow architecture §10 (Store → UserFaces → H4CK → …).
 | `POST` | `/api/work/take` | `{ jobId }` — switch/take job (one active) |
 | `POST` | `/api/work/quit` | Leave current job |
 | `GET` | `/api/bank` | Balance + recent ledger |
+| `GET` | `/api/store` | Catalog + install state + money/memory |
+| `POST` | `/api/store/install` | `{ appId }` — free core or BigBlackMarket 100000 |
+| `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |
+| `POST` | `/api/serverhub/buy-server` | First server 1000 |
+| `POST` | `/api/serverhub/backup` | Snapshot 10000; blocked if memory full |
+| `GET` | `/api/memory` | Cap / used / full + blocked actions |
+| `POST` | `/api/h4ck/steal-data` | Memory gate hook (H4CK job deferred) |
+| `GET` | `/api/market` | BigBlackMarket stub listings |
+| `POST` | `/api/market/buy-data` | Buy-data memory gate (P2P deferred) |
 
 ## Scripts
 
@@ -70,10 +80,10 @@ Next slices follow architecture §10 (Store → UserFaces → H4CK → …).
 |---------|-------------|
 | `npm run dev:web` | Vite PWA client |
 | `npm run dev:server` | Fastify API (tsx watch) |
-| `npm run db:migrate` | Apply SQL migrations (`001`, `002`, …) |
+| `npm run db:migrate` | Apply SQL migrations (`001`, `002`, `003`, …) |
 | `npm run typecheck` | Typecheck all workspaces |
 | `npm run build` | Build workspaces |
-| `npm run test:smoke` | Local Work/Money salary + ledger smoke |
+| `npm run test:smoke` | Work/Money + Store/ServerHub/memory smokes |
 
 ## Environment
 

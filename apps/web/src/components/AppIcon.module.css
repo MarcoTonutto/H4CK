@@ -50,6 +50,10 @@
 .icon[data-app="serverhub"] .glyph {
   background: linear-gradient(145deg, #6b7280, #374151);
 }
+.icon[data-app="bigblackmarket"] .glyph {
+  background: linear-gradient(145deg, #4a2c1a, #1a100c);
+  color: #e8c49a;
+}
 
 .name {
   font-size: 0.72rem;

@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001 + 002)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–003)
 -- Hidden account id = accounts.id (UUID). Public identity (UserFaces nick) comes later.
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS player_state (
   last_login_game_day DATE,
   salary_absence_days INT NOT NULL DEFAULT 0
     CHECK (salary_absence_days >= 0 AND salary_absence_days <= 30),
+  last_backup_at  TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -62,6 +63,30 @@ CREATE TABLE IF NOT EXISTS world_state (
   value           TEXT NOT NULL,
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Store installs (UserFaces preinstalled; Store is system / always on home)
+CREATE TABLE IF NOT EXISTS installed_apps (
+  account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  app_id       TEXT NOT NULL,
+  installed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  paid_price   INT NOT NULL DEFAULT 0 CHECK (paid_price >= 0),
+  PRIMARY KEY (account_id, app_id)
+);
+
+CREATE INDEX IF NOT EXISTS installed_apps_account_idx
+  ON installed_apps (account_id);
+
+-- ServerHub Backup snapshots (protect data held at snapshot time)
+CREATE TABLE IF NOT EXISTS data_backups (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id            UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  memory_used_snapshot  INT NOT NULL CHECK (memory_used_snapshot >= 0),
+  paid_price            INT NOT NULL CHECK (paid_price >= 0),
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS data_backups_account_created_idx
+  ON data_backups (account_id, created_at DESC);
 
 -- Schema migrations bookkeeping
 CREATE TABLE IF NOT EXISTS schema_migrations (

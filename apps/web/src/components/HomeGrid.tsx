@@ -1,17 +1,18 @@
-import { STUB_APPS, STUB_APP_IDS, type StubAppId } from "@h4ck/shared";
+import { OS_APPS, type OsAppId } from "@h4ck/shared";
 import { AppIcon } from "./AppIcon";
 import styles from "./HomeGrid.module.css";
 
 interface HomeGridProps {
-  onOpenApp: (id: StubAppId) => void;
+  appIds: OsAppId[];
+  onOpenApp: (id: OsAppId) => void;
 }
 
-export function HomeGrid({ onOpenApp }: HomeGridProps) {
+export function HomeGrid({ appIds, onOpenApp }: HomeGridProps) {
   return (
     <section className={styles.home} aria-label="Home screen">
       <div className={styles.grid}>
-        {STUB_APP_IDS.map((id) => {
-          const app = STUB_APPS[id];
+        {appIds.map((id) => {
+          const app = OS_APPS[id];
           return (
             <AppIcon
               key={id}
