@@ -8,9 +8,10 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspaces --if-present",
+    "dev": "bash scripts/dev.sh",
     "dev:web": "npm run dev -w @h4ck/web",
     "dev:server": "npm run dev -w @h4ck/server",
+    "dev:apps": "bash -c 'npm run dev:server & npm run dev:web & wait'",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "db:migrate": "npm run db:migrate -w @h4ck/server",
