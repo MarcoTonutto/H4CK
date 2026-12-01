@@ -267,7 +267,14 @@ export type LedgerKind =
   | "scam_loss"
   | "npc_data_sale"
   | "market_sale"
-  | "market_buy";
+  | "market_buy"
+  | "dev_cheat";
+
+/**
+ * DEV-only MoneyBank floor (never applied when NODE_ENV=production).
+ * Enough for BigBlackMarket unlock + server/backup buffer.
+ */
+export const DEV_MONEY_FLOOR = 1_000_000;
 
 export interface LedgerEntry {
   id: string;
@@ -338,6 +345,13 @@ export interface BankSummaryResponse {
   money: number;
   ledger: LedgerEntry[];
   gameDayUtc: string;
+  /**
+   * Present only when server DEV cheats are active
+   * (NODE_ENV=development or DEV_CHEATS=1; never in production).
+   */
+  devCheats?: boolean;
+  /** Target balance when DEV cheats top-up / floor (only if devCheats). */
+  devMoneyFloor?: number;
 }
 
 export interface MemoryStatus {

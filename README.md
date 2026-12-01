@@ -59,7 +59,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global clock** UTC at `GET /api/clock` (game midnight = `00:00 UTC`)
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
-6. **MoneyBank** — balance + ledger movements
+6. **MoneyBank** — balance + ledger movements; **DEV** floor **1_000_000** when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
 7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK, ServerHub); **UserFaces** preinstalled; **BigBlackMarket** paid gate **100000**
 8. **ServerHub** — no server → cap **100**, ~**8h** placeholder; first server **1000** → cap **1000**, times ÷~**3**; **Backup** **10000** snapshot
 9. **Memory full** blocks Steal data / new Backup / buy data / Start AI
@@ -115,7 +115,8 @@ Next slices follow architecture §10 (police/hardening → …).
 | `GET` | `/api/work` | Job catalog + employment status |
 | `POST` | `/api/work/take` | `{ jobId }` — switch/take job (one active) |
 | `POST` | `/api/work/quit` | Leave current job |
-| `GET` | `/api/bank` | Balance + recent ledger |
+| `GET` | `/api/bank` | Balance + recent ledger (DEV: auto floor top-up) |
+| `POST` | `/api/bank/dev/top-up` | DEV-only refill to floor; **404** in production |
 | `GET` | `/api/store` | Catalog + install state + money/memory |
 | `POST` | `/api/store/install` | `{ appId }` — free core or BigBlackMarket 100000 |
 | `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |

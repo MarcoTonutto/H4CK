@@ -8,6 +8,20 @@ function required(name: string, fallback?: string): string {
   return value;
 }
 
+/**
+ * DEV cheats (MoneyBank floor / top-up). Hard-off when NODE_ENV=production,
+ * even if DEV_CHEATS=1 is set. Otherwise on for NODE_ENV=development
+ * (default) or explicit DEV_CHEATS=1.
+ */
+export function computeDevCheatsEnabled(env: {
+  NODE_ENV?: string;
+  DEV_CHEATS?: string;
+}): boolean {
+  if (env.NODE_ENV === "production") return false;
+  if (env.DEV_CHEATS === "1") return true;
+  return (env.NODE_ENV ?? "development") === "development";
+}
+
 export const config = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   port: Number(process.env.PORT ?? 3001),
@@ -23,4 +37,8 @@ export const config = {
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
   /** Session cookie max age (7 days) */
   sessionTtlSeconds: 60 * 60 * 24 * 7,
+  /** Infinite / floor money helpers — never true in production builds */
+  get devCheats(): boolean {
+    return computeDevCheatsEnabled(process.env);
+  },
 };

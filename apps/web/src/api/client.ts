@@ -121,6 +121,15 @@ export function fetchBank(): Promise<BankSummaryResponse> {
   return request<BankSummaryResponse>("/api/bank");
 }
 
+/** DEV-only — 404 when server cheats are off / production */
+export function topUpDevBank(): Promise<{
+  ok: boolean;
+  toppedUp: number;
+  bank: BankSummaryResponse;
+}> {
+  return request("/api/bank/dev/top-up", { method: "POST" });
+}
+
 export function fetchStore(): Promise<StoreStatusResponse> {
   return request<StoreStatusResponse>("/api/store");
 }

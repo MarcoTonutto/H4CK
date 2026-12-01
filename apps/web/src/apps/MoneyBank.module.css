@@ -102,6 +102,49 @@
   color: #6a8098;
 }
 
+.devPanel {
+  margin: 0 0 22px;
+  padding: 14px 16px;
+  border: 1px dashed #b45309;
+  background: #fff7ed;
+  border-radius: 8px;
+}
+
+.devBadge {
+  margin: 0 0 6px;
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #9a3412;
+  border: 1px solid #c2410c;
+  padding: 2px 8px;
+}
+
+.devCopy {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #7c2d12;
+}
+
+.devButton {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #c2410c;
+  background: #fff;
+  color: #9a3412;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.devButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .sectionTitle {
   margin: 0 0 12px;
   font-size: 1rem;
