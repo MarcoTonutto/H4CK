@@ -109,6 +109,24 @@ function IconMore({ className }: { className?: string }) {
   );
 }
 
+function IconSpinner({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+    >
+      <path d="M12 3a9 9 0 1 1-9 9" />
+    </svg>
+  );
+}
+
 function avatarLetter(nick: string): string {
   return (nick.trim()[0] ?? "?").toUpperCase();
 }
@@ -120,6 +138,7 @@ export function UserFacesApp({ onClose }: Props) {
   const [threadMenuOpen, setThreadMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [searchBusy, setSearchBusy] = useState(false);
   const [nickDraft, setNickDraft] = useState("");
   const [bioDraft, setBioDraft] = useState("");
   const [conversations, setConversations] = useState<ChatConversationSummary[]>(
@@ -349,7 +368,7 @@ export function UserFacesApp({ onClose }: Props) {
 
   async function onSearch(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    setSearchBusy(true);
     setError(null);
     try {
       const res = await searchUserFaces(searchQ);
@@ -357,7 +376,7 @@ export function UserFacesApp({ onClose }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Search failed");
     } finally {
-      setBusy(false);
+      setSearchBusy(false);
     }
   }
 
@@ -528,63 +547,82 @@ export function UserFacesApp({ onClose }: Props) {
           )}
 
           {me?.profile && screen !== "thread" ? (
-            <div className={styles.avatarWrap} ref={menuRef}>
+            <div className={styles.headerProfile}>
               <button
                 type="button"
-                className={styles.avatarBtn}
-                aria-label="Profile menu"
-                aria-expanded={menuOpen}
-                aria-pressed={screen === "profile"}
-                data-active={screen === "profile" || menuOpen ? "true" : "false"}
-                onClick={() => setMenuOpen((v) => !v)}
-                title={`@${nick}`}
+                className={styles.headerIdentity}
+                onClick={goHome}
+                aria-label={`@${me.profile.nick} home`}
               >
-                <span className={styles.avatarRing}>
-                  <span className={styles.avatarFace}>{avatarLetter(nick)}</span>
+                <strong className={styles.headerNick}>@{me.profile.nick}</strong>
+                <span className={styles.headerBio}>
+                  {me.profile.bio || "No bio yet"}
                 </span>
+                <span className={styles.headerFame}>Fame {me.profile.fame}</span>
               </button>
-              {menuOpen ? (
-                <div className={styles.menu} role="menu">
-                  <p className={styles.menuNick}>@{nick}</p>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={styles.menuItem}
-                    onClick={goProfile}
-                  >
-                    Edit profile
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={styles.menuItem}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      goHome();
-                    }}
-                  >
-                    <span className={styles.menuIconInline}>
-                      <IconHome />
+              <div className={styles.avatarWrap} ref={menuRef}>
+                <button
+                  type="button"
+                  className={styles.avatarBtn}
+                  aria-label="Profile menu"
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  aria-pressed={screen === "profile"}
+                  data-active={
+                    screen === "profile" || menuOpen ? "true" : "false"
+                  }
+                  onClick={() => setMenuOpen((v) => !v)}
+                  title={`@${nick}`}
+                >
+                  <span className={styles.avatarRing}>
+                    <span className={styles.avatarFace}>
+                      {avatarLetter(nick)}
                     </span>
-                    Home
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={styles.menuItem}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      goInbox();
-                    }}
-                  >
-                    Messages
-                  </button>
-                  <p className={styles.menuMeta}>
-                    {wsState === "on" ? "Live" : "Offline"} · fame{" "}
-                    {me.profile.fame}
-                  </p>
-                </div>
-              ) : null}
+                  </span>
+                </button>
+                {menuOpen ? (
+                  <div className={styles.menu} role="menu">
+                    <p className={styles.menuNick}>@{nick}</p>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={goProfile}
+                    >
+                      Edit profile
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        goHome();
+                      }}
+                    >
+                      <span className={styles.menuIconInline}>
+                        <IconHome />
+                      </span>
+                      Home
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        goInbox();
+                      }}
+                    >
+                      Messages
+                    </button>
+                    <p className={styles.menuMeta}>
+                      {wsState === "on" ? "Live" : "Offline"} · fame{" "}
+                      {me.profile.fame}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>
@@ -641,31 +679,6 @@ export function UserFacesApp({ onClose }: Props) {
 
           {screen === "home" && me?.profile ? (
             <section className={styles.home}>
-              <div className={styles.profileCard}>
-                <div className={styles.coverStrip} aria-hidden="true" />
-                <div className={styles.profileHero}>
-                  <span className={styles.heroAvatar} aria-hidden="true">
-                    {avatarLetter(me.profile.nick)}
-                  </span>
-                  <div className={styles.profileBody}>
-                    <h2 className={styles.profileNick}>@{me.profile.nick}</h2>
-                    <p className={styles.profileBio}>
-                      {me.profile.bio || "No bio yet"}
-                    </p>
-                    <p className={styles.meta}>Fame {me.profile.fame}</p>
-                  </div>
-                </div>
-                <div className={styles.profileActions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={goProfile}
-                  >
-                    Edit profile
-                  </button>
-                </div>
-              </div>
-
               <div className={styles.feedEmpty}>
                 <div className={styles.feedGlyph} aria-hidden="true">
                   UF
@@ -805,9 +818,17 @@ export function UserFacesApp({ onClose }: Props) {
                 <button
                   type="submit"
                   className={styles.secondary}
-                  disabled={busy}
+                  disabled={searchBusy || !searchQ.trim()}
+                  aria-busy={searchBusy}
                 >
-                  Go
+                  {searchBusy ? (
+                    <span className={styles.btnBusy}>
+                      <IconSpinner className={styles.spinner} />
+                      Searching
+                    </span>
+                  ) : (
+                    "Go"
+                  )}
                 </button>
               </form>
               <ul className={styles.resultList}>

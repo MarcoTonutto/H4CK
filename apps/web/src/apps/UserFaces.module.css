@@ -46,13 +46,70 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 54px;
-  padding: 8px 12px;
+  min-height: 64px;
+  padding: 10px 12px;
   background: rgb(255 255 255 / 88%);
   border-bottom: 1px solid var(--uf-line);
   backdrop-filter: blur(14px);
   position: relative;
   z-index: 5;
+}
+
+.headerProfile {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(280px, 46vw);
+  margin-left: 4px;
+}
+
+.headerIdentity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  text-align: right;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.headerNick {
+  display: block;
+  font-family: "Sora", "Manrope", sans-serif;
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.headerBio,
+.headerFame {
+  display: block;
+  color: var(--uf-muted);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  font-weight: 500;
+}
+
+.headerFame {
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .wordmark {
@@ -148,15 +205,15 @@
   background: none;
   padding: 2px;
   cursor: pointer;
-  border-radius: 14px;
+  border-radius: 50%;
 }
 
 .avatarRing {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 12px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
   background: transparent;
   padding: 0;
   transition: transform 180ms ease;
@@ -169,11 +226,10 @@
 
 .avatarFace,
 .listAvatar,
-.peerAvatar,
-.heroAvatar {
+.peerAvatar {
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 50%;
   font-weight: 800;
   color: #fff;
   background: linear-gradient(145deg, #1b4f72, #0f8f8a);
@@ -184,7 +240,7 @@
 .avatarFace {
   width: 100%;
   height: 100%;
-  font-size: 0.82rem;
+  font-size: 1rem;
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px var(--uf-line);
 }
@@ -194,7 +250,6 @@
   width: 44px;
   height: 44px;
   font-size: 1rem;
-  border-radius: 14px;
   background: linear-gradient(145deg, #244a6b, #ff4d6d);
 }
 
@@ -202,27 +257,6 @@
   width: 30px;
   height: 30px;
   font-size: 0.72rem;
-  border-radius: 10px;
-}
-
-.heroAvatar {
-  width: 76px;
-  height: 76px;
-  font-size: 1.7rem;
-  border-radius: 22px;
-  background: linear-gradient(145deg, #0f8f8a 10%, #1b4f72 55%, #ff4d6d 120%);
-  box-shadow: 0 10px 24px rgb(15 143 138 / 22%);
-  animation: heroLift 2.8s ease-in-out infinite;
-}
-
-@keyframes heroLift {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
 }
 
 .menu,
@@ -230,6 +264,7 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
+  left: auto;
   min-width: 204px;
   padding: 8px 0;
   background: var(--uf-surface);
@@ -242,7 +277,6 @@
 
 .threadMenu {
   top: 0;
-  right: 0;
 }
 
 @keyframes menuIn {
@@ -426,6 +460,32 @@
 .secondary {
   background: #e8edf5;
   color: var(--uf-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 50px;
+}
+
+.secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btnBusy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spinner {
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .danger {
@@ -476,60 +536,6 @@
   gap: 14px;
   max-width: 560px;
   margin: 0 auto;
-}
-
-.profileCard {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 0 0 14px;
-  background: var(--uf-surface);
-  border: 1px solid var(--uf-line);
-  border-radius: 18px;
-  overflow: hidden;
-  box-shadow: 0 10px 28px rgb(21 32 51 / 6%);
-}
-
-.coverStrip {
-  height: 72px;
-  background:
-    linear-gradient(120deg, rgb(15 143 138 / 85%), rgb(27 79 114 / 80%)),
-    repeating-linear-gradient(
-      -18deg,
-      transparent,
-      transparent 10px,
-      rgb(255 255 255 / 8%) 10px,
-      rgb(255 255 255 / 8%) 20px
-    );
-}
-
-.profileHero {
-  display: flex;
-  gap: 14px;
-  align-items: flex-end;
-  padding: 0 14px;
-  margin-top: -28px;
-}
-
-.profileBody {
-  padding: 0 14px;
-}
-
-.profileNick {
-  margin: 0 0 4px;
-  font-family: "Sora", "Manrope", sans-serif;
-  font-size: 1.18rem;
-  letter-spacing: -0.02em;
-}
-
-.profileBio {
-  margin: 0 0 4px;
-  color: var(--uf-text);
-  font-size: 0.92rem;
-}
-
-.profileActions {
-  padding: 0 14px;
 }
 
 .feedEmpty {
