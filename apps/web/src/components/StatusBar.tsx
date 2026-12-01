@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AuthUserPublic } from "@h4ck/shared";
+import { BusyLabel } from "./Loading";
 import styles from "./StatusBar.module.css";
 
 interface StatusBarProps {
@@ -7,6 +8,7 @@ interface StatusBarProps {
   clockSynced: boolean;
   user?: AuthUserPublic | null;
   onLogout?: () => void;
+  logoutBusy?: boolean;
   trailingStart?: ReactNode;
 }
 
@@ -24,6 +26,7 @@ export function StatusBar({
   clockSynced,
   user = null,
   onLogout,
+  logoutBusy = false,
   trailingStart = null,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -92,12 +95,19 @@ export function StatusBar({
                   type="button"
                   className={styles.menuLogout}
                   role="menuitem"
+                  disabled={logoutBusy}
+                  aria-busy={logoutBusy}
                   onClick={() => {
+                    if (logoutBusy) return;
                     setMenuOpen(false);
                     onLogout?.();
                   }}
                 >
-                  Log out
+                  <BusyLabel
+                    busy={logoutBusy}
+                    idle="Log out"
+                    pending="Signing out…"
+                  />
                 </button>
               </div>
             ) : null}

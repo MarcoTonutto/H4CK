@@ -11,6 +11,8 @@ import {
   sellPacketNpc,
   startHack,
 } from "../api/client";
+import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
+import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./H4CK.module.css";
 
 interface Props {
@@ -35,6 +37,7 @@ function progressPct(startedAt: string, endsAt: string): number {
 export function H4CKApp({ onClose }: Props) {
   const [data, setData] = useState<H4ckStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<WizardStep>("type");
   const [hackType, setHackType] = useState<HackType>("steal_data");
@@ -48,11 +51,16 @@ export function H4CKApp({ onClose }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    reload().catch((err) => {
-      if (!cancelled) {
-        setError(err instanceof Error ? err.message : "Failed to load H4CK");
-      }
-    });
+    setLoading(true);
+    reload()
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load H4CK");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -78,7 +86,7 @@ export function H4CKApp({ onClose }: Props) {
   }, [data, hackType]);
 
   async function onStart() {
-    if (!target) return;
+    if (!target || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -98,6 +106,7 @@ export function H4CKApp({ onClose }: Props) {
   }
 
   async function onSell(packetId: string) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -111,6 +120,7 @@ export function H4CKApp({ onClose }: Props) {
   }
 
   async function onForceComplete() {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -122,6 +132,19 @@ export function H4CKApp({ onClose }: Props) {
       setBusy(false);
     }
   }
+
+  const phase = resolveLoadPhase({
+    loading,
+    error,
+    settled: data !== null,
+    isEmpty: false,
+  });
+  const packetsPhase = resolveLoadPhase({
+    loading,
+    error,
+    settled: data !== null,
+    isEmpty: data !== null && data.packets.length === 0,
+  });
 
   const memPct = data
     ? Math.min(
@@ -160,6 +183,10 @@ export function H4CKApp({ onClose }: Props) {
       <main className={styles.main}>
         {error ? <p className={styles.error}>{error}</p> : null}
 
+        {phase === "loading" || phase === "idle" ? (
+          <LoadingBlock label="Syncing ops console…" />
+        ) : null}
+
         {data?.activeJob ? (
           <section className={styles.panel} aria-live="polite">
             <h2 className={styles.panelTitle}>Active job</h2>
@@ -178,13 +205,18 @@ export function H4CKApp({ onClose }: Props) {
                 type="button"
                 className={styles.secondary}
                 disabled={busy}
+                aria-busy={busy}
                 onClick={() => void onForceComplete()}
               >
-                Dev: force complete
+                <BusyLabel
+                  busy={busy}
+                  idle="Dev: force complete"
+                  pending="Completing…"
+                />
               </button>
             ) : null}
           </section>
-        ) : (
+        ) : data ? (
           <section className={styles.panel}>
             <h2 className={styles.panelTitle}>New operation</h2>
             <div className={styles.wizardSteps}>
@@ -300,9 +332,9 @@ export function H4CKApp({ onClose }: Props) {
                   on <strong>{target.label}</strong> ({target.kind}).
                 </p>
                 <p className={styles.note}>
-                  ETA {data ? formatHours(data.approxEasyHackHours) : "—"}.
+                  ETA {formatHours(data.approxEasyHackHours)}.
                   Server-authoritative — continues if you close the app.
-                  {data?.gamberoMissionTargetId
+                  {data.gamberoMissionTargetId
                     ? ` Gambero mission target: ${data.gamberoMissionTargetId}.`
                     : " Free targeting (Gambero mission assign comes later)."}
                 </p>
@@ -310,51 +342,65 @@ export function H4CKApp({ onClose }: Props) {
                   type="button"
                   className={styles.primary}
                   disabled={busy}
+                  aria-busy={busy}
                   onClick={() => void onStart()}
                 >
-                  {busy ? "Starting…" : "Confirm & start"}
+                  <BusyLabel
+                    busy={busy}
+                    idle="Confirm & start"
+                    pending="Starting…"
+                  />
                 </button>
               </div>
             ) : null}
 
-            {data?.memory.full ? (
+            {data.memory.full ? (
               <p className={styles.note}>
                 Memory full — Steal data, new Backup, buy data, and Start AI are
                 blocked until you free space (sell or delete packets).
               </p>
             ) : null}
           </section>
-        )}
+        ) : null}
 
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>
             Packets · NPC sale {data?.constants.npcSalePerUnit ?? 200}×qty
           </h2>
-          {!data || data.packets.length === 0 ? (
+          {packetsPhase === "loading" || packetsPhase === "idle" ? (
+            <Skeleton lines={3} tone="row" />
+          ) : null}
+          {packetsPhase === "empty" ? (
             <p className={styles.empty}>No data packets in memory.</p>
-          ) : (
-            data.packets.map((p) => (
-              <div key={p.id} className={styles.packetRow}>
-                <div className={styles.packetInfo}>
-                  <p className={styles.packetTitle}>
-                    {p.subjectLabel} · ×{p.qty}
-                  </p>
-                  <p className={styles.packetMeta}>
-                    {p.subjectKind} · {p.source} ·{" "}
-                    {p.usableForScamSale ? "usable" : "locked"} · no TTL
-                  </p>
+          ) : null}
+          {packetsPhase === "ready" && data
+            ? data.packets.map((p) => (
+                <div key={p.id} className={styles.packetRow}>
+                  <div className={styles.packetInfo}>
+                    <p className={styles.packetTitle}>
+                      {p.subjectLabel} · ×{p.qty}
+                    </p>
+                    <p className={styles.packetMeta}>
+                      {p.subjectKind} · {p.source} ·{" "}
+                      {p.usableForScamSale ? "usable" : "locked"} · no TTL
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={busy || !p.usableForScamSale}
+                    aria-busy={busy}
+                    onClick={() => void onSell(p.id)}
+                  >
+                    <BusyLabel
+                      busy={busy}
+                      idle={`Sell NPC · ${p.npcSaleQuote}`}
+                      pending="Selling…"
+                    />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  disabled={busy || !p.usableForScamSale}
-                  onClick={() => void onSell(p.id)}
-                >
-                  Sell NPC · {p.npcSaleQuote}
-                </button>
-              </div>
-            ))
-          )}
+              ))
+            : null}
         </section>
 
         <p className={styles.note}>

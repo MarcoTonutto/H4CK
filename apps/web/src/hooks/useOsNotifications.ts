@@ -18,6 +18,9 @@ export function useOsNotifications(enabled: boolean) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [banner, setBanner] = useState<OsNotification | null>(null);
   const [trayOpen, setTrayOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const [markAllBusy, setMarkAllBusy] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerQueue = useRef<OsNotification[]>([]);
@@ -30,6 +33,7 @@ export function useOsNotifications(enabled: boolean) {
     const res = await fetchNotifications();
     setItems(res.notifications);
     setUnreadCount(res.unreadCount);
+    setSettled(true);
     return res;
   }, []);
 
@@ -110,6 +114,9 @@ export function useOsNotifications(enabled: boolean) {
       setUnreadCount(0);
       setBanner(null);
       setTrayOpen(false);
+      setLoading(false);
+      setSettled(false);
+      setMarkAllBusy(false);
       bannerQueue.current = [];
       toastedIds.current.clear();
       clearBannerTimer();
@@ -125,8 +132,16 @@ export function useOsNotifications(enabled: boolean) {
     disposed.current = false;
     reconnectAttempt.current = 0;
 
+    let cancelled = false;
+    setLoading(true);
     // Tray/badge from REST; toasts come from WS catch-up / live push.
-    void reload().catch(() => undefined);
+    void reload()
+      .catch(() => {
+        if (!cancelled) setSettled(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     function scheduleReconnect() {
       if (disposed.current) return;
@@ -165,6 +180,7 @@ export function useOsNotifications(enabled: boolean) {
           setItems((prev) =>
             [n, ...prev.filter((x) => x.id !== n.id)].slice(0, 40),
           );
+          setSettled(true);
           enqueueBanners([n], { live: true });
         }
 
@@ -197,6 +213,7 @@ export function useOsNotifications(enabled: boolean) {
     }, 25_000);
 
     return () => {
+      cancelled = true;
       disposed.current = true;
       clearInterval(ping);
       clearBannerTimer();
@@ -237,6 +254,8 @@ export function useOsNotifications(enabled: boolean) {
   }, []);
 
   const markAllRead = useCallback(async () => {
+    if (markAllBusy) return;
+    setMarkAllBusy(true);
     try {
       await markAllNotificationsRead();
       setItems((prev) =>
@@ -250,8 +269,10 @@ export function useOsNotifications(enabled: boolean) {
       setBanner(null);
     } catch {
       /* ignore */
+    } finally {
+      setMarkAllBusy(false);
     }
-  }, [clearBannerTimer]);
+  }, [clearBannerTimer, markAllBusy]);
 
   return {
     items,
@@ -263,5 +284,8 @@ export function useOsNotifications(enabled: boolean) {
     markRead,
     markAllRead,
     reload,
+    loading,
+    settled,
+    markAllBusy,
   };
 }
