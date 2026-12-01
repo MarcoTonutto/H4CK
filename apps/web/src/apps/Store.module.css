@@ -105,13 +105,13 @@
 .carouselArrow {
   position: absolute;
   top: 50%;
-  z-index: 3;
+  z-index: 5;
   transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border: none;
   border-radius: 999px;
-  background: rgb(255 255 255 / 94%);
+  background: rgb(255 255 255 / 96%);
   color: #1d1d1f;
   font-size: 1.35rem;
   line-height: 1;
@@ -120,14 +120,16 @@
   display: grid;
   place-items: center;
   padding: 0 0 2px;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .carouselArrow[data-dir="prev"] {
-  left: 10px;
+  left: 12px;
 }
 
 .carouselArrow[data-dir="next"] {
-  right: 10px;
+  right: 12px;
 }
 
 .carouselArrow:hover {
@@ -392,9 +394,17 @@
 }
 
 .sectionLink {
+  border: none;
+  background: transparent;
   color: var(--store-blue);
   font-size: 0.95rem;
   font-weight: 400;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sectionLink:hover {
+  text-decoration: underline;
 }
 
 .list {
