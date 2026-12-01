@@ -26,6 +26,7 @@ import type {
   UserFacesMeResponse,
   UserFacesProfile,
   WorkStatusResponse,
+  GamberoOnboardingStatus,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -233,6 +234,12 @@ export function buyDataHook(body?: {
 
 export function fetchUserFacesMe(): Promise<UserFacesMeResponse> {
   return request<UserFacesMeResponse>("/api/userfaces/me");
+}
+
+export function fetchGamberoOnboarding(): Promise<{
+  onboarding: GamberoOnboardingStatus | null;
+}> {
+  return request("/api/gambero/onboarding");
 }
 
 export function upsertUserFacesProfile(

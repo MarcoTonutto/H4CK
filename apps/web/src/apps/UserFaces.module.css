@@ -335,6 +335,14 @@
   color: var(--uf-danger);
 }
 
+.menuHint {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  color: var(--uf-muted);
+  line-height: 1.35;
+}
+
 .menuIconInline {
   display: inline-flex;
   color: var(--uf-muted);
@@ -675,6 +683,18 @@
 .chatRow:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 20px rgb(21 32 51 / 7%);
+}
+
+.chatRowGambero {
+  border-color: #b9c4a8;
+  background:
+    linear-gradient(135deg, rgb(232 240 220 / 55%) 0%, transparent 48%),
+    var(--uf-surface);
+}
+
+.listAvatarGambero {
+  background: #2f3b2a;
+  color: #d7e6c4;
 }
 
 .resultItem {

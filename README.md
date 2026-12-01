@@ -65,10 +65,11 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 9. **Memory full** blocks Steal data / new Backup / buy data / Start AI
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
 11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets · newbie shield (&lt;50 data / 30 play days) · no Disinformation
-12. **OS shell** wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket stub, Work, MoneyBank; home shows installed apps only
-13. This README
+12. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login)
+13. **OS shell** wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket stub, Work, MoneyBank; home shows installed apps only
+14. This README
 
-Next slices follow architecture §10 (Gambero → BigBlackMarket full → police/hardening → …).
+Next slices follow architecture §10 (BigBlackMarket full → police/hardening → …).
 
 ### Verify H4CK (manual)
 
@@ -86,8 +87,16 @@ Next slices follow architecture §10 (Gambero → BigBlackMarket full → police
 - Hack duration uses ServerHub constants (~8h / ÷~3 with first server); SE job ×0.97; Network Tech +2% success.
 - Scam %: 5% no server / 10% first server; floor **500** (or entire balance if &lt;500).
 - Steal qty = world `data_stock` (NPC) or a small derived amount (player); never reduces victim stock.
-- `usable_for_scam_sale` ready for future crawler **change**; Gambero `mission_id` / `gamberoMissionTargetId` hooks reserved.
+- `usable_for_scam_sale` ready for future crawler **change**; Gambero fills `gamberoMissionTargetId` during the onboarding mission step.
 - Dev-only `POST /api/h4ck/dev/force-complete` for smoke/UI (404 in production).
+
+### Verify Gambero (manual)
+
+1. Register → open **UserFaces** → claim nick. Gambero DMs you (`onb.work.01`).
+2. Install **WorkWorkWork**, take any job → Gambero nudges **Store → H4CK**.
+3. Install **H4CK** → follow Steal on **CivicNet Domo**, then Scam, then mission target.
+4. Re-login: onboarding step stays where you left it (no reset).
+5. Smoke: `npm run test:smoke` (includes `gambero`).
 
 ## API (this slice)
 
@@ -120,6 +129,7 @@ Next slices follow architecture §10 (Gambero → BigBlackMarket full → police
 | `POST/DELETE` | `/api/userfaces/mute` | Mute / unmute by nick |
 | `POST/DELETE` | `/api/userfaces/block` | Block / unblock by nick |
 | `POST` | `/api/userfaces/report` | `{ nick, reason, note?, messageId? }` |
+| `GET` | `/api/gambero/onboarding` | Persisted Gambero step + message keys sent |
 | `WS` | `/ws` | Session cookie auth; `chat.send` / `chat.message` |
 
 ## Scripts
@@ -130,10 +140,10 @@ Next slices follow architecture §10 (Gambero → BigBlackMarket full → police
 | `npm run dev:apps` | API + web only (infra already up) |
 | `npm run dev:web` | Vite PWA client |
 | `npm run dev:server` | Fastify API (tsx watch) |
-| `npm run db:migrate` | Apply SQL migrations (`001`…`005`, …) |
+| `npm run db:migrate` | Apply SQL migrations (`001`…`007`) |
 | `npm run typecheck` | Typecheck all workspaces |
 | `npm run build` | Build workspaces |
-| `npm run test:smoke` | Work/Money + Store/ServerHub + UserFaces + H4CK smokes |
+| `npm run test:smoke` | Work/Money + Store/ServerHub + UserFaces + H4CK + notifications + Gambero |
 
 ## Environment
 

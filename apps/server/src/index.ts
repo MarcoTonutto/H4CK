@@ -16,6 +16,8 @@ import { memoryRoutes } from "./routes/memory.js";
 import { userFacesRoutes } from "./routes/userfaces.js";
 import { h4ckRoutes } from "./routes/h4ck.js";
 import { notificationRoutes } from "./routes/notifications.js";
+import { gamberoRoutes } from "./routes/gambero.js";
+import { ensureGamberoSeeded } from "./gambero/service.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
 import { startHackTick } from "./worker/hackTick.js";
 
@@ -46,6 +48,7 @@ async function main() {
   await app.register(userFacesRoutes);
   await app.register(h4ckRoutes);
   await app.register(notificationRoutes);
+  await app.register(gamberoRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {
@@ -62,6 +65,13 @@ async function main() {
   } catch (err) {
     app.log.error({ err }, "Postgres connection failed");
     throw err;
+  }
+
+  try {
+    await ensureGamberoSeeded();
+    app.log.info("Gambero system NPC ready");
+  } catch (err) {
+    app.log.warn({ err }, "Gambero seed skipped — run migrations");
   }
 
   const salaryTimer = startSalaryTick(app.log);

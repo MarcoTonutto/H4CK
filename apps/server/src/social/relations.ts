@@ -1,6 +1,7 @@
 import type { ReportReason } from "@h4ck/shared";
 import { REPORT_REASONS } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
+import { isGamberoNick } from "../gambero/service.js";
 import { SocialError } from "./errors.js";
 import { requireProfileByNick } from "./profile.js";
 
@@ -70,6 +71,13 @@ export async function muteNick(
   accountId: string,
   nick: string,
 ): Promise<void> {
+  if (isGamberoNick(nick)) {
+    throw new SocialError(
+      "You can’t mute Gambero. Weird, I know.",
+      403,
+      "GAMBERO_PROTECTED",
+    );
+  }
   const target = await requireProfileByNick(nick);
   if (target.accountId === accountId) {
     throw new SocialError("Cannot mute yourself", 400, "SELF_MUTE");
@@ -98,6 +106,13 @@ export async function blockNick(
   accountId: string,
   nick: string,
 ): Promise<void> {
+  if (isGamberoNick(nick)) {
+    throw new SocialError(
+      "You can’t block Gambero. He’s already in your walls.",
+      403,
+      "GAMBERO_PROTECTED",
+    );
+  }
   const target = await requireProfileByNick(nick);
   if (target.accountId === accountId) {
     throw new SocialError("Cannot block yourself", 400, "SELF_BLOCK");

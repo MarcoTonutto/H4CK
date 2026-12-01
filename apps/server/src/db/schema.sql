@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–006)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–007)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -261,6 +261,25 @@ CREATE INDEX IF NOT EXISTS os_notifications_account_created_idx
 CREATE INDEX IF NOT EXISTS os_notifications_account_unread_idx
   ON os_notifications (account_id)
   WHERE read_at IS NULL;
+
+-- Gambero onboarding progress (system NPC seeded in migration 007)
+CREATE TABLE IF NOT EXISTS gambero_onboarding (
+  account_id          UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  step                TEXT NOT NULL DEFAULT 'work'
+    CHECK (step IN (
+      'work', 'hack_app', 'steal', 'scam', 'mission',
+      'server', 'backup', 'police', 'done'
+    )),
+  messages_sent       JSONB NOT NULL DEFAULT '[]'::jsonb,
+  mission_target_id   TEXT,
+  started_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at        TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS gambero_onboarding_step_idx
+  ON gambero_onboarding (step)
+  WHERE completed_at IS NULL;
 
 -- Schema migrations bookkeeping
 CREATE TABLE IF NOT EXISTS schema_migrations (

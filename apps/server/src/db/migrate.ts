@@ -36,6 +36,7 @@ function migrationFile(name: string): string {
  * 004 adds UserFaces nick/profile/chat + mute/block/report.
  * 005 adds H4CK packets, hack jobs, world targets.
  * 006 adds OS notification log.
+ * 007 adds Gambero system NPC + onboarding progress + early targets.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -103,6 +104,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "006_notifications",
     resolveSql: () => migrationFile("006_notifications.sql"),
+  },
+  {
+    id: "007_gambero",
+    resolveSql: () => migrationFile("007_gambero.sql"),
   },
 ];
 
