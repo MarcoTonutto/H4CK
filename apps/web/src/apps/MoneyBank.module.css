@@ -193,7 +193,7 @@
 
 @media (min-width: 900px) {
   .shell {
-    inset: 24px 24px 96px;
+    inset: 0 24px 96px;
     border-radius: 12px;
     border: 1px solid #b7c5d4;
     max-width: 640px;
