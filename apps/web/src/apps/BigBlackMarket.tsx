@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import type { MarketListing, MarketStatusResponse } from "@h4ck/shared";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type {
+  MarketListing,
+  MarketPacketOption,
+  MarketStatusResponse,
+} from "@h4ck/shared";
 import {
   buyMarketListing,
   cancelMarketListing,
@@ -25,6 +29,103 @@ function formatExpiry(iso: string): string {
   if (hours < 48) return `${hours}h left`;
   const days = Math.ceil(hours / 24);
   return `${days}d left`;
+}
+
+function packetLabel(
+  p: Pick<MarketPacketOption, "subjectLabel" | "qty" | "subjectKind">,
+): string {
+  return `${p.subjectLabel} · ×${p.qty} · ${p.subjectKind}`;
+}
+
+/** Themed packet picker — native <select> clashes with BBM chrome. */
+function PacketPicker({
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  options: MarketPacketOption[];
+  value: string;
+  onChange: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const selected = options.find((p) => p.id === value) ?? options[0] ?? null;
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!wrapRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className={styles.picker} ref={wrapRef}>
+      <button
+        type="button"
+        className={styles.pickerTrigger}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        disabled={disabled || options.length === 0}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className={styles.pickerValue}>
+          {selected ? packetLabel(selected) : "Select a packet"}
+        </span>
+        <span className={styles.pickerChevron} aria-hidden="true">
+          {open ? "▴" : "▾"}
+        </span>
+      </button>
+      {open ? (
+        <ul
+          id={listId}
+          className={styles.pickerMenu}
+          role="listbox"
+          aria-label="Listable packets"
+        >
+          {options.map((p) => {
+            const active = p.id === (selected?.id ?? "");
+            return (
+              <li key={p.id} role="presentation">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  className={styles.pickerOption}
+                  data-active={active ? "true" : "false"}
+                  onClick={() => {
+                    onChange(p.id);
+                    setOpen(false);
+                  }}
+                >
+                  <span className={styles.pickerOptionTitle}>
+                    {p.subjectLabel}
+                  </span>
+                  <span className={styles.pickerOptionMeta}>
+                    ×{p.qty} · {p.subjectKind}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
 }
 
 export function BigBlackMarketApp({ onClose }: Props) {
@@ -138,7 +239,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
         </button>
         <div>
           <p className={styles.brand}>BigBlackMarket</p>
-          <p className={styles.tagline}>Peer data exchange</p>
+          <p className={styles.tagline}>Unlisted data desk</p>
         </div>
       </header>
 
@@ -269,20 +370,15 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   </p>
                 ) : (
                   <>
-                    <label className={styles.label}>
-                      Packet
-                      <select
-                        className={styles.select}
+                    <div className={styles.label}>
+                      <span id="bbm-packet-label">Packet</span>
+                      <PacketPicker
+                        options={listable}
                         value={packetId}
-                        onChange={(e) => setPacketId(e.target.value)}
-                      >
-                        {listable.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.subjectLabel} · ×{p.qty} · {p.subjectKind}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        onChange={setPacketId}
+                        disabled={busy !== null}
+                      />
+                    </div>
                     <label className={styles.label}>
                       Price
                       <input
