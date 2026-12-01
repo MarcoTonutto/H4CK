@@ -22,37 +22,10 @@
   width: 56px;
   height: 56px;
   border-radius: 14px;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 0.95rem;
-  letter-spacing: 0.02em;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%);
-}
-
-.icon[data-app="userfaces"] .glyph {
-  background: linear-gradient(145deg, #3d8bfd, #1b4fbf);
-}
-.icon[data-app="store"] .glyph {
-  background: linear-gradient(145deg, #6ec6ff, #2a7ab8);
-}
-.icon[data-app="moneybank"] .glyph {
-  background: linear-gradient(145deg, #1f6b5a, #0d3d34);
-}
-.icon[data-app="workworkwork"] .glyph {
-  background: linear-gradient(145deg, #9aa3ad, #5c6670);
-}
-.icon[data-app="h4ck"] .glyph {
-  background: linear-gradient(145deg, #163526, #0a1a12);
-  color: #5dff9a;
-  font-family: var(--os-mono);
-}
-.icon[data-app="serverhub"] .glyph {
-  background: linear-gradient(145deg, #6b7280, #374151);
-}
-.icon[data-app="bigblackmarket"] .glyph {
-  background: linear-gradient(145deg, #4a2c1a, #1a100c);
-  color: #e8c49a;
+  display: block;
+  object-fit: cover;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 28%);
+  background: transparent;
 }
 
 .name {
