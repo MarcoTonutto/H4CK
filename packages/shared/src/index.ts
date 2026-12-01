@@ -675,4 +675,10 @@ export type WsServerMessage =
   | { type: "chat.message"; message: ChatMessage }
   | { type: "chat.sent"; message: ChatMessage }
   | { type: "notification"; notification: OsNotification }
-  | { type: "notifications.unread"; unreadCount: number };
+  | { type: "notifications.unread"; unreadCount: number }
+  /** Missed notifications while offline / disconnected (newest first). */
+  | {
+      type: "notifications.catchup";
+      notifications: OsNotification[];
+      unreadCount: number;
+    };

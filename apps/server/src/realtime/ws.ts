@@ -6,7 +6,10 @@ import { COOKIE_NAME } from "../auth/session.js";
 import { getGlobalClock } from "../clock.js";
 import { SocialError } from "../social/errors.js";
 import { sendMessage } from "../social/chat.js";
-import { notifyChatMessage } from "../notifications/service.js";
+import {
+  listUnreadCatchup,
+  notifyChatMessage,
+} from "../notifications/service.js";
 import { registerSocket, sendToAccount, unregisterSocket } from "./hub.js";
 
 function parseCookieHeader(header: string | undefined): Record<string, string> {
@@ -42,6 +45,19 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
         accountId: string;
       }),
     );
+
+    try {
+      const catchup = await listUnreadCatchup(user.id, 5);
+      socket.send(
+        JSON.stringify({
+          type: "notifications.catchup",
+          notifications: catchup.notifications,
+          unreadCount: catchup.unreadCount,
+        }),
+      );
+    } catch {
+      /* catch-up must not drop the socket */
+    }
 
     socket.on("message", async (raw: Buffer | ArrayBuffer | Buffer[]) => {
       let parsed: WsClientMessage;
