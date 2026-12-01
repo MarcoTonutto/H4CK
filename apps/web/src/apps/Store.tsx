@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { StoreCatalogId, StoreStatusResponse } from "@h4ck/shared";
 import { fetchStore, installApp } from "../api/client";
 import { BusyLabel, Skeleton } from "../components/Loading";
-import { appIconSrc } from "../lib/appIcons";
+import {
+  appIconSrc,
+  getAppIconCacheVersion,
+  subscribeAppIconCache,
+} from "../lib/appIcons";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Store.module.css";
 
@@ -75,6 +85,11 @@ function CatalogIcon({
   id: StoreCatalogId;
   className: string;
 }) {
+  useSyncExternalStore(
+    subscribeAppIconCache,
+    getAppIconCacheVersion,
+    getAppIconCacheVersion,
+  );
   return (
     <img
       className={className}
@@ -85,6 +100,7 @@ function CatalogIcon({
       data-app={id}
       aria-hidden="true"
       decoding="async"
+      loading="eager"
       draggable={false}
     />
   );
@@ -429,16 +445,9 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                       <p className={styles.featureCopy}>{slide.copy}</p>
                       {item ? (
                         <div className={styles.featureCtaRow}>
-                          <img
+                          <CatalogIcon
+                            id={item.listing.id}
                             className={styles.miniIcon}
-                            src={appIconSrc(item.listing.id)}
-                            alt=""
-                            width={128}
-                            height={128}
-                            data-paid={paid ? "true" : "false"}
-                            aria-hidden="true"
-                            decoding="async"
-                            draggable={false}
                           />
                           <div className={styles.miniMeta}>
                             <span className={styles.miniName}>
