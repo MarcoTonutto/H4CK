@@ -6,6 +6,7 @@ import styles from "./Store.module.css";
 interface Props {
   onClose: () => void;
   onInstalled?: () => void;
+  onOpenApp?: (appId: StoreCatalogId) => void;
 }
 
 type FeaturedTheme = "midnight" | "ocean" | "ember" | "mint" | "violet";
@@ -68,7 +69,7 @@ function glyphFor(name: string): string {
 
 type StoreScreen = "home" | "see-all-free" | "see-all-paid";
 
-export function StoreApp({ onClose, onInstalled }: Props) {
+export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   const [data, setData] = useState<StoreStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(
@@ -299,7 +300,13 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                     </div>
                     <div className={styles.rowAction}>
                       {item.installed ? (
-                        <span className={styles.installed}>OPEN</span>
+                        <button
+                          type="button"
+                          className={styles.installed}
+                          onClick={() => onOpenApp?.(item.listing.id)}
+                        >
+                          OPEN
+                        </button>
                       ) : (
                         <button
                           type="button"
@@ -401,7 +408,13 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                             </span>
                           </div>
                           {item.installed ? (
-                            <span className={styles.installed}>OPEN</span>
+                            <button
+                              type="button"
+                              className={styles.installed}
+                              onClick={() => onOpenApp?.(item.listing.id)}
+                            >
+                              OPEN
+                            </button>
                           ) : (
                             <button
                               type="button"
@@ -503,7 +516,13 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                 </div>
                 <div className={styles.rowAction}>
                   {item.installed ? (
-                    <span className={styles.installed}>OPEN</span>
+                    <button
+                      type="button"
+                      className={styles.installed}
+                      onClick={() => onOpenApp?.(item.listing.id)}
+                    >
+                      OPEN
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -559,7 +578,13 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                 </div>
                 <div className={styles.rowAction}>
                   {item.installed ? (
-                    <span className={styles.installed}>OPEN</span>
+                    <button
+                      type="button"
+                      className={styles.installed}
+                      onClick={() => onOpenApp?.(item.listing.id)}
+                    >
+                      OPEN
+                    </button>
                   ) : (
                     <button
                       type="button"
