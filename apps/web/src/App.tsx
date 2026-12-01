@@ -102,7 +102,12 @@ export function App() {
   return (
     <div className={styles.os}>
       <div className={styles.wallpaper} aria-hidden="true" />
-      <StatusBar clockLabel={display} clockSynced={synced} />
+      <StatusBar
+        clockLabel={display}
+        clockSynced={synced}
+        user={user}
+        onLogout={() => void handleLogout()}
+      />
 
       <div className={styles.stage}>
         {!bootstrapped ? (
@@ -111,16 +116,6 @@ export function App() {
           <AuthPanel onAuthed={(u) => void handleAuthed(u)} />
         ) : (
           <>
-            <div className={styles.session}>
-              <span className={styles.email}>{user.email}</span>
-              <button
-                type="button"
-                className={styles.logout}
-                onClick={() => void handleLogout()}
-              >
-                Log out
-              </button>
-            </div>
             {openApp ? (
               renderOpenApp()
             ) : (
