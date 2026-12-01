@@ -29,11 +29,95 @@ interface Props {
   onClose: () => void;
 }
 
-type Tab = "chats" | "profile" | "find";
+/** Icon-driven screens — no tabs */
+type Screen = "home" | "search" | "inbox" | "thread" | "profile";
+
+function IconSearch({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  );
+}
+
+function IconChat({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 6.5A3.5 3.5 0 0 1 7.5 3h9A3.5 3.5 0 0 1 20 6.5v6A3.5 3.5 0 0 1 16.5 16H10l-4.2 3.2c-.7.5-1.8 0-1.8-.9V6.5Z" />
+      <path d="M8 8.5h8M8 12h5" />
+    </svg>
+  );
+}
+
+function IconHome({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9.5V21h14V9.5" />
+    </svg>
+  );
+}
+
+function IconMore({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      aria-hidden="true"
+      fill="currentColor"
+    >
+      <circle cx="5" cy="12" r="1.75" />
+      <circle cx="12" cy="12" r="1.75" />
+      <circle cx="19" cy="12" r="1.75" />
+    </svg>
+  );
+}
+
+function avatarLetter(nick: string): string {
+  return (nick.trim()[0] ?? "?").toUpperCase();
+}
 
 export function UserFacesApp({ onClose }: Props) {
   const [me, setMe] = useState<UserFacesMeResponse | null>(null);
-  const [tab, setTab] = useState<Tab>("chats");
+  const [screen, setScreen] = useState<Screen>("home");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [threadMenuOpen, setThreadMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [nickDraft, setNickDraft] = useState("");
@@ -50,11 +134,13 @@ export function UserFacesApp({ onClose }: Props) {
   >([]);
   const [reportReason, setReportReason] = useState<ReportReason>("spam");
   const [reportNote, setReportNote] = useState("");
+  const [showReport, setShowReport] = useState(false);
   const [wsState, setWsState] = useState<"off" | "on" | "err">("off");
   const [flash, setFlash] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   const reloadMe = useCallback(async () => {
     const status = await fetchUserFacesMe();
@@ -136,6 +222,55 @@ export function UserFacesApp({ onClose }: Props) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!flash) return;
+    const t = window.setTimeout(() => setFlash(null), 2800);
+    return () => window.clearTimeout(t);
+  }, [flash]);
+
+  function goHome() {
+    setScreen("home");
+    setActive(null);
+    setMenuOpen(false);
+    setThreadMenuOpen(false);
+    setShowReport(false);
+  }
+
+  function goSearch() {
+    setScreen("search");
+    setActive(null);
+    setMenuOpen(false);
+    setThreadMenuOpen(false);
+    setShowReport(false);
+  }
+
+  function goInbox() {
+    setScreen("inbox");
+    setActive(null);
+    setMenuOpen(false);
+    setThreadMenuOpen(false);
+    setShowReport(false);
+  }
+
+  function goProfile() {
+    setScreen("profile");
+    setActive(null);
+    setMenuOpen(false);
+    setThreadMenuOpen(false);
+    setShowReport(false);
+  }
+
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -144,7 +279,7 @@ export function UserFacesApp({ onClose }: Props) {
       await upsertUserFacesProfile({ nick: nickDraft, bio: bioDraft });
       await reloadMe();
       setFlash("Profile saved");
-      setTab("chats");
+      setScreen("home");
       await reloadConversations().catch(() => undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -155,6 +290,9 @@ export function UserFacesApp({ onClose }: Props) {
 
   async function openThread(conv: ChatConversationSummary) {
     setActive(conv);
+    setScreen("thread");
+    setThreadMenuOpen(false);
+    setShowReport(false);
     setError(null);
     try {
       const res = await fetchUserFacesMessages(conv.id);
@@ -170,7 +308,6 @@ export function UserFacesApp({ onClose }: Props) {
     try {
       const { conversation } = await openConversation(nick);
       await reloadConversations();
-      setTab("chats");
       await openThread(conversation);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open chat");
@@ -229,8 +366,10 @@ export function UserFacesApp({ onClose }: Props) {
     try {
       await muteNick(active.peerNick);
       setFlash(`Muted @${active.peerNick}`);
+      setThreadMenuOpen(false);
       await reloadMe();
       await reloadConversations();
+      setActive((prev) => (prev ? { ...prev, muted: true } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Mute failed");
     }
@@ -241,10 +380,12 @@ export function UserFacesApp({ onClose }: Props) {
     try {
       await unmuteNick(active.peerNick);
       setFlash(`Unmuted @${active.peerNick}`);
+      setThreadMenuOpen(false);
       await reloadMe();
       const msgs = await fetchUserFacesMessages(active.id);
       setMessages(msgs.messages);
       await reloadConversations();
+      setActive((prev) => (prev ? { ...prev, muted: false } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unmute failed");
     }
@@ -255,8 +396,11 @@ export function UserFacesApp({ onClose }: Props) {
     try {
       await blockNick(active.peerNick);
       setFlash(`Blocked @${active.peerNick}`);
+      setThreadMenuOpen(false);
+      setShowReport(false);
       setActive(null);
       setMessages([]);
+      setScreen("inbox");
       await reloadMe();
       await reloadConversations();
     } catch (err) {
@@ -285,12 +429,15 @@ export function UserFacesApp({ onClose }: Props) {
       });
       setFlash("Report submitted — thanks");
       setReportNote("");
+      setShowReport(false);
+      setThreadMenuOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Report failed");
     }
   }
 
   const needsNick = me !== null && me.profile === null;
+  const nick = me?.profile?.nick ?? "";
 
   return (
     <div
@@ -299,27 +446,156 @@ export function UserFacesApp({ onClose }: Props) {
       role="dialog"
       aria-modal="true"
     >
-      <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={onClose}>
-          ← Home
-        </button>
-        <div className={styles.brandBlock}>
-          <p className={styles.brand}>UserFaces</p>
-          <p className={styles.tagline}>
-            Profiles &amp; chat · live
-            {wsState === "on" ? " · connected" : ""}
-          </p>
-        </div>
-        {me?.profile ? (
-          <div className={styles.meChip} title={me.profile.bio || undefined}>
-            @{me.profile.nick}
+      <header className={styles.topBar}>
+        {screen === "thread" ? (
+          <button
+            type="button"
+            className={styles.iconBtn}
+            aria-label="Back to inbox"
+            onClick={goInbox}
+          >
+            ←
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={styles.iconBtn}
+            aria-label="Close UserFaces"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        )}
+
+        {screen === "thread" && active ? (
+          <div className={styles.threadTitle}>
+            <span className={styles.peerAvatar} aria-hidden="true">
+              {avatarLetter(active.peerNick)}
+            </span>
+            <strong>@{active.peerNick}</strong>
           </div>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            className={styles.wordmark}
+            onClick={goHome}
+            aria-label="UserFaces home"
+          >
+            User<span className={styles.wordmarkMark}>Faces</span>
+          </button>
+        )}
+
+        <div className={styles.topActions}>
+          {screen !== "thread" ? (
+            <>
+              <button
+                type="button"
+                className={styles.iconBtn}
+                aria-label="Search"
+                aria-pressed={screen === "search"}
+                data-active={screen === "search" ? "true" : "false"}
+                onClick={goSearch}
+              >
+                <IconSearch />
+              </button>
+              <button
+                type="button"
+                className={styles.iconBtn}
+                aria-label="Messages"
+                aria-pressed={screen === "inbox"}
+                data-active={screen === "inbox" ? "true" : "false"}
+                onClick={goInbox}
+              >
+                <IconChat />
+                {conversations.length > 0 ? (
+                  <span className={styles.badgeDot} aria-hidden="true" />
+                ) : null}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className={styles.iconBtn}
+              aria-label="Conversation options"
+              aria-expanded={threadMenuOpen}
+              onClick={() => {
+                setThreadMenuOpen((v) => !v);
+                setShowReport(false);
+              }}
+            >
+              <IconMore />
+            </button>
+          )}
+
+          {me?.profile && screen !== "thread" ? (
+            <div className={styles.avatarWrap} ref={menuRef}>
+              <button
+                type="button"
+                className={styles.avatarBtn}
+                aria-label="Profile menu"
+                aria-expanded={menuOpen}
+                aria-pressed={screen === "profile"}
+                data-active={screen === "profile" || menuOpen ? "true" : "false"}
+                onClick={() => setMenuOpen((v) => !v)}
+                title={`@${nick}`}
+              >
+                <span className={styles.avatarRing}>
+                  <span className={styles.avatarFace}>{avatarLetter(nick)}</span>
+                </span>
+              </button>
+              {menuOpen ? (
+                <div className={styles.menu} role="menu">
+                  <p className={styles.menuNick}>@{nick}</p>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.menuItem}
+                    onClick={goProfile}
+                  >
+                    Edit profile
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.menuItem}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      goHome();
+                    }}
+                  >
+                    <span className={styles.menuIconInline}>
+                      <IconHome />
+                    </span>
+                    Home
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.menuItem}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      goInbox();
+                    }}
+                  >
+                    Messages
+                  </button>
+                  <p className={styles.menuMeta}>
+                    {wsState === "on" ? "Live" : "Offline"} · fame{" "}
+                    {me.profile.fame}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </header>
 
       {needsNick ? (
         <main className={styles.main}>
           <section className={styles.claim}>
+            <div className={styles.claimMark} aria-hidden="true">
+              UF
+            </div>
             <h2 className={styles.claimTitle}>Pick your nick</h2>
             <p className={styles.claimCopy}>
               Unique on UserFaces. Letters, numbers, underscore — 3 to 24 chars.
@@ -355,175 +631,236 @@ export function UserFacesApp({ onClose }: Props) {
           </section>
         </main>
       ) : (
-        <>
-          <nav className={styles.tabs} aria-label="UserFaces sections">
-            {(
-              [
-                ["chats", "Chats"],
-                ["find", "Find"],
-                ["profile", "Profile"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={styles.tab}
-                data-active={tab === id ? "true" : "false"}
-                onClick={() => {
-                  setTab(id);
-                  setActive(null);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
+        <main className={styles.main}>
+          {flash ? (
+            <p className={styles.flash} role="status">
+              {flash}
+            </p>
+          ) : null}
+          {error ? <p className={styles.error}>{error}</p> : null}
 
-          <main className={styles.main}>
-            {flash ? (
-              <p className={styles.flash} role="status">
-                {flash}
-              </p>
-            ) : null}
-            {error ? <p className={styles.error}>{error}</p> : null}
-
-            {tab === "profile" && me?.profile ? (
-              <section className={styles.panel}>
-                <form
-                  className={styles.form}
-                  onSubmit={(e) => void onSaveProfile(e)}
-                >
-                  <label className={styles.label}>
-                    Nick
-                    <input
-                      className={styles.input}
-                      value={nickDraft}
-                      onChange={(e) => setNickDraft(e.target.value)}
-                      maxLength={24}
-                      required
-                    />
-                  </label>
-                  <label className={styles.label}>
-                    Bio
-                    <textarea
-                      className={styles.textarea}
-                      value={bioDraft}
-                      onChange={(e) => setBioDraft(e.target.value)}
-                      maxLength={160}
-                      rows={3}
-                    />
-                  </label>
-                  <p className={styles.meta}>
-                    Fame {me.profile.fame} · feed coming later
-                  </p>
-                  <button
-                    type="submit"
-                    className={styles.primary}
-                    disabled={busy}
-                  >
-                    Save profile
-                  </button>
-                </form>
-
-                {(me.mutedNicks.length > 0 || me.blockedNicks.length > 0) && (
-                  <div className={styles.relations}>
-                    {me.mutedNicks.length > 0 ? (
-                      <div>
-                        <h3 className={styles.subhead}>Muted</h3>
-                        <ul className={styles.list}>
-                          {me.mutedNicks.map((n) => (
-                            <li key={n}>
-                              @{n}{" "}
-                              <button
-                                type="button"
-                                className={styles.linkish}
-                                onClick={() => void unmuteNick(n).then(reloadMe)}
-                              >
-                                Unmute
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
-                    {me.blockedNicks.length > 0 ? (
-                      <div>
-                        <h3 className={styles.subhead}>Blocked</h3>
-                        <ul className={styles.list}>
-                          {me.blockedNicks.map((n) => (
-                            <li key={n}>
-                              @{n}{" "}
-                              <button
-                                type="button"
-                                className={styles.linkish}
-                                onClick={() => void onUnblock(n)}
-                              >
-                                Unblock
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
+          {screen === "home" && me?.profile ? (
+            <section className={styles.home}>
+              <div className={styles.profileCard}>
+                <div className={styles.coverStrip} aria-hidden="true" />
+                <div className={styles.profileHero}>
+                  <span className={styles.heroAvatar} aria-hidden="true">
+                    {avatarLetter(me.profile.nick)}
+                  </span>
+                  <div className={styles.profileBody}>
+                    <h2 className={styles.profileNick}>@{me.profile.nick}</h2>
+                    <p className={styles.profileBio}>
+                      {me.profile.bio || "No bio yet"}
+                    </p>
+                    <p className={styles.meta}>Fame {me.profile.fame}</p>
                   </div>
-                )}
-              </section>
-            ) : null}
+                </div>
+                <div className={styles.profileActions}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={goProfile}
+                  >
+                    Edit profile
+                  </button>
+                </div>
+              </div>
 
-            {tab === "find" ? (
-              <section className={styles.panel}>
-                <form
-                  className={styles.searchRow}
-                  onSubmit={(e) => void onSearch(e)}
-                >
+              <div className={styles.feedEmpty}>
+                <div className={styles.feedGlyph} aria-hidden="true">
+                  UF
+                </div>
+                <h3 className={styles.feedTitle}>Posts coming soon</h3>
+                <p className={styles.feedCopy}>
+                  Alpha is profiles &amp; DMs. The feed lands later — tap search
+                  or messages above.
+                </p>
+                <div className={styles.feedHints}>
+                  <button
+                    type="button"
+                    className={styles.ghostIcon}
+                    onClick={goSearch}
+                    aria-label="Open search"
+                  >
+                    <IconSearch />
+                    <span>Find people</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.ghostIcon}
+                    onClick={goInbox}
+                    aria-label="Open messages"
+                  >
+                    <IconChat />
+                    <span>Messages</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {screen === "profile" && me?.profile ? (
+            <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Edit profile</h2>
+              <form
+                className={styles.form}
+                onSubmit={(e) => void onSaveProfile(e)}
+              >
+                <label className={styles.label}>
+                  Nick
                   <input
                     className={styles.input}
-                    placeholder="Search nick…"
+                    value={nickDraft}
+                    onChange={(e) => setNickDraft(e.target.value)}
+                    maxLength={24}
+                    required
+                  />
+                </label>
+                <label className={styles.label}>
+                  Bio
+                  <textarea
+                    className={styles.textarea}
+                    value={bioDraft}
+                    onChange={(e) => setBioDraft(e.target.value)}
+                    maxLength={160}
+                    rows={3}
+                  />
+                </label>
+                <p className={styles.meta}>
+                  Fame {me.profile.fame} · feed coming later
+                </p>
+                <button
+                  type="submit"
+                  className={styles.primary}
+                  disabled={busy}
+                >
+                  Save profile
+                </button>
+              </form>
+
+              {(me.mutedNicks.length > 0 || me.blockedNicks.length > 0) && (
+                <div className={styles.relations}>
+                  {me.mutedNicks.length > 0 ? (
+                    <div>
+                      <h3 className={styles.subhead}>Muted</h3>
+                      <ul className={styles.list}>
+                        {me.mutedNicks.map((n) => (
+                          <li key={n} className={styles.relationRow}>
+                            <span>@{n}</span>
+                            <button
+                              type="button"
+                              className={styles.linkish}
+                              onClick={() =>
+                                void unmuteNick(n).then(reloadMe)
+                              }
+                            >
+                              Unmute
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  {me.blockedNicks.length > 0 ? (
+                    <div>
+                      <h3 className={styles.subhead}>Blocked</h3>
+                      <ul className={styles.list}>
+                        {me.blockedNicks.map((n) => (
+                          <li key={n} className={styles.relationRow}>
+                            <span>@{n}</span>
+                            <button
+                              type="button"
+                              className={styles.linkish}
+                              onClick={() => void onUnblock(n)}
+                            >
+                              Unblock
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </section>
+          ) : null}
+
+          {screen === "search" ? (
+            <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Search</h2>
+              <form
+                className={styles.searchRow}
+                onSubmit={(e) => void onSearch(e)}
+              >
+                <div className={styles.searchField}>
+                  <IconSearch className={styles.searchGlyph} />
+                  <input
+                    className={styles.searchInput}
+                    placeholder="Search"
                     value={searchQ}
                     onChange={(e) => setSearchQ(e.target.value)}
+                    aria-label="Search nick"
                   />
-                  <button type="submit" className={styles.secondary} disabled={busy}>
-                    Search
-                  </button>
-                </form>
-                <ul className={styles.resultList}>
-                  {searchResults.map((r) => (
-                    <li key={r.nick} className={styles.resultItem}>
+                </div>
+                <button
+                  type="submit"
+                  className={styles.secondary}
+                  disabled={busy}
+                >
+                  Go
+                </button>
+              </form>
+              <ul className={styles.resultList}>
+                {searchResults.map((r) => (
+                  <li key={r.nick} className={styles.resultItem}>
+                    <div className={styles.resultLeft}>
+                      <span className={styles.listAvatar} aria-hidden="true">
+                        {avatarLetter(r.nick)}
+                      </span>
                       <div>
                         <strong>@{r.nick}</strong>
                         <p className={styles.resultBio}>
                           {r.bio || "No bio"} · fame {r.fame}
                         </p>
                       </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={busy || r.nick === me?.profile?.nick}
+                      onClick={() => void startChatWith(r.nick)}
+                    >
+                      Message
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {searchResults.length === 0 ? (
+                <p className={styles.empty}>Find people by nick.</p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {screen === "inbox" ? (
+            <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Messages</h2>
+              {conversations.length === 0 ? (
+                <p className={styles.empty}>
+                  No messages yet. Search for someone and say hi.
+                </p>
+              ) : (
+                <ul className={styles.chatList}>
+                  {conversations.map((c) => (
+                    <li key={c.id}>
                       <button
                         type="button"
-                        className={styles.secondary}
-                        disabled={busy || r.nick === me?.profile?.nick}
-                        onClick={() => void startChatWith(r.nick)}
+                        className={styles.chatRow}
+                        onClick={() => void openThread(c)}
                       >
-                        Message
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-
-            {tab === "chats" && !active ? (
-              <section className={styles.panel}>
-                {conversations.length === 0 ? (
-                  <p className={styles.empty}>
-                    No chats yet. Find a player and say hi.
-                  </p>
-                ) : (
-                  <ul className={styles.chatList}>
-                    {conversations.map((c) => (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          className={styles.chatRow}
-                          onClick={() => void openThread(c)}
-                        >
+                        <span className={styles.listAvatar} aria-hidden="true">
+                          {avatarLetter(c.peerNick)}
+                        </span>
+                        <span className={styles.chatText}>
                           <span className={styles.chatNick}>
                             @{c.peerNick}
                             {c.muted ? " · muted" : ""}
@@ -531,90 +868,102 @@ export function UserFacesApp({ onClose }: Props) {
                           <span className={styles.chatPreview}>
                             {c.lastMessage?.body ?? "No messages yet"}
                           </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ) : null}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
 
-            {tab === "chats" && active ? (
-              <section className={styles.thread}>
-                <div className={styles.threadHead}>
-                  <button
-                    type="button"
-                    className={styles.linkish}
-                    onClick={() => setActive(null)}
-                  >
-                    ← Chats
-                  </button>
-                  <strong>@{active.peerNick}</strong>
-                  <div className={styles.threadActions}>
-                    {active.muted ? (
-                      <button
-                        type="button"
-                        className={styles.chipBtn}
-                        onClick={() => void onUnmute()}
-                      >
-                        Unmute
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className={styles.chipBtn}
-                        onClick={() => void onMute()}
-                      >
-                        Mute
-                      </button>
-                    )}
+          {screen === "thread" && active ? (
+            <section className={styles.thread}>
+              {threadMenuOpen ? (
+                <div className={styles.threadMenu} role="menu">
+                  {active.muted ? (
                     <button
                       type="button"
-                      className={styles.chipBtn}
-                      onClick={() => void onBlock()}
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={() => void onUnmute()}
                     >
-                      Block
+                      Unmute
                     </button>
-                  </div>
-                </div>
-
-                <div className={styles.bubbles}>
-                  {messages.map((m) => {
-                    const mine = m.senderId === me?.profile?.accountId;
-                    return (
-                      <div
-                        key={m.id}
-                        className={styles.bubble}
-                        data-mine={mine ? "true" : "false"}
-                      >
-                        <p className={styles.bubbleBody}>{m.body}</p>
-                        <span className={styles.bubbleMeta}>
-                          {mine ? "You" : `@${m.senderNick}`}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  <div ref={bottomRef} />
-                </div>
-
-                <form
-                  className={styles.composer}
-                  onSubmit={(e) => void onSend(e)}
-                >
-                  <input
-                    className={styles.input}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Message…"
-                    maxLength={500}
-                  />
-                  <button type="submit" className={styles.primary}>
-                    Send
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={() => void onMute()}
+                    >
+                      Mute
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.menuItem}
+                    onClick={() => void onBlock()}
+                  >
+                    Block
                   </button>
-                </form>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.menuItemDanger}
+                    onClick={() => {
+                      setShowReport(true);
+                      setThreadMenuOpen(false);
+                    }}
+                  >
+                    Report…
+                  </button>
+                </div>
+              ) : null}
 
+              <div className={styles.bubbles}>
+                {messages.map((m) => {
+                  const mine = m.senderId === me?.profile?.accountId;
+                  return (
+                    <div
+                      key={m.id}
+                      className={styles.bubble}
+                      data-mine={mine ? "true" : "false"}
+                    >
+                      <p className={styles.bubbleBody}>{m.body}</p>
+                      <span className={styles.bubbleMeta}>
+                        {mine ? "You" : `@${m.senderNick}`}
+                      </span>
+                    </div>
+                  );
+                })}
+                <div ref={bottomRef} />
+              </div>
+
+              <form
+                className={styles.composer}
+                onSubmit={(e) => void onSend(e)}
+              >
+                <input
+                  className={styles.composerInput}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Message…"
+                  maxLength={500}
+                />
+                <button
+                  type="submit"
+                  className={styles.sendLink}
+                  disabled={!draft.trim()}
+                >
+                  Send
+                </button>
+              </form>
+
+              {showReport ? (
                 <div className={styles.reportBox}>
-                  <h3 className={styles.subhead}>Report</h3>
+                  <h3 className={styles.subhead}>Report @{active.peerNick}</h3>
                   <div className={styles.reportRow}>
                     <select
                       className={styles.select}
@@ -641,14 +990,21 @@ export function UserFacesApp({ onClose }: Props) {
                       className={styles.danger}
                       onClick={() => void onReport()}
                     >
-                      Report
+                      Submit report
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.linkish}
+                      onClick={() => setShowReport(false)}
+                    >
+                      Cancel
                     </button>
                   </div>
                 </div>
-              </section>
-            ) : null}
-          </main>
-        </>
+              ) : null}
+            </section>
+          ) : null}
+        </main>
       )}
     </div>
   );
