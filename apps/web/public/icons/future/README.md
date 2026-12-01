@@ -15,4 +15,4 @@ Do **not** invent gameplay for Casyno / Amarket / Lover here.
 | `amarket.png` | Amarket | No app yet |
 | `lover.png` | Lover | No app yet |
 
-Source sheet: `../source/app-icons-sheet.png`
+Source sheet: `../source/app-icons-sheet-v2.png` (also mirrored as `app-icons-sheet.png`)
