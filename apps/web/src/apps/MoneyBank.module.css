@@ -190,14 +190,3 @@
   padding: 10px 12px;
   margin-bottom: 14px;
 }
-
-@media (min-width: 900px) {
-  .shell {
-    inset: 0 24px 96px;
-    border-radius: 12px;
-    border: 1px solid #b7c5d4;
-    max-width: 640px;
-    margin: 0 auto;
-    box-shadow: 0 18px 40px rgb(11 42 74 / 18%);
-  }
-}
