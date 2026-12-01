@@ -55,21 +55,31 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 ## What’s in this slice
 
 1. **Monorepo** workspaces: `apps/web`, `apps/server`, `packages/shared`
-2. **Postgres** schema + migrations `001`–`005` + **Redis** client ready
+2. **Postgres** schema + migrations `001`–`008` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global clock** UTC at `GET /api/clock` (game midnight = `00:00 UTC`)
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
 6. **MoneyBank** — balance + ledger movements
-7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK, ServerHub); **UserFaces** preinstalled; **BigBlackMarket** paid gate **100000** (listings stub)
+7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK, ServerHub); **UserFaces** preinstalled; **BigBlackMarket** paid gate **100000**
 8. **ServerHub** — no server → cap **100**, ~**8h** placeholder; first server **1000** → cap **1000**, times ÷~**3**; **Backup** **10000** snapshot
 9. **Memory full** blocks Steal data / new Backup / buy data / Start AI
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
 11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets · newbie shield (&lt;50 data / 30 play days) · no Disinformation
 12. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login)
-13. **OS shell** wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket stub, Work, MoneyBank; home shows installed apps only
-14. This README
+13. **BigBlackMarket** — unlock **100000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
+14. **OS shell** wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket, Work, MoneyBank; home shows installed apps only
+15. This README
 
-Next slices follow architecture §10 (BigBlackMarket full → police/hardening → …).
+Next slices follow architecture §10 (police/hardening → …).
+
+### Verify BigBlackMarket (manual)
+
+1. Fund wallet ≥ **100000**, install **BigBlackMarket** from Store (icon appears on home).
+2. Own a data packet (Steal data in H4CK). Open BM → **Sell** → set free price → publish.
+3. Confirm packet still counts toward seller memory while listed; NPC sale refuses until cancel.
+4. Second account with BM + free memory → **Browse** → **Buy** → money moves; buyer gets `source=buy` packet; seller memory frees.
+5. Leave a listing 7 days (or set `expires_at` in DB) → disappears as expired; packet stays with seller.
+6. Smoke: `npm run test:smoke` (includes `market`).
 
 ### Verify H4CK (manual)
 
@@ -118,8 +128,10 @@ Next slices follow architecture §10 (BigBlackMarket full → police/hardening �
 | `POST` | `/api/h4ck/sell-npc` | `{ packetId }` — NPC buyer 200×qty |
 | `POST` | `/api/h4ck/start-ai` | Memory gate hook (AI Agents deferred) |
 | `POST` | `/api/h4ck/dev/force-complete` | Dev/smoke only |
-| `GET` | `/api/market` | BigBlackMarket stub listings |
-| `POST` | `/api/market/buy-data` | Buy-data memory gate (P2P deferred) |
+| `GET` | `/api/market` | BigBlackMarket status + active listings + listable packets |
+| `POST` | `/api/market/list` | `{ packetId, price }` — create 7-day listing (data stays in seller memory) |
+| `POST` | `/api/market/cancel` | `{ listingId }` — cancel own active listing |
+| `POST` | `/api/market/buy-data` | `{ listingId }` — P2P buy (memory + funds gates) |
 | `GET` | `/api/userfaces/me` | Own profile + muted/blocked nicks |
 | `PUT` | `/api/userfaces/me` | `{ nick, bio? }` claim/update |
 | `GET` | `/api/userfaces/search?q=` | Nick prefix search |

@@ -21,6 +21,7 @@ import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool, query } from "../db/pool.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
+import { isPacketListed } from "../economy/market.js";
 import {
   assertMemoryNotFull,
   lockMemoryRow,
@@ -875,6 +876,13 @@ export async function sellPacketToNpc(
       throw Object.assign(
         new Error("Packet cannot be sold (changed or already freed)"),
         { statusCode: 400 },
+      );
+    }
+
+    if (await isPacketListed(client, packet.id)) {
+      throw Object.assign(
+        new Error("Packet is listed on BigBlackMarket — cancel listing first"),
+        { statusCode: 409, code: "PACKET_LISTED" },
       );
     }
 
