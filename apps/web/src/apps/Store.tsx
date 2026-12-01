@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StoreCatalogId, StoreStatusResponse } from "@h4ck/shared";
 import { fetchStore, installApp } from "../api/client";
+import { BusyLabel, Skeleton } from "../components/Loading";
+import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Store.module.css";
 
 interface Props {
@@ -72,6 +74,7 @@ type StoreScreen = "home" | "see-all-free" | "see-all-paid";
 export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   const [data, setData] = useState<StoreStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -135,11 +138,16 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    reload().catch((err) => {
-      if (!cancelled) {
-        setError(err instanceof Error ? err.message : "Failed to load Store");
-      }
-    });
+    setLoading(true);
+    reload()
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load Store");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -197,6 +205,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   }
 
   async function onInstall(appId: string) {
+    if (isBusy(appId)) return;
     setBusyIds((prev) => {
       const next = new Set(prev);
       next.add(appId);
@@ -250,6 +259,12 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
 
   const freeItems = (data?.catalog ?? []).filter((item) => item.listing.free);
   const paidItems = (data?.catalog ?? []).filter((item) => !item.listing.free);
+  const catalogPhase = resolveLoadPhase({
+    loading,
+    error,
+    settled: data !== null,
+    isEmpty: data !== null && data.catalog.length === 0,
+  });
 
   if (screen === "see-all-free" || screen === "see-all-paid") {
     const paidView = screen === "see-all-paid";
@@ -269,64 +284,71 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
         <main className={styles.main}>
           {error ? <p className={styles.error}>{error}</p> : null}
           <section className={styles.shelf} aria-label={paidView ? "All paid" : "All free"}>
-            <ul className={styles.list}>
-              {items.map((item, index, arr) => {
-                const busy = isBusy(item.listing.id);
-                return (
-                  <li
-                    key={item.listing.id}
-                    className={styles.row}
-                    data-last={index === arr.length - 1 ? "true" : "false"}
-                    data-paid={paidView ? "true" : undefined}
-                  >
-                    <div
-                      className={styles.icon}
-                      data-app={item.listing.id}
-                      aria-hidden="true"
+            {catalogPhase === "loading" || catalogPhase === "idle" ? (
+              <Skeleton lines={5} tone="row" />
+            ) : null}
+            {catalogPhase === "ready" || catalogPhase === "empty" ? (
+              <ul className={styles.list}>
+                {items.map((item, index, arr) => {
+                  const busy = isBusy(item.listing.id);
+                  return (
+                    <li
+                      key={item.listing.id}
+                      className={styles.row}
+                      data-last={index === arr.length - 1 ? "true" : "false"}
+                      data-paid={paidView ? "true" : undefined}
                     >
-                      {glyphFor(item.listing.name)}
-                    </div>
-                    <div className={styles.rowBody}>
-                      <h3 className={styles.rowName}>{item.listing.name}</h3>
-                      <p className={styles.rowBlurb}>{item.listing.blurb}</p>
-                      {paidView ? (
-                        <p className={styles.rowPrice}>
-                          {formatMoney(item.priceNow)}
-                          {item.priceNow !== item.listing.price
-                            ? ` (was ${formatMoney(item.listing.price)})`
-                            : ""}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className={styles.rowAction}>
-                      {item.installed ? (
-                        <button
-                          type="button"
-                          className={styles.installed}
-                          onClick={() => onOpenApp?.(item.listing.id)}
-                        >
-                          OPEN
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={paidView ? styles.buy : styles.get}
-                          disabled={busy}
-                          aria-busy={busy}
-                          onClick={() => void onInstall(item.listing.id)}
-                        >
-                          {busy
-                            ? "…"
-                            : paidView
-                              ? formatMoney(item.priceNow)
-                              : "Get"}
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                      <div
+                        className={styles.icon}
+                        data-app={item.listing.id}
+                        aria-hidden="true"
+                      >
+                        {glyphFor(item.listing.name)}
+                      </div>
+                      <div className={styles.rowBody}>
+                        <h3 className={styles.rowName}>{item.listing.name}</h3>
+                        <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                        {paidView ? (
+                          <p className={styles.rowPrice}>
+                            {formatMoney(item.priceNow)}
+                            {item.priceNow !== item.listing.price
+                              ? ` (was ${formatMoney(item.listing.price)})`
+                              : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className={styles.rowAction}>
+                        {item.installed ? (
+                          <button
+                            type="button"
+                            className={styles.installed}
+                            onClick={() => onOpenApp?.(item.listing.id)}
+                          >
+                            OPEN
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={paidView ? styles.buy : styles.get}
+                            disabled={busy}
+                            aria-busy={busy}
+                            onClick={() => void onInstall(item.listing.id)}
+                          >
+                            <BusyLabel
+                              busy={busy}
+                              idle={
+                                paidView ? formatMoney(item.priceNow) : "Get"
+                              }
+                              pending="…"
+                            />
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </section>
         </main>
       </div>
@@ -423,14 +445,19 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                               aria-busy={busy}
                               onClick={() => void onInstall(item.listing.id)}
                             >
-                              {busy
-                                ? "…"
-                                : paid
-                                  ? formatMoney(item.priceNow)
-                                  : "Get"}
+                              <BusyLabel
+                                busy={busy}
+                                idle={
+                                  paid ? formatMoney(item.priceNow) : "Get"
+                                }
+                                pending="…"
+                              />
                             </button>
                           )}
                         </div>
+                      ) : catalogPhase === "loading" ||
+                        catalogPhase === "idle" ? (
+                        <p className={styles.featureHint}>Loading…</p>
                       ) : (
                         <p className={styles.featureHint}>
                           Scroll the catalog below
@@ -492,52 +519,56 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
             </button>
           </div>
 
-          {!data && !error ? (
-            <p className={styles.muted}>Loading catalog…</p>
-          ) : null}
-
-          <ul className={styles.list}>
-            {freeItems.map((item, index, arr) => (
-              <li
-                key={item.listing.id}
-                className={styles.row}
-                data-last={index === arr.length - 1 ? "true" : "false"}
-              >
-                <div
-                  className={styles.icon}
-                  data-app={item.listing.id}
-                  aria-hidden="true"
+          {catalogPhase === "loading" || catalogPhase === "idle" ? (
+            <Skeleton lines={4} tone="row" />
+          ) : (
+            <ul className={styles.list}>
+              {freeItems.map((item, index, arr) => (
+                <li
+                  key={item.listing.id}
+                  className={styles.row}
+                  data-last={index === arr.length - 1 ? "true" : "false"}
                 >
-                  {glyphFor(item.listing.name)}
-                </div>
-                <div className={styles.rowBody}>
-                  <h3 className={styles.rowName}>{item.listing.name}</h3>
-                  <p className={styles.rowBlurb}>{item.listing.blurb}</p>
-                </div>
-                <div className={styles.rowAction}>
-                  {item.installed ? (
-                    <button
-                      type="button"
-                      className={styles.installed}
-                      onClick={() => onOpenApp?.(item.listing.id)}
-                    >
-                      OPEN
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={styles.get}
-                      disabled={isBusy(item.listing.id)}
-                      aria-busy={isBusy(item.listing.id)}
-                      onClick={() => void onInstall(item.listing.id)}
-                    >
-                      {isBusy(item.listing.id) ? "…" : "Get"}
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <div
+                    className={styles.icon}
+                    data-app={item.listing.id}
+                    aria-hidden="true"
+                  >
+                    {glyphFor(item.listing.name)}
+                  </div>
+                  <div className={styles.rowBody}>
+                    <h3 className={styles.rowName}>{item.listing.name}</h3>
+                    <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                  </div>
+                  <div className={styles.rowAction}>
+                    {item.installed ? (
+                      <button
+                        type="button"
+                        className={styles.installed}
+                        onClick={() => onOpenApp?.(item.listing.id)}
+                      >
+                        OPEN
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.get}
+                        disabled={isBusy(item.listing.id)}
+                        aria-busy={isBusy(item.listing.id)}
+                        onClick={() => void onInstall(item.listing.id)}
+                      >
+                        <BusyLabel
+                          busy={isBusy(item.listing.id)}
+                          idle="Get"
+                          pending="…"
+                        />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className={styles.shelf} aria-label="Paid apps">
@@ -551,57 +582,63 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
               See All
             </button>
           </div>
-          <ul className={styles.list}>
-            {paidItems.map((item, index, arr) => (
-              <li
-                key={item.listing.id}
-                className={styles.row}
-                data-last={index === arr.length - 1 ? "true" : "false"}
-                data-paid="true"
-              >
-                <div
-                  className={styles.icon}
-                  data-app={item.listing.id}
-                  aria-hidden="true"
+          {catalogPhase === "loading" || catalogPhase === "idle" ? (
+            <Skeleton lines={3} tone="row" />
+          ) : (
+            <ul className={styles.list}>
+              {paidItems.map((item, index, arr) => (
+                <li
+                  key={item.listing.id}
+                  className={styles.row}
+                  data-last={index === arr.length - 1 ? "true" : "false"}
+                  data-paid="true"
                 >
-                  {glyphFor(item.listing.name)}
-                </div>
-                <div className={styles.rowBody}>
-                  <h3 className={styles.rowName}>{item.listing.name}</h3>
-                  <p className={styles.rowBlurb}>{item.listing.blurb}</p>
-                  <p className={styles.rowPrice}>
-                    {formatMoney(item.priceNow)}
-                    {item.priceNow !== item.listing.price
-                      ? ` (was ${formatMoney(item.listing.price)})`
-                      : ""}
-                  </p>
-                </div>
-                <div className={styles.rowAction}>
-                  {item.installed ? (
-                    <button
-                      type="button"
-                      className={styles.installed}
-                      onClick={() => onOpenApp?.(item.listing.id)}
-                    >
-                      OPEN
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className={styles.buy}
-                      disabled={isBusy(item.listing.id)}
-                      aria-busy={isBusy(item.listing.id)}
-                      onClick={() => void onInstall(item.listing.id)}
-                    >
-                      {isBusy(item.listing.id)
-                        ? "…"
-                        : formatMoney(item.priceNow)}
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <div
+                    className={styles.icon}
+                    data-app={item.listing.id}
+                    aria-hidden="true"
+                  >
+                    {glyphFor(item.listing.name)}
+                  </div>
+                  <div className={styles.rowBody}>
+                    <h3 className={styles.rowName}>{item.listing.name}</h3>
+                    <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                    <p className={styles.rowPrice}>
+                      {formatMoney(item.priceNow)}
+                      {item.priceNow !== item.listing.price
+                        ? ` (was ${formatMoney(item.listing.price)})`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className={styles.rowAction}>
+                    {item.installed ? (
+                      <button
+                        type="button"
+                        className={styles.installed}
+                        onClick={() => onOpenApp?.(item.listing.id)}
+                      >
+                        OPEN
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.buy}
+                        disabled={isBusy(item.listing.id)}
+                        aria-busy={isBusy(item.listing.id)}
+                        onClick={() => void onInstall(item.listing.id)}
+                      >
+                        <BusyLabel
+                          busy={isBusy(item.listing.id)}
+                          idle={formatMoney(item.priceNow)}
+                          pending="…"
+                        />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         {data ? (

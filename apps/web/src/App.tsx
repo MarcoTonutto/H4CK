@@ -27,6 +27,7 @@ export function App() {
   const { display, synced } = useGlobalClock();
   const [user, setUser] = useState<AuthUserPublic | null>(null);
   const [bootstrapped, setBootstrapped] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [openApp, setOpenApp] = useState<OsAppId | null>(null);
   const [homeApps, setHomeApps] = useState<OsAppId[]>(DEFAULT_HOME);
   const [ufDeepLink, setUfDeepLink] = useState<{
@@ -67,6 +68,8 @@ export function App() {
   }, [refreshHome]);
 
   async function handleLogout() {
+    if (logoutBusy) return;
+    setLogoutBusy(true);
     try {
       await logout();
     } finally {
@@ -74,6 +77,7 @@ export function App() {
       setOpenApp(null);
       setUfDeepLink(null);
       setHomeApps(DEFAULT_HOME);
+      setLogoutBusy(false);
     }
   }
 
@@ -166,6 +170,7 @@ export function App() {
         clockSynced={synced}
         user={user}
         onLogout={() => void handleLogout()}
+        logoutBusy={logoutBusy}
         trailingStart={
           user ? (
             <NotificationBell
@@ -177,6 +182,9 @@ export function App() {
               items={notifications.items}
               onSelect={openFromNotification}
               onMarkAllRead={() => void notifications.markAllRead()}
+              loading={notifications.loading}
+              settled={notifications.settled}
+              markAllBusy={notifications.markAllBusy}
             />
           ) : null
         }

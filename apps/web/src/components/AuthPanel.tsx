@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { AuthUserPublic } from "@h4ck/shared";
 import { login, register } from "../api/client";
+import { BusyLabel } from "./Loading";
 import styles from "./AuthPanel.module.css";
 
 interface AuthPanelProps {
@@ -16,6 +17,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -48,6 +50,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              disabled={busy}
             />
           </label>
           <label className={styles.label}>
@@ -62,19 +65,30 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
             />
           </label>
 
           {error ? <p className={styles.error}>{error}</p> : null}
 
-          <button className={styles.submit} type="submit" disabled={busy}>
-            {busy ? "Working…" : mode === "login" ? "Log in" : "Create account"}
+          <button
+            className={styles.submit}
+            type="submit"
+            disabled={busy}
+            aria-busy={busy}
+          >
+            <BusyLabel
+              busy={busy}
+              idle={mode === "login" ? "Log in" : "Create account"}
+              pending="Working…"
+            />
           </button>
         </form>
 
         <button
           type="button"
           className={styles.switch}
+          disabled={busy}
           onClick={() =>
             setMode((m) => (m === "login" ? "register" : "login"))
           }

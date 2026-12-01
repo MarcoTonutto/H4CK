@@ -12,6 +12,9 @@ export function useOsNotifications(enabled: boolean) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [banner, setBanner] = useState<OsNotification | null>(null);
   const [trayOpen, setTrayOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const [markAllBusy, setMarkAllBusy] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -19,6 +22,7 @@ export function useOsNotifications(enabled: boolean) {
     const res = await fetchNotifications();
     setItems(res.notifications);
     setUnreadCount(res.unreadCount);
+    setSettled(true);
     return res;
   }, []);
 
@@ -34,11 +38,21 @@ export function useOsNotifications(enabled: boolean) {
       setUnreadCount(0);
       setBanner(null);
       setTrayOpen(false);
+      setLoading(false);
+      setSettled(false);
+      setMarkAllBusy(false);
       return;
     }
 
     let cancelled = false;
-    void reload().catch(() => undefined);
+    setLoading(true);
+    void reload()
+      .catch(() => {
+        if (!cancelled) setSettled(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     const socket = new WebSocket(wsUrl());
     wsRef.current = socket;
@@ -55,6 +69,7 @@ export function useOsNotifications(enabled: boolean) {
         setItems((prev) =>
           [n, ...prev.filter((x) => x.id !== n.id)].slice(0, 40),
         );
+        setSettled(true);
         showBanner(n);
       }
       if (payload.type === "notifications.unread") {
@@ -74,7 +89,6 @@ export function useOsNotifications(enabled: boolean) {
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
       socket.close();
       wsRef.current = null;
-      void cancelled;
     };
   }, [enabled, reload, showBanner]);
 
@@ -97,6 +111,8 @@ export function useOsNotifications(enabled: boolean) {
   }, []);
 
   const markAllRead = useCallback(async () => {
+    if (markAllBusy) return;
+    setMarkAllBusy(true);
     try {
       await markAllNotificationsRead();
       setItems((prev) =>
@@ -107,8 +123,10 @@ export function useOsNotifications(enabled: boolean) {
       setUnreadCount(0);
     } catch {
       /* ignore */
+    } finally {
+      setMarkAllBusy(false);
     }
-  }, []);
+  }, [markAllBusy]);
 
   return {
     items,
@@ -120,5 +138,8 @@ export function useOsNotifications(enabled: boolean) {
     markRead,
     markAllRead,
     reload,
+    loading,
+    settled,
+    markAllBusy,
   };
 }

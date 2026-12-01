@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import type { OsNotification, OsNotificationKind } from "@h4ck/shared";
+import { resolveLoadPhase } from "../lib/loadState";
+import { BusyLabel, LoadingBlock } from "./Loading";
 import styles from "./NotificationCenter.module.css";
 
 function IconBell({ className }: { className?: string }) {
@@ -50,6 +52,9 @@ interface BellProps {
   items: OsNotification[];
   onSelect: (n: OsNotification) => void;
   onMarkAllRead: () => void;
+  loading?: boolean;
+  settled?: boolean;
+  markAllBusy?: boolean;
 }
 
 export function NotificationBell({
@@ -59,9 +64,17 @@ export function NotificationBell({
   items,
   onSelect,
   onMarkAllRead,
+  loading = false,
+  settled = false,
+  markAllBusy = false,
 }: BellProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const trayId = useId();
+  const listPhase = resolveLoadPhase({
+    loading,
+    settled,
+    isEmpty: items.length === 0,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -118,34 +131,43 @@ export function NotificationBell({
               type="button"
               className={styles.markAll}
               onClick={onMarkAllRead}
-              disabled={unreadCount === 0}
+              disabled={unreadCount === 0 || markAllBusy}
+              aria-busy={markAllBusy}
             >
-              Mark all read
+              <BusyLabel
+                busy={markAllBusy}
+                idle="Mark all read"
+                pending="Marking…"
+              />
             </button>
           </div>
           <div className={styles.list}>
-            {items.length === 0 ? (
+            {listPhase === "loading" || listPhase === "idle" ? (
+              <LoadingBlock label="Loading…" size={16} />
+            ) : null}
+            {listPhase === "empty" ? (
               <p className={styles.empty}>No notifications yet.</p>
-            ) : (
-              items.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}`}
-                  onClick={() => onSelect(n)}
-                >
-                  <span className={styles.rowTitle}>
-                    {kindLabel(n.kind)} · {n.title}
-                  </span>
-                  {n.body ? (
-                    <span className={styles.rowBody}>{n.body}</span>
-                  ) : null}
-                  <span className={styles.rowMeta}>
-                    {formatWhen(n.createdAt)}
-                  </span>
-                </button>
-              ))
-            )}
+            ) : null}
+            {listPhase === "ready"
+              ? items.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}`}
+                    onClick={() => onSelect(n)}
+                  >
+                    <span className={styles.rowTitle}>
+                      {kindLabel(n.kind)} · {n.title}
+                    </span>
+                    {n.body ? (
+                      <span className={styles.rowBody}>{n.body}</span>
+                    ) : null}
+                    <span className={styles.rowMeta}>
+                      {formatWhen(n.createdAt)}
+                    </span>
+                  </button>
+                ))
+              : null}
           </div>
         </div>
       ) : null}

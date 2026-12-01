@@ -23,6 +23,8 @@ import {
   upsertUserFacesProfile,
   wsUrl,
 } from "../api/client";
+import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loading";
+import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./UserFaces.module.css";
 
 interface Props {
@@ -112,24 +114,6 @@ function IconMore({ className }: { className?: string }) {
   );
 }
 
-function IconSpinner({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-    >
-      <path d="M12 3a9 9 0 1 1-9 9" />
-    </svg>
-  );
-}
-
 function avatarLetter(nick: string): string {
   return (nick.trim()[0] ?? "?").toUpperCase();
 }
@@ -146,6 +130,13 @@ export function UserFacesApp({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [searchBusy, setSearchBusy] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [meLoading, setMeLoading] = useState(true);
+  const [inboxSettled, setInboxSettled] = useState(false);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [searchSettled, setSearchSettled] = useState(false);
   const [nickDraft, setNickDraft] = useState("");
   const [bioDraft, setBioDraft] = useState("");
   const [conversations, setConversations] = useState<ChatConversationSummary[]>(
@@ -182,57 +173,76 @@ export function UserFacesApp({
   const reloadConversations = useCallback(async () => {
     const res = await fetchConversations();
     setConversations(res.conversations);
+    setInboxSettled(true);
     return res.conversations;
   }, []);
 
   useEffect(() => {
     let cancelled = false;
+    setMeLoading(true);
     (async () => {
       try {
         const status = await reloadMe();
         if (cancelled) return;
         if (status.profile) {
-          const list = await reloadConversations();
-          if (cancelled || deepLinkHandled.current) return;
-          if (initialConversationId || initialPeerNick) {
-            deepLinkHandled.current = true;
-            let target =
-              list.find((c) => c.id === initialConversationId) ??
-              list.find(
-                (c) =>
-                  initialPeerNick &&
-                  c.peerNick.toLowerCase() === initialPeerNick.toLowerCase(),
-              ) ??
-              null;
-            if (!target && initialPeerNick) {
-              try {
-                const opened = await openConversation(initialPeerNick);
-                target = opened.conversation;
-                await reloadConversations();
-              } catch {
-                /* fall through */
+          setInboxLoading(true);
+          try {
+            const list = await reloadConversations();
+            if (cancelled || deepLinkHandled.current) return;
+            if (initialConversationId || initialPeerNick) {
+              deepLinkHandled.current = true;
+              let target =
+                list.find((c) => c.id === initialConversationId) ??
+                list.find(
+                  (c) =>
+                    initialPeerNick &&
+                    c.peerNick.toLowerCase() ===
+                      initialPeerNick.toLowerCase(),
+                ) ??
+                null;
+              if (!target && initialPeerNick) {
+                try {
+                  const opened = await openConversation(initialPeerNick);
+                  target = opened.conversation;
+                  await reloadConversations();
+                } catch {
+                  /* fall through */
+                }
               }
-            }
-            if (target && !cancelled) {
-              setActive(target);
-              setScreen("thread");
-              try {
-                const res = await fetchUserFacesMessages(target.id);
-                if (!cancelled) setMessages(res.messages);
-              } catch (err) {
-                if (!cancelled) {
-                  setError(
-                    err instanceof Error ? err.message : "Failed to load chat",
-                  );
+              if (target && !cancelled) {
+                setActive(target);
+                setScreen("thread");
+                setMessages([]);
+                setThreadLoading(true);
+                try {
+                  const res = await fetchUserFacesMessages(target.id);
+                  if (!cancelled) setMessages(res.messages);
+                } catch (err) {
+                  if (!cancelled) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to load chat",
+                    );
+                  }
+                } finally {
+                  if (!cancelled) setThreadLoading(false);
                 }
               }
             }
+          } finally {
+            if (!cancelled) setInboxLoading(false);
           }
+        } else {
+          setInboxSettled(true);
         }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Failed to load");
+          setInboxSettled(true);
         }
+      } finally {
+        if (!cancelled) setMeLoading(false);
       }
     })();
     return () => {
@@ -361,11 +371,15 @@ export function UserFacesApp({
     setThreadMenuOpen(false);
     setShowReport(false);
     setError(null);
+    setMessages([]);
+    setThreadLoading(true);
     try {
       const res = await fetchUserFacesMessages(conv.id);
       setMessages(res.messages);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load chat");
+    } finally {
+      setThreadLoading(false);
     }
   }
 
@@ -385,7 +399,7 @@ export function UserFacesApp({
 
   async function onSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!active || !draft.trim()) return;
+    if (!active || !draft.trim() || sendBusy) return;
     const body = draft.trim();
     setDraft("");
     setError(null);
@@ -402,6 +416,7 @@ export function UserFacesApp({
       return;
     }
 
+    setSendBusy(true);
     try {
       const { message } = await sendChatMessageHttp(active.id, body);
       setMessages((prev) =>
@@ -411,6 +426,8 @@ export function UserFacesApp({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Send failed");
       setDraft(body);
+    } finally {
+      setSendBusy(false);
     }
   }
 
@@ -421,6 +438,7 @@ export function UserFacesApp({
     try {
       const res = await searchUserFaces(searchQ);
       setSearchResults(res.results);
+      setSearchSettled(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Search failed");
     } finally {
@@ -429,7 +447,9 @@ export function UserFacesApp({
   }
 
   async function onMute() {
-    if (!active) return;
+    if (!active || actionBusy) return;
+    setActionBusy(true);
+    setError(null);
     try {
       await muteNick(active.peerNick);
       setFlash(`Muted @${active.peerNick}`);
@@ -439,11 +459,15 @@ export function UserFacesApp({
       setActive((prev) => (prev ? { ...prev, muted: true } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Mute failed");
+    } finally {
+      setActionBusy(false);
     }
   }
 
   async function onUnmute() {
-    if (!active) return;
+    if (!active || actionBusy) return;
+    setActionBusy(true);
+    setError(null);
     try {
       await unmuteNick(active.peerNick);
       setFlash(`Unmuted @${active.peerNick}`);
@@ -455,11 +479,15 @@ export function UserFacesApp({
       setActive((prev) => (prev ? { ...prev, muted: false } : prev));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unmute failed");
+    } finally {
+      setActionBusy(false);
     }
   }
 
   async function onBlock() {
-    if (!active) return;
+    if (!active || actionBusy) return;
+    setActionBusy(true);
+    setError(null);
     try {
       await blockNick(active.peerNick);
       setFlash(`Blocked @${active.peerNick}`);
@@ -472,10 +500,15 @@ export function UserFacesApp({
       await reloadConversations();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Block failed");
+    } finally {
+      setActionBusy(false);
     }
   }
 
   async function onUnblock(nick: string) {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setError(null);
     try {
       await unblockNick(nick);
       setFlash(`Unblocked @${nick}`);
@@ -483,11 +516,15 @@ export function UserFacesApp({
       await reloadConversations();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unblock failed");
+    } finally {
+      setActionBusy(false);
     }
   }
 
   async function onReport() {
-    if (!active) return;
+    if (!active || actionBusy) return;
+    setActionBusy(true);
+    setError(null);
     try {
       await reportNick({
         nick: active.peerNick,
@@ -500,11 +537,31 @@ export function UserFacesApp({
       setThreadMenuOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Report failed");
+    } finally {
+      setActionBusy(false);
     }
   }
 
   const needsNick = me !== null && me.profile === null;
   const nick = me?.profile?.nick ?? "";
+  const inboxPhase = resolveLoadPhase({
+    loading: meLoading || inboxLoading || !inboxSettled,
+    error,
+    settled: inboxSettled,
+    isEmpty: conversations.length === 0,
+  });
+  const threadPhase = resolveLoadPhase({
+    loading: threadLoading,
+    error,
+    settled: !threadLoading && active !== null,
+    isEmpty: messages.length === 0,
+  });
+  const searchPhase = resolveLoadPhase({
+    loading: searchBusy,
+    error,
+    settled: searchSettled,
+    isEmpty: searchResults.length === 0,
+  });
 
   return (
     <div
@@ -676,7 +733,11 @@ export function UserFacesApp({
         </div>
       </header>
 
-      {needsNick ? (
+      {meLoading ? (
+        <main className={styles.main}>
+          <LoadingBlock label="Loading UserFaces…" />
+        </main>
+      ) : needsNick ? (
         <main className={styles.main}>
           <section className={styles.claim}>
             <div className={styles.claimMark} aria-hidden="true">
@@ -697,6 +758,7 @@ export function UserFacesApp({
                   autoComplete="username"
                   maxLength={24}
                   required
+                  disabled={busy}
                 />
               </label>
               <label className={styles.label}>
@@ -707,11 +769,12 @@ export function UserFacesApp({
                   onChange={(e) => setBioDraft(e.target.value)}
                   maxLength={160}
                   rows={3}
+                  disabled={busy}
                 />
               </label>
               {error ? <p className={styles.error}>{error}</p> : null}
               <button type="submit" className={styles.primary} disabled={busy}>
-                {busy ? "Saving…" : "Claim nick"}
+                <BusyLabel busy={busy} idle="Claim nick" pending="Saving…" />
               </button>
             </form>
           </section>
@@ -795,7 +858,7 @@ export function UserFacesApp({
                   className={styles.primary}
                   disabled={busy}
                 >
-                  Save profile
+                  <BusyLabel busy={busy} idle="Save profile" pending="Saving…" />
                 </button>
               </form>
 
@@ -811,6 +874,7 @@ export function UserFacesApp({
                             <button
                               type="button"
                               className={styles.linkish}
+                              disabled={actionBusy}
                               onClick={() =>
                                 void unmuteNick(n).then(reloadMe)
                               }
@@ -832,6 +896,7 @@ export function UserFacesApp({
                             <button
                               type="button"
                               className={styles.linkish}
+                              disabled={actionBusy}
                               onClick={() => void onUnblock(n)}
                             >
                               Unblock
@@ -859,8 +924,12 @@ export function UserFacesApp({
                     className={styles.searchInput}
                     placeholder="Search"
                     value={searchQ}
-                    onChange={(e) => setSearchQ(e.target.value)}
+                    onChange={(e) => {
+                      setSearchQ(e.target.value);
+                      setSearchSettled(false);
+                    }}
                     aria-label="Search nick"
+                    disabled={searchBusy}
                   />
                 </div>
                 <button
@@ -869,42 +938,48 @@ export function UserFacesApp({
                   disabled={searchBusy || !searchQ.trim()}
                   aria-busy={searchBusy}
                 >
-                  {searchBusy ? (
-                    <span className={styles.btnBusy}>
-                      <IconSpinner className={styles.spinner} />
-                      Searching
-                    </span>
-                  ) : (
-                    "Go"
-                  )}
+                  <BusyLabel busy={searchBusy} idle="Go" pending="Searching" />
                 </button>
               </form>
-              <ul className={styles.resultList}>
-                {searchResults.map((r) => (
-                  <li key={r.nick} className={styles.resultItem}>
-                    <div className={styles.resultLeft}>
-                      <span className={styles.listAvatar} aria-hidden="true">
-                        {avatarLetter(r.nick)}
-                      </span>
-                      <div>
-                        <strong>@{r.nick}</strong>
-                        <p className={styles.resultBio}>
-                          {r.bio || "No bio"} · fame {r.fame}
-                        </p>
+              {searchPhase === "loading" ? (
+                <Skeleton lines={3} tone="row" />
+              ) : null}
+              {searchPhase === "ready" ? (
+                <ul className={styles.resultList}>
+                  {searchResults.map((r) => (
+                    <li key={r.nick} className={styles.resultItem}>
+                      <div className={styles.resultLeft}>
+                        <span className={styles.listAvatar} aria-hidden="true">
+                          {avatarLetter(r.nick)}
+                        </span>
+                        <div>
+                          <strong>@{r.nick}</strong>
+                          <p className={styles.resultBio}>
+                            {r.bio || "No bio"} · fame {r.fame}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      disabled={busy || r.nick === me?.profile?.nick}
-                      onClick={() => void startChatWith(r.nick)}
-                    >
-                      Message
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {searchResults.length === 0 ? (
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy || r.nick === me?.profile?.nick}
+                        aria-busy={busy}
+                        onClick={() => void startChatWith(r.nick)}
+                      >
+                        <BusyLabel
+                          busy={busy}
+                          idle="Message"
+                          pending="Opening…"
+                        />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {searchPhase === "empty" ? (
+                <p className={styles.empty}>No people matched that nick.</p>
+              ) : null}
+              {searchPhase === "idle" ? (
                 <p className={styles.empty}>Find people by nick.</p>
               ) : null}
             </section>
@@ -913,11 +988,19 @@ export function UserFacesApp({
           {screen === "inbox" ? (
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Messages</h2>
-              {conversations.length === 0 ? (
+              {inboxPhase === "loading" || inboxPhase === "idle" ? (
+                <Skeleton
+                  lines={4}
+                  tone="row"
+                  widths={["100%", "100%", "92%", "88%"]}
+                />
+              ) : null}
+              {inboxPhase === "empty" ? (
                 <p className={styles.empty}>
                   No messages yet. Search for someone and say hi.
                 </p>
-              ) : (
+              ) : null}
+              {inboxPhase === "ready" ? (
                 <ul className={styles.chatList}>
                   {conversations.map((c) => (
                     <li key={c.id}>
@@ -942,7 +1025,7 @@ export function UserFacesApp({
                     </li>
                   ))}
                 </ul>
-              )}
+              ) : null}
             </section>
           ) : null}
 
@@ -955,32 +1038,48 @@ export function UserFacesApp({
                       type="button"
                       role="menuitem"
                       className={styles.menuItem}
+                      disabled={actionBusy}
                       onClick={() => void onUnmute()}
                     >
-                      Unmute
+                      <BusyLabel
+                        busy={actionBusy}
+                        idle="Unmute"
+                        pending="Working…"
+                      />
                     </button>
                   ) : (
                     <button
                       type="button"
                       role="menuitem"
                       className={styles.menuItem}
+                      disabled={actionBusy}
                       onClick={() => void onMute()}
                     >
-                      Mute
+                      <BusyLabel
+                        busy={actionBusy}
+                        idle="Mute"
+                        pending="Working…"
+                      />
                     </button>
                   )}
                   <button
                     type="button"
                     role="menuitem"
                     className={styles.menuItem}
+                    disabled={actionBusy}
                     onClick={() => void onBlock()}
                   >
-                    Block
+                    <BusyLabel
+                      busy={actionBusy}
+                      idle="Block"
+                      pending="Working…"
+                    />
                   </button>
                   <button
                     type="button"
                     role="menuitem"
                     className={styles.menuItemDanger}
+                    disabled={actionBusy}
                     onClick={() => {
                       setShowReport(true);
                       setThreadMenuOpen(false);
@@ -992,21 +1091,33 @@ export function UserFacesApp({
               ) : null}
 
               <div className={styles.bubbles}>
-                {messages.map((m) => {
-                  const mine = m.senderId === me?.profile?.accountId;
-                  return (
-                    <div
-                      key={m.id}
-                      className={styles.bubble}
-                      data-mine={mine ? "true" : "false"}
-                    >
-                      <p className={styles.bubbleBody}>{m.body}</p>
-                      <span className={styles.bubbleMeta}>
-                        {mine ? "You" : `@${m.senderNick}`}
-                      </span>
-                    </div>
-                  );
-                })}
+                {threadPhase === "loading" || threadPhase === "idle" ? (
+                  <Skeleton
+                    lines={4}
+                    tone="bubble"
+                    widths={["58%", "72%", "48%", "64%"]}
+                  />
+                ) : null}
+                {threadPhase === "empty" ? (
+                  <p className={styles.empty}>No messages yet — say hi.</p>
+                ) : null}
+                {threadPhase === "ready"
+                  ? messages.map((m) => {
+                      const mine = m.senderId === me?.profile?.accountId;
+                      return (
+                        <div
+                          key={m.id}
+                          className={styles.bubble}
+                          data-mine={mine ? "true" : "false"}
+                        >
+                          <p className={styles.bubbleBody}>{m.body}</p>
+                          <span className={styles.bubbleMeta}>
+                            {mine ? "You" : `@${m.senderNick}`}
+                          </span>
+                        </div>
+                      );
+                    })
+                  : null}
                 <div ref={bottomRef} />
               </div>
 
@@ -1020,13 +1131,15 @@ export function UserFacesApp({
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder="Message…"
                   maxLength={500}
+                  disabled={sendBusy || threadLoading}
                 />
                 <button
                   type="submit"
                   className={styles.sendLink}
-                  disabled={!draft.trim()}
+                  disabled={!draft.trim() || sendBusy || threadLoading}
+                  aria-busy={sendBusy}
                 >
-                  Send
+                  {sendBusy ? <Spinner size={14} label="Sending" /> : "Send"}
                 </button>
               </form>
 
@@ -1040,6 +1153,7 @@ export function UserFacesApp({
                       onChange={(e) =>
                         setReportReason(e.target.value as ReportReason)
                       }
+                      disabled={actionBusy}
                     >
                       {REPORT_REASONS.map((r) => (
                         <option key={r} value={r}>
@@ -1053,17 +1167,24 @@ export function UserFacesApp({
                       value={reportNote}
                       onChange={(e) => setReportNote(e.target.value)}
                       maxLength={500}
+                      disabled={actionBusy}
                     />
                     <button
                       type="button"
                       className={styles.danger}
+                      disabled={actionBusy}
                       onClick={() => void onReport()}
                     >
-                      Submit report
+                      <BusyLabel
+                        busy={actionBusy}
+                        idle="Submit report"
+                        pending="Sending…"
+                      />
                     </button>
                     <button
                       type="button"
                       className={styles.linkish}
+                      disabled={actionBusy}
                       onClick={() => setShowReport(false)}
                     >
                       Cancel
