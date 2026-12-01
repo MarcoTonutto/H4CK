@@ -10,7 +10,7 @@
     radial-gradient(ellipse 60% 40% at 90% 0%, #ff6b9d33, transparent 50%),
     linear-gradient(165deg, #0c1220 0%, #152238 45%, #0a101c 100%);
   color: #f2f6ff;
-  font-family: "Futura", "Trebuchet MS", "Segoe UI", sans-serif;
+  font-family: var(--app-font-store);
   animation: rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

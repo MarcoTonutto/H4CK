@@ -13,7 +13,7 @@
     ),
     linear-gradient(180deg, #12161c 0%, #0b0e12 100%);
   color: #d7e0ea;
-  font-family: "IBM Plex Mono", "Consolas", ui-monospace, monospace;
+  font-family: var(--app-font-serverhub);
   animation: rackIn 260ms ease both;
 }
 

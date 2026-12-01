@@ -7,7 +7,7 @@
   overflow: auto;
   background: linear-gradient(180deg, #eef3f8 0%, #e2e9f1 100%);
   color: #0f2744;
-  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-family: var(--app-font-money);
   animation: fade 220ms ease both;
 }
 
