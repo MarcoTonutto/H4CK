@@ -120,6 +120,10 @@ export function App() {
           onInstalled={() => {
             void refreshHome();
           }}
+          onOpenApp={(appId) => {
+            setUfDeepLink(null);
+            setOpenApp(appId);
+          }}
         />
       );
     }
