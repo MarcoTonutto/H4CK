@@ -91,14 +91,3 @@
   background: #f7fbff;
   color: #152033;
 }
-
-@media (min-width: 900px) {
-  .shell {
-    inset: 0 24px 96px;
-    border-radius: 12px;
-    border: 1px solid var(--os-chrome-line);
-    box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
-    max-width: 720px;
-    margin: 0 auto;
-  }
-}
