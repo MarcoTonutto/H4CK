@@ -1,6 +1,6 @@
 .shell {
   position: absolute;
-  inset: var(--os-status-h) 0 0;
+  inset: 0;
   display: flex;
   flex-direction: column;
   background: var(--os-surface);
@@ -94,7 +94,7 @@
 
 @media (min-width: 900px) {
   .shell {
-    inset: calc(var(--os-status-h) + 24px) 24px 96px;
+    inset: 24px 24px 96px;
     border-radius: 12px;
     border: 1px solid var(--os-chrome-line);
     box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
