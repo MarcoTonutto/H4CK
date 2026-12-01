@@ -4,6 +4,7 @@
  */
 import "dotenv/config";
 import {
+  aggregateCashflowByDay,
   JOBS,
   SALARY_ABSENCE_CAP_DAYS,
   SALARY_PARTIAL_RATE,
@@ -169,15 +170,32 @@ async function main() {
     "ledger missing salary_partial",
   );
 
+  const cashflow = aggregateCashflowByDay(
+    ledger.map((e) => ({
+      amount: Number(e.amount),
+      createdAt: e.created_at.toISOString(),
+    })),
+  );
+  assert(cashflow.length >= 1, "cashflow chart series should not be empty");
+  assert(
+    cashflow.every((d) => d.inflow >= 0 && d.outflow >= 0),
+    "cashflow buckets must be non-negative",
+  );
+  assert(
+    cashflow.reduce((sum, d) => sum + d.inflow, 0) >= 130,
+    "cashflow inflows should include salary full + partial",
+  );
+
   await pool.query(`DELETE FROM accounts WHERE id = $1`, [accountId]);
 
-  console.log("SMOKE OK: work + money salary/ledger rules");
+  console.log("SMOKE OK: work + money salary/ledger/cashflow rules");
   console.log(
     JSON.stringify(
       {
         partialRate: SALARY_PARTIAL_RATE,
         absenceCap: SALARY_ABSENCE_CAP_DAYS,
         gameDayUtc: today,
+        cashflowDays: cashflow.length,
       },
       null,
       2,

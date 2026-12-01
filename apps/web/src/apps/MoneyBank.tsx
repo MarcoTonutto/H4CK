@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import type { BankSummaryResponse } from "@h4ck/shared";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  aggregateCashflowByDay,
+  type BankSummaryResponse,
+  type CashflowDay,
+  type LedgerEntry,
+} from "@h4ck/shared";
 import { fetchBank } from "../api/client";
 import styles from "./MoneyBank.module.css";
 
@@ -17,7 +22,55 @@ function kindLabel(kind: string): string {
   if (kind === "store_install") return "Store install";
   if (kind === "server_purchase") return "Server";
   if (kind === "backup") return "Backup";
+  if (kind === "scam_loot") return "Scam loot";
+  if (kind === "scam_loss") return "Scam loss";
+  if (kind === "npc_data_sale") return "Data sale";
   return kind;
+}
+
+function shortDayLabel(dayUtc: string): string {
+  const [, month, day] = dayUtc.split("-");
+  return `${month}/${day}`;
+}
+
+function CashflowChart({ days }: { days: CashflowDay[] }) {
+  const maxValue = Math.max(
+    1,
+    ...days.map((d) => Math.max(d.inflow, d.outflow)),
+  );
+
+  return (
+    <div
+      className={styles.chartPlot}
+      role="img"
+      aria-label="Cash flow chart"
+    >
+      <div className={styles.chartBars} aria-hidden="true">
+        {days.map((day) => {
+          const inPct = day.inflow > 0 ? Math.max(4, (day.inflow / maxValue) * 100) : 0;
+          const outPct =
+            day.outflow > 0 ? Math.max(4, (day.outflow / maxValue) * 100) : 0;
+          return (
+            <div key={day.dayUtc} className={styles.dayCol}>
+              <div className={styles.dayBars}>
+                <span
+                  className={`${styles.bar} ${styles.barIn}`}
+                  style={{ height: `${inPct}%` }}
+                  title={`${day.dayUtc} inflow +${formatMoney(day.inflow)}`}
+                />
+                <span
+                  className={`${styles.bar} ${styles.barOut}`}
+                  style={{ height: `${outPct}%` }}
+                  title={`${day.dayUtc} outflow −${formatMoney(day.outflow)}`}
+                />
+              </div>
+              <span className={styles.chartTick}>{shortDayLabel(day.dayUtc)}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function MoneyBankApp({ onClose }: Props) {
@@ -40,6 +93,22 @@ export function MoneyBankApp({ onClose }: Props) {
       cancelled = true;
     };
   }, [reload]);
+
+  const cashflowDays = useMemo(
+    () => aggregateCashflowByDay(data?.ledger ?? ([] as LedgerEntry[])),
+    [data?.ledger],
+  );
+
+  const totals = useMemo(() => {
+    return cashflowDays.reduce(
+      (acc, day) => {
+        acc.inflow += day.inflow;
+        acc.outflow += day.outflow;
+        return acc;
+      },
+      { inflow: 0, outflow: 0 },
+    );
+  }, [cashflowDays]);
 
   return (
     <div className={styles.shell} data-app="moneybank" role="dialog" aria-modal="true">
@@ -65,6 +134,41 @@ export function MoneyBankApp({ onClose }: Props) {
         </section>
 
         {error ? <p className={styles.error}>{error}</p> : null}
+
+        <section className={styles.chartSection} aria-label="Cash flow over time">
+          <div className={styles.chartHeader}>
+            <h2 className={styles.sectionTitle}>Cash flow</h2>
+            <p className={styles.chartHint}>Inflows and outflows by day (UTC)</p>
+          </div>
+
+          {!data && !error ? (
+            <p className={styles.muted}>Loading chart…</p>
+          ) : null}
+
+          {data && cashflowDays.length === 0 ? (
+            <p className={styles.muted}>No movements to chart yet.</p>
+          ) : null}
+
+          {cashflowDays.length > 0 ? (
+            <>
+              <div className={styles.legend} aria-hidden="true">
+                <span className={styles.legendItem}>
+                  <span className={`${styles.swatch} ${styles.swatchIn}`} />
+                  Inflows
+                </span>
+                <span className={styles.legendItem}>
+                  <span className={`${styles.swatch} ${styles.swatchOut}`} />
+                  Outflows
+                </span>
+              </div>
+              <CashflowChart days={cashflowDays} />
+              <p className={styles.chartTotals}>
+                Shown period: +{formatMoney(totals.inflow)} in · −
+                {formatMoney(totals.outflow)} out
+              </p>
+            </>
+          ) : null}
+        </section>
 
         <section className={styles.ledgerSection} aria-label="Transaction history">
           <h2 className={styles.sectionTitle}>Recent activity</h2>

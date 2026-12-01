@@ -276,6 +276,40 @@ export interface LedgerEntry {
   createdAt: string;
 }
 
+/** One UTC calendar day of aggregated ledger inflows / outflows */
+export interface CashflowDay {
+  /** YYYY-MM-DD in UTC */
+  dayUtc: string;
+  /** Sum of positive ledger amounts that day */
+  inflow: number;
+  /** Absolute sum of negative ledger amounts that day */
+  outflow: number;
+}
+
+/**
+ * Aggregate ledger rows into daily inflow/outflow buckets (UTC dates).
+ * Input order does not matter; output is chronological (oldest → newest).
+ */
+export function aggregateCashflowByDay(
+  ledger: ReadonlyArray<Pick<LedgerEntry, "amount" | "createdAt">>,
+): CashflowDay[] {
+  const byDay = new Map<string, CashflowDay>();
+  for (const entry of ledger) {
+    const dayUtc = entry.createdAt.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dayUtc)) continue;
+    let bucket = byDay.get(dayUtc);
+    if (!bucket) {
+      bucket = { dayUtc, inflow: 0, outflow: 0 };
+      byDay.set(dayUtc, bucket);
+    }
+    if (entry.amount > 0) bucket.inflow += entry.amount;
+    else if (entry.amount < 0) bucket.outflow += Math.abs(entry.amount);
+  }
+  return [...byDay.values()].sort((a, b) =>
+    a.dayUtc < b.dayUtc ? -1 : a.dayUtc > b.dayUtc ? 1 : 0,
+  );
+}
+
 export interface EmploymentState {
   activeJobId: JobId | null;
   activeJob: JobDefinition | null;
