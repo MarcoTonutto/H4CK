@@ -30,6 +30,11 @@ import {
 } from "../social/relations.js";
 import { notifyChatMessage } from "../notifications/service.js";
 import { sendToAccount } from "../realtime/hub.js";
+import {
+  ensureOnboardingStarted,
+  hookOnboardingSafe,
+  onPlayerNickReady,
+} from "../gambero/service.js";
 
 function sendSocialError(
   reply: { status: (code: number) => { send: (body: unknown) => unknown } },
@@ -78,7 +83,13 @@ export async function userFacesRoutes(app: FastifyInstance) {
   app.get("/api/userfaces/me", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;
-    return getMeStatus(user.id);
+    const status = await getMeStatus(user.id);
+    if (status.profile) {
+      hookOnboardingSafe("ensure", user.id, () =>
+        ensureOnboardingStarted(user.id).then(() => undefined),
+      );
+    }
+    return status;
   });
 
   app.put("/api/userfaces/me", async (request, reply) => {
@@ -94,6 +105,14 @@ export async function userFacesRoutes(app: FastifyInstance) {
         parsed.data.nick,
         parsed.data.bio,
       );
+      // Await first ping so UserFaces can show Gambero immediately
+      try {
+        await onPlayerNickReady(user.id);
+      } catch {
+        hookOnboardingSafe("nick-ready-retry", user.id, () =>
+          onPlayerNickReady(user.id),
+        );
+      }
       return { profile };
     } catch (err) {
       return sendSocialError(reply, err);

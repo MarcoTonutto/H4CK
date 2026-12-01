@@ -3,6 +3,10 @@ import { STORE_CATALOG_IDS, type StoreCatalogId } from "@h4ck/shared";
 import { z } from "zod";
 import { requireUser } from "../auth/session.js";
 import { getStoreStatus, installStoreApp } from "../economy/store.js";
+import {
+  hookOnboardingSafe,
+  onAppInstalled,
+} from "../gambero/service.js";
 
 const installSchema = z.object({
   appId: z.enum(
@@ -38,6 +42,9 @@ export async function storeRoutes(app: FastifyInstance) {
 
     try {
       const result = await installStoreApp(user.id, parsed.data.appId);
+      hookOnboardingSafe("app-installed", user.id, () =>
+        onAppInstalled(user.id, parsed.data.appId),
+      );
       return { ok: true, ...result };
     } catch (err: unknown) {
       const message =

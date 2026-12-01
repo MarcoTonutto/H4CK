@@ -682,3 +682,61 @@ export type WsServerMessage =
       notifications: OsNotification[];
       unreadCount: number;
     };
+
+/** Gambero system NPC (UserFaces nick — same EN/IT) */
+export const GAMBERO_NICK = "Gambero";
+/** Stable system account id for Gambero (seeded by migration 007) */
+export const GAMBERO_ACCOUNT_ID = "a0000000-0000-4000-8000-000000000001";
+
+/** Early onboarding Steal target (placeholder company) */
+export const GAMBERO_STEAL_TARGET_ID = "company-civicnet-domo";
+export const GAMBERO_STEAL_TARGET_LABEL = "CivicNet Domo";
+
+/** Onboarding mission fallback NPC/company */
+export const GAMBERO_MISSION_TARGET_ID = "company-heliora-ethica";
+export const GAMBERO_MISSION_TARGET_LABEL = "Heliora Ethica Labs";
+
+export const GAMBERO_ONBOARDING_STEPS = [
+  "work",
+  "hack_app",
+  "steal",
+  "scam",
+  "mission",
+  "server",
+  "backup",
+  "police",
+  "done",
+] as const;
+
+export type GamberoOnboardingStep = (typeof GAMBERO_ONBOARDING_STEPS)[number];
+
+/** Message keys from docs/gambero-copy.md (EN day-1) */
+export const GAMBERO_MESSAGE_KEYS = [
+  "onb.work.01",
+  "onb.work.02",
+  "onb.hack_app.01",
+  "onb.hack_app.02",
+  "onb.steal.01",
+  "onb.steal.02",
+  "onb.scam.01",
+  "onb.scam.02",
+  "onb.mission.01",
+  "onb.mission.02",
+  "onb.server.01",
+  "onb.server.02",
+  "onb.backup.01",
+  "onb.backup.02",
+  "onb.police.01",
+  "onb.police.02",
+] as const;
+
+export type GamberoMessageKey = (typeof GAMBERO_MESSAGE_KEYS)[number];
+
+export interface GamberoOnboardingStatus {
+  step: GamberoOnboardingStep;
+  messagesSent: GamberoMessageKey[];
+  missionTargetId: string | null;
+  startedAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}

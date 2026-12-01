@@ -7,7 +7,7 @@ import type {
   UserFacesProfile,
   WsServerMessage,
 } from "@h4ck/shared";
-import { REPORT_REASONS } from "@h4ck/shared";
+import { GAMBERO_NICK, REPORT_REASONS } from "@h4ck/shared";
 import {
   blockNick,
   fetchConversations,
@@ -350,14 +350,25 @@ export function UserFacesApp({
 
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
+    const firstClaim = !me?.profile;
     setBusy(true);
     setError(null);
     try {
       await upsertUserFacesProfile({ nick: nickDraft, bio: bioDraft });
       await reloadMe();
-      setFlash("Profile saved");
+      setFlash(firstClaim ? "Nick claimed" : "Profile saved");
+      const list = await reloadConversations().catch(() => [] as ChatConversationSummary[]);
+      if (firstClaim) {
+        const gambero =
+          list.find(
+            (c) => c.peerNick.toLowerCase() === GAMBERO_NICK.toLowerCase(),
+          ) ?? null;
+        if (gambero) {
+          await openThread(gambero);
+          return;
+        }
+      }
       setScreen("home");
-      await reloadConversations().catch(() => undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -997,33 +1008,41 @@ export function UserFacesApp({
               ) : null}
               {inboxPhase === "empty" ? (
                 <p className={styles.empty}>
-                  No messages yet. Search for someone and say hi.
+                  No messages yet. Someone strange might ping you soon.
                 </p>
               ) : null}
               {inboxPhase === "ready" ? (
                 <ul className={styles.chatList}>
-                  {conversations.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        className={styles.chatRow}
-                        onClick={() => void openThread(c)}
-                      >
-                        <span className={styles.listAvatar} aria-hidden="true">
-                          {avatarLetter(c.peerNick)}
-                        </span>
-                        <span className={styles.chatText}>
-                          <span className={styles.chatNick}>
-                            @{c.peerNick}
-                            {c.muted ? " · muted" : ""}
+                  {conversations.map((c) => {
+                    const isGambero =
+                      c.peerNick.toLowerCase() === GAMBERO_NICK.toLowerCase();
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          className={`${styles.chatRow}${isGambero ? ` ${styles.chatRowGambero}` : ""}`}
+                          onClick={() => void openThread(c)}
+                        >
+                          <span
+                            className={`${styles.listAvatar}${isGambero ? ` ${styles.listAvatarGambero}` : ""}`}
+                            aria-hidden="true"
+                          >
+                            {avatarLetter(c.peerNick)}
                           </span>
-                          <span className={styles.chatPreview}>
-                            {c.lastMessage?.body ?? "No messages yet"}
+                          <span className={styles.chatText}>
+                            <span className={styles.chatNick}>
+                              @{c.peerNick}
+                              {isGambero ? " · ?" : ""}
+                              {c.muted ? " · muted" : ""}
+                            </span>
+                            <span className={styles.chatPreview}>
+                              {c.lastMessage?.body ?? "No messages yet"}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : null}
             </section>
@@ -1033,48 +1052,57 @@ export function UserFacesApp({
             <section className={styles.thread}>
               {threadMenuOpen ? (
                 <div className={styles.threadMenu} role="menu">
-                  {active.muted ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={styles.menuItem}
-                      disabled={actionBusy}
-                      onClick={() => void onUnmute()}
-                    >
-                      <BusyLabel
-                        busy={actionBusy}
-                        idle="Unmute"
-                        pending="Working…"
-                      />
-                    </button>
+                  {active.peerNick.toLowerCase() !==
+                  GAMBERO_NICK.toLowerCase() ? (
+                    <>
+                      {active.muted ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={styles.menuItem}
+                          disabled={actionBusy}
+                          onClick={() => void onUnmute()}
+                        >
+                          <BusyLabel
+                            busy={actionBusy}
+                            idle="Unmute"
+                            pending="Working…"
+                          />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className={styles.menuItem}
+                          disabled={actionBusy}
+                          onClick={() => void onMute()}
+                        >
+                          <BusyLabel
+                            busy={actionBusy}
+                            idle="Mute"
+                            pending="Working…"
+                          />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={styles.menuItem}
+                        disabled={actionBusy}
+                        onClick={() => void onBlock()}
+                      >
+                        <BusyLabel
+                          busy={actionBusy}
+                          idle="Block"
+                          pending="Working…"
+                        />
+                      </button>
+                    </>
                   ) : (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={styles.menuItem}
-                      disabled={actionBusy}
-                      onClick={() => void onMute()}
-                    >
-                      <BusyLabel
-                        busy={actionBusy}
-                        idle="Mute"
-                        pending="Working…"
-                      />
-                    </button>
+                    <p className={styles.menuHint}>
+                      Mute/block won’t stick on Gambero.
+                    </p>
                   )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className={styles.menuItem}
-                    disabled={actionBusy}
-                    onClick={() => void onBlock()}
-                  >
-                    <BusyLabel
-                      busy={actionBusy}
-                      idle="Block"
-                      pending="Working…"
-                    />
-                  </button>
                   <button
                     type="button"
                     role="menuitem"

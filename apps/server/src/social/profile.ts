@@ -8,6 +8,7 @@ import {
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
+import { isGamberoNick } from "../gambero/service.js";
 import { listBlockedNicks, listMutedNicks } from "./relations.js";
 
 interface ProfileRow {
@@ -46,6 +47,9 @@ export function validateNick(nick: string): string {
       400,
       "INVALID_NICK",
     );
+  }
+  if (isGamberoNick(value)) {
+    throw new SocialError("Nick already taken", 409, "NICK_TAKEN");
   }
   return value;
 }

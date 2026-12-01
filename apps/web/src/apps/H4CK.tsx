@@ -335,8 +335,8 @@ export function H4CKApp({ onClose }: Props) {
                   ETA {formatHours(data.approxEasyHackHours)}.
                   Server-authoritative — continues if you close the app.
                   {data.gamberoMissionTargetId
-                    ? ` Gambero mission target: ${data.gamberoMissionTargetId}.`
-                    : " Free targeting (Gambero mission assign comes later)."}
+                    ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
+                    : " Free targeting — Gambero missions arrive via UserFaces chat."}
                 </p>
                 <button
                   type="button"

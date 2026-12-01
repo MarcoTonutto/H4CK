@@ -5,6 +5,11 @@ import {
   createBackup,
   getServerHubStatus,
 } from "../economy/serverhub.js";
+import {
+  hookOnboardingSafe,
+  onBackupCreated,
+  onServerPurchased,
+} from "../gambero/service.js";
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -33,6 +38,9 @@ export async function serverHubRoutes(app: FastifyInstance) {
 
     try {
       const result = await buyFirstServer(user.id);
+      hookOnboardingSafe("server-bought", user.id, () =>
+        onServerPurchased(user.id),
+      );
       return { ok: true, ...result };
     } catch (err: unknown) {
       const message =
@@ -47,6 +55,7 @@ export async function serverHubRoutes(app: FastifyInstance) {
 
     try {
       const result = await createBackup(user.id);
+      hookOnboardingSafe("backup", user.id, () => onBackupCreated(user.id));
       return { ok: true, ...result };
     } catch (err: unknown) {
       const message =

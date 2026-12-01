@@ -32,6 +32,11 @@ import {
   notifyHackComplete,
   notifyPoliceLock,
 } from "../notifications/service.js";
+import {
+  getActiveMissionTargetId,
+  hookOnboardingSafe,
+  onHackFinished,
+} from "../gambero/service.js";
 import { isNewbieProtected, playDaysSince } from "./newbie.js";
 import {
   findUsablePacketOnSubject,
@@ -329,7 +334,7 @@ export async function getH4ckStatus(
       newbieDataThreshold: NEWBIE_DATA_THRESHOLD,
       newbieProtectionDays: NEWBIE_PROTECTION_DAYS,
     },
-    gamberoMissionTargetId: null,
+    gamberoMissionTargetId: await getActiveMissionTargetId(accountId),
     gameDayUtc: clock.gameDayUtc,
     playDays,
   };
@@ -412,6 +417,13 @@ export async function startHack(
     opts.targetKind,
     opts.targetId,
   );
+
+  const activeMission = await getActiveMissionTargetId(accountId);
+  const missionId =
+    opts.missionId ??
+    (activeMission && target.resolvedId === activeMission
+      ? `gambero-onb-mission`
+      : null);
 
   const client = await pool.connect();
   try {
@@ -500,7 +512,7 @@ export async function startHack(
         packetId,
         endsAt.toISOString(),
         chance,
-        opts.missionId ?? null,
+        missionId,
       ],
     );
 
@@ -761,6 +773,9 @@ async function pushHackIdleEvents(
       /* ignore */
     }
   }
+  hookOnboardingSafe("hack-finished", accountId, () =>
+    onHackFinished(accountId, view),
+  );
 }
 
 export async function completeDueJobsForAttacker(

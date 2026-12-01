@@ -16,6 +16,10 @@ import {
   quitJob,
   takeJob,
 } from "../economy/salary.js";
+import {
+  hookOnboardingSafe,
+  onJobTaken,
+} from "../gambero/service.js";
 
 const takeSchema = z.object({
   jobId: z.enum([
@@ -67,6 +71,7 @@ export async function workRoutes(app: FastifyInstance) {
 
     try {
       await takeJob(user.id, parsed.data.jobId as JobId);
+      hookOnboardingSafe("job-taken", user.id, () => onJobTaken(user.id));
       return reply.status(200).send({ ok: true });
     } catch (err: unknown) {
       const status =

@@ -1,0 +1,50 @@
+import {
+  GAMBERO_MISSION_TARGET_LABEL,
+  GAMBERO_STEAL_TARGET_LABEL,
+  type GamberoMessageKey,
+} from "@h4ck/shared";
+
+/** EN placeholder copy — keys match docs/gambero-copy.md (plain chat, no markdown). */
+const EN: Record<GamberoMessageKey, string> = {
+  "onb.work.01":
+    "Hi. Don’t ask how I found you — the answer is boring and also classified (by me). Open WorkWorkWork, grab any job. Looking employed is the oldest magic trick.",
+  "onb.work.02":
+    "Congrats on your very legitimate career. Payday lands when you show up. Vanish for a day and the universe pays you in crumbs. I hate crumbs.",
+  "onb.hack_app.01":
+    "Cover is cute. Teeth are better. Store → install H4CK. It’s free, which is suspicious, which is why I like it.",
+  "onb.hack_app.02":
+    "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We’re going to get along weirdly. Wait for my next ping.",
+  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Soft public stack — like stealing cookies from a museum café. One hack at a time. Yes, I’m watching. No, I won’t say how.`,
+  "onb.steal.02":
+    "Packets! They live in your memory now, like clingy roommates who also make you stronger. Don’t throw them out. Next trick needs them.",
+  "onb.scam.01":
+    "Same target. Run Scam with those packets. Money walks over. Data stays home. It’s rude and efficient — my favorite combo.",
+  "onb.scam.02":
+    "Listen to that wallet jingle. Keep the packets; sell later if you’re feeling capitalist. Empty memory is for people who trust strangers. Wait—",
+  "onb.mission.01": `Real job time. Hit ${GAMBERO_MISSION_TARGET_LABEL} — Steal data. Do this and you’re not a tourist anymore. You’re… something I still won’t name.`,
+  "onb.mission.02":
+    "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don’t ghost the shrimp.",
+  "onb.server.01":
+    "You’re hacking on dial-up energy. ServerHub — buy your first server (1000). More memory, less waiting, fewer sad faceplates. Afford it when you can. I’m patient. Ish.",
+  "onb.server.02":
+    "Hear that? That’s the sound of harder targets starting to take you seriously. Also your electricity bill in another life.",
+  "onb.backup.01":
+    "Plot twist nobody likes: cops. Backup freezes the data you have right now. Fresh loot stays naked until you pay again. 10000 — expensive on purpose, like a very judgmental insurance.",
+  "onb.backup.02":
+    "Snapshot hugged. New packets? Still out in the rain. Don’t confuse “I clicked Backup once” with immortality.",
+  "onb.police.01":
+    "Fail enough and a heat bar fills up like a bad mood. Full = they yoink unprotected data and lock your OS. Chat still works — romantic, right? Clock keeps ticking. Cool off or enjoy the timeout.",
+  "onb.police.02":
+    "Map’s yours: work, hack, sell, don’t paint yourself neon for the police. I’ll whisper tomorrow’s job. Or I won’t. (I will.) Sleep suspicious.",
+};
+
+export function gamberoMessage(
+  key: GamberoMessageKey,
+  vars?: { target?: string },
+): string {
+  let text = EN[key];
+  if (vars?.target) {
+    text = text.replaceAll("{{target}}", vars.target);
+  }
+  return text;
+}
