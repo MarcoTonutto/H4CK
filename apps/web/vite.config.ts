@@ -1,10 +1,40 @@
+import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
+/** Long-cache /icons in dev — Vite's default no-cache revalidated every Home remount. */
+function cacheAppIcons(): Plugin {
+  return {
+    name: "h4ck-cache-app-icons",
+    configureServer(server) {
+      // Pre-middleware: patch setHeader before Vite/sirv writes no-cache.
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.startsWith("/icons/")) {
+          const setHeader = res.setHeader.bind(res);
+          res.setHeader = ((
+            name: string,
+            value: string | number | readonly string[],
+          ) => {
+            if (String(name).toLowerCase() === "cache-control") {
+              return setHeader(
+                "Cache-Control",
+                "public, max-age=31536000, immutable",
+              );
+            }
+            return setHeader(name, value);
+          }) as typeof res.setHeader;
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    cacheAppIcons(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg"],

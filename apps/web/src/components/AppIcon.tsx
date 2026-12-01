@@ -1,5 +1,10 @@
+import { useSyncExternalStore } from "react";
 import type { OsAppId } from "@h4ck/shared";
-import { appIconSrc } from "../lib/appIcons";
+import {
+  appIconSrc,
+  getAppIconCacheVersion,
+  subscribeAppIconCache,
+} from "../lib/appIcons";
 import styles from "./AppIcon.module.css";
 
 interface AppIconProps {
@@ -10,6 +15,14 @@ interface AppIconProps {
 }
 
 export function AppIcon({ id, name, label, onOpen }: AppIconProps) {
+  // Re-render when boot preload swaps path → sticky blob URL.
+  useSyncExternalStore(
+    subscribeAppIconCache,
+    getAppIconCacheVersion,
+    getAppIconCacheVersion,
+  );
+  const src = appIconSrc(id);
+
   return (
     <button
       type="button"
@@ -18,14 +31,19 @@ export function AppIcon({ id, name, label, onOpen }: AppIconProps) {
       onClick={() => onOpen(id)}
       aria-label={`Open ${name}`}
     >
-      <img
-        className={styles.glyph}
-        src={appIconSrc(id)}
-        alt=""
-        width={64}
-        height={64}
-        draggable={false}
-      />
+      <span className={styles.glyphFrame} aria-hidden="true">
+        <img
+          className={styles.glyph}
+          src={src}
+          alt=""
+          width={128}
+          height={128}
+          decoding="async"
+          loading="eager"
+          fetchPriority="high"
+          draggable={false}
+        />
+      </span>
       <span className={styles.name}>{name}</span>
       <span className={styles.meta}>{label}</span>
     </button>
