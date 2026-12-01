@@ -12,7 +12,8 @@
   font-family: var(--os-font);
   font-size: 0.8rem;
   letter-spacing: 0.04em;
-  z-index: 20;
+  z-index: 40;
+  position: relative;
 }
 
 .brand {
@@ -29,6 +30,102 @@
   justify-self: center;
 }
 
-.spacer {
+.trailing {
   justify-self: end;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+
+.spacer {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+
+.account {
+  position: relative;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 22%);
+  background:
+    radial-gradient(circle at 30% 25%, #7ec8ff 0%, transparent 45%),
+    linear-gradient(145deg, #2a5f9e 0%, #163a66 55%, #0f2744 100%);
+  color: #f4f8fc;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
+}
+
+.avatar:focus-visible {
+  outline: 2px solid var(--os-accent);
+  outline-offset: 2px;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  max-width: min(280px, 80vw);
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--os-chrome-line);
+  background: color-mix(in srgb, var(--os-chrome) 96%, #000 4%);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 35%);
+  z-index: 50;
+  animation: pop 140ms ease both;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.menuEmail {
+  margin: 0 0 8px;
+  padding: 0 4px;
+  font-size: 0.72rem;
+  color: var(--os-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuLogout {
+  width: 100%;
+  border: 1px solid var(--os-chrome-line);
+  background: transparent;
+  color: var(--os-text);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-family: var(--os-font);
+  font-size: 0.75rem;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.menuLogout:hover {
+  background: rgb(255 255 255 / 6%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
+  }
 }
