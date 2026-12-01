@@ -98,13 +98,21 @@
 }
 
 .menuEmail {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   padding: 0 4px;
   font-size: 0.72rem;
   color: var(--os-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.menuVersion {
+  margin: 0 0 8px;
+  padding: 0 4px;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--os-muted) 80%, transparent);
 }
 
 .menuLogout {

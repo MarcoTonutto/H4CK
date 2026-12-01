@@ -1,7 +1,7 @@
 {
   "name": "h4ck",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.0-alpha",
   "description": "Future Hackers / H4CK — alpha monorepo",
   "workspaces": [
     "apps/*",

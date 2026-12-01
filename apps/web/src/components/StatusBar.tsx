@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AuthUserPublic } from "@h4ck/shared";
+import { APP_VERSION } from "../version";
 import { BusyLabel } from "./Loading";
 import styles from "./StatusBar.module.css";
 
@@ -91,6 +92,9 @@ export function StatusBar({
                 aria-label="Account"
               >
                 <p className={styles.menuEmail}>{user.email}</p>
+                <p className={styles.menuVersion} aria-label="App version">
+                  v{APP_VERSION}
+                </p>
                 <button
                   type="button"
                   className={styles.menuLogout}
