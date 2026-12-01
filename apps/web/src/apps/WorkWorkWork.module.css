@@ -7,7 +7,7 @@
   overflow: auto;
   background: #cfc9b8;
   color: #111;
-  font-family: Tahoma, "MS Sans Serif", "Segoe UI", sans-serif;
+  font-family: var(--app-font-work);
   font-size: 13px;
   animation: rise 200ms ease both;
 }

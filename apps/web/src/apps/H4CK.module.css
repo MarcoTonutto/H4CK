@@ -9,7 +9,7 @@
     radial-gradient(ellipse 80% 50% at 10% 0%, #0d2a1c 0%, transparent 55%),
     linear-gradient(180deg, #06110c 0%, #0a1812 48%, #07140e 100%);
   color: #b7f5cf;
-  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  font-family: var(--app-font-h4ck);
   animation: boot 240ms ease both;
 }
 
@@ -53,7 +53,7 @@
 
 .brandName {
   margin: 0;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--app-font-h4ck-mono);
   font-size: 1.05rem;
   letter-spacing: 0.08em;
   font-weight: 700;
@@ -73,7 +73,7 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--app-font-h4ck-mono);
   font-size: 0.72rem;
   color: #7db894;
 }
@@ -110,7 +110,7 @@
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: #7db894;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--app-font-h4ck-mono);
 }
 
 .wizardSteps {
@@ -221,7 +221,7 @@
 }
 
 .targetMeta {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--app-font-h4ck-mono);
   font-size: 0.72rem;
   color: #6fa889;
 }
@@ -253,7 +253,7 @@
 }
 
 .mono {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--app-font-h4ck-mono);
 }
 
 .primary {
@@ -283,7 +283,7 @@
 }
 
 .progress {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--app-font-h4ck-mono);
   font-size: 0.85rem;
   line-height: 1.5;
   color: #9fe0bb;
@@ -330,7 +330,7 @@
   margin: 2px 0 0;
   font-size: 0.75rem;
   color: #6fa889;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: var(--app-font-h4ck-mono);
 }
 
 .empty {

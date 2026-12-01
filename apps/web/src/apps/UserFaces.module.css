@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700;800&display=swap");
-
 /* Hybrid social chrome: FB-like cards + TikTok energy accents + light mobile social.
    Intentionally not an Instagram clone (no script logo, no story rings, no IG blue). */
 
@@ -27,7 +25,7 @@
     radial-gradient(ellipse 55% 38% at 100% 0%, #ffe0ea 0%, transparent 52%),
     linear-gradient(180deg, #f7f9fc 0%, var(--uf-bg) 48%, #e7ebf3 100%);
   color: var(--uf-text);
-  font-family: "Manrope", "Avenir Next", sans-serif;
+  font-family: var(--app-font-userfaces);
   animation: shellIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -84,7 +82,7 @@
 
 .headerNick {
   display: block;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
   font-size: 0.98rem;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -128,7 +126,7 @@
   padding: 0;
   margin: 0 8px 0 0;
   text-align: left;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
   font-size: 1.12rem;
   font-weight: 800;
   letter-spacing: -0.04em;
@@ -240,7 +238,7 @@
   color: #fff;
   background: linear-gradient(145deg, #1b4f72, #0f8f8a);
   flex-shrink: 0;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
 }
 
 .avatarFace {
@@ -299,7 +297,7 @@
 .menuNick {
   margin: 0;
   padding: 8px 14px 6px;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
   font-weight: 700;
   font-size: 0.9rem;
 }
@@ -349,7 +347,7 @@
   gap: 8px;
   min-width: 0;
   font-size: 0.95rem;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
 }
 
 .main {
@@ -377,7 +375,7 @@
   border-radius: 18px;
   display: grid;
   place-items: center;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
   font-weight: 800;
   color: #fff;
   background: linear-gradient(145deg, #0f8f8a, #1b4f72);
@@ -388,7 +386,7 @@
 .panelTitle,
 .feedTitle {
   margin: 0 0 8px;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
   font-size: 1.22rem;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -560,7 +558,7 @@
   background: linear-gradient(145deg, var(--uf-accent-soft), #ffe0ea);
   display: grid;
   place-items: center;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
   font-weight: 800;
   font-size: 1.1rem;
   color: var(--uf-accent);
@@ -604,7 +602,7 @@
 .subhead {
   margin: 0 0 8px;
   font-size: 0.92rem;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
 }
 
 .list,
@@ -701,7 +699,7 @@
 
 .chatNick {
   font-weight: 800;
-  font-family: "Sora", "Manrope", sans-serif;
+  font-family: var(--app-font-userfaces-display);
   font-size: 0.92rem;
 }
 

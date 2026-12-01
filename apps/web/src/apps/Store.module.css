@@ -7,8 +7,6 @@
   --store-blue: #0071e3;
   --store-blue-soft: #e8f1fc;
   --store-radius: 18px;
-  --store-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-    "Helvetica Neue", "Segoe UI", sans-serif;
 
   position: absolute;
   inset: 0;
@@ -18,7 +16,7 @@
   overflow: auto;
   background: var(--store-bg);
   color: var(--store-text);
-  font-family: var(--store-font);
+  font-family: var(--app-font-store);
   animation: rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
