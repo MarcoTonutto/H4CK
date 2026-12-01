@@ -1,8 +1,9 @@
 /**
- * Authoritative memory gates for actions that H4CK / BigBlackMarket
- * will fully implement later. These hooks already refuse when memory is full.
+ * Authoritative memory gates + H4CK / BigBlackMarket / AI entry points.
  */
 import { pool } from "../db/pool.js";
+import { startHack } from "../h4ck/service.js";
+import { attemptStartAi as startAiGate } from "../h4ck/service.js";
 import {
   assertMemoryNotFull,
   getMemoryRow,
@@ -10,19 +11,52 @@ import {
 } from "./memory.js";
 import { isAppInstalled } from "./store.js";
 
+/**
+ * Starts a Steal data job when memory has space.
+ * `targetId` may be a world target id, player UUID, or UserFaces nick.
+ * Defaults to the easiest NPC seed when omitted (compat with older callers).
+ */
 export async function attemptStealData(
   accountId: string,
-  _targetId?: string,
-): Promise<{ ok: true; deferred: true; message: string }> {
+  targetId?: string,
+): Promise<{
+  ok: true;
+  deferred?: boolean;
+  message?: string;
+  jobId?: string;
+  endsAt?: string;
+}> {
   const mem = await getMemoryRow(accountId);
   assertMemoryNotFull(mem, "stealData");
 
-  // H4CK job loop not wired in this slice — gate only.
+  const installed = await isAppInstalled(accountId, "h4ck");
+  if (!installed) {
+    // Preserve pre-H4CK-app gate behaviour for ServerHub smoke callers
+    return {
+      ok: true,
+      deferred: true,
+      message:
+        "Memory has free space. Install H4CK from Store to start Steal data.",
+    };
+  }
+
+  const resolvedTargetId = targetId ?? "npc-cafe-wifi";
+  let targetKind: "npc" | "company" | "state" | "player" = "npc";
+  if (resolvedTargetId.startsWith("company-")) targetKind = "company";
+  else if (resolvedTargetId.startsWith("state-")) targetKind = "state";
+  else if (!resolvedTargetId.startsWith("npc-")) targetKind = "player";
+
+  const job = await startHack(accountId, {
+    hackType: "steal_data",
+    targetId: resolvedTargetId,
+    targetKind,
+  });
+
   return {
     ok: true,
-    deferred: true,
-    message:
-      "Memory has free space. Steal data job loop lands in the H4CK slice.",
+    jobId: job.id,
+    endsAt: job.endsAt,
+    message: `Steal data started on ${job.targetLabel}`,
   };
 }
 
@@ -62,4 +96,11 @@ export async function attemptBuyData(
     deferred: true,
     message: `Memory has free space. P2P buy lands with full BigBlackMarket${listingNote}${qtyNote}.`,
   };
+}
+
+export async function attemptStartAi(
+  accountId: string,
+  agentId?: string,
+): Promise<{ ok: true; deferred: true; message: string }> {
+  return startAiGate(accountId, agentId);
 }

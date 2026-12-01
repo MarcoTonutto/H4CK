@@ -13,6 +13,7 @@ import { StoreApp } from "./apps/Store";
 import { ServerHubApp } from "./apps/ServerHub";
 import { BigBlackMarketApp } from "./apps/BigBlackMarket";
 import { UserFacesApp } from "./apps/UserFaces";
+import { H4CKApp } from "./apps/H4CK";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: OsAppId[] = ["userfaces", "store"];
@@ -99,6 +100,9 @@ export function App() {
     }
     if (openApp === "userfaces") {
       return <UserFacesApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "h4ck") {
+      return <H4CKApp onClose={() => setOpenApp(null)} />;
     }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }

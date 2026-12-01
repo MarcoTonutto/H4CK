@@ -134,7 +134,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   h4ck: {
     id: "h4ck",
     name: "H4CK",
-    blurb: "Steal data and run scams. Coming online soon.",
+    blurb: "Steal data, run scams, sell packets to NPC buyers.",
     price: 0,
     free: true,
   },
@@ -262,7 +262,10 @@ export type LedgerKind =
   | "salary_partial"
   | "store_install"
   | "server_purchase"
-  | "backup";
+  | "backup"
+  | "scam_loot"
+  | "scam_loss"
+  | "npc_data_sale";
 
 export interface LedgerEntry {
   id: string;
@@ -310,6 +313,8 @@ export interface MemoryStatus {
     stealData: boolean;
     newBackup: boolean;
     buyData: boolean;
+    /** AI Agents post-MVP — hook reserved */
+    startAi: boolean;
   };
 }
 
@@ -366,7 +371,6 @@ export interface MarketStatusResponse {
 }
 
 export interface StealDataHookRequest {
-  /** Placeholder target id — H4CK loop not fully wired yet */
   targetId?: string;
 }
 
@@ -375,6 +379,126 @@ export interface BuyDataHookRequest {
   listingId?: string;
   /** Optional qty for future NPC/BM buys */
   qty?: number;
+}
+
+/** H4CK economy constants */
+export const NPC_DATA_SALE_PRICE_PER_UNIT = 200;
+export const SCAM_MIN_TAKE = 500;
+/** ~5% without server, ~10% with first server (toward ~25% later) */
+export const SCAM_PCT_NO_SERVER = 0.05;
+export const SCAM_PCT_FIRST_SERVER = 0.1;
+export const NETWORK_TECH_SUCCESS_BONUS = 0.02;
+export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
+/** Newbie PvP: protected while total data &lt; this, until play-day cap */
+export const NEWBIE_DATA_THRESHOLD = 50;
+export const NEWBIE_PROTECTION_DAYS = 30;
+
+export type HackType = "steal_data" | "scam";
+export type TargetKind = "npc" | "player" | "company" | "state";
+export type HackJobStatus =
+  | "running"
+  | "succeeded"
+  | "failed"
+  | "cancelled_by_police";
+
+export interface HackTarget {
+  id: string;
+  kind: TargetKind;
+  label: string;
+  /** Present for seeded world targets */
+  difficulty?: number;
+  /** Player-facing newbie shield */
+  protected?: boolean;
+  protectionReason?: string | null;
+  /** Whether attacker already holds a usable packet on this subject */
+  hasUsableIntel?: boolean;
+}
+
+export interface DataPacketView {
+  id: string;
+  subjectKind: TargetKind;
+  subjectId: string;
+  subjectLabel: string;
+  qty: number;
+  source: string;
+  usableForScamSale: boolean;
+  stillOccupiesMemory: boolean;
+  obtainedAt: string;
+  /** NPC sale quote = 200 × qty when usable */
+  npcSaleQuote: number;
+}
+
+export interface HackJobView {
+  id: string;
+  hackType: HackType;
+  targetKind: TargetKind;
+  targetId: string;
+  targetLabel: string;
+  status: HackJobStatus;
+  startedAt: string;
+  endsAt: string;
+  completedAt: string | null;
+  successChance: number;
+  result: Record<string, unknown> | null;
+  missionId: string | null;
+}
+
+export interface H4ckStatusResponse {
+  installed: boolean;
+  money: number;
+  memory: MemoryStatus;
+  tracking: number;
+  hasServer: boolean;
+  approxEasyHackHours: number;
+  activeJob: HackJobView | null;
+  packets: DataPacketView[];
+  targets: HackTarget[];
+  constants: {
+    npcSalePerUnit: number;
+    scamMinTake: number;
+    scamPct: number;
+    newbieDataThreshold: number;
+    newbieProtectionDays: number;
+  };
+  /** Filled by Gambero slice — mission-only assigned target */
+  gamberoMissionTargetId: string | null;
+  gameDayUtc: string;
+  playDays: number;
+}
+
+export interface StartHackRequest {
+  hackType: HackType;
+  targetId: string;
+  targetKind: TargetKind;
+  /** Required for scam — which usable packet to leverage (not consumed) */
+  packetId?: string;
+}
+
+export interface SellNpcRequest {
+  packetId: string;
+}
+
+export interface StartAiHookRequest {
+  /** Placeholder agent id — AI Agents post-MVP */
+  agentId?: string;
+}
+
+/**
+ * Scam take from a victim balance: % of balance vs power, floor SCAM_MIN_TAKE,
+ * or the entire balance when it is below the floor.
+ */
+export function computeScamTake(
+  victimBalance: number,
+  hasServer: boolean,
+): number {
+  if (victimBalance <= 0) return 0;
+  if (victimBalance < SCAM_MIN_TAKE) return victimBalance;
+  const pct = hasServer ? SCAM_PCT_FIRST_SERVER : SCAM_PCT_NO_SERVER;
+  return Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
+}
+
+export function npcSalePrice(qty: number): number {
+  return NPC_DATA_SALE_PRICE_PER_UNIT * qty;
 }
 
 /** UserFaces nick rules (alpha) */

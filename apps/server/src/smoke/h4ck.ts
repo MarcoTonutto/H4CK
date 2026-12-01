@@ -1,0 +1,292 @@
+/**
+ * Local smoke for H4CK: Steal data, Scam, NPC sale, memory cap, newbie shield.
+ */
+import "dotenv/config";
+import {
+  MEMORY_CAP_NO_SERVER,
+  NEWBIE_DATA_THRESHOLD,
+  NEWBIE_PROTECTION_DAYS,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
+  SCAM_MIN_TAKE,
+  computeScamTake,
+  npcSalePrice,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import { hashPassword } from "../auth/crypto.js";
+import { attemptStartAi, attemptStealData } from "../economy/hooks.js";
+import { setMemoryUsedForTests } from "../economy/memory.js";
+import { installStoreApp } from "../economy/store.js";
+import {
+  forceCompleteJob,
+  getH4ckStatus,
+  sellPacketToNpc,
+  startHack,
+} from "../h4ck/service.js";
+import { isNewbieProtected, playDaysSince } from "../h4ck/newbie.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function makeAccount(email: string): Promise<string> {
+  const passwordHash = await hashPassword("smoketest-password");
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2)
+     RETURNING id`,
+    [email, passwordHash],
+  );
+  const id = rows[0]!.id;
+  await pool.query(`INSERT INTO player_state (account_id) VALUES ($1)`, [id]);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'userfaces', 0)`,
+    [id],
+  );
+  return id;
+}
+
+async function main() {
+  const stamp = Date.now();
+  const attackerId = await makeAccount(`smoke-h4ck-a-${stamp}@example.com`);
+  const victimId = await makeAccount(`smoke-h4ck-v-${stamp}@example.com`);
+
+  await installStoreApp(attackerId, "h4ck");
+  await installStoreApp(attackerId, "moneybank");
+
+  // Claim nicks so victim appears in target list
+  await pool.query(
+    `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+     VALUES ($1, $2, lower($2), '')`,
+    [attackerId, `Atk${stamp.toString(36).slice(-6)}`],
+  );
+  await pool.query(
+    `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+     VALUES ($1, $2, lower($2), '')`,
+    [victimId, `Vic${stamp.toString(36).slice(-6)}`],
+  );
+
+  // --- Shared helpers ---
+  assert(npcSalePrice(3) === 3 * NPC_DATA_SALE_PRICE_PER_UNIT, "NPC 200×qty");
+  assert(computeScamTake(400, false) === 400, "scam takes all if <500");
+  assert(computeScamTake(10_000, false) === 500, "scam min 500 at 5%");
+  assert(computeScamTake(10_000, true) === 1000, "scam 10% with server");
+
+  // --- Newbie shield ---
+  {
+    const now = new Date();
+    const young = isNewbieProtected(10, now, now);
+    assert(young.protected === true, "newbie <50 data protected");
+    assert(young.playDays === 0, "play day 0");
+
+    const richNewbie = isNewbieProtected(NEWBIE_DATA_THRESHOLD, now, now);
+    assert(richNewbie.protected === false, ">=50 data not protected");
+
+    const old = new Date(now.getTime() - NEWBIE_PROTECTION_DAYS * 86_400_000);
+    const aged = isNewbieProtected(5, old, now);
+    assert(aged.protected === false, "after 30 play days always vulnerable");
+    assert(
+      playDaysSince(old, now) >= NEWBIE_PROTECTION_DAYS,
+      "play days count UTC boundaries",
+    );
+  }
+
+  // Fresh victim has 0 data → protected
+  {
+    let blocked = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "steal_data",
+        targetId: victimId,
+        targetKind: "player",
+      });
+    } catch (err) {
+      blocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "NEWBIE_PROTECTED";
+    }
+    assert(blocked, "cannot steal from newbie <50 data");
+  }
+
+  // Age the victim past protection window
+  await pool.query(
+    `UPDATE accounts SET created_at = now() - interval '31 days' WHERE id = $1`,
+    [victimId],
+  );
+
+  // --- Memory full blocks Steal + Start AI ---
+  {
+    const client = await pool.connect();
+    try {
+      await setMemoryUsedForTests(client, attackerId, MEMORY_CAP_NO_SERVER);
+    } finally {
+      client.release();
+    }
+
+    let stealBlocked = false;
+    try {
+      await attemptStealData(attackerId, "npc-cafe-wifi");
+    } catch (err) {
+      stealBlocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "MEMORY_FULL";
+    }
+    assert(stealBlocked, "steal blocked at full memory");
+
+    let aiBlocked = false;
+    try {
+      await attemptStartAi(attackerId);
+    } catch (err) {
+      aiBlocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "MEMORY_FULL";
+    }
+    assert(aiBlocked, "start AI blocked at full memory");
+
+    const client2 = await pool.connect();
+    try {
+      await setMemoryUsedForTests(client2, attackerId, 0);
+    } finally {
+      client2.release();
+    }
+  }
+
+  // --- Steal data from NPC (force success) ---
+  {
+    const job = await startHack(attackerId, {
+      hackType: "steal_data",
+      targetId: "npc-cafe-wifi",
+      targetKind: "npc",
+    });
+    assert(job.status === "running", "steal job running");
+    assert(job.hackType === "steal_data", "type steal");
+
+    const done = await forceCompleteJob(attackerId, "succeeded");
+    assert(done.status === "succeeded", "steal succeeded");
+    assert(
+      done.result && (done.result as { qty?: number }).qty === 5,
+      "copied cafe wifi stock qty 5",
+    );
+
+    const status = await getH4ckStatus(attackerId);
+    assert(status.packets.length === 1, "one persistent packet");
+    assert(status.memory.used === 5, "memory used += qty");
+    assert(status.activeJob === null, "no running job");
+
+    // Victim NPC stock unchanged
+    const { rows } = await pool.query<{ data_stock: number }>(
+      `SELECT data_stock FROM world_targets WHERE id = 'npc-cafe-wifi'`,
+    );
+    assert(rows[0]!.data_stock === 5, "NPC stock not consumed");
+  }
+
+  // --- Scam does not consume packet; takes money (min 500) ---
+  {
+    await pool.query(
+      `UPDATE world_targets SET money = 8000 WHERE id = 'npc-cafe-wifi'`,
+    );
+    const beforeMoney = (
+      await pool.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1`,
+        [attackerId],
+      )
+    ).rows[0]!.money;
+
+    const packetId = (await getH4ckStatus(attackerId)).packets[0]!.id;
+    await startHack(attackerId, {
+      hackType: "scam",
+      targetId: "npc-cafe-wifi",
+      targetKind: "npc",
+      packetId,
+    });
+    const scam = await forceCompleteJob(attackerId, "succeeded");
+    assert(scam.status === "succeeded", "scam succeeded");
+    const amount = Number((scam.result as { amount?: number }).amount ?? 0);
+    assert(amount >= SCAM_MIN_TAKE, `scam take >= ${SCAM_MIN_TAKE}`);
+
+    const after = await getH4ckStatus(attackerId);
+    assert(after.packets.length === 1, "scam did not consume packet");
+    assert(
+      after.money === Number(beforeMoney) + amount,
+      "attacker credited scam loot",
+    );
+  }
+
+  // --- Steal from aged victim player (no stock loss) ---
+  {
+    await pool.query(
+      `UPDATE player_state SET memory_used = 20, money = 3000 WHERE account_id = $1`,
+      [victimId],
+    );
+    // Fake victim packets so memory_used is coherent (optional)
+    await startHack(attackerId, {
+      hackType: "steal_data",
+      targetId: victimId,
+      targetKind: "player",
+    });
+    const stolen = await forceCompleteJob(attackerId, "succeeded");
+    assert(stolen.status === "succeeded", "player steal ok");
+
+    const { rows } = await pool.query<{ memory_used: number; money: string }>(
+      `SELECT memory_used, money::text FROM player_state WHERE account_id = $1`,
+      [victimId],
+    );
+    assert(rows[0]!.memory_used === 20, "victim stock unchanged after steal");
+    assert(Number(rows[0]!.money) === 3000, "victim money unchanged after steal");
+  }
+
+  // --- NPC sale 200×qty frees memory ---
+  {
+    const status = await getH4ckStatus(attackerId);
+    const packet = status.packets.find((p) => p.subjectId === "npc-cafe-wifi");
+    assert(packet, "cafe packet still held");
+    const usedBefore = status.memory.used;
+    const moneyBefore = status.money;
+    const sale = await sellPacketToNpc(attackerId, packet!.id);
+    assert(
+      sale.paid === packet!.qty * NPC_DATA_SALE_PRICE_PER_UNIT,
+      "sale 200×qty",
+    );
+    const after = await getH4ckStatus(attackerId);
+    assert(
+      after.memory.used === usedBefore - packet!.qty,
+      "memory freed on sale",
+    );
+    assert(after.money === moneyBefore + sale.paid, "sale credited");
+    assert(
+      !after.packets.some((p) => p.id === packet!.id),
+      "packet removed after sale",
+    );
+  }
+
+  // Cleanup
+  await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
+    [attackerId, victimId],
+  ]);
+
+  console.log("SMOKE OK: h4ck steal / scam / npc sale / memory / newbie");
+  console.log(
+    JSON.stringify(
+      {
+        npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
+        scamMin: SCAM_MIN_TAKE,
+        newbieData: NEWBIE_DATA_THRESHOLD,
+        newbieDays: NEWBIE_PROTECTION_DAYS,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await pool.end();
+  });
