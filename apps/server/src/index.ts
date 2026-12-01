@@ -4,6 +4,7 @@ import cookie from "@fastify/cookie";
 import { config } from "./config.js";
 import { pool } from "./db/pool.js";
 import { connectRedis, redis } from "./redis.js";
+import { registerWebSocket } from "./realtime/ws.js";
 import { healthRoutes } from "./routes/health.js";
 import { clockRoutes } from "./routes/clock.js";
 import { authRoutes } from "./routes/auth.js";
@@ -12,6 +13,7 @@ import { bankRoutes } from "./routes/bank.js";
 import { storeRoutes } from "./routes/store.js";
 import { serverHubRoutes } from "./routes/serverhub.js";
 import { memoryRoutes } from "./routes/memory.js";
+import { userFacesRoutes } from "./routes/userfaces.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
 
 async function main() {
@@ -28,6 +30,8 @@ async function main() {
     secret: config.sessionSecret,
   });
 
+  await registerWebSocket(app);
+
   await app.register(healthRoutes);
   await app.register(clockRoutes);
   await app.register(authRoutes);
@@ -36,6 +40,7 @@ async function main() {
   await app.register(storeRoutes);
   await app.register(serverHubRoutes);
   await app.register(memoryRoutes);
+  await app.register(userFacesRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {

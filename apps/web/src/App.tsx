@@ -12,6 +12,7 @@ import { MoneyBankApp } from "./apps/MoneyBank";
 import { StoreApp } from "./apps/Store";
 import { ServerHubApp } from "./apps/ServerHub";
 import { BigBlackMarketApp } from "./apps/BigBlackMarket";
+import { UserFacesApp } from "./apps/UserFaces";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: OsAppId[] = ["userfaces", "store"];
@@ -95,6 +96,9 @@ export function App() {
     }
     if (openApp === "bigblackmarket") {
       return <BigBlackMarketApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "userfaces") {
+      return <UserFacesApp onClose={() => setOpenApp(null)} />;
     }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }

@@ -9,12 +9,13 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/db/migrate.ts",
-    "test:smoke": "tsx src/smoke/work-money.ts && tsx src/smoke/store-serverhub.ts"
+    "test:smoke": "tsx src/smoke/work-money.ts && tsx src/smoke/store-serverhub.ts && tsx src/smoke/userfaces.ts"
   },
   "dependencies": {
-    "@h4ck/shared": "*",
     "@fastify/cookie": "^11.0.2",
     "@fastify/cors": "^10.0.2",
+    "@fastify/websocket": "^11.3.7",
+    "@h4ck/shared": "*",
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
@@ -26,6 +27,7 @@
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.10.5",
     "@types/pg": "^8.11.10",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }

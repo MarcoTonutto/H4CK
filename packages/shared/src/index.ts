@@ -376,3 +376,106 @@ export interface BuyDataHookRequest {
   /** Optional qty for future NPC/BM buys */
   qty?: number;
 }
+
+/** UserFaces nick rules (alpha) */
+export const USERFACES_NICK_MIN = 3;
+export const USERFACES_NICK_MAX = 24;
+export const USERFACES_NICK_PATTERN = /^[A-Za-z0-9_]+$/;
+export const USERFACES_BIO_MAX = 160;
+export const CHAT_MESSAGE_MAX = 500;
+/** Soft client/server rate: one outbound chat message per second */
+export const CHAT_SEND_MIN_INTERVAL_MS = 1000;
+
+export const REPORT_REASONS = [
+  "spam",
+  "harassment",
+  "scam",
+  "other",
+] as const;
+
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export interface UserFacesProfile {
+  accountId: string;
+  nick: string;
+  bio: string;
+  fame: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserFacesMeResponse {
+  profile: UserFacesProfile | null;
+  mutedNicks: string[];
+  blockedNicks: string[];
+  /** Feed posts deferred until post-alpha */
+  feedAvailable: false;
+}
+
+export interface UpsertProfileRequest {
+  nick: string;
+  bio?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderNick: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ChatConversationSummary {
+  id: string;
+  peerNick: string;
+  peerAccountId: string;
+  lastMessage: ChatMessage | null;
+  muted: boolean;
+  blocked: boolean;
+  updatedAt: string;
+}
+
+export interface ConversationsResponse {
+  conversations: ChatConversationSummary[];
+}
+
+export interface OpenConversationRequest {
+  nick: string;
+}
+
+export interface SendChatMessageRequest {
+  body: string;
+}
+
+export interface MessagesResponse {
+  messages: ChatMessage[];
+}
+
+export interface MuteBlockRequest {
+  nick: string;
+}
+
+export interface ReportRequest {
+  nick: string;
+  reason: ReportReason;
+  note?: string;
+  messageId?: string;
+}
+
+export interface SearchProfilesResponse {
+  results: Array<Pick<UserFacesProfile, "nick" | "bio" | "fame">>;
+}
+
+/** WebSocket client → server envelopes */
+export type WsClientMessage =
+  | { type: "ping" }
+  | { type: "chat.send"; conversationId: string; body: string };
+
+/** WebSocket server → client envelopes */
+export type WsServerMessage =
+  | { type: "pong"; nowUtc: string }
+  | { type: "ready"; accountId: string }
+  | { type: "error"; error: string }
+  | { type: "chat.message"; message: ChatMessage }
+  | { type: "chat.sent"; message: ChatMessage };

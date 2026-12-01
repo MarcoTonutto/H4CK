@@ -1,0 +1,96 @@
+import type { FastifyInstance } from "fastify";
+import websocket from "@fastify/websocket";
+import type { WsClientMessage } from "@h4ck/shared";
+import { getUserBySessionToken } from "../auth/service.js";
+import { COOKIE_NAME } from "../auth/session.js";
+import { getGlobalClock } from "../clock.js";
+import { SocialError } from "../social/errors.js";
+import { sendMessage } from "../social/chat.js";
+import { registerSocket, sendToAccount, unregisterSocket } from "./hub.js";
+
+function parseCookieHeader(header: string | undefined): Record<string, string> {
+  if (!header) return {};
+  const out: Record<string, string> = {};
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (key) out[key] = decodeURIComponent(value);
+  }
+  return out;
+}
+
+export async function registerWebSocket(app: FastifyInstance): Promise<void> {
+  await app.register(websocket);
+
+  app.get("/ws", { websocket: true }, async (socket, request) => {
+    const cookies = parseCookieHeader(request.headers.cookie);
+    const token = cookies[COOKIE_NAME] ?? request.cookies?.[COOKIE_NAME];
+    const user = await getUserBySessionToken(token);
+    if (!user) {
+      socket.send(JSON.stringify({ type: "error", error: "Unauthorized" }));
+      socket.close();
+      return;
+    }
+
+    registerSocket(user.id, socket);
+    socket.send(
+      JSON.stringify({ type: "ready", accountId: user.id } satisfies {
+        type: "ready";
+        accountId: string;
+      }),
+    );
+
+    socket.on("message", async (raw: Buffer | ArrayBuffer | Buffer[]) => {
+      let parsed: WsClientMessage;
+      try {
+        parsed = JSON.parse(String(raw)) as WsClientMessage;
+      } catch {
+        socket.send(
+          JSON.stringify({ type: "error", error: "Invalid JSON" }),
+        );
+        return;
+      }
+
+      try {
+        if (parsed.type === "ping") {
+          const clock = getGlobalClock();
+          socket.send(
+            JSON.stringify({ type: "pong", nowUtc: clock.nowUtc }),
+          );
+          return;
+        }
+
+        if (parsed.type === "chat.send") {
+          const { message, peerId, peerMutedSender } = await sendMessage(
+            user.id,
+            parsed.conversationId,
+            parsed.body,
+          );
+          socket.send(JSON.stringify({ type: "chat.sent", message }));
+          if (!peerMutedSender) {
+            sendToAccount(peerId, { type: "chat.message", message });
+          }
+          return;
+        }
+
+        socket.send(
+          JSON.stringify({ type: "error", error: "Unknown message type" }),
+        );
+      } catch (err) {
+        const msg =
+          err instanceof SocialError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : "Chat error";
+        socket.send(JSON.stringify({ type: "error", error: msg }));
+      }
+    });
+
+    socket.on("close", () => {
+      unregisterSocket(user.id, socket);
+    });
+  });
+}

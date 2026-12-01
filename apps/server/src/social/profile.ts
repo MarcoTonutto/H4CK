@@ -1,0 +1,183 @@
+import {
+  USERFACES_BIO_MAX,
+  USERFACES_NICK_MAX,
+  USERFACES_NICK_MIN,
+  USERFACES_NICK_PATTERN,
+  type UserFacesMeResponse,
+  type UserFacesProfile,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import { SocialError } from "./errors.js";
+import { listBlockedNicks, listMutedNicks } from "./relations.js";
+
+interface ProfileRow {
+  account_id: string;
+  nick: string;
+  bio: string;
+  fame: string | number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+function toProfile(row: ProfileRow): UserFacesProfile {
+  return {
+    accountId: row.account_id,
+    nick: row.nick,
+    bio: row.bio,
+    fame: Number(row.fame),
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
+
+export function normalizeNick(raw: string): string {
+  return raw.trim();
+}
+
+export function validateNick(nick: string): string {
+  const value = normalizeNick(nick);
+  if (
+    value.length < USERFACES_NICK_MIN ||
+    value.length > USERFACES_NICK_MAX ||
+    !USERFACES_NICK_PATTERN.test(value)
+  ) {
+    throw new SocialError(
+      `Nick must be ${USERFACES_NICK_MIN}–${USERFACES_NICK_MAX} chars: letters, numbers, underscore`,
+      400,
+      "INVALID_NICK",
+    );
+  }
+  return value;
+}
+
+export function validateBio(bio: string | undefined): string {
+  const value = (bio ?? "").trim();
+  if (value.length > USERFACES_BIO_MAX) {
+    throw new SocialError(
+      `Bio max ${USERFACES_BIO_MAX} characters`,
+      400,
+      "INVALID_BIO",
+    );
+  }
+  return value;
+}
+
+export async function getProfileByAccountId(
+  accountId: string,
+): Promise<UserFacesProfile | null> {
+  const { rows } = await pool.query<ProfileRow>(
+    `SELECT p.account_id, p.nick, p.bio, p.created_at, p.updated_at,
+            COALESCE(ps.fame, 0) AS fame
+     FROM userfaces_profiles p
+     LEFT JOIN player_state ps ON ps.account_id = p.account_id
+     WHERE p.account_id = $1`,
+    [accountId],
+  );
+  return rows[0] ? toProfile(rows[0]) : null;
+}
+
+export async function getProfileByNick(
+  nick: string,
+): Promise<UserFacesProfile | null> {
+  const { rows } = await pool.query<ProfileRow>(
+    `SELECT p.account_id, p.nick, p.bio, p.created_at, p.updated_at,
+            COALESCE(ps.fame, 0) AS fame
+     FROM userfaces_profiles p
+     LEFT JOIN player_state ps ON ps.account_id = p.account_id
+     WHERE p.nick_lower = lower($1)`,
+    [normalizeNick(nick)],
+  );
+  return rows[0] ? toProfile(rows[0]) : null;
+}
+
+export async function requireProfileByNick(
+  nick: string,
+): Promise<UserFacesProfile> {
+  const profile = await getProfileByNick(nick);
+  if (!profile) {
+    throw new SocialError("Player not found", 404, "NICK_NOT_FOUND");
+  }
+  return profile;
+}
+
+export async function upsertMyProfile(
+  accountId: string,
+  nickRaw: string,
+  bioRaw?: string,
+): Promise<UserFacesProfile> {
+  const nick = validateNick(nickRaw);
+  const bio = validateBio(bioRaw);
+  const nickLower = nick.toLowerCase();
+
+  try {
+    const { rows } = await pool.query<ProfileRow>(
+      `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (account_id) DO UPDATE
+         SET nick = EXCLUDED.nick,
+             nick_lower = EXCLUDED.nick_lower,
+             bio = EXCLUDED.bio,
+             updated_at = now()
+       RETURNING account_id, nick, bio, created_at, updated_at, 0::bigint AS fame`,
+      [accountId, nick, nickLower, bio],
+    );
+    const row = rows[0];
+    if (!row) {
+      throw new SocialError("Failed to save profile", 500, "PROFILE_SAVE");
+    }
+    const full = await getProfileByAccountId(accountId);
+    if (!full) {
+      throw new SocialError("Failed to load profile", 500, "PROFILE_LOAD");
+    }
+    return full;
+  } catch (err: unknown) {
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code: string }).code)
+        : "";
+    if (code === "23505") {
+      throw new SocialError("Nick already taken", 409, "NICK_TAKEN");
+    }
+    if (err instanceof SocialError) throw err;
+    throw err;
+  }
+}
+
+export async function getMeStatus(
+  accountId: string,
+): Promise<UserFacesMeResponse> {
+  const [profile, mutedNicks, blockedNicks] = await Promise.all([
+    getProfileByAccountId(accountId),
+    listMutedNicks(accountId),
+    listBlockedNicks(accountId),
+  ]);
+  return {
+    profile,
+    mutedNicks,
+    blockedNicks,
+    feedAvailable: false,
+  };
+}
+
+export async function searchProfiles(
+  query: string,
+  limit = 10,
+): Promise<Array<Pick<UserFacesProfile, "nick" | "bio" | "fame">>> {
+  const q = normalizeNick(query);
+  if (q.length < 1) return [];
+  const { rows } = await pool.query<ProfileRow>(
+    `SELECT p.account_id, p.nick, p.bio, p.created_at, p.updated_at,
+            COALESCE(ps.fame, 0) AS fame
+     FROM userfaces_profiles p
+     LEFT JOIN player_state ps ON ps.account_id = p.account_id
+     WHERE p.nick_lower LIKE lower($1) || '%'
+     ORDER BY p.nick_lower
+     LIMIT $2`,
+    [q, Math.min(Math.max(limit, 1), 20)],
+  );
+  return rows.map((row) => ({
+    nick: row.nick,
+    bio: row.bio,
+    fame: Number(row.fame),
+  }));
+}
