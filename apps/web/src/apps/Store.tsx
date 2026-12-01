@@ -51,7 +51,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "bbm",
     eyebrow: "EDITORS' CHOICE",
     title: "BigBlackMarket",
-    copy: "Player data marketplace. Late-game sink — 100,000 on purpose.",
+    copy: "Player data marketplace. Late-game sink — expensive on purpose.",
     theme: "midnight",
     appId: "bigblackmarket",
     artLabel: "BM",
@@ -74,11 +74,52 @@ export function StoreApp({ onClose, onInstalled }: Props) {
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const activeSlideRef = useRef(0);
   const autoAdvanceRef = useRef<number | null>(null);
+  const resumeTimerRef = useRef<number | null>(null);
+  const userPausedRef = useRef(false);
 
   const reload = useCallback(async () => {
     const status = await fetchStore();
     setData(status);
   }, []);
+
+  const clearAutoAdvance = useCallback(() => {
+    if (autoAdvanceRef.current != null) {
+      window.clearInterval(autoAdvanceRef.current);
+      autoAdvanceRef.current = null;
+    }
+  }, []);
+
+  const startAutoAdvance = useCallback(() => {
+    const root = carouselRef.current;
+    if (!root || FEATURED.length < 2 || userPausedRef.current) return;
+
+    const preferReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (preferReduced) return;
+
+    clearAutoAdvance();
+    autoAdvanceRef.current = window.setInterval(() => {
+      if (userPausedRef.current) return;
+      const next = (activeSlideRef.current + 1) % FEATURED.length;
+      const card = root.children[next] as HTMLElement | undefined;
+      if (card) {
+        root.scrollTo({ left: card.offsetLeft - 16, behavior: "smooth" });
+      }
+    }, 5200);
+  }, [clearAutoAdvance]);
+
+  const pauseAutoAdvance = useCallback(() => {
+    userPausedRef.current = true;
+    clearAutoAdvance();
+    if (resumeTimerRef.current != null) {
+      window.clearTimeout(resumeTimerRef.current);
+    }
+    resumeTimerRef.current = window.setTimeout(() => {
+      userPausedRef.current = false;
+      startAutoAdvance();
+    }, 8000);
+  }, [clearAutoAdvance, startAutoAdvance]);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,33 +158,27 @@ export function StoreApp({ onClose, onInstalled }: Props) {
       setActiveSlide(best);
     };
 
+    const onInteract = () => {
+      pauseAutoAdvance();
+    };
+
     root.addEventListener("scroll", onScroll, { passive: true });
-    return () => root.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    const root = carouselRef.current;
-    if (!root || FEATURED.length < 2) return;
-
-    const preferReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (preferReduced) return;
-
-    autoAdvanceRef.current = window.setInterval(() => {
-      const next = (activeSlideRef.current + 1) % FEATURED.length;
-      const card = root.children[next] as HTMLElement | undefined;
-      if (card) {
-        root.scrollTo({ left: card.offsetLeft - 16, behavior: "smooth" });
-      }
-    }, 5200);
+    root.addEventListener("pointerdown", onInteract, { passive: true });
+    root.addEventListener("touchstart", onInteract, { passive: true });
+    root.addEventListener("wheel", onInteract, { passive: true });
+    startAutoAdvance();
 
     return () => {
-      if (autoAdvanceRef.current != null) {
-        window.clearInterval(autoAdvanceRef.current);
+      root.removeEventListener("scroll", onScroll);
+      root.removeEventListener("pointerdown", onInteract);
+      root.removeEventListener("touchstart", onInteract);
+      root.removeEventListener("wheel", onInteract);
+      clearAutoAdvance();
+      if (resumeTimerRef.current != null) {
+        window.clearTimeout(resumeTimerRef.current);
       }
     };
-  }, []);
+  }, [clearAutoAdvance, pauseAutoAdvance, startAutoAdvance]);
 
   async function onInstall(appId: string) {
     setBusyId(appId);
@@ -160,6 +195,7 @@ export function StoreApp({ onClose, onInstalled }: Props) {
   }
 
   function goToSlide(index: number) {
+    pauseAutoAdvance();
     const root = carouselRef.current;
     const card = root?.children[index] as HTMLElement | undefined;
     if (root && card) {
