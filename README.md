@@ -13,32 +13,44 @@ UI copy is **English**. This repo does not include VPS deploy yet.
 
 ## Quick start
 
+One command (recommended):
+
 ```bash
-# 1) Infra
-docker compose up -d
-
-# 2) Env
-cp .env.example .env
-# Optional: also copy into apps if you prefer local overrides
-# cp .env.example apps/server/.env
-
-# 3) Install
-npm install
-
-# 4) Migrate
-npm run db:migrate
-
-# 5) Run API + web (two terminals)
-npm run dev:server
-npm run dev:web
+npm run dev
 ```
 
-- Web: [http://localhost:5173](http://localhost:5173)
+That runs `scripts/dev.sh`: creates `.env` if missing, starts Postgres + Redis via `docker compose`, `npm install`, migrations, then API + web together.
+
+- Web: [http://localhost:5173](http://localhost:5173) — use **`localhost`**, not `127.0.0.1` (`CORS_ORIGIN` defaults to `http://localhost:5173`)
 - API: [http://localhost:3001](http://localhost:3001)
 - Health: [http://localhost:3001/health](http://localhost:3001/health)
 - Global clock: [http://localhost:3001/api/clock](http://localhost:3001/api/clock)
 
-The Vite dev server proxies `/api`, `/health`, and `/ws` to the API.
+The Vite dev server proxies `/api`, `/health`, and `/ws` to the API (leave `VITE_API_URL` empty in the web app so the proxy + cookies stay same-origin).
+
+Flags for the one-shot script:
+
+| Flag | Effect |
+|------|--------|
+| `SKIP_DOCKER=1` | Skip compose; you already have Postgres/Redis matching `.env` |
+| `SKIP_INSTALL=1` | Skip `npm install` |
+| `SKIP_MIGRATE=1` | Skip migrations |
+
+Example: `SKIP_DOCKER=1 npm run dev`
+
+Manual steps (same as the script, if you prefer):
+
+```bash
+docker compose up -d
+cp .env.example .env   # script also links apps/server/.env → root .env
+npm install
+npm run db:migrate
+npm run dev:server     # terminal 1
+npm run dev:web        # terminal 2
+# or: npm run dev:apps  # both apps only, no infra
+```
+
+No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis with the URLs in `.env.example`, then `SKIP_DOCKER=1 npm run dev`.
 
 ## What’s in this slice
 
@@ -105,6 +117,8 @@ Next slices follow architecture §10 (H4CK loop → Gambero → …).
 
 | Command | Description |
 |---------|-------------|
+| `npm run dev` | One-shot: compose + env + install + migrate + API + web (`scripts/dev.sh`) |
+| `npm run dev:apps` | API + web only (infra already up) |
 | `npm run dev:web` | Vite PWA client |
 | `npm run dev:server` | Fastify API (tsx watch) |
 | `npm run db:migrate` | Apply SQL migrations (`001`…`004`, …) |
