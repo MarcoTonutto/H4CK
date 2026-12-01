@@ -1,0 +1,95 @@
+.spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  animation: spin 0.7s linear infinite;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.busyLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 16px;
+  color: inherit;
+  opacity: 0.72;
+  text-align: center;
+}
+
+.blockLabel {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.skeletonStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 0;
+}
+
+.skeletonLine {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgb(127 127 127 / 14%) 0%,
+    rgb(127 127 127 / 28%) 45%,
+    rgb(127 127 127 / 14%) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.15s ease-in-out infinite;
+}
+
+.skeletonLine[data-tone="row"] {
+  height: 44px;
+  border-radius: 10px;
+}
+
+.skeletonLine[data-tone="bubble"] {
+  height: 36px;
+  border-radius: 14px;
+  max-width: 68%;
+}
+
+.skeletonLine[data-tone="chart"] {
+  height: 120px;
+  border-radius: 12px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  .skeletonLine {
+    animation: none;
+  }
+
+  .skeletonLine {
+    background: rgb(127 127 127 / 18%);
+  }
+}

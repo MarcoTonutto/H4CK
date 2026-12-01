@@ -6,6 +6,8 @@ import {
   type LedgerEntry,
 } from "@h4ck/shared";
 import { fetchBank } from "../api/client";
+import { LoadingBlock, Skeleton } from "../components/Loading";
+import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./MoneyBank.module.css";
 
 interface Props {
@@ -76,6 +78,7 @@ function CashflowChart({ days }: { days: CashflowDay[] }) {
 export function MoneyBankApp({ onClose }: Props) {
   const [data, setData] = useState<BankSummaryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
     const summary = await fetchBank();
@@ -84,11 +87,16 @@ export function MoneyBankApp({ onClose }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    reload().catch((err) => {
-      if (!cancelled) {
-        setError(err instanceof Error ? err.message : "Failed to load account");
-      }
-    });
+    setLoading(true);
+    reload()
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load account");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -110,6 +118,19 @@ export function MoneyBankApp({ onClose }: Props) {
     );
   }, [cashflowDays]);
 
+  const phase = resolveLoadPhase({
+    loading,
+    error,
+    settled: data !== null,
+    isEmpty: data !== null && data.ledger.length === 0,
+  });
+  const chartPhase = resolveLoadPhase({
+    loading,
+    error,
+    settled: data !== null,
+    isEmpty: cashflowDays.length === 0,
+  });
+
   return (
     <div className={styles.shell} data-app="moneybank" role="dialog" aria-modal="true">
       <header className={styles.header}>
@@ -125,12 +146,18 @@ export function MoneyBankApp({ onClose }: Props) {
       <main className={styles.main}>
         <section className={styles.balanceCard} aria-label="Account balance">
           <p className={styles.balanceLabel}>Available balance</p>
-          <p className={styles.balance}>
-            {data ? formatMoney(data.money) : "—"}
-          </p>
-          <p className={styles.day}>
-            Game day (UTC): {data?.gameDayUtc ?? "…"}
-          </p>
+          {phase === "loading" || phase === "idle" ? (
+            <Skeleton lines={2} widths={["48%", "36%"]} />
+          ) : (
+            <>
+              <p className={styles.balance}>
+                {data ? formatMoney(data.money) : "—"}
+              </p>
+              <p className={styles.day}>
+                Game day (UTC): {data?.gameDayUtc ?? "…"}
+              </p>
+            </>
+          )}
         </section>
 
         {error ? <p className={styles.error}>{error}</p> : null}
@@ -141,15 +168,15 @@ export function MoneyBankApp({ onClose }: Props) {
             <p className={styles.chartHint}>Inflows and outflows by day (UTC)</p>
           </div>
 
-          {!data && !error ? (
-            <p className={styles.muted}>Loading chart…</p>
+          {chartPhase === "loading" || chartPhase === "idle" ? (
+            <Skeleton lines={1} tone="chart" />
           ) : null}
 
-          {data && cashflowDays.length === 0 ? (
+          {chartPhase === "empty" ? (
             <p className={styles.muted}>No movements to chart yet.</p>
           ) : null}
 
-          {cashflowDays.length > 0 ? (
+          {chartPhase === "ready" ? (
             <>
               <div className={styles.legend} aria-hidden="true">
                 <span className={styles.legendItem}>
@@ -172,39 +199,44 @@ export function MoneyBankApp({ onClose }: Props) {
 
         <section className={styles.ledgerSection} aria-label="Transaction history">
           <h2 className={styles.sectionTitle}>Recent activity</h2>
-          {!data && !error ? (
-            <p className={styles.muted}>Loading statement…</p>
+          {phase === "loading" || phase === "idle" ? (
+            <LoadingBlock label="Loading statement…" size={18} />
           ) : null}
-          {data && data.ledger.length === 0 ? (
+          {phase === "empty" ? (
             <p className={styles.muted}>No movements yet.</p>
           ) : null}
-          <ul className={styles.ledger}>
-            {(data?.ledger ?? []).map((entry) => (
-              <li key={entry.id} className={styles.row}>
-                <div className={styles.rowMain}>
-                  <span className={styles.kind}>{kindLabel(entry.kind)}</span>
-                  <span className={styles.memo}>{entry.memo}</span>
-                  <time className={styles.time} dateTime={entry.createdAt}>
-                    {new Date(entry.createdAt).toISOString().replace("T", " ").slice(0, 19)}{" "}
-                    UTC
-                  </time>
-                </div>
-                <div className={styles.rowSide}>
-                  <span
-                    className={
-                      entry.amount >= 0 ? styles.credit : styles.debit
-                    }
-                  >
-                    {entry.amount >= 0 ? "+" : ""}
-                    {formatMoney(entry.amount)}
-                  </span>
-                  <span className={styles.after}>
-                    Bal. {formatMoney(entry.balanceAfter)}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {phase === "ready" ? (
+            <ul className={styles.ledger}>
+              {(data?.ledger ?? []).map((entry) => (
+                <li key={entry.id} className={styles.row}>
+                  <div className={styles.rowMain}>
+                    <span className={styles.kind}>{kindLabel(entry.kind)}</span>
+                    <span className={styles.memo}>{entry.memo}</span>
+                    <time className={styles.time} dateTime={entry.createdAt}>
+                      {new Date(entry.createdAt)
+                        .toISOString()
+                        .replace("T", " ")
+                        .slice(0, 19)}{" "}
+                      UTC
+                    </time>
+                  </div>
+                  <div className={styles.rowSide}>
+                    <span
+                      className={
+                        entry.amount >= 0 ? styles.credit : styles.debit
+                      }
+                    >
+                      {entry.amount >= 0 ? "+" : ""}
+                      {formatMoney(entry.amount)}
+                    </span>
+                    <span className={styles.after}>
+                      Bal. {formatMoney(entry.balanceAfter)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       </main>
     </div>
