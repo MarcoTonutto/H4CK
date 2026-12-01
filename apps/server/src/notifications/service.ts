@@ -165,7 +165,7 @@ export async function notifyChatMessage(
       conversationId: opts.conversationId,
       peerNick: opts.senderNick,
     },
-    meta: { messageId: opts.messageId },
+    meta: { messageId: opts.messageId, senderNick: opts.senderNick },
   });
 }
 
