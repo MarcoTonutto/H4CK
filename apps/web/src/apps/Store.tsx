@@ -80,10 +80,11 @@ function CatalogIcon({
       className={className}
       src={appIconSrc(id)}
       alt=""
-      width={62}
-      height={62}
+      width={128}
+      height={128}
       data-app={id}
       aria-hidden="true"
+      decoding="async"
       draggable={false}
     />
   );
@@ -432,10 +433,11 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                             className={styles.miniIcon}
                             src={appIconSrc(item.listing.id)}
                             alt=""
-                            width={40}
-                            height={40}
+                            width={128}
+                            height={128}
                             data-paid={paid ? "true" : "false"}
                             aria-hidden="true"
+                            decoding="async"
                             draggable={false}
                           />
                           <div className={styles.miniMeta}>

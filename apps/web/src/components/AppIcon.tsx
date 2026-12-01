@@ -18,14 +18,18 @@ export function AppIcon({ id, name, label, onOpen }: AppIconProps) {
       onClick={() => onOpen(id)}
       aria-label={`Open ${name}`}
     >
-      <img
-        className={styles.glyph}
-        src={appIconSrc(id)}
-        alt=""
-        width={64}
-        height={64}
-        draggable={false}
-      />
+      <span className={styles.glyphFrame} aria-hidden="true">
+        <img
+          className={styles.glyph}
+          src={appIconSrc(id)}
+          alt=""
+          width={128}
+          height={128}
+          decoding="sync"
+          fetchPriority="high"
+          draggable={false}
+        />
+      </span>
       <span className={styles.name}>{name}</span>
       <span className={styles.meta}>{label}</span>
     </button>
