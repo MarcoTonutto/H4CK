@@ -54,6 +54,7 @@ def is_sheet(rgb, ref=(208, 208, 210), tol=20) -> bool:
 
 
 def extract_tile(cell: np.ndarray) -> np.ndarray:
+    """Crop the main squircle only (ignore neighbor-corner crumbs in the gutter)."""
     h, w, _ = cell.shape
     ref = np.median(
         [cell[0, 0], cell[0, -1], cell[-1, 0], cell[-1, -1]], axis=0
@@ -63,21 +64,66 @@ def extract_tile(cell: np.ndarray) -> np.ndarray:
         for x in range(w):
             if not is_sheet(cell[y, x], ref):
                 mask[y, x] = True
-    ys, xs = np.where(mask)
-    minx, maxx = int(xs.min()), int(xs.max()) + 1
-    miny, maxy = int(ys.min()), int(ys.max()) + 1
+    # Largest connected non-sheet blob = this cell's icon (drops neighbor crumbs)
+    comps = _components(mask, min_area=max(80, int(h * w * 0.02)))
+    if not comps:
+        ys, xs = np.where(mask)
+        minx, maxx = int(xs.min()), int(xs.max()) + 1
+        miny, maxy = int(ys.min()), int(ys.max()) + 1
+    else:
+        ys = [p[0] for p in comps[0]]
+        xs = [p[1] for p in comps[0]]
+        minx, maxx = min(xs), max(xs) + 1
+        miny, maxy = min(ys), max(ys) + 1
     side = max(maxx - minx, maxy - miny)
     cx, cy = (minx + maxx) / 2, (miny + maxy) / 2
     left = max(0, min(int(round(cx - side / 2)), w - side))
     top = max(0, min(int(round(cy - side / 2)), h - side))
     tile = cell[top : top + side, left : left + side].copy()
-    inset = max(3, side // 40)
+
+    # Stronger inset to drop sheet AA / gutter fringe, then scale back.
+    inset = max(5, side // 28)
     core = tile[inset : side - inset, inset : side - inset]
-    return np.asarray(
+    out = np.array(
         Image.fromarray(core)
         .resize((side, side), Image.Resampling.LANCZOS)
-        .convert("RGB")
+        .convert("RGB"),
+        copy=True,
     )
+
+    # Scrub sheet-gray only on the rim (neighbor gutter crumbs / AA).
+    # Do not touch interior pixels — light icon backgrounds (e.g. MoneyBank)
+    # can look like the sheet and must stay intact.
+    th, tw, _ = out.shape
+    rim = max(3, min(th, tw) // 16)
+    for y in range(th):
+        for x in range(tw):
+            on_rim = y < rim or x < rim or y >= th - rim or x >= tw - rim
+            if not on_rim:
+                continue
+            if not (
+                is_sheet(out[y, x], ref, tol=22)
+                or is_sheet(out[y, x], (208, 208, 210), tol=22)
+            ):
+                continue
+            ix = int(x + (tw / 2 - x) * 0.7)
+            iy = int(y + (th / 2 - y) * 0.7)
+            ix = min(max(ix, 0), tw - 1)
+            iy = min(max(iy, 0), th - 1)
+            # Walk further inward if the first sample is still sheet gray.
+            for _ in range(rim + 6):
+                sample = out[iy, ix]
+                if not (
+                    is_sheet(sample, ref, tol=22)
+                    or is_sheet(sample, (208, 208, 210), tol=22)
+                ):
+                    out[y, x] = sample
+                    break
+                ix = min(max(int(ix + (tw / 2 - ix) * 0.35), 0), tw - 1)
+                iy = min(max(int(iy + (th / 2 - iy) * 0.35), 0), th - 1)
+            else:
+                out[y, x] = out[th // 2, tw // 2]
+    return out
 
 
 def border_fade(h: int, w: int, frac: float = 0.16) -> np.ndarray:
@@ -219,13 +265,19 @@ def center_logo(arr: np.ndarray):
     if abs(dx) < 2 and abs(dy) < 2:
         return arr, dx, dy, False, bbox
     yy, xx = np.indices((h, w))
-    out = arr[np.clip(yy - dy, 0, h - 1), np.clip(xx - dx, 0, w - 1)]
+    # Inward pad: never replicate the outermost fringe (sheet crumbs / AA).
+    pad = max(4, h // 28)
+    out = arr[
+        np.clip(yy - dy, pad, h - 1 - pad),
+        np.clip(xx - dx, pad, w - 1 - pad),
+    ]
     return out, dx, dy, True, bbox
 
 
 def export_rgb(arr: np.ndarray, size: int) -> Image.Image:
     im = Image.fromarray(arr, "RGB")
-    over = 1.04
+    # Mild overscan buries any leftover edge AA after translate.
+    over = 1.08
     side = int(round(size * over))
     scaled = im.resize((side, side), Image.Resampling.LANCZOS)
     o = (side - size) // 2
