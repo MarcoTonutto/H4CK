@@ -2,6 +2,26 @@ import { useEffect, useId, useRef } from "react";
 import type { OsNotification, OsNotificationKind } from "@h4ck/shared";
 import styles from "./NotificationCenter.module.css";
 
+function IconBell({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 9a6 6 0 0 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
+      <path d="M10 20a2 2 0 0 0 4 0" />
+    </svg>
+  );
+}
+
 function kindLabel(kind: OsNotificationKind): string {
   if (kind === "hack_complete") return "Hack";
   if (kind === "salary") return "Salary";
@@ -82,7 +102,7 @@ export function NotificationBell({
         aria-controls={trayId}
         onClick={onToggle}
       >
-        <span aria-hidden="true">◉</span>
+        <IconBell className={styles.bellIcon} />
         {badge ? <span className={styles.badge}>{badge}</span> : null}
       </button>
       {open ? (
