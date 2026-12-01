@@ -5,7 +5,7 @@ import "dotenv/config";
 import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import type { OsNotification, WsServerMessage } from "@h4ck/shared";
-import { POLICE_LOCK_BASE_MS } from "@h4ck/shared";
+import { CHAT_SEND_MIN_INTERVAL_MS, POLICE_LOCK_BASE_MS } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import { installStoreApp } from "../economy/store.js";
@@ -13,6 +13,7 @@ import { takeJob } from "../economy/salary.js";
 import { forceCompleteJob, startHack } from "../h4ck/service.js";
 import {
   listNotifications,
+  listUnreadCatchup,
   markAllNotificationsRead,
   markNotificationRead,
   notifyChatMessage,
@@ -91,63 +92,121 @@ async function main() {
   await upsertMyProfile(a, nickA, "alpha");
   await upsertMyProfile(b, nickB, "alpha");
 
-  // --- Chat → OS notification over WS ---
+  const conv = await openConversationWithNick(a, nickB);
+  const { message: offlineMessage } = await sendMessage(
+    a,
+    conv.id,
+    "offline ping from smoke",
+  );
+
+  // --- Offline: persist even with no WS session for recipient ---
+  const offlineNotif = await notifyChatMessage(b, {
+    conversationId: conv.id,
+    senderNick: nickA,
+    body: offlineMessage.body,
+    messageId: offlineMessage.id,
+  });
+  assert(offlineNotif.href?.app === "userfaces", "offline chat href app");
+  assert(
+    offlineNotif.href?.conversationId === conv.id,
+    "offline chat href conversation",
+  );
+
+  const offlineListed = await listNotifications(b);
+  assert(offlineListed.unreadCount >= 1, "unread while offline");
+  assert(
+    offlineListed.notifications.some((n) => n.id === offlineNotif.id),
+    "offline chat in durable log",
+  );
+
+  const catchupBeforeConnect = await listUnreadCatchup(b, 5);
+  assert(
+    catchupBeforeConnect.notifications.some((n) => n.id === offlineNotif.id),
+    "catch-up lists offline unread",
+  );
+  assert(catchupBeforeConnect.unreadCount >= 1, "catch-up unread count");
+
+  // --- Online: WS catch-up on connect + live push ---
   const httpServer = createServer();
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));
   const port = (httpServer.address() as { port: number }).port;
   const wss = new WebSocketServer({ server: httpServer });
+  let client: WebSocket | null = null;
 
-  const serverSocketPromise = new Promise<WebSocket>((resolve) => {
-    wss.on("connection", (socket: WebSocket) => {
-      registerSocket(b, socket);
-      socket.on("close", () => unregisterSocket(b, socket));
-      resolve(socket);
+  try {
+    const serverSocketPromise = new Promise<WebSocket>((resolve) => {
+      wss.on("connection", (socket: WebSocket) => {
+        registerSocket(b, socket);
+        socket.on("close", () => unregisterSocket(b, socket));
+        // Mirror production: push catch-up on connect
+        void listUnreadCatchup(b, 5).then((catchup) => {
+          socket.send(
+            JSON.stringify({
+              type: "notifications.catchup",
+              notifications: catchup.notifications,
+              unreadCount: catchup.unreadCount,
+            }),
+          );
+        });
+        resolve(socket);
+      });
     });
-  });
 
-  const client = new WebSocket(`ws://127.0.0.1:${port}`);
-  await new Promise<void>((resolve, reject) => {
-    client.once("open", () => resolve());
-    client.once("error", reject);
-  });
-  await serverSocketPromise;
+    client = new WebSocket(`ws://127.0.0.1:${port}`);
+    await new Promise<void>((resolve, reject) => {
+      client!.once("open", () => resolve());
+      client!.once("error", reject);
+    });
+    await serverSocketPromise;
 
-  const conv = await openConversationWithNick(a, nickB);
-  const { message } = await sendMessage(a, conv.id, "ping from smoke");
-  const pending = waitForMessage(
-    client,
-    (m) => m.type === "notification" && m.notification.kind === "chat_message",
-  );
-  await notifyChatMessage(b, {
-    conversationId: conv.id,
-    senderNick: nickA,
-    body: message.body,
-    messageId: message.id,
-  });
-  const pushed = (await pending) as {
-    type: "notification";
-    notification: OsNotification;
-  };
-  assert(pushed.notification.href?.app === "userfaces", "chat href app");
-  assert(
-    pushed.notification.href?.conversationId === conv.id,
-    "chat href conversation",
-  );
+    const catchupMsg = (await waitForMessage(
+      client,
+      (m) => m.type === "notifications.catchup",
+    )) as Extract<WsServerMessage, { type: "notifications.catchup" }>;
+    assert(
+      catchupMsg.notifications.some((n) => n.id === offlineNotif.id),
+      "WS catch-up includes offline DM",
+    );
+    assert(catchupMsg.unreadCount >= 1, "WS catch-up unread");
 
-  const listed = await listNotifications(b);
-  assert(listed.unreadCount >= 1, "unread after chat");
-  assert(
-    listed.notifications.some((n) => n.kind === "chat_message"),
-    "chat in log",
-  );
+    await new Promise((r) => setTimeout(r, CHAT_SEND_MIN_INTERVAL_MS + 20));
+    const { message } = await sendMessage(a, conv.id, "online ping from smoke");
+    const pending = waitForMessage(
+      client,
+      (m) =>
+        m.type === "notification" && m.notification.kind === "chat_message",
+    );
+    await notifyChatMessage(b, {
+      conversationId: conv.id,
+      senderNick: nickA,
+      body: message.body,
+      messageId: message.id,
+    });
+    const pushed = (await pending) as {
+      type: "notification";
+      notification: OsNotification;
+    };
+    assert(pushed.notification.href?.app === "userfaces", "chat href app");
+    assert(
+      pushed.notification.href?.conversationId === conv.id,
+      "chat href conversation",
+    );
 
-  const marked = await markNotificationRead(b, pushed.notification.id);
-  assert(marked?.readAt, "marked read");
-  await markAllNotificationsRead(b);
+    const listed = await listNotifications(b);
+    assert(listed.unreadCount >= 2, "unread after offline+online chat");
+    assert(
+      listed.notifications.some((n) => n.kind === "chat_message"),
+      "chat in log",
+    );
 
-  client.close();
-  wss.close();
-  await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    const marked = await markNotificationRead(b, pushed.notification.id);
+    assert(marked?.readAt, "marked read");
+    await markAllNotificationsRead(b);
+  } finally {
+    client?.close();
+    wss.close();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+  }
 
   // --- Hack complete notification ---
   await installStoreApp(a, "h4ck");
@@ -212,10 +271,14 @@ async function main() {
     "police notification logged",
   );
 
-  console.log("SMOKE OK: notifications (chat + hack + salary + police)");
+  console.log(
+    "SMOKE OK: notifications (offline catch-up + chat + hack + salary + police)",
+  );
   console.log(
     JSON.stringify(
       {
+        offlinePersist: true,
+        catchupWs: true,
         chatWs: true,
         hackComplete: true,
         salary: true,

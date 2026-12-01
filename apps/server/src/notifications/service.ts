@@ -58,6 +58,30 @@ export async function listNotifications(
   };
 }
 
+/** Recent unread rows for reconnect / login catch-up (newest first). */
+export async function listUnreadCatchup(
+  accountId: string,
+  limit = 5,
+): Promise<{ notifications: OsNotification[]; unreadCount: number }> {
+  const capped = Math.min(Math.max(limit, 1), 20);
+  const { rows } = await query<NotificationRow>(
+    `SELECT id, kind, title, body, href_json, meta_json, created_at, read_at
+     FROM os_notifications
+     WHERE account_id = $1 AND read_at IS NULL
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [accountId, capped],
+  );
+  return {
+    notifications: rows.map(toView),
+    unreadCount: await unreadCount(accountId),
+  };
+}
+
+/**
+ * Persist first, then best-effort WS push.
+ * Recipients with no open socket still get the row; catch-up on next connect.
+ */
 export async function createNotification(
   accountId: string,
   input: {
