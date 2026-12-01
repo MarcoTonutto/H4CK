@@ -1,0 +1,168 @@
+import { useEffect, useId, useRef } from "react";
+import type { OsNotification, OsNotificationKind } from "@h4ck/shared";
+import styles from "./NotificationCenter.module.css";
+
+function kindLabel(kind: OsNotificationKind): string {
+  if (kind === "hack_complete") return "Hack";
+  if (kind === "salary") return "Salary";
+  if (kind === "chat_message") return "Message";
+  if (kind === "police_lock") return "Police";
+  return "System";
+}
+
+function formatWhen(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+interface BellProps {
+  unreadCount: number;
+  open: boolean;
+  onToggle: () => void;
+  items: OsNotification[];
+  onSelect: (n: OsNotification) => void;
+  onMarkAllRead: () => void;
+}
+
+export function NotificationBell({
+  unreadCount,
+  open,
+  onToggle,
+  items,
+  onSelect,
+  onMarkAllRead,
+}: BellProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const trayId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    function close() {
+      if (open) onToggle();
+    }
+    function onPointerDown(event: MouseEvent | PointerEvent) {
+      if (!wrapRef.current?.contains(event.target as Node)) {
+        close();
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") close();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onToggle]);
+
+  const badge =
+    unreadCount > 99 ? "99+" : unreadCount > 0 ? String(unreadCount) : null;
+
+  return (
+    <div className={styles.bellWrap} ref={wrapRef}>
+      <button
+        type="button"
+        className={styles.bell}
+        aria-label={
+          unreadCount > 0
+            ? `Notifications, ${unreadCount} unread`
+            : "Notifications"
+        }
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={trayId}
+        onClick={onToggle}
+      >
+        <span aria-hidden="true">◉</span>
+        {badge ? <span className={styles.badge}>{badge}</span> : null}
+      </button>
+      {open ? (
+        <div
+          id={trayId}
+          className={styles.tray}
+          role="dialog"
+          aria-label="Notification log"
+        >
+          <div className={styles.trayHead}>
+            <p className={styles.trayTitle}>Notifications</p>
+            <button
+              type="button"
+              className={styles.markAll}
+              onClick={onMarkAllRead}
+              disabled={unreadCount === 0}
+            >
+              Mark all read
+            </button>
+          </div>
+          <div className={styles.list}>
+            {items.length === 0 ? (
+              <p className={styles.empty}>No notifications yet.</p>
+            ) : (
+              items.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}`}
+                  onClick={() => onSelect(n)}
+                >
+                  <span className={styles.rowTitle}>
+                    {kindLabel(n.kind)} · {n.title}
+                  </span>
+                  {n.body ? (
+                    <span className={styles.rowBody}>{n.body}</span>
+                  ) : null}
+                  <span className={styles.rowMeta}>
+                    {formatWhen(n.createdAt)}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+interface BannerProps {
+  notification: OsNotification | null;
+  onActivate: (n: OsNotification) => void;
+  onDismiss: () => void;
+}
+
+export function NotificationBanner({
+  notification,
+  onActivate,
+  onDismiss,
+}: BannerProps) {
+  if (!notification) return null;
+  return (
+    <div className={styles.bannerHost} role="status" aria-live="polite">
+      <button
+        type="button"
+        className={styles.banner}
+        onClick={() => onActivate(notification)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onDismiss();
+        }}
+      >
+        <span className={styles.bannerKind}>
+          {kindLabel(notification.kind)}
+        </span>
+        <span className={styles.bannerTitle}>{notification.title}</span>
+        {notification.body ? (
+          <span className={styles.bannerBody}>{notification.body}</span>
+        ) : null}
+      </button>
+    </div>
+  );
+}

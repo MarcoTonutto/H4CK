@@ -3,6 +3,7 @@ import {
   NEWBIE_DATA_THRESHOLD,
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
+  POLICE_LOCK_BASE_MS,
   SOFTWARE_ENGINEER_TIME_FACTOR,
   SCAM_MIN_TAKE,
   SCAM_PCT_FIRST_SERVER,
@@ -27,6 +28,10 @@ import {
   type MemoryRow,
 } from "../economy/memory.js";
 import { isAppInstalled } from "../economy/store.js";
+import {
+  notifyHackComplete,
+  notifyPoliceLock,
+} from "../notifications/service.js";
 import { isNewbieProtected, playDaysSince } from "./newbie.js";
 import {
   findUsablePacketOnSubject,
@@ -648,17 +653,23 @@ async function applyScamSuccess(
   };
 }
 
+interface FinishJobOutcome {
+  view: HackJobView;
+  policeLockUntil: string | null;
+}
+
 async function finishJob(
   client: PoolClient,
   job: HackJobRow,
   forcedOutcome?: "succeeded" | "failed",
-): Promise<HackJobView> {
+): Promise<FinishJobOutcome> {
   const player = await lockPlayer(client, job.attacker_id);
   const rolled =
     forcedOutcome ??
     (Math.random() < job.success_chance ? "succeeded" : "failed");
 
   let result: Record<string, unknown> = { ok: false };
+  let policeLockUntil: string | null = null;
 
   if (rolled === "succeeded") {
     if (job.hack_type === "steal_data") {
@@ -675,7 +686,7 @@ async function finishJob(
           `SELECT * FROM hack_jobs WHERE id = $1`,
           [job.id],
         );
-        return jobToView(rows[0]!);
+        return { view: jobToView(rows[0]!), policeLockUntil: null };
       }
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
@@ -683,12 +694,31 @@ async function finishJob(
   } else {
     // Tracking bump (~10 fails → full). Alpha: +0.1 per fail.
     const nextTracking = Math.min(1, player.tracking + 0.1);
-    await client.query(
-      `UPDATE player_state SET tracking = $2, updated_at = now()
-       WHERE account_id = $1`,
-      [job.attacker_id, nextTracking],
-    );
-    result = { ok: false, trackingAfter: nextTracking };
+    if (nextTracking >= 1) {
+      // Alpha police tripwire: base lock, reset tracking. Confiscation later.
+      const until = new Date(Date.now() + POLICE_LOCK_BASE_MS);
+      policeLockUntil = until.toISOString();
+      await client.query(
+        `UPDATE player_state
+         SET tracking = 0,
+             police_lock_until = $2,
+             updated_at = now()
+         WHERE account_id = $1`,
+        [job.attacker_id, policeLockUntil],
+      );
+      result = {
+        ok: false,
+        trackingAfter: 0,
+        policeLockUntil,
+      };
+    } else {
+      await client.query(
+        `UPDATE player_state SET tracking = $2, updated_at = now()
+         WHERE account_id = $1`,
+        [job.attacker_id, nextTracking],
+      );
+      result = { ok: false, trackingAfter: nextTracking };
+    }
   }
 
   await client.query(
@@ -702,7 +732,35 @@ async function finishJob(
     `SELECT * FROM hack_jobs WHERE id = $1`,
     [job.id],
   );
-  return jobToView(rows[0]!);
+  return { view: jobToView(rows[0]!), policeLockUntil };
+}
+
+async function pushHackIdleEvents(
+  accountId: string,
+  outcome: FinishJobOutcome,
+): Promise<void> {
+  const view = outcome.view;
+  try {
+    await notifyHackComplete(accountId, {
+      jobId: view.id,
+      hackType: view.hackType,
+      targetLabel: view.targetLabel,
+      status: view.status,
+      result: view.result,
+    });
+  } catch {
+    /* notification must not fail the job */
+  }
+  if (outcome.policeLockUntil) {
+    try {
+      await notifyPoliceLock(accountId, {
+        lockUntil: outcome.policeLockUntil,
+        minutes: Math.round(POLICE_LOCK_BASE_MS / 60_000),
+      });
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 export async function completeDueJobsForAttacker(
@@ -710,6 +768,7 @@ export async function completeDueJobsForAttacker(
 ): Promise<number> {
   const client = await pool.connect();
   let completed = 0;
+  const outcomes: FinishJobOutcome[] = [];
   try {
     await client.query("BEGIN");
     const { rows } = await client.query<HackJobRow>(
@@ -721,7 +780,7 @@ export async function completeDueJobsForAttacker(
       [accountId],
     );
     for (const job of rows) {
-      await finishJob(client, job);
+      outcomes.push(await finishJob(client, job));
       completed += 1;
     }
     await client.query("COMMIT");
@@ -730,6 +789,9 @@ export async function completeDueJobsForAttacker(
     throw err;
   } finally {
     client.release();
+  }
+  for (const outcome of outcomes) {
+    await pushHackIdleEvents(accountId, outcome);
   }
   return completed;
 }
@@ -754,6 +816,7 @@ export async function forceCompleteJob(
   outcome?: "succeeded" | "failed",
 ): Promise<HackJobView> {
   const client = await pool.connect();
+  let finished: FinishJobOutcome | null = null;
   try {
     await client.query("BEGIN");
     const job = await getRunningJob(client, accountId);
@@ -766,15 +829,19 @@ export async function forceCompleteJob(
       [job.id],
     );
     job.ends_at = new Date(Date.now() - 1000);
-    const view = await finishJob(client, job, outcome);
+    finished = await finishJob(client, job, outcome);
     await client.query("COMMIT");
-    return view;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   } finally {
     client.release();
   }
+  if (finished) {
+    await pushHackIdleEvents(accountId, finished);
+    return finished.view;
+  }
+  throw Object.assign(new Error("No running hack"), { statusCode: 404 });
 }
 
 export async function sellPacketToNpc(

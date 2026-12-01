@@ -6,6 +6,7 @@ import { COOKIE_NAME } from "../auth/session.js";
 import { getGlobalClock } from "../clock.js";
 import { SocialError } from "../social/errors.js";
 import { sendMessage } from "../social/chat.js";
+import { notifyChatMessage } from "../notifications/service.js";
 import { registerSocket, sendToAccount, unregisterSocket } from "./hub.js";
 
 function parseCookieHeader(header: string | undefined): Record<string, string> {
@@ -71,6 +72,12 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
           socket.send(JSON.stringify({ type: "chat.sent", message }));
           if (!peerMutedSender) {
             sendToAccount(peerId, { type: "chat.message", message });
+            await notifyChatMessage(peerId, {
+              conversationId: message.conversationId,
+              senderNick: message.senderNick,
+              body: message.body,
+              messageId: message.id,
+            });
           }
           return;
         }

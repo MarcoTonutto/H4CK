@@ -13,7 +13,9 @@ import type {
   MemoryStatus,
   MessagesResponse,
   MuteBlockRequest,
+  NotificationsListResponse,
   OpenConversationRequest,
+  OsNotification,
   RegisterRequest,
   ReportRequest,
   SearchProfilesResponse,
@@ -311,4 +313,24 @@ export function reportNick(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function fetchNotifications(
+  limit = 40,
+): Promise<NotificationsListResponse> {
+  return request<NotificationsListResponse>(
+    `/api/notifications?limit=${encodeURIComponent(String(limit))}`,
+  );
+}
+
+export function markNotificationRead(
+  id: string,
+): Promise<{ notification: OsNotification }> {
+  return request(`/api/notifications/${encodeURIComponent(id)}/read`, {
+    method: "POST",
+  });
+}
+
+export function markAllNotificationsRead(): Promise<{ unreadCount: number }> {
+  return request("/api/notifications/read-all", { method: "POST" });
 }

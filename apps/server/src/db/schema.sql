@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–005)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–006)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -234,6 +234,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS hack_jobs_one_running_uidx
 CREATE INDEX IF NOT EXISTS hack_jobs_ends_at_running_idx
   ON hack_jobs (ends_at)
   WHERE status = 'running';
+
+-- OS shell notification log
+CREATE TABLE IF NOT EXISTS os_notifications (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id      UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  kind            TEXT NOT NULL
+    CHECK (kind IN (
+      'hack_complete',
+      'salary',
+      'chat_message',
+      'police_lock',
+      'system'
+    )),
+  title           TEXT NOT NULL,
+  body            TEXT NOT NULL DEFAULT '',
+  href_json       JSONB,
+  meta_json       JSONB,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at         TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS os_notifications_account_created_idx
+  ON os_notifications (account_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS os_notifications_account_unread_idx
+  ON os_notifications (account_id)
+  WHERE read_at IS NULL;
 
 -- Schema migrations bookkeeping
 CREATE TABLE IF NOT EXISTS schema_migrations (

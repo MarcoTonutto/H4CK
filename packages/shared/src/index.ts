@@ -591,6 +591,43 @@ export interface SearchProfilesResponse {
   results: Array<Pick<UserFacesProfile, "nick" | "bio" | "fame">>;
 }
 
+/** OS shell notification kinds (idle events + chat) */
+export const OS_NOTIFICATION_KINDS = [
+  "hack_complete",
+  "salary",
+  "chat_message",
+  "police_lock",
+  "system",
+] as const;
+
+export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];
+
+/** Deep-link payload — chat opens UserFaces on a conversation */
+export interface OsNotificationHref {
+  app: OsAppId;
+  conversationId?: string;
+  peerNick?: string;
+}
+
+export interface OsNotification {
+  id: string;
+  kind: OsNotificationKind;
+  title: string;
+  body: string;
+  createdAt: string;
+  readAt: string | null;
+  href: OsNotificationHref | null;
+  meta: Record<string, unknown> | null;
+}
+
+export interface NotificationsListResponse {
+  notifications: OsNotification[];
+  unreadCount: number;
+}
+
+/** Police lock base duration (alpha: no confiscation timer yet) */
+export const POLICE_LOCK_BASE_MS = 30 * 60 * 1000;
+
 /** WebSocket client → server envelopes */
 export type WsClientMessage =
   | { type: "ping" }
@@ -602,4 +639,6 @@ export type WsServerMessage =
   | { type: "ready"; accountId: string }
   | { type: "error"; error: string }
   | { type: "chat.message"; message: ChatMessage }
-  | { type: "chat.sent"; message: ChatMessage };
+  | { type: "chat.sent"; message: ChatMessage }
+  | { type: "notification"; notification: OsNotification }
+  | { type: "notifications.unread"; unreadCount: number };

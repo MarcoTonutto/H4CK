@@ -28,6 +28,7 @@ import {
   unblockNick,
   unmuteNick,
 } from "../social/relations.js";
+import { notifyChatMessage } from "../notifications/service.js";
 import { sendToAccount } from "../realtime/hub.js";
 
 function sendSocialError(
@@ -187,6 +188,12 @@ export async function userFacesRoutes(app: FastifyInstance) {
         );
         if (!peerMutedSender) {
           sendToAccount(peerId, { type: "chat.message", message });
+          await notifyChatMessage(peerId, {
+            conversationId: message.conversationId,
+            senderNick: message.senderNick,
+            body: message.body,
+            messageId: message.id,
+          });
         }
         return { message };
       } catch (err) {

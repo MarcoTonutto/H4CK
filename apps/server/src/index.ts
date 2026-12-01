@@ -15,6 +15,7 @@ import { serverHubRoutes } from "./routes/serverhub.js";
 import { memoryRoutes } from "./routes/memory.js";
 import { userFacesRoutes } from "./routes/userfaces.js";
 import { h4ckRoutes } from "./routes/h4ck.js";
+import { notificationRoutes } from "./routes/notifications.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
 import { startHackTick } from "./worker/hackTick.js";
 
@@ -44,6 +45,7 @@ async function main() {
   await app.register(memoryRoutes);
   await app.register(userFacesRoutes);
   await app.register(h4ckRoutes);
+  await app.register(notificationRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {

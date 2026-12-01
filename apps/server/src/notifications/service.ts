@@ -1,0 +1,221 @@
+import type {
+  OsNotification,
+  OsNotificationHref,
+  OsNotificationKind,
+} from "@h4ck/shared";
+import { query } from "../db/pool.js";
+import { sendToAccount } from "../realtime/hub.js";
+
+interface NotificationRow {
+  id: string;
+  kind: OsNotificationKind;
+  title: string;
+  body: string;
+  href_json: OsNotificationHref | null;
+  meta_json: Record<string, unknown> | null;
+  created_at: Date;
+  read_at: Date | null;
+}
+
+function toView(row: NotificationRow): OsNotification {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    createdAt: row.created_at.toISOString(),
+    readAt: row.read_at ? row.read_at.toISOString() : null,
+    href: row.href_json ?? null,
+    meta: row.meta_json ?? null,
+  };
+}
+
+export async function unreadCount(accountId: string): Promise<number> {
+  const { rows } = await query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM os_notifications
+     WHERE account_id = $1 AND read_at IS NULL`,
+    [accountId],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+export async function listNotifications(
+  accountId: string,
+  limit = 40,
+): Promise<{ notifications: OsNotification[]; unreadCount: number }> {
+  const capped = Math.min(Math.max(limit, 1), 100);
+  const { rows } = await query<NotificationRow>(
+    `SELECT id, kind, title, body, href_json, meta_json, created_at, read_at
+     FROM os_notifications
+     WHERE account_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [accountId, capped],
+  );
+  return {
+    notifications: rows.map(toView),
+    unreadCount: await unreadCount(accountId),
+  };
+}
+
+export async function createNotification(
+  accountId: string,
+  input: {
+    kind: OsNotificationKind;
+    title: string;
+    body?: string;
+    href?: OsNotificationHref | null;
+    meta?: Record<string, unknown> | null;
+  },
+): Promise<OsNotification> {
+  const { rows } = await query<NotificationRow>(
+    `INSERT INTO os_notifications (
+       account_id, kind, title, body, href_json, meta_json
+     ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)
+     RETURNING id, kind, title, body, href_json, meta_json, created_at, read_at`,
+    [
+      accountId,
+      input.kind,
+      input.title,
+      input.body ?? "",
+      input.href ? JSON.stringify(input.href) : null,
+      input.meta ? JSON.stringify(input.meta) : null,
+    ],
+  );
+  const notification = toView(rows[0]!);
+  sendToAccount(accountId, { type: "notification", notification });
+  const count = await unreadCount(accountId);
+  sendToAccount(accountId, { type: "notifications.unread", unreadCount: count });
+  return notification;
+}
+
+export async function markNotificationRead(
+  accountId: string,
+  notificationId: string,
+): Promise<OsNotification | null> {
+  const { rows } = await query<NotificationRow>(
+    `UPDATE os_notifications
+     SET read_at = COALESCE(read_at, now())
+     WHERE id = $1 AND account_id = $2
+     RETURNING id, kind, title, body, href_json, meta_json, created_at, read_at`,
+    [notificationId, accountId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const count = await unreadCount(accountId);
+  sendToAccount(accountId, { type: "notifications.unread", unreadCount: count });
+  return toView(row);
+}
+
+export async function markAllNotificationsRead(
+  accountId: string,
+): Promise<{ unreadCount: number }> {
+  await query(
+    `UPDATE os_notifications
+     SET read_at = now()
+     WHERE account_id = $1 AND read_at IS NULL`,
+    [accountId],
+  );
+  sendToAccount(accountId, { type: "notifications.unread", unreadCount: 0 });
+  return { unreadCount: 0 };
+}
+
+/** Chat DM received — opens UserFaces on that thread when tapped. */
+export async function notifyChatMessage(
+  recipientId: string,
+  opts: {
+    conversationId: string;
+    senderNick: string;
+    body: string;
+    messageId: string;
+  },
+): Promise<OsNotification> {
+  const preview =
+    opts.body.length > 120 ? `${opts.body.slice(0, 117)}…` : opts.body;
+  return createNotification(recipientId, {
+    kind: "chat_message",
+    title: `Message from @${opts.senderNick}`,
+    body: preview,
+    href: {
+      app: "userfaces",
+      conversationId: opts.conversationId,
+      peerNick: opts.senderNick,
+    },
+    meta: { messageId: opts.messageId },
+  });
+}
+
+export async function notifyHackComplete(
+  accountId: string,
+  opts: {
+    jobId: string;
+    hackType: string;
+    targetLabel: string;
+    status: string;
+    result: Record<string, unknown> | null;
+  },
+): Promise<OsNotification> {
+  const verb = opts.hackType === "scam" ? "Scam" : "Steal data";
+  let title = `${verb} finished`;
+  let body = `vs ${opts.targetLabel}`;
+
+  if (opts.status === "succeeded") {
+    title = `${verb} succeeded`;
+    if (opts.hackType === "steal_data" && typeof opts.result?.qty === "number") {
+      body = `Copied ${opts.result.qty} data from ${opts.targetLabel}`;
+    } else if (
+      opts.hackType === "scam" &&
+      typeof opts.result?.amount === "number"
+    ) {
+      body = `Took ${opts.result.amount} from ${opts.targetLabel}`;
+    } else {
+      body = `Success vs ${opts.targetLabel}`;
+    }
+  } else if (opts.status === "failed") {
+    title = `${verb} failed`;
+    body = `Failed vs ${opts.targetLabel} — tracking rose`;
+  } else if (opts.status === "cancelled_by_police") {
+    title = `${verb} cancelled`;
+    body = `Police cancelled the job vs ${opts.targetLabel}`;
+  }
+
+  return createNotification(accountId, {
+    kind: "hack_complete",
+    title,
+    body,
+    href: { app: "h4ck" },
+    meta: {
+      jobId: opts.jobId,
+      status: opts.status,
+      hackType: opts.hackType,
+    },
+  });
+}
+
+export async function notifySalary(
+  accountId: string,
+  opts: { amount: number; kind: "salary_full" | "salary_partial"; memo: string },
+): Promise<OsNotification> {
+  const title =
+    opts.kind === "salary_full" ? "Salary deposited" : "Absence salary";
+  return createNotification(accountId, {
+    kind: "salary",
+    title,
+    body: `+${opts.amount} · ${opts.memo}`,
+    href: { app: "moneybank" },
+    meta: { amount: opts.amount, ledgerKind: opts.kind },
+  });
+}
+
+export async function notifyPoliceLock(
+  accountId: string,
+  opts: { lockUntil: string; minutes: number },
+): Promise<OsNotification> {
+  return createNotification(accountId, {
+    kind: "police_lock",
+    title: "Police lock",
+    body: `Tools offline for ~${opts.minutes} min. UserFaces still works.`,
+    href: { app: "userfaces" },
+    meta: { lockUntil: opts.lockUntil },
+  });
+}
