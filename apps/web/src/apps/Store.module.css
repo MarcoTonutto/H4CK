@@ -542,6 +542,9 @@
 }
 
 .installed {
+  appearance: none;
+  border: none;
+  font: inherit;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -553,6 +556,12 @@
   display: inline-grid;
   place-items: center;
   padding: 0 12px;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.installed:active {
+  transform: scale(0.96);
 }
 
 .perk {
