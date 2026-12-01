@@ -117,11 +117,13 @@ export function App() {
         ) : (
           <>
             {openApp ? (
-              renderOpenApp()
+              <>
+                {renderOpenApp()}
+                <Dock onHome={() => setOpenApp(null)} />
+              </>
             ) : (
               <HomeGrid appIds={homeApps} onOpenApp={setOpenApp} />
             )}
-            <Dock onHome={() => setOpenApp(null)} />
           </>
         )}
       </div>
