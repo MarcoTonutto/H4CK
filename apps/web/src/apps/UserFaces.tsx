@@ -52,7 +52,7 @@ function IconSearch({ className }: { className?: string }) {
   );
 }
 
-function IconMessenger({ className }: { className?: string }) {
+function IconChat({ className }: { className?: string }) {
   return (
     <svg
       className={className}
@@ -66,8 +66,8 @@ function IconMessenger({ className }: { className?: string }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M22 2 11 13" />
-      <path d="M22 2 15 22l-4-9-9-4 20-7z" />
+      <path d="M4 6.5A3.5 3.5 0 0 1 7.5 3h9A3.5 3.5 0 0 1 20 6.5v6A3.5 3.5 0 0 1 16.5 16H10l-4.2 3.2c-.7.5-1.8 0-1.8-.9V6.5Z" />
+      <path d="M8 8.5h8M8 12h5" />
     </svg>
   );
 }
@@ -481,7 +481,7 @@ export function UserFacesApp({ onClose }: Props) {
             onClick={goHome}
             aria-label="UserFaces home"
           >
-            UserFaces
+            User<span className={styles.wordmarkMark}>Faces</span>
           </button>
         )}
 
@@ -506,7 +506,7 @@ export function UserFacesApp({ onClose }: Props) {
                 data-active={screen === "inbox" ? "true" : "false"}
                 onClick={goInbox}
               >
-                <IconMessenger />
+                <IconChat />
                 {conversations.length > 0 ? (
                   <span className={styles.badgeDot} aria-hidden="true" />
                 ) : null}
@@ -642,11 +642,12 @@ export function UserFacesApp({ onClose }: Props) {
           {screen === "home" && me?.profile ? (
             <section className={styles.home}>
               <div className={styles.profileCard}>
+                <div className={styles.coverStrip} aria-hidden="true" />
                 <div className={styles.profileHero}>
                   <span className={styles.heroAvatar} aria-hidden="true">
                     {avatarLetter(me.profile.nick)}
                   </span>
-                  <div>
+                  <div className={styles.profileBody}>
                     <h2 className={styles.profileNick}>@{me.profile.nick}</h2>
                     <p className={styles.profileBio}>
                       {me.profile.bio || "No bio yet"}
@@ -654,17 +655,21 @@ export function UserFacesApp({ onClose }: Props) {
                     <p className={styles.meta}>Fame {me.profile.fame}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={goProfile}
-                >
-                  Edit profile
-                </button>
+                <div className={styles.profileActions}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={goProfile}
+                  >
+                    Edit profile
+                  </button>
+                </div>
               </div>
 
               <div className={styles.feedEmpty}>
-                <div className={styles.feedRing} aria-hidden="true" />
+                <div className={styles.feedGlyph} aria-hidden="true">
+                  UF
+                </div>
                 <h3 className={styles.feedTitle}>Posts coming soon</h3>
                 <p className={styles.feedCopy}>
                   Alpha is profiles &amp; DMs. The feed lands later — tap search
@@ -686,7 +691,7 @@ export function UserFacesApp({ onClose }: Props) {
                     onClick={goInbox}
                     aria-label="Open messages"
                   >
-                    <IconMessenger />
+                    <IconChat />
                     <span>Messages</span>
                   </button>
                 </div>
