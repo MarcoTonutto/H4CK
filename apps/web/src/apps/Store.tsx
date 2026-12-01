@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import type { StoreStatusResponse } from "@h4ck/shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { StoreCatalogId, StoreStatusResponse } from "@h4ck/shared";
 import { fetchStore, installApp } from "../api/client";
 import styles from "./Store.module.css";
 
@@ -8,14 +8,72 @@ interface Props {
   onInstalled?: () => void;
 }
 
+type FeaturedTheme = "midnight" | "ocean" | "ember" | "mint" | "violet";
+
+interface FeaturedSlide {
+  id: string;
+  eyebrow: string;
+  title: string;
+  copy: string;
+  theme: FeaturedTheme;
+  appId?: StoreCatalogId;
+  artLabel: string;
+}
+
+const FEATURED: FeaturedSlide[] = [
+  {
+    id: "essentials",
+    eyebrow: "GET STARTED",
+    title: "Essential apps, free",
+    copy: "MoneyBank, Work, H4CK, and ServerHub — install and build your OS.",
+    theme: "ocean",
+    artLabel: "FREE",
+  },
+  {
+    id: "h4ck",
+    eyebrow: "APP OF THE DAY",
+    title: "H4CK",
+    copy: "Steal data, run scams, sell packets. Your edge starts here.",
+    theme: "ember",
+    appId: "h4ck",
+    artLabel: "H4",
+  },
+  {
+    id: "serverhub",
+    eyebrow: "FEATURED",
+    title: "ServerHub",
+    copy: "Unlock memory, cut hack times, and keep Backup snapshots ready.",
+    theme: "mint",
+    appId: "serverhub",
+    artLabel: "SH",
+  },
+  {
+    id: "bbm",
+    eyebrow: "EDITORS' CHOICE",
+    title: "BigBlackMarket",
+    copy: "Player data marketplace. Late-game sink — 100,000 on purpose.",
+    theme: "midnight",
+    appId: "bigblackmarket",
+    artLabel: "BM",
+  },
+];
+
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
+}
+
+function glyphFor(name: string): string {
+  return name.slice(0, 2).toUpperCase();
 }
 
 export function StoreApp({ onClose, onInstalled }: Props) {
   const [data, setData] = useState<StoreStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+  const activeSlideRef = useRef(0);
+  const autoAdvanceRef = useRef<number | null>(null);
 
   const reload = useCallback(async () => {
     const status = await fetchStore();
@@ -34,6 +92,59 @@ export function StoreApp({ onClose, onInstalled }: Props) {
     };
   }, [reload]);
 
+  useEffect(() => {
+    activeSlideRef.current = activeSlide;
+  }, [activeSlide]);
+
+  useEffect(() => {
+    const root = carouselRef.current;
+    if (!root) return;
+
+    const onScroll = () => {
+      const cards = Array.from(root.children) as HTMLElement[];
+      if (cards.length === 0) return;
+      const mid = root.scrollLeft + root.clientWidth / 2;
+      let best = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      cards.forEach((card, index) => {
+        const center = card.offsetLeft + card.clientWidth / 2;
+        const dist = Math.abs(center - mid);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = index;
+        }
+      });
+      setActiveSlide(best);
+    };
+
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => root.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const root = carouselRef.current;
+    if (!root || FEATURED.length < 2) return;
+
+    const preferReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (preferReduced) return;
+
+    autoAdvanceRef.current = window.setInterval(() => {
+      const next = (activeSlideRef.current + 1) % FEATURED.length;
+      const card = root.children[next] as HTMLElement | undefined;
+      if (card) {
+        root.scrollTo({ left: card.offsetLeft - 16, behavior: "smooth" });
+      }
+    }, 5200);
+
+    return () => {
+      if (autoAdvanceRef.current != null) {
+        window.clearInterval(autoAdvanceRef.current);
+      }
+    };
+  }, []);
+
   async function onInstall(appId: string) {
     setBusyId(appId);
     setError(null);
@@ -48,32 +159,117 @@ export function StoreApp({ onClose, onInstalled }: Props) {
     }
   }
 
+  function goToSlide(index: number) {
+    const root = carouselRef.current;
+    const card = root?.children[index] as HTMLElement | undefined;
+    if (root && card) {
+      root.scrollTo({ left: card.offsetLeft - 16, behavior: "smooth" });
+    }
+  }
+
+  function catalogItem(appId: StoreCatalogId | undefined) {
+    if (!appId || !data) return null;
+    return data.catalog.find((row) => row.listing.id === appId) ?? null;
+  }
+
+  const todayLabel = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(new Date());
+
   return (
     <div className={styles.shell} data-app="store" role="dialog" aria-modal="true">
       <header className={styles.header}>
         <button type="button" className={styles.back} onClick={onClose}>
-          ← Home
+          ‹ Home
         </button>
-        <div className={styles.brandBlock}>
-          <p className={styles.brand}>Store</p>
-          <p className={styles.tagline}>Official app showcase</p>
-        </div>
-        <div className={styles.wallet}>
-          <span className={styles.walletLabel}>Balance</span>
-          <span className={styles.walletValue}>
-            {data ? formatMoney(data.money) : "—"}
-          </span>
+        <div className={styles.headerTitles}>
+          <p className={styles.today}>{todayLabel}</p>
+          <h1 className={styles.brand}>Apps</h1>
         </div>
       </header>
 
       <main className={styles.main}>
-        <section className={styles.hero} aria-label="Featured">
-          <p className={styles.heroEyebrow}>Featured</p>
-          <h1 className={styles.heroTitle}>Build your OS</h1>
-          <p className={styles.heroCopy}>
-            Core tools are free. BigBlackMarket is a late-game sink at{" "}
-            {formatMoney(100_000)}.
-          </p>
+        <section className={styles.featured} aria-label="Featured">
+          <div
+            ref={carouselRef}
+            className={styles.carousel}
+            tabIndex={0}
+            aria-roledescription="carousel"
+          >
+            {FEATURED.map((slide, index) => {
+              const item = catalogItem(slide.appId);
+              const paid = item ? item.listing.price > 0 : false;
+              return (
+                <article
+                  key={slide.id}
+                  className={styles.featureCard}
+                  data-theme={slide.theme}
+                  aria-label={`${slide.eyebrow}: ${slide.title}`}
+                  aria-hidden={index !== activeSlide}
+                >
+                  <div className={styles.featureArt} aria-hidden="true">
+                    <span className={styles.featureArtMark}>{slide.artLabel}</span>
+                    <span className={styles.featureArtGlow} />
+                    <span className={styles.featureArtGrid} />
+                  </div>
+                  <div className={styles.featureBody}>
+                    <p className={styles.featureEyebrow}>{slide.eyebrow}</p>
+                    <h2 className={styles.featureTitle}>{slide.title}</h2>
+                    <p className={styles.featureCopy}>{slide.copy}</p>
+                    {item ? (
+                      <div className={styles.featureCtaRow}>
+                        <div className={styles.miniIcon} data-paid={paid ? "true" : "false"}>
+                          {glyphFor(item.listing.name)}
+                        </div>
+                        <div className={styles.miniMeta}>
+                          <span className={styles.miniName}>{item.listing.name}</span>
+                          <span className={styles.miniSub}>
+                            {item.listing.free
+                              ? "Free"
+                              : formatMoney(item.priceNow)}
+                          </span>
+                        </div>
+                        {item.installed ? (
+                          <span className={styles.installed}>OPEN</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={paid ? styles.buy : styles.get}
+                            disabled={busyId === item.listing.id}
+                            onClick={() => void onInstall(item.listing.id)}
+                          >
+                            {busyId === item.listing.id
+                              ? "…"
+                              : paid
+                                ? formatMoney(item.priceNow)
+                                : "Get"}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <p className={styles.featureHint}>Scroll the catalog below</p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className={styles.dots} role="tablist" aria-label="Featured slides">
+            {FEATURED.map((slide, index) => (
+              <button
+                key={slide.id}
+                type="button"
+                role="tab"
+                aria-selected={index === activeSlide}
+                className={styles.dot}
+                data-active={index === activeSlide ? "true" : "false"}
+                onClick={() => goToSlide(index)}
+                aria-label={`Show slide ${index + 1}`}
+              />
+            ))}
+          </div>
         </section>
 
         {error ? <p className={styles.error}>{error}</p> : null}
@@ -81,55 +277,105 @@ export function StoreApp({ onClose, onInstalled }: Props) {
           <p className={styles.perk}>Accountant active: −3% on paid installs.</p>
         ) : null}
 
-        <section className={styles.shelf} aria-label="App catalog">
+        <section className={styles.shelf} aria-label="Top free and paid">
+          <div className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>Top Free</h2>
+            <span className={styles.sectionLink}>See All</span>
+          </div>
+
           {!data && !error ? (
             <p className={styles.muted}>Loading catalog…</p>
           ) : null}
-          {(data?.catalog ?? []).map((item) => {
-            const paid = item.listing.price > 0;
-            return (
-              <article
-                key={item.listing.id}
-                className={styles.card}
-                data-paid={paid ? "true" : "false"}
-              >
-                <div className={styles.cardGlyph} aria-hidden="true">
-                  {item.listing.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div className={styles.cardBody}>
-                  <h2 className={styles.cardName}>{item.listing.name}</h2>
-                  <p className={styles.cardBlurb}>{item.listing.blurb}</p>
-                  <p className={styles.cardPrice}>
-                    {item.listing.free
-                      ? "Free"
-                      : `${formatMoney(item.priceNow)}${
-                          item.priceNow !== item.listing.price
-                            ? ` (was ${formatMoney(item.listing.price)})`
-                            : ""
-                        }`}
-                  </p>
-                </div>
-                <div className={styles.cardAction}>
-                  {item.installed ? (
-                    <span className={styles.installed}>Installed</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className={paid ? styles.buy : styles.get}
-                      disabled={busyId === item.listing.id}
-                      onClick={() => void onInstall(item.listing.id)}
-                    >
-                      {busyId === item.listing.id
-                        ? "…"
-                        : paid
-                          ? "Buy"
-                          : "Get"}
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+
+          <ul className={styles.list}>
+            {(data?.catalog ?? [])
+              .filter((item) => item.listing.free)
+              .map((item, index, arr) => (
+                <li
+                  key={item.listing.id}
+                  className={styles.row}
+                  data-last={index === arr.length - 1 ? "true" : "false"}
+                >
+                  <div
+                    className={styles.icon}
+                    data-app={item.listing.id}
+                    aria-hidden="true"
+                  >
+                    {glyphFor(item.listing.name)}
+                  </div>
+                  <div className={styles.rowBody}>
+                    <h3 className={styles.rowName}>{item.listing.name}</h3>
+                    <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                  </div>
+                  <div className={styles.rowAction}>
+                    {item.installed ? (
+                      <span className={styles.installed}>OPEN</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.get}
+                        disabled={busyId === item.listing.id}
+                        onClick={() => void onInstall(item.listing.id)}
+                      >
+                        {busyId === item.listing.id ? "…" : "Get"}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+          </ul>
+        </section>
+
+        <section className={styles.shelf} aria-label="Paid apps">
+          <div className={styles.sectionHead}>
+            <h2 className={styles.sectionTitle}>Top Paid</h2>
+          </div>
+          <ul className={styles.list}>
+            {(data?.catalog ?? [])
+              .filter((item) => !item.listing.free)
+              .map((item, index, arr) => (
+                <li
+                  key={item.listing.id}
+                  className={styles.row}
+                  data-last={index === arr.length - 1 ? "true" : "false"}
+                  data-paid="true"
+                >
+                  <div
+                    className={styles.icon}
+                    data-app={item.listing.id}
+                    aria-hidden="true"
+                  >
+                    {glyphFor(item.listing.name)}
+                  </div>
+                  <div className={styles.rowBody}>
+                    <h3 className={styles.rowName}>{item.listing.name}</h3>
+                    <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                    <p className={styles.rowPrice}>
+                      {formatMoney(item.priceNow)}
+                      {item.priceNow !== item.listing.price
+                        ? ` (was ${formatMoney(item.listing.price)})`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className={styles.rowAction}>
+                    {item.installed ? (
+                      <span className={styles.installed}>OPEN</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.buy}
+                        disabled={busyId === item.listing.id}
+                        onClick={() => void onInstall(item.listing.id)}
+                      >
+                        {busyId === item.listing.id
+                          ? "…"
+                          : formatMoney(item.priceNow)}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+          </ul>
         </section>
 
         {data ? (
