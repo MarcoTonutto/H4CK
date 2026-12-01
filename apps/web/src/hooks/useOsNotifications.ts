@@ -78,7 +78,11 @@ export function useOsNotifications(enabled: boolean) {
     };
   }, [enabled, reload, showBanner]);
 
-  const dismissBanner = useCallback(() => setBanner(null), []);
+  const dismissBanner = useCallback(() => {
+    if (bannerTimer.current) clearTimeout(bannerTimer.current);
+    bannerTimer.current = null;
+    setBanner(null);
+  }, []);
 
   const markRead = useCallback(async (id: string) => {
     try {
