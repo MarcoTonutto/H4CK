@@ -5,11 +5,14 @@
 import "dotenv/config";
 import {
   aggregateCashflowByDay,
+  DEV_MONEY_FLOOR,
   JOBS,
   SALARY_ABSENCE_CAP_DAYS,
   SALARY_PARTIAL_RATE,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
+import { computeDevCheatsEnabled } from "../config.js";
+import { ensureDevMoneyFloor } from "../economy/devCheats.js";
 import {
   addGameDays,
   markAttendanceAndPay,
@@ -186,6 +189,32 @@ async function main() {
     "cashflow inflows should include salary full + partial",
   );
 
+  // DEV cheats gate (pure) — production hard-off even with DEV_CHEATS=1
+  assert(
+    computeDevCheatsEnabled({ NODE_ENV: "production", DEV_CHEATS: "1" }) ===
+      false,
+    "production must disable DEV cheats",
+  );
+  assert(
+    computeDevCheatsEnabled({ NODE_ENV: "development" }) === true,
+    "development enables DEV cheats",
+  );
+  assert(
+    computeDevCheatsEnabled({ NODE_ENV: "test", DEV_CHEATS: "1" }) === true,
+    "DEV_CHEATS=1 enables outside production",
+  );
+
+  // Floor top-up only when server config has cheats on (local .env = development)
+  if (computeDevCheatsEnabled(process.env)) {
+    await pool.query(
+      `UPDATE player_state SET money = 42 WHERE account_id = $1`,
+      [accountId],
+    );
+    const topped = await ensureDevMoneyFloor(accountId);
+    assert(topped.money === DEV_MONEY_FLOOR, "DEV floor should fill wallet");
+    assert(topped.toppedUp === DEV_MONEY_FLOOR - 42, "DEV top-up delta");
+  }
+
   await pool.query(`DELETE FROM accounts WHERE id = $1`, [accountId]);
 
   console.log("SMOKE OK: work + money salary/ledger/cashflow rules");
@@ -196,6 +225,7 @@ async function main() {
         absenceCap: SALARY_ABSENCE_CAP_DAYS,
         gameDayUtc: today,
         cashflowDays: cashflow.length,
+        devMoneyFloor: DEV_MONEY_FLOOR,
       },
       null,
       2,

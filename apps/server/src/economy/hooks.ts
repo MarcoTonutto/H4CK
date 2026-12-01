@@ -1,14 +1,10 @@
 /**
  * Authoritative memory gates + H4CK / BigBlackMarket / AI entry points.
  */
-import { pool } from "../db/pool.js";
 import { startHack } from "../h4ck/service.js";
 import { attemptStartAi as startAiGate } from "../h4ck/service.js";
-import {
-  assertMemoryNotFull,
-  getMemoryRow,
-  lockMemoryRow,
-} from "./memory.js";
+import { buyMarketListing } from "./market.js";
+import { assertMemoryNotFull, getMemoryRow } from "./memory.js";
 import { isAppInstalled } from "./store.js";
 
 /**
@@ -60,10 +56,21 @@ export async function attemptStealData(
   };
 }
 
+/**
+ * Purchase a BigBlackMarket listing (requires install + free memory ≥ qty).
+ * Early memory-full gate keeps Store/ServerHub smoke behaviour when listing is a stub.
+ */
 export async function attemptBuyData(
   accountId: string,
   opts: { listingId?: string; qty?: number } = {},
-): Promise<{ ok: true; deferred: true; message: string }> {
+): Promise<{
+  ok: true;
+  paid: number;
+  balanceAfter: number;
+  qty: number;
+  packetId: string;
+  message: string;
+}> {
   const installed = await isAppInstalled(accountId, "bigblackmarket");
   if (!installed) {
     throw Object.assign(
@@ -72,29 +79,19 @@ export async function attemptBuyData(
     );
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const mem = await lockMemoryRow(client, accountId);
-    assertMemoryNotFull(mem, "buyData");
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
+  const mem = await getMemoryRow(accountId);
+  assertMemoryNotFull(mem, "buyData");
+
+  if (!opts.listingId) {
+    throw Object.assign(new Error("listingId is required"), {
+      statusCode: 400,
+    });
   }
 
-  const qtyNote =
-    opts.qty !== undefined ? ` (requested qty ${opts.qty})` : "";
-  const listingNote = opts.listingId
-    ? ` listing=${opts.listingId}`
-    : " (no listing yet)";
-
+  const result = await buyMarketListing(accountId, opts.listingId);
   return {
-    ok: true,
-    deferred: true,
-    message: `Memory has free space. P2P buy lands with full BigBlackMarket${listingNote}${qtyNote}.`,
+    ...result,
+    message: `Bought ${result.qty} data for ${result.paid}`,
   };
 }
 

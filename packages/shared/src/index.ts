@@ -265,7 +265,16 @@ export type LedgerKind =
   | "backup"
   | "scam_loot"
   | "scam_loss"
-  | "npc_data_sale";
+  | "npc_data_sale"
+  | "market_sale"
+  | "market_buy"
+  | "dev_cheat";
+
+/**
+ * DEV-only MoneyBank floor (never applied when NODE_ENV=production).
+ * Enough for BigBlackMarket unlock + server/backup buffer.
+ */
+export const DEV_MONEY_FLOOR = 1_000_000;
 
 export interface LedgerEntry {
   id: string;
@@ -336,6 +345,13 @@ export interface BankSummaryResponse {
   money: number;
   ledger: LedgerEntry[];
   gameDayUtc: string;
+  /**
+   * Present only when server DEV cheats are active
+   * (NODE_ENV=development or DEV_CHEATS=1; never in production).
+   */
+  devCheats?: boolean;
+  /** Target balance when DEV cheats top-up / floor (only if devCheats). */
+  devMoneyFloor?: number;
 }
 
 export interface MemoryStatus {
@@ -387,21 +403,64 @@ export interface ServerHubStatusResponse {
   gameDayUtc: string;
 }
 
-export interface MarketListingStub {
+export type HackType = "steal_data" | "scam";
+export type TargetKind = "npc" | "player" | "company" | "state";
+
+/** BigBlackMarket listing lifetime (clock-global) */
+export const MARKET_LISTING_TTL_DAYS = 7;
+
+export type MarketListingStatus = "active" | "sold" | "expired" | "cancelled";
+
+export interface MarketListing {
   id: string;
+  sellerAccountId: string;
   sellerNick: string;
+  packetId: string;
+  subjectKind: TargetKind;
+  subjectId: string;
+  subjectLabel: string;
   dataQty: number;
   price: number;
+  status: MarketListingStatus;
+  createdAt: string;
   expiresAt: string;
+  /** True when the viewer owns this listing */
+  mine: boolean;
+}
+
+/** @deprecated Prefer MarketListing */
+export type MarketListingStub = MarketListing;
+
+export interface MarketPacketOption {
+  id: string;
+  subjectLabel: string;
+  subjectKind: TargetKind;
+  qty: number;
+  usableForScamSale: boolean;
+  /** Already listed on an active BM announcement */
+  listed: boolean;
 }
 
 export interface MarketStatusResponse {
   installed: boolean;
-  listings: MarketListingStub[];
+  listings: MarketListing[];
+  /** Packets the viewer can list (still in memory; not already listed) */
+  listablePackets: MarketPacketOption[];
   money: number;
   memory: MemoryStatus;
   gameDayUtc: string;
+  listingTtlDays: number;
   note: string;
+}
+
+export interface CreateMarketListingRequest {
+  packetId: string;
+  /** Free seller price in in-game money (integer ≥ 0) */
+  price: number;
+}
+
+export interface CancelMarketListingRequest {
+  listingId: string;
 }
 
 export interface StealDataHookRequest {
@@ -409,10 +468,7 @@ export interface StealDataHookRequest {
 }
 
 export interface BuyDataHookRequest {
-  /** Placeholder listing id */
-  listingId?: string;
-  /** Optional qty for future NPC/BM buys */
-  qty?: number;
+  listingId: string;
 }
 
 /** H4CK economy constants */
@@ -427,8 +483,6 @@ export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
 export const NEWBIE_DATA_THRESHOLD = 50;
 export const NEWBIE_PROTECTION_DAYS = 30;
 
-export type HackType = "steal_data" | "scam";
-export type TargetKind = "npc" | "player" | "company" | "state";
 export type HackJobStatus =
   | "running"
   | "succeeded"

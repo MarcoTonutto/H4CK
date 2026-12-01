@@ -1,0 +1,507 @@
+/**
+ * BigBlackMarket — P2P data listings (paid app unlock via Store).
+ * Listings: free seller price, 7-day TTL, packet stays in seller memory until sold.
+ */
+import {
+  MARKET_LISTING_TTL_DAYS,
+  type MarketListing,
+  type MarketPacketOption,
+  type MarketStatusResponse,
+  type TargetKind,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { getGlobalClock } from "../clock.js";
+import { pool } from "../db/pool.js";
+import {
+  getPacketForOwner,
+  markPacketSold,
+  type PacketRow,
+} from "../h4ck/packets.js";
+import { applyMoneyDelta } from "./ledger.js";
+import {
+  assertMemoryNotFull,
+  getMemoryStatus,
+  lockMemoryRow,
+} from "./memory.js";
+import { isAppInstalled } from "./store.js";
+
+interface ListingRow {
+  id: string;
+  seller_account_id: string;
+  packet_id: string;
+  subject_kind: TargetKind;
+  subject_id: string;
+  subject_label: string;
+  data_qty: number;
+  price: string;
+  status: "active" | "sold" | "expired" | "cancelled";
+  created_at: Date;
+  expires_at: Date;
+  seller_nick: string | null;
+}
+
+async function requireMarketInstalled(accountId: string): Promise<void> {
+  const installed = await isAppInstalled(accountId, "bigblackmarket");
+  if (!installed) {
+    throw Object.assign(
+      new Error("BigBlackMarket is not installed — buy it from Store"),
+      { statusCode: 403, code: "MARKET_NOT_INSTALLED" },
+    );
+  }
+}
+
+/** Lazily mark past-due active listings as expired (packet stays with seller). */
+export async function expireDueListings(
+  client?: PoolClient,
+): Promise<number> {
+  const runner = client ?? pool;
+  const { rowCount } = await runner.query(
+    `UPDATE market_listings
+     SET status = 'expired'
+     WHERE status = 'active'
+       AND expires_at <= now()`,
+  );
+  return rowCount ?? 0;
+}
+
+function listingToView(row: ListingRow, viewerId: string): MarketListing {
+  return {
+    id: row.id,
+    sellerAccountId: row.seller_account_id,
+    sellerNick: row.seller_nick ?? "Unknown",
+    packetId: row.packet_id,
+    subjectKind: row.subject_kind,
+    subjectId: row.subject_id,
+    subjectLabel: row.subject_label,
+    dataQty: row.data_qty,
+    price: Number(row.price),
+    status: row.status,
+    createdAt: row.created_at.toISOString(),
+    expiresAt: row.expires_at.toISOString(),
+    mine: row.seller_account_id === viewerId,
+  };
+}
+
+async function listActiveListings(
+  viewerId: string,
+): Promise<MarketListing[]> {
+  await expireDueListings();
+  const { rows } = await pool.query<ListingRow>(
+    `SELECT ml.*, uf.nick AS seller_nick
+     FROM market_listings ml
+     LEFT JOIN userfaces_profiles uf ON uf.account_id = ml.seller_account_id
+     WHERE ml.status = 'active'
+       AND ml.expires_at > now()
+     ORDER BY ml.created_at DESC`,
+  );
+  return rows.map((row) => listingToView(row, viewerId));
+}
+
+async function listablePacketsFor(
+  accountId: string,
+): Promise<MarketPacketOption[]> {
+  const { rows } = await pool.query<{
+    id: string;
+    subject_label: string;
+    subject_kind: TargetKind;
+    qty: number;
+    usable_for_scam_sale: boolean;
+    listed: boolean;
+  }>(
+    `SELECT dp.id,
+            dp.subject_label,
+            dp.subject_kind,
+            dp.qty,
+            dp.usable_for_scam_sale,
+            EXISTS (
+              SELECT 1 FROM market_listings ml
+              WHERE ml.packet_id = dp.id
+                AND ml.status = 'active'
+                AND ml.expires_at > now()
+            ) AS listed
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND dp.still_occupies_memory = TRUE
+     ORDER BY dp.obtained_at DESC`,
+    [accountId],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    subjectLabel: row.subject_label,
+    subjectKind: row.subject_kind,
+    qty: row.qty,
+    usableForScamSale: row.usable_for_scam_sale,
+    listed: row.listed,
+  }));
+}
+
+export async function getMarketStatus(
+  accountId: string,
+): Promise<MarketStatusResponse> {
+  const installed = await isAppInstalled(accountId, "bigblackmarket");
+  const memory = await getMemoryStatus(accountId);
+  const clock = getGlobalClock();
+
+  if (!installed) {
+    return {
+      installed: false,
+      listings: [],
+      listablePackets: [],
+      money: 0,
+      memory,
+      gameDayUtc: clock.gameDayUtc,
+      listingTtlDays: MARKET_LISTING_TTL_DAYS,
+      note: "Install BigBlackMarket from Store (100000) to unlock P2P listings.",
+    };
+  }
+
+  const { rows } = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const money = Number(rows[0]?.money ?? 0);
+  const listings = await listActiveListings(accountId);
+  const packets = await listablePacketsFor(accountId);
+
+  return {
+    installed: true,
+    listings,
+    listablePackets: packets,
+    money,
+    memory,
+    gameDayUtc: clock.gameDayUtc,
+    listingTtlDays: MARKET_LISTING_TTL_DAYS,
+    note: `Listings last ${MARKET_LISTING_TTL_DAYS} days. Listed data stays in your memory until sold. Free seller price.`,
+  };
+}
+
+export async function createMarketListing(
+  accountId: string,
+  packetId: string,
+  price: number,
+): Promise<MarketListing> {
+  await requireMarketInstalled(accountId);
+
+  if (!Number.isInteger(price) || price < 0) {
+    throw Object.assign(new Error("Price must be a non-negative integer"), {
+      statusCode: 400,
+    });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await expireDueListings(client);
+
+    const packet = await getPacketForOwner(client, accountId, packetId, true);
+    if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
+      throw Object.assign(
+        new Error("Packet cannot be listed (changed or already freed)"),
+        { statusCode: 400 },
+      );
+    }
+
+    const { rows: existing } = await client.query(
+      `SELECT 1 FROM market_listings
+       WHERE packet_id = $1 AND status = 'active' AND expires_at > now()`,
+      [packetId],
+    );
+    if (existing.length > 0) {
+      throw Object.assign(new Error("Packet already listed"), {
+        statusCode: 409,
+      });
+    }
+
+    const { rows } = await client.query<ListingRow>(
+      `INSERT INTO market_listings (
+         seller_account_id, packet_id, subject_kind, subject_id, subject_label,
+         data_qty, price, expires_at
+       ) VALUES (
+         $1, $2, $3, $4, $5, $6, $7,
+         now() + ($8::text || ' days')::interval
+       )
+       RETURNING *,
+         (SELECT nick FROM userfaces_profiles WHERE account_id = $1) AS seller_nick`,
+      [
+        accountId,
+        packet.id,
+        packet.subject_kind,
+        packet.subject_id,
+        packet.subject_label,
+        packet.qty,
+        price,
+        String(MARKET_LISTING_TTL_DAYS),
+      ],
+    );
+
+    await client.query("COMMIT");
+    return listingToView(rows[0]!, accountId);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function cancelMarketListing(
+  accountId: string,
+  listingId: string,
+): Promise<{ ok: true }> {
+  await requireMarketInstalled(accountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await expireDueListings(client);
+
+    const { rows } = await client.query<{
+      id: string;
+      seller_account_id: string;
+      status: string;
+    }>(
+      `SELECT id, seller_account_id, status
+       FROM market_listings
+       WHERE id = $1
+       FOR UPDATE`,
+      [listingId],
+    );
+    const row = rows[0];
+    if (!row) {
+      throw Object.assign(new Error("Listing not found"), { statusCode: 404 });
+    }
+    if (row.seller_account_id !== accountId) {
+      throw Object.assign(new Error("Not your listing"), { statusCode: 403 });
+    }
+    if (row.status !== "active") {
+      throw Object.assign(new Error("Listing is no longer active"), {
+        statusCode: 409,
+      });
+    }
+
+    await client.query(
+      `UPDATE market_listings SET status = 'cancelled' WHERE id = $1`,
+      [listingId],
+    );
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Buy an active listing. Buyer needs free memory ≥ qty.
+ * Seller packet is removed (memory freed); buyer gets a new packet (source=buy).
+ */
+export async function buyMarketListing(
+  buyerId: string,
+  listingId: string,
+): Promise<{
+  ok: true;
+  paid: number;
+  balanceAfter: number;
+  qty: number;
+  packetId: string;
+}> {
+  await requireMarketInstalled(buyerId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await expireDueListings(client);
+
+    const { rows: listingRows } = await client.query<{
+      id: string;
+      seller_account_id: string;
+      packet_id: string;
+      subject_kind: TargetKind;
+      subject_id: string;
+      subject_label: string;
+      data_qty: number;
+      price: string;
+      status: string;
+      expires_at: Date;
+    }>(
+      `SELECT *
+       FROM market_listings
+       WHERE id = $1
+       FOR UPDATE`,
+      [listingId],
+    );
+    const listing = listingRows[0];
+    if (!listing) {
+      throw Object.assign(new Error("Listing not found"), { statusCode: 404 });
+    }
+    if (
+      listing.status !== "active" ||
+      listing.expires_at.getTime() <= Date.now()
+    ) {
+      if (listing.status === "active") {
+        await client.query(
+          `UPDATE market_listings SET status = 'expired' WHERE id = $1`,
+          [listingId],
+        );
+      }
+      throw Object.assign(new Error("Listing is no longer available"), {
+        statusCode: 409,
+        code: "LISTING_GONE",
+      });
+    }
+    if (listing.seller_account_id === buyerId) {
+      throw Object.assign(new Error("Cannot buy your own listing"), {
+        statusCode: 400,
+      });
+    }
+
+    const price = Number(listing.price);
+    const qty = listing.data_qty;
+
+    // Lock buyer then seller (stable order by uuid string)
+    const first =
+      buyerId < listing.seller_account_id ? buyerId : listing.seller_account_id;
+    const second =
+      buyerId < listing.seller_account_id ? listing.seller_account_id : buyerId;
+    await client.query(
+      `SELECT account_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [first],
+    );
+    await client.query(
+      `SELECT account_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [second],
+    );
+
+    const buyerMem = await lockMemoryRow(client, buyerId);
+    assertMemoryNotFull(buyerMem, "buyData");
+    const free = buyerMem.memory_cap - buyerMem.memory_used;
+    if (free < qty) {
+      throw Object.assign(
+        new Error(
+          `Not enough memory — need ${qty} free, have ${free}`,
+        ),
+        { statusCode: 409, code: "MEMORY_FULL", action: "buyData" },
+      );
+    }
+
+    const packet = await getPacketForOwner(
+      client,
+      listing.seller_account_id,
+      listing.packet_id,
+      true,
+    );
+    if (!packet.still_occupies_memory) {
+      await client.query(
+        `UPDATE market_listings SET status = 'cancelled' WHERE id = $1`,
+        [listingId],
+      );
+      throw Object.assign(new Error("Listed packet no longer available"), {
+        statusCode: 409,
+        code: "LISTING_GONE",
+      });
+    }
+
+    let balanceAfter = 0;
+    if (price > 0) {
+      const debit = await applyMoneyDelta(
+        client,
+        buyerId,
+        -price,
+        "market_buy",
+        `BM buy · ${listing.subject_label} ×${qty}`,
+      );
+      balanceAfter = debit.balanceAfter;
+      await applyMoneyDelta(
+        client,
+        listing.seller_account_id,
+        price,
+        "market_sale",
+        `BM sale · ${listing.subject_label} ×${qty}`,
+      );
+    } else {
+      const { rows: moneyRows } = await client.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1`,
+        [buyerId],
+      );
+      balanceAfter = Number(moneyRows[0]?.money ?? 0);
+    }
+
+    // Transfer: remove seller packet, free seller memory, create buyer packet
+    if (packet.still_occupies_memory) {
+      await client.query(
+        `UPDATE player_state
+         SET memory_used = GREATEST(0, memory_used - $2),
+             updated_at = now()
+         WHERE account_id = $1`,
+        [listing.seller_account_id, packet.qty],
+      );
+    }
+    await markPacketSold(client, packet.id);
+
+    const { rows: newPacketRows } = await client.query<PacketRow>(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, $2, $3, $4, $5, 'buy', TRUE, TRUE)
+       RETURNING *`,
+      [
+        buyerId,
+        listing.subject_kind,
+        listing.subject_id,
+        listing.subject_label,
+        qty,
+      ],
+    );
+    const newPacket = newPacketRows[0]!;
+
+    await client.query(
+      `UPDATE player_state
+       SET memory_used = memory_used + $2,
+           updated_at = now()
+       WHERE account_id = $1`,
+      [buyerId, qty],
+    );
+
+    await client.query(
+      `UPDATE market_listings
+       SET status = 'sold',
+           sold_at = now(),
+           buyer_account_id = $2
+       WHERE id = $1`,
+      [listingId, buyerId],
+    );
+
+    await client.query("COMMIT");
+    return {
+      ok: true,
+      paid: price,
+      balanceAfter,
+      qty,
+      packetId: newPacket.id,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** True when an active (non-expired) listing references this packet. */
+export async function isPacketListed(
+  client: PoolClient,
+  packetId: string,
+): Promise<boolean> {
+  await expireDueListings(client);
+  const { rows } = await client.query(
+    `SELECT 1 FROM market_listings
+     WHERE packet_id = $1
+       AND status = 'active'
+       AND expires_at > now()
+     LIMIT 1`,
+    [packetId],
+  );
+  return rows.length > 0;
+}

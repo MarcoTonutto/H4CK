@@ -5,8 +5,8 @@ import {
   type CashflowDay,
   type LedgerEntry,
 } from "@h4ck/shared";
-import { fetchBank } from "../api/client";
-import { LoadingBlock, Skeleton } from "../components/Loading";
+import { fetchBank, topUpDevBank } from "../api/client";
+import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./MoneyBank.module.css";
 
@@ -27,6 +27,9 @@ function kindLabel(kind: string): string {
   if (kind === "scam_loot") return "Scam loot";
   if (kind === "scam_loss") return "Scam loss";
   if (kind === "npc_data_sale") return "Data sale";
+  if (kind === "market_sale") return "Market sale";
+  if (kind === "market_buy") return "Market buy";
+  if (kind === "dev_cheat") return "DEV top-up";
   return kind;
 }
 
@@ -79,11 +82,25 @@ export function MoneyBankApp({ onClose }: Props) {
   const [data, setData] = useState<BankSummaryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
     const summary = await fetchBank();
     setData(summary);
   }, []);
+
+  async function onDevTopUp() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await topUpDevBank();
+      setData(result.bank);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "DEV top-up failed");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -161,6 +178,30 @@ export function MoneyBankApp({ onClose }: Props) {
         </section>
 
         {error ? <p className={styles.error}>{error}</p> : null}
+
+        {data?.devCheats ? (
+          <section className={styles.devPanel} aria-label="Developer cheats">
+            <p className={styles.devBadge}>DEV</p>
+            <p className={styles.devCopy}>
+              Cheats on — wallet floors at{" "}
+              {formatMoney(data.devMoneyFloor ?? 0)} when you open MoneyBank.
+              Production builds never enable this.
+            </p>
+            <button
+              type="button"
+              className={styles.devButton}
+              disabled={busy}
+              aria-busy={busy}
+              onClick={() => void onDevTopUp()}
+            >
+              <BusyLabel
+                busy={busy}
+                idle={`Refill to ${formatMoney(data.devMoneyFloor ?? 0)}`}
+                pending="Refilling…"
+              />
+            </button>
+          </section>
+        ) : null}
 
         <section className={styles.chartSection} aria-label="Cash flow over time">
           <div className={styles.chartHeader}>

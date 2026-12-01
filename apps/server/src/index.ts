@@ -13,6 +13,7 @@ import { bankRoutes } from "./routes/bank.js";
 import { storeRoutes } from "./routes/store.js";
 import { serverHubRoutes } from "./routes/serverhub.js";
 import { memoryRoutes } from "./routes/memory.js";
+import { marketRoutes } from "./routes/market.js";
 import { userFacesRoutes } from "./routes/userfaces.js";
 import { h4ckRoutes } from "./routes/h4ck.js";
 import { notificationRoutes } from "./routes/notifications.js";
@@ -45,6 +46,7 @@ async function main() {
   await app.register(storeRoutes);
   await app.register(serverHubRoutes);
   await app.register(memoryRoutes);
+  await app.register(marketRoutes);
   await app.register(userFacesRoutes);
   await app.register(h4ckRoutes);
   await app.register(notificationRoutes);

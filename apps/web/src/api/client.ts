@@ -121,6 +121,15 @@ export function fetchBank(): Promise<BankSummaryResponse> {
   return request<BankSummaryResponse>("/api/bank");
 }
 
+/** DEV-only — 404 when server cheats are off / production */
+export function topUpDevBank(): Promise<{
+  ok: boolean;
+  toppedUp: number;
+  bank: BankSummaryResponse;
+}> {
+  return request("/api/bank/dev/top-up", { method: "POST" });
+}
+
 export function fetchStore(): Promise<StoreStatusResponse> {
   return request<StoreStatusResponse>("/api/store");
 }
@@ -165,6 +174,39 @@ export function fetchMemory(): Promise<{
 
 export function fetchMarket(): Promise<MarketStatusResponse> {
   return request<MarketStatusResponse>("/api/market");
+}
+
+export function createMarketListing(body: {
+  packetId: string;
+  price: number;
+}): Promise<{ ok: boolean; listing: MarketStatusResponse["listings"][number] }> {
+  return request("/api/market/list", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelMarketListing(
+  listingId: string,
+): Promise<{ ok: boolean }> {
+  return request("/api/market/cancel", {
+    method: "POST",
+    body: JSON.stringify({ listingId }),
+  });
+}
+
+export function buyMarketListing(listingId: string): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  qty: number;
+  packetId: string;
+  message: string;
+}> {
+  return request("/api/market/buy-data", {
+    method: "POST",
+    body: JSON.stringify({ listingId }),
+  });
 }
 
 export function stealDataHook(targetId?: string): Promise<{
@@ -222,14 +264,18 @@ export function startAiHook(agentId?: string): Promise<{
   });
 }
 
-export function buyDataHook(body?: {
-  listingId?: string;
-  qty?: number;
-}): Promise<{ ok: boolean; deferred: boolean; message: string }> {
-  return request("/api/market/buy-data", {
-    method: "POST",
-    body: JSON.stringify(body ?? {}),
-  });
+/** @deprecated Prefer buyMarketListing */
+export function buyDataHook(body: {
+  listingId: string;
+}): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  qty: number;
+  packetId: string;
+  message: string;
+}> {
+  return buyMarketListing(body.listingId);
 }
 
 export function fetchUserFacesMe(): Promise<UserFacesMeResponse> {
