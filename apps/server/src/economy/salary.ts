@@ -9,6 +9,7 @@ import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { notifySalary } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
+import { assertAccountNotPoliceLocked } from "./police.js";
 
 interface PendingSalaryNotice {
   accountId: string;
@@ -398,6 +399,8 @@ export async function takeJob(
     throw Object.assign(new Error("Unknown job"), { statusCode: 400 });
   }
 
+  await assertAccountNotPoliceLocked(accountId);
+
   const today = getGlobalClock(now).gameDayUtc;
   const client = await pool.connect();
   const notices: PendingSalaryNotice[] = [];
@@ -437,6 +440,7 @@ export async function takeJob(
 }
 
 export async function quitJob(accountId: string): Promise<void> {
+  await assertAccountNotPoliceLocked(accountId);
   await pool.query(
     `UPDATE player_state
      SET active_job_id = NULL,

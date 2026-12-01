@@ -16,6 +16,7 @@ import type {
   NotificationsListResponse,
   OpenConversationRequest,
   OsNotification,
+  OsStatusResponse,
   RegisterRequest,
   ReportRequest,
   SearchProfilesResponse,
@@ -82,6 +83,11 @@ export function fetchClock(): Promise<GlobalClock> {
 
 export function fetchMe(): Promise<MeResponse> {
   return request<MeResponse>("/api/auth/me");
+}
+
+/** Heat bar + police lock for shell chrome (no salary side effects). */
+export function fetchOsStatus(): Promise<OsStatusResponse> {
+  return request<OsStatusResponse>("/api/os/status");
 }
 
 export function register(body: RegisterRequest): Promise<AuthResponse> {

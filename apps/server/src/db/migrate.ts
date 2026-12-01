@@ -38,6 +38,7 @@ function migrationFile(name: string): string {
  * 006 adds OS notification log.
  * 007 adds Gambero system NPC + onboarding progress + early targets.
  * 008 adds BigBlackMarket P2P listings.
+ * 009 adds tracking_updated_at for police heat decay.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -113,6 +114,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "008_bigblackmarket",
     resolveSql: () => migrationFile("008_bigblackmarket.sql"),
+  },
+  {
+    id: "009_police_heat",
+    resolveSql: () => migrationFile("009_police_heat.sql"),
   },
 ];
 

@@ -174,11 +174,29 @@ export function H4CKApp({ onClose }: Props) {
             MEM {data ? `${data.memory.used}/${data.memory.cap}` : "—"} ({memPct}
             %)
           </span>
-          <span>
-            TRK {data ? `${Math.round(data.tracking * 100)}%` : "—"}
-          </span>
+          <div className={styles.heatMeter} aria-label="Heat tracking">
+            <span>
+              HEAT {data ? `${Math.round(data.tracking * 100)}%` : "—"}
+            </span>
+            <span className={styles.heatTrack} aria-hidden="true">
+              <span
+                className={styles.heatFill}
+                style={{
+                  width: `${data ? Math.round(data.tracking * 100) : 0}%`,
+                }}
+              />
+            </span>
+          </div>
         </div>
       </header>
+
+      {data?.policeLockUntil &&
+      new Date(data.policeLockUntil).getTime() > Date.now() ? (
+        <p className={styles.lockBanner} role="status">
+          Police lock until {new Date(data.policeLockUntil).toISOString()} —
+          tools offline; chat still works.
+        </p>
+      ) : null}
 
       <main className={styles.main}>
         {error ? <p className={styles.error}>{error}</p> : null}
@@ -382,7 +400,8 @@ export function H4CKApp({ onClose }: Props) {
                     </p>
                     <p className={styles.packetMeta}>
                       {p.subjectKind} · {p.source} ·{" "}
-                      {p.usableForScamSale ? "usable" : "locked"} · no TTL
+                      {p.usableForScamSale ? "usable" : "locked"}
+                      {p.backedUp ? " · backed up" : " · at risk"} · no TTL
                     </p>
                   </div>
                   <button

@@ -32,6 +32,7 @@ export function packetToView(row: PacketRow): DataPacketView {
     source: row.source,
     usableForScamSale: row.usable_for_scam_sale,
     stillOccupiesMemory: row.still_occupies_memory,
+    backedUp: row.backed_up,
     obtainedAt: row.obtained_at.toISOString(),
     npcSaleQuote: row.usable_for_scam_sale
       ? npcSalePrice(row.qty)

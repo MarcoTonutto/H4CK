@@ -233,13 +233,26 @@ export async function notifySalary(
 
 export async function notifyPoliceLock(
   accountId: string,
-  opts: { lockUntil: string; minutes: number },
+  opts: {
+    lockUntil: string;
+    minutes: number;
+    confiscatedQty?: number;
+  },
 ): Promise<OsNotification> {
+  const qty = opts.confiscatedQty ?? 0;
+  const seize =
+    qty > 0
+      ? ` Seized ${qty} unprotected data.`
+      : " No unprotected data to seize.";
   return createNotification(accountId, {
     kind: "police_lock",
     title: "Police lock",
-    body: `Tools offline for ~${opts.minutes} min. UserFaces still works.`,
+    body: `Tools offline for ~${opts.minutes} min.${seize} Chat still works.`,
     href: { app: "userfaces" },
-    meta: { lockUntil: opts.lockUntil },
+    meta: {
+      lockUntil: opts.lockUntil,
+      minutes: opts.minutes,
+      confiscatedQty: qty,
+    },
   });
 }

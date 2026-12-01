@@ -18,6 +18,17 @@
   opacity: 0.85;
 }
 
+.icon[data-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.38;
+  filter: grayscale(0.85);
+}
+
+.icon[data-disabled="true"]:active {
+  transform: none;
+  opacity: 0.38;
+}
+
 .glyphFrame {
   width: 56px;
   height: 56px;

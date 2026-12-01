@@ -5,14 +5,21 @@ import styles from "./HomeGrid.module.css";
 interface HomeGridProps {
   appIds: OsAppId[];
   onOpenApp: (id: OsAppId) => void;
+  /** When true, only UserFaces stays clickable */
+  policeLocked?: boolean;
 }
 
-export function HomeGrid({ appIds, onOpenApp }: HomeGridProps) {
+export function HomeGrid({
+  appIds,
+  onOpenApp,
+  policeLocked = false,
+}: HomeGridProps) {
   return (
     <section className={styles.home} aria-label="Home screen">
       <div className={styles.grid}>
         {appIds.map((id) => {
           const app = OS_APPS[id];
+          const disabled = policeLocked && id !== "userfaces";
           return (
             <AppIcon
               key={id}
@@ -20,6 +27,10 @@ export function HomeGrid({ appIds, onOpenApp }: HomeGridProps) {
               name={app.name}
               label={app.label}
               onOpen={onOpenApp}
+              disabled={disabled}
+              disabledReason={
+                disabled ? "Police lock — only chat works" : undefined
+              }
             />
           );
         })}

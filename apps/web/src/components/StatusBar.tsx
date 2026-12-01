@@ -11,6 +11,9 @@ interface StatusBarProps {
   onLogout?: () => void;
   logoutBusy?: boolean;
   trailingStart?: ReactNode;
+  /** Heat / tracking 0–1 */
+  tracking?: number | null;
+  policeLocked?: boolean;
 }
 
 function avatarInitials(email: string): string {
@@ -29,6 +32,8 @@ export function StatusBar({
   onLogout,
   logoutBusy = false,
   trailingStart = null,
+  tracking = null,
+  policeLocked = false,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -70,6 +75,32 @@ export function StatusBar({
         {clockLabel}
       </div>
       <div className={styles.trailing}>
+        {user && tracking != null ? (
+          <div
+            className={styles.heat}
+            data-locked={policeLocked ? "true" : "false"}
+            title={
+              policeLocked
+                ? "Police lock active"
+                : `Heat ${Math.round(tracking * 100)}%`
+            }
+            aria-label={
+              policeLocked
+                ? "Police lock active"
+                : `Heat ${Math.round(tracking * 100)} percent`
+            }
+          >
+            <span className={styles.heatLabel}>
+              {policeLocked ? "LOCK" : "HEAT"}
+            </span>
+            <span className={styles.heatTrack} aria-hidden="true">
+              <span
+                className={styles.heatFill}
+                style={{ width: `${Math.round(tracking * 100)}%` }}
+              />
+            </span>
+          </div>
+        ) : null}
         {user ? trailingStart : null}
         {user ? (
           <div className={styles.account} ref={wrapRef}>

@@ -4,10 +4,13 @@ import {
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   POLICE_LOCK_BASE_MS,
+  POLICE_LOCK_CAP_MS,
   SOFTWARE_ENGINEER_TIME_FACTOR,
   SCAM_MIN_TAKE,
   SCAM_PCT_FIRST_SERVER,
   SCAM_PCT_NO_SERVER,
+  TRACKING_DECAY_MS,
+  TRACKING_FAIL_BUMP,
   approxHackHours,
   computeScamTake,
   npcSalePrice,
@@ -28,6 +31,12 @@ import {
   memoryStatusFromRow,
   type MemoryRow,
 } from "../economy/memory.js";
+import {
+  assertPoliceLockInactive,
+  bumpTrackingOnFail,
+  applyTrackingDecay,
+  type PoliceRaidResult,
+} from "../economy/police.js";
 import { isAppInstalled } from "../economy/store.js";
 import {
   notifyHackComplete,
@@ -54,6 +63,7 @@ interface PlayerHackRow {
   memory_used: number;
   has_server: boolean;
   tracking: number;
+  tracking_updated_at: Date;
   active_job_id: string | null;
   police_lock_until: Date | null;
   created_at: Date;
@@ -119,7 +129,7 @@ async function lockPlayer(
 ): Promise<PlayerHackRow> {
   const { rows } = await client.query<PlayerHackRow>(
     `SELECT money::text, memory_cap, memory_used, has_server, tracking,
-            active_job_id, police_lock_until, a.created_at
+            tracking_updated_at, active_job_id, police_lock_until, a.created_at
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
      WHERE ps.account_id = $1
@@ -134,12 +144,7 @@ async function lockPlayer(
 }
 
 function assertNotPoliceLocked(row: PlayerHackRow): void {
-  if (row.police_lock_until && row.police_lock_until.getTime() > Date.now()) {
-    throw Object.assign(
-      new Error("Police lock active — hacking tools are offline"),
-      { statusCode: 403, code: "POLICE_LOCK" },
-    );
-  }
+  assertPoliceLockInactive(row.police_lock_until);
 }
 
 async function getRunningJob(
@@ -294,17 +299,39 @@ export async function getH4ckStatus(
   // Complete due jobs before returning status
   await completeDueJobsForAttacker(accountId);
 
-  const { rows } = await query<PlayerHackRow>(
-    `SELECT ps.money::text, ps.memory_cap, ps.memory_used, ps.has_server,
-            ps.tracking, ps.active_job_id, ps.police_lock_until, a.created_at
-     FROM player_state ps
-     JOIN accounts a ON a.id = ps.account_id
-     WHERE ps.account_id = $1`,
-    [accountId],
-  );
-  const row = rows[0];
-  if (!row) {
-    throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
+  const clock = getGlobalClock();
+  const nowMs = new Date(clock.nowUtc).getTime();
+
+  const decayClient = await pool.connect();
+  let tracking = 0;
+  let policeLockUntil: Date | null = null;
+  let row: PlayerHackRow;
+  try {
+    await decayClient.query("BEGIN");
+    tracking = await applyTrackingDecay(decayClient, accountId, nowMs);
+    const { rows } = await decayClient.query<PlayerHackRow>(
+      `SELECT ps.money::text, ps.memory_cap, ps.memory_used, ps.has_server,
+              ps.tracking, ps.tracking_updated_at, ps.active_job_id,
+              ps.police_lock_until, a.created_at
+       FROM player_state ps
+       JOIN accounts a ON a.id = ps.account_id
+       WHERE ps.account_id = $1`,
+      [accountId],
+    );
+    const found = rows[0];
+    if (!found) {
+      throw Object.assign(new Error("Player state missing"), {
+        statusCode: 500,
+      });
+    }
+    row = found;
+    policeLockUntil = row.police_lock_until;
+    await decayClient.query("COMMIT");
+  } catch (err) {
+    await decayClient.query("ROLLBACK");
+    throw err;
+  } finally {
+    decayClient.release();
   }
 
   const { rows: running } = await query<HackJobRow>(
@@ -314,7 +341,6 @@ export async function getH4ckStatus(
     [accountId],
   );
 
-  const clock = getGlobalClock();
   const playDays = playDaysSince(row.created_at, new Date(clock.nowUtc));
   const scamPct = row.has_server ? SCAM_PCT_FIRST_SERVER : SCAM_PCT_NO_SERVER;
 
@@ -322,7 +348,10 @@ export async function getH4ckStatus(
     installed: true,
     money: Number(row.money),
     memory: memoryStatusFromRow(row),
-    tracking: row.tracking,
+    tracking,
+    policeLockUntil: policeLockUntil
+      ? policeLockUntil.toISOString()
+      : null,
     hasServer: row.has_server,
     approxEasyHackHours: approxHackHours(row.has_server),
     activeJob: running[0] ? jobToView(running[0]) : null,
@@ -334,6 +363,10 @@ export async function getH4ckStatus(
       scamPct,
       newbieDataThreshold: NEWBIE_DATA_THRESHOLD,
       newbieProtectionDays: NEWBIE_PROTECTION_DAYS,
+      trackingFailBump: TRACKING_FAIL_BUMP,
+      trackingDecayMs: TRACKING_DECAY_MS,
+      policeLockBaseMs: POLICE_LOCK_BASE_MS,
+      policeLockCapMs: POLICE_LOCK_CAP_MS,
     },
     gamberoMissionTargetId: await getActiveMissionTargetId(accountId),
     gameDayUtc: clock.gameDayUtc,
@@ -668,7 +701,7 @@ async function applyScamSuccess(
 
 interface FinishJobOutcome {
   view: HackJobView;
-  policeLockUntil: string | null;
+  policeRaid: PoliceRaidResult | null;
 }
 
 async function finishJob(
@@ -682,13 +715,13 @@ async function finishJob(
     (Math.random() < job.success_chance ? "succeeded" : "failed");
 
   let result: Record<string, unknown> = { ok: false };
-  let policeLockUntil: string | null = null;
+  let policeRaid: PoliceRaidResult | null = null;
 
   if (rolled === "succeeded") {
     if (job.hack_type === "steal_data") {
       result = await applyStealSuccess(client, job, player);
       if (!result.ok) {
-        // Treat memory race as soft fail
+        // Treat memory race as soft fail (no heat bump)
         await client.query(
           `UPDATE hack_jobs
            SET status = 'failed', completed_at = now(), result_json = $2::jsonb
@@ -699,38 +732,30 @@ async function finishJob(
           `SELECT * FROM hack_jobs WHERE id = $1`,
           [job.id],
         );
-        return { view: jobToView(rows[0]!), policeLockUntil: null };
+        return { view: jobToView(rows[0]!), policeRaid: null };
       }
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
     }
   } else {
-    // Tracking bump (~10 fails → full). Alpha: +0.1 per fail.
-    const nextTracking = Math.min(1, player.tracking + 0.1);
-    if (nextTracking >= 1) {
-      // Alpha police tripwire: base lock, reset tracking. Confiscation later.
-      const until = new Date(Date.now() + POLICE_LOCK_BASE_MS);
-      policeLockUntil = until.toISOString();
-      await client.query(
-        `UPDATE player_state
-         SET tracking = 0,
-             police_lock_until = $2,
-             updated_at = now()
-         WHERE account_id = $1`,
-        [job.attacker_id, policeLockUntil],
-      );
+    const bump = await bumpTrackingOnFail(
+      client,
+      job.attacker_id,
+      Number(player.tracking),
+      player.tracking_updated_at,
+    );
+    if (bump.raided) {
+      policeRaid = bump;
       result = {
         ok: false,
-        trackingAfter: 0,
-        policeLockUntil,
+        trackingAfter: bump.trackingAfter,
+        policeLockUntil: bump.lockUntil,
+        confiscatedQty: bump.confiscatedQty,
+        confiscatedPackets: bump.confiscatedPackets,
+        lockMs: bump.lockMs,
       };
     } else {
-      await client.query(
-        `UPDATE player_state SET tracking = $2, updated_at = now()
-         WHERE account_id = $1`,
-        [job.attacker_id, nextTracking],
-      );
-      result = { ok: false, trackingAfter: nextTracking };
+      result = { ok: false, trackingAfter: bump.trackingAfter };
     }
   }
 
@@ -745,7 +770,7 @@ async function finishJob(
     `SELECT * FROM hack_jobs WHERE id = $1`,
     [job.id],
   );
-  return { view: jobToView(rows[0]!), policeLockUntil };
+  return { view: jobToView(rows[0]!), policeRaid };
 }
 
 async function pushHackIdleEvents(
@@ -764,11 +789,12 @@ async function pushHackIdleEvents(
   } catch {
     /* notification must not fail the job */
   }
-  if (outcome.policeLockUntil) {
+  if (outcome.policeRaid) {
     try {
       await notifyPoliceLock(accountId, {
-        lockUntil: outcome.policeLockUntil,
-        minutes: Math.round(POLICE_LOCK_BASE_MS / 60_000),
+        lockUntil: outcome.policeRaid.lockUntil,
+        minutes: Math.round(outcome.policeRaid.lockMs / 60_000),
+        confiscatedQty: outcome.policeRaid.confiscatedQty,
       });
     } catch {
       /* ignore */
@@ -869,7 +895,8 @@ export async function sellPacketToNpc(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await lockPlayer(client, accountId);
+    const player = await lockPlayer(client, accountId);
+    assertNotPoliceLocked(player);
     const packet = await getPacketForOwner(client, accountId, packetId, true);
 
     if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {

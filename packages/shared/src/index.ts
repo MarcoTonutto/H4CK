@@ -511,6 +511,8 @@ export interface DataPacketView {
   source: string;
   usableForScamSale: boolean;
   stillOccupiesMemory: boolean;
+  /** Protected from police confiscation by a Backup snapshot */
+  backedUp: boolean;
   obtainedAt: string;
   /** NPC sale quote = 200 × qty when usable */
   npcSaleQuote: number;
@@ -535,7 +537,10 @@ export interface H4ckStatusResponse {
   installed: boolean;
   money: number;
   memory: MemoryStatus;
+  /** Heat / tracking bar 0–1 (decay applied) */
   tracking: number;
+  /** ISO lock end when police raid is active */
+  policeLockUntil: string | null;
   hasServer: boolean;
   approxEasyHackHours: number;
   activeJob: HackJobView | null;
@@ -547,11 +552,24 @@ export interface H4ckStatusResponse {
     scamPct: number;
     newbieDataThreshold: number;
     newbieProtectionDays: number;
+    trackingFailBump: number;
+    trackingDecayMs: number;
+    policeLockBaseMs: number;
+    policeLockCapMs: number;
   };
   /** Filled by Gambero slice — mission-only assigned target */
   gamberoMissionTargetId: string | null;
   gameDayUtc: string;
   playDays: number;
+}
+
+/** Shell chrome — heat bar + police lock (no salary side effects) */
+export interface OsStatusResponse {
+  tracking: number;
+  policeLockUntil: string | null;
+  policeLocked: boolean;
+  gameDayUtc: string;
+  nowUtc: string;
 }
 
 export interface StartHackRequest {
@@ -713,8 +731,46 @@ export interface NotificationsListResponse {
   unreadCount: number;
 }
 
-/** Police lock base duration (alpha: no confiscation timer yet) */
+/** ~10 fails fill the heat bar */
+export const TRACKING_FAIL_BUMP = 0.1;
+/** Full → empty heat decay window (global clock) */
+export const TRACKING_DECAY_MS = 7 * 24 * 60 * 60 * 1000;
+/** Heat after a police raid (then continues decaying) */
+export const TRACKING_AFTER_POLICE = 0.5;
+
+/** Police lock: 30 min base */
 export const POLICE_LOCK_BASE_MS = 30 * 60 * 1000;
+/** +1 min per 10 confiscated data units */
+export const POLICE_LOCK_PER_10_DATA_MS = 60 * 1000;
+/** Cap 3 hours */
+export const POLICE_LOCK_CAP_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Lock duration from confiscated data qty.
+ * 30 min + 1 min per 10 units, capped at 3h.
+ */
+export function policeLockDurationMs(confiscatedQty: number): number {
+  const qty = Math.max(0, Math.floor(confiscatedQty));
+  const extra = Math.floor(qty / 10) * POLICE_LOCK_PER_10_DATA_MS;
+  return Math.min(POLICE_LOCK_CAP_MS, POLICE_LOCK_BASE_MS + extra);
+}
+
+/**
+ * Apply linear heat decay from a stored value + timestamp.
+ * Full bar cools to 0 across TRACKING_DECAY_MS with no new fails.
+ */
+export function decayTracking(
+  tracking: number,
+  updatedAtMs: number,
+  nowMs: number,
+  decayWindowMs: number = TRACKING_DECAY_MS,
+): number {
+  if (tracking <= 0) return 0;
+  if (decayWindowMs <= 0) return Math.min(1, Math.max(0, tracking));
+  const elapsed = Math.max(0, nowMs - updatedAtMs);
+  const next = tracking - elapsed / decayWindowMs;
+  return Math.min(1, Math.max(0, next));
+}
 
 /** WebSocket client → server envelopes */
 export type WsClientMessage =

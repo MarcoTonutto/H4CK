@@ -12,6 +12,7 @@ import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { getMemoryStatus } from "./memory.js";
+import { assertAccountNotPoliceLocked } from "./police.js";
 
 const PREINSTALLED_APP: OsAppId = "userfaces";
 
@@ -114,6 +115,8 @@ export async function installStoreApp(
   if (!isStoreCatalogId(appId)) {
     throw Object.assign(new Error("Unknown app"), { statusCode: 400 });
   }
+
+  await assertAccountNotPoliceLocked(accountId);
 
   const listing = STORE_CATALOG[appId];
   const client = await pool.connect();

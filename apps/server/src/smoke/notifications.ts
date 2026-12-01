@@ -259,7 +259,10 @@ async function main() {
     [a],
   );
   assert(lockRows[0]?.police_lock_until, "police lock set");
-  assert(Number(lockRows[0]!.tracking) === 0, "tracking reset after lock");
+  assert(
+    Number(lockRows[0]!.tracking) === 0.5,
+    "tracking half after police raid",
+  );
   const until = lockRows[0]!.police_lock_until!.getTime();
   assert(
     until > Date.now() + POLICE_LOCK_BASE_MS - 60_000,
