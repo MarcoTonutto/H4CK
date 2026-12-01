@@ -210,10 +210,10 @@ def center_logo(arr: np.ndarray):
         return arr, 0, 0, False, bbox
     minx, miny, maxx, maxy = bbox
     gcx, gcy = (minx + maxx) / 2.0, (miny + maxy) / 2.0
-    # Partial correction: full bbox centering overshoots optical balance on these arts.
-    dx = int(round(0.55 * ((w - 1) / 2 - gcx)))
-    dy = int(round(0.55 * ((h - 1) / 2 - gcy)))
-    lim = int(h * 0.22)
+    # Stronger correction toward bbox center (still whole-tile translate; bg kept).
+    dx = int(round(0.85 * ((w - 1) / 2 - gcx)))
+    dy = int(round(0.85 * ((h - 1) / 2 - gcy)))
+    lim = int(h * 0.28)
     dx = int(np.clip(dx, -lim, lim))
     dy = int(np.clip(dy, -lim, lim))
     if abs(dx) < 2 and abs(dy) < 2:
