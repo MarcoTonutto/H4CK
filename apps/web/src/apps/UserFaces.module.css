@@ -61,8 +61,9 @@
   justify-content: flex-end;
   gap: 10px;
   min-width: 0;
-  max-width: min(280px, 46vw);
+  max-width: min(220px, 42vw);
   margin-left: 4px;
+  flex-shrink: 1;
 }
 
 .headerIdentity {
@@ -113,18 +114,22 @@
 }
 
 .wordmark {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   display: inline-flex;
   align-items: baseline;
   gap: 0;
   border: none;
   background: none;
   padding: 0;
-  margin: 0;
+  margin: 0 8px 0 0;
   text-align: left;
   font-family: "Sora", "Manrope", sans-serif;
-  font-size: 1.2rem;
+  font-size: 1.12rem;
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -147,6 +152,7 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
+  flex-shrink: 0;
 }
 
 .iconBtn {
@@ -821,6 +827,31 @@
   border-top: 1px solid #e8edf5;
 }
 
+@media (max-width: 520px) {
+  .wordmark {
+    font-size: 0.98rem;
+    margin-right: 4px;
+  }
+
+  .headerProfile {
+    max-width: min(148px, 38vw);
+    gap: 6px;
+  }
+
+  .headerBio {
+    display: none;
+  }
+
+  .headerNick {
+    font-size: 0.86rem;
+  }
+
+  .avatarRing {
+    width: 42px;
+    height: 42px;
+  }
+}
+
 @media (min-width: 720px) {
   .main {
     padding: 18px 28px 36px;
@@ -828,5 +859,9 @@
 
   .bubbles {
     max-height: 56vh;
+  }
+
+  .headerProfile {
+    max-width: 280px;
   }
 }
