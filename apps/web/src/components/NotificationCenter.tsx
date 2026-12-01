@@ -45,6 +45,35 @@ function formatWhen(iso: string): string {
   }
 }
 
+function senderNickFrom(n: OsNotification): string | null {
+  if (n.kind !== "chat_message") return null;
+  const metaNick =
+    n.meta && typeof n.meta.senderNick === "string"
+      ? n.meta.senderNick.trim()
+      : "";
+  if (metaNick) return metaNick;
+  const hrefNick = n.href?.peerNick?.trim();
+  if (hrefNick) return hrefNick;
+  const match = /^Message from @(.+)$/i.exec(n.title.trim());
+  return match?.[1]?.trim() || null;
+}
+
+function avatarLetter(nick: string): string {
+  return (nick.trim()[0] ?? "?").toUpperCase();
+}
+
+function SenderAvatar({ nick }: { nick: string }) {
+  return (
+    <span
+      className={styles.senderAvatar}
+      aria-hidden="true"
+      title={`@${nick}`}
+    >
+      {avatarLetter(nick)}
+    </span>
+  );
+}
+
 interface BellProps {
   unreadCount: number;
   open: boolean;
@@ -149,24 +178,30 @@ export function NotificationBell({
               <p className={styles.empty}>No notifications yet.</p>
             ) : null}
             {listPhase === "ready"
-              ? items.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}`}
-                    onClick={() => onSelect(n)}
-                  >
-                    <span className={styles.rowTitle}>
-                      {kindLabel(n.kind)} · {n.title}
-                    </span>
-                    {n.body ? (
-                      <span className={styles.rowBody}>{n.body}</span>
-                    ) : null}
-                    <span className={styles.rowMeta}>
-                      {formatWhen(n.createdAt)}
-                    </span>
-                  </button>
-                ))
+              ? items.map((n) => {
+                  const sender = senderNickFrom(n);
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}${sender ? ` ${styles.rowWithAvatar}` : ""}`}
+                      onClick={() => onSelect(n)}
+                    >
+                      {sender ? <SenderAvatar nick={sender} /> : null}
+                      <span className={styles.rowCopy}>
+                        <span className={styles.rowTitle}>
+                          {kindLabel(n.kind)} · {n.title}
+                        </span>
+                        {n.body ? (
+                          <span className={styles.rowBody}>{n.body}</span>
+                        ) : null}
+                        <span className={styles.rowMeta}>
+                          {formatWhen(n.createdAt)}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })
               : null}
           </div>
         </div>
@@ -196,9 +231,11 @@ export function NotificationBanner({
   }, [notification, onDismiss]);
 
   if (!notification) return null;
+  const sender = senderNickFrom(notification);
   return (
     <div className={styles.bannerHost} role="status" aria-live="polite">
       <div className={styles.banner}>
+        {sender ? <SenderAvatar nick={sender} /> : null}
         <button
           type="button"
           className={styles.bannerMain}
