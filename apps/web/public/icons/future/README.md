@@ -1,0 +1,18 @@
+# Future app icons (not shipped)
+
+Assets from Marco’s official 4×4 sheet, kept ready for post-MVP apps.
+Do **not** invent gameplay for Casyno / Amarket / Lover here.
+
+| File | Display name | Notes |
+| --- | --- | --- |
+| `borsa.png` | Borsa | Future |
+| `entrepeniour.png` | Entrepeniour | Intentional spelling |
+| `ai-agents.png` | AI Agents | Future (crawler) |
+| `globalnews24.png` | GlobalNews24 | Future |
+| `note.png` | Note | Future |
+| `email.png` | Email | Future |
+| `casyno.png` | Casyno | Intentional spelling; no app yet |
+| `amarket.png` | Amarket | No app yet |
+| `lover.png` | Lover | No app yet |
+
+Source sheet: `../source/app-icons-sheet.png`

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { StoreCatalogId, StoreStatusResponse } from "@h4ck/shared";
 import { fetchStore, installApp } from "../api/client";
 import { BusyLabel, Skeleton } from "../components/Loading";
+import { appIconSrc } from "../lib/appIcons";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Store.module.css";
 
@@ -65,11 +66,28 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
-function glyphFor(name: string): string {
-  return name.slice(0, 2).toUpperCase();
-}
-
 type StoreScreen = "home" | "see-all-free" | "see-all-paid";
+
+function CatalogIcon({
+  id,
+  className,
+}: {
+  id: StoreCatalogId;
+  className: string;
+}) {
+  return (
+    <img
+      className={className}
+      src={appIconSrc(id)}
+      alt=""
+      width={62}
+      height={62}
+      data-app={id}
+      aria-hidden="true"
+      draggable={false}
+    />
+  );
+}
 
 export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   const [data, setData] = useState<StoreStatusResponse | null>(null);
@@ -298,13 +316,10 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                       data-last={index === arr.length - 1 ? "true" : "false"}
                       data-paid={paidView ? "true" : undefined}
                     >
-                      <div
+                      <CatalogIcon
+                        id={item.listing.id}
                         className={styles.icon}
-                        data-app={item.listing.id}
-                        aria-hidden="true"
-                      >
-                        {glyphFor(item.listing.name)}
-                      </div>
+                      />
                       <div className={styles.rowBody}>
                         <h3 className={styles.rowName}>{item.listing.name}</h3>
                         <p className={styles.rowBlurb}>{item.listing.blurb}</p>
@@ -413,12 +428,16 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                       <p className={styles.featureCopy}>{slide.copy}</p>
                       {item ? (
                         <div className={styles.featureCtaRow}>
-                          <div
+                          <img
                             className={styles.miniIcon}
+                            src={appIconSrc(item.listing.id)}
+                            alt=""
+                            width={40}
+                            height={40}
                             data-paid={paid ? "true" : "false"}
-                          >
-                            {glyphFor(item.listing.name)}
-                          </div>
+                            aria-hidden="true"
+                            draggable={false}
+                          />
                           <div className={styles.miniMeta}>
                             <span className={styles.miniName}>
                               {item.listing.name}
@@ -529,13 +548,10 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                   className={styles.row}
                   data-last={index === arr.length - 1 ? "true" : "false"}
                 >
-                  <div
+                  <CatalogIcon
+                    id={item.listing.id}
                     className={styles.icon}
-                    data-app={item.listing.id}
-                    aria-hidden="true"
-                  >
-                    {glyphFor(item.listing.name)}
-                  </div>
+                  />
                   <div className={styles.rowBody}>
                     <h3 className={styles.rowName}>{item.listing.name}</h3>
                     <p className={styles.rowBlurb}>{item.listing.blurb}</p>
@@ -593,13 +609,10 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                   data-last={index === arr.length - 1 ? "true" : "false"}
                   data-paid="true"
                 >
-                  <div
+                  <CatalogIcon
+                    id={item.listing.id}
                     className={styles.icon}
-                    data-app={item.listing.id}
-                    aria-hidden="true"
-                  >
-                    {glyphFor(item.listing.name)}
-                  </div>
+                  />
                   <div className={styles.rowBody}>
                     <h3 className={styles.rowName}>{item.listing.name}</h3>
                     <p className={styles.rowBlurb}>{item.listing.blurb}</p>

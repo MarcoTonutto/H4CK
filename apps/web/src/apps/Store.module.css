@@ -313,16 +313,10 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  display: grid;
-  place-items: center;
-  font-size: 0.78rem;
-  font-weight: 800;
-  background: #0a84ff;
-  color: #fff;
-}
-
-.miniIcon[data-paid="true"] {
-  background: #1d1d1f;
+  display: block;
+  object-fit: cover;
+  background: transparent;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
 }
 
 .miniMeta {
@@ -436,34 +430,10 @@
   width: 62px;
   height: 62px;
   border-radius: 14px;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: #fff;
-  font-size: 1.05rem;
-  background: linear-gradient(145deg, #64d2ff, #0a84ff);
-}
-
-.icon[data-app="moneybank"] {
-  background: linear-gradient(145deg, #30d158, #248a3d);
-}
-
-.icon[data-app="workworkwork"] {
-  background: linear-gradient(145deg, #ffd60a, #ff9f0a);
-  color: #1d1d1f;
-}
-
-.icon[data-app="h4ck"] {
-  background: linear-gradient(145deg, #ff453a, #bf1d2c);
-}
-
-.icon[data-app="serverhub"] {
-  background: linear-gradient(145deg, #64d2ff, #0071e3);
-}
-
-.icon[data-app="bigblackmarket"] {
-  background: linear-gradient(145deg, #bf5af2, #5e5ce6);
+  display: block;
+  object-fit: cover;
+  background: transparent;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
 }
 
 .rowBody {
