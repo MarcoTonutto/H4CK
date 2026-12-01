@@ -301,6 +301,7 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                               type="button"
                               className={paid ? styles.buy : styles.get}
                               disabled={busy}
+                              aria-busy={busy}
                               onClick={() => void onInstall(item.listing.id)}
                             >
                               {busy
@@ -390,6 +391,7 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                         type="button"
                         className={styles.get}
                         disabled={isBusy(item.listing.id)}
+                        aria-busy={isBusy(item.listing.id)}
                         onClick={() => void onInstall(item.listing.id)}
                       >
                         {isBusy(item.listing.id) ? "…" : "Get"}
@@ -440,6 +442,7 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                         type="button"
                         className={styles.buy}
                         disabled={isBusy(item.listing.id)}
+                        aria-busy={isBusy(item.listing.id)}
                         onClick={() => void onInstall(item.listing.id)}
                       >
                         {isBusy(item.listing.id)
