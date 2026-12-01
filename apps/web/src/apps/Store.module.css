@@ -56,16 +56,16 @@
   top: 0;
   z-index: 2;
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 16px 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 10px;
   background: rgb(245 245 247 / 88%);
   backdrop-filter: saturate(1.4) blur(16px);
   border-bottom: 1px solid rgb(0 0 0 / 6%);
 }
 
 .back {
-  margin-top: 22px;
   border: none;
   background: transparent;
   color: var(--store-blue);
@@ -76,22 +76,10 @@
   cursor: pointer;
 }
 
-.headerTitles {
-  flex: 1;
-  min-width: 0;
-}
-
-.today {
-  margin: 0;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--store-secondary);
-}
-
 .brand {
   margin: 0;
+  margin-left: auto;
+  text-align: right;
   font-size: clamp(2rem, 8vw, 2.45rem);
   line-height: 1.05;
   font-weight: 800;
@@ -110,15 +98,50 @@
   animation: fadeUp 420ms 40ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.carouselFrame {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0;
+}
+
+.carouselArrow {
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  margin-inline: 6px;
+  border: none;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  color: #1d1d1f;
+  font-size: 1.35rem;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 16%);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0 0 2px;
+}
+
+.carouselArrow:hover {
+  background: #fff;
+}
+
+.carouselArrow:active {
+  transform: scale(0.96);
+}
+
 .carousel {
   display: flex;
   gap: 14px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: 16px;
-  padding: 4px 16px 10px;
+  scroll-padding-inline: 8px;
+  padding: 4px 8px 10px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
+  min-width: 0;
 }
 
 .carousel:focus-visible {
@@ -273,11 +296,10 @@
   grid-template-columns: 40px 1fr auto;
   gap: 10px;
   align-items: center;
-  padding: 8px;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 12%);
-  border: 1px solid rgb(255 255 255 / 14%);
-  backdrop-filter: blur(8px);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
 }
 
 .miniIcon {
@@ -288,12 +310,12 @@
   place-items: center;
   font-size: 0.78rem;
   font-weight: 800;
-  background: linear-gradient(145deg, #5ac8fa, #007aff);
+  background: #0a84ff;
   color: #fff;
 }
 
 .miniIcon[data-paid="true"] {
-  background: linear-gradient(145deg, #ff9f0a, #ff375f);
+  background: #1d1d1f;
 }
 
 .miniMeta {
@@ -543,12 +565,21 @@
   }
 
   .carousel {
-    scroll-padding-inline: 24px;
-    padding-inline: 24px;
+    scroll-padding-inline: 12px;
+    padding-inline: 12px;
   }
 
   .shelf {
     margin-inline: 24px;
+  }
+}
+
+@media (max-width: 520px) {
+  .carouselArrow {
+    width: 30px;
+    height: 30px;
+    margin-inline: 2px;
+    font-size: 1.2rem;
   }
 }
 

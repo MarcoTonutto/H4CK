@@ -69,7 +69,9 @@ function glyphFor(name: string): string {
 export function StoreApp({ onClose, onInstalled }: Props) {
   const [data, setData] = useState<StoreStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [activeSlide, setActiveSlide] = useState(0);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const activeSlideRef = useRef(0);
@@ -180,8 +182,16 @@ export function StoreApp({ onClose, onInstalled }: Props) {
     };
   }, [clearAutoAdvance, pauseAutoAdvance, startAutoAdvance]);
 
+  function isBusy(appId: string): boolean {
+    return busyIds.has(appId);
+  }
+
   async function onInstall(appId: string) {
-    setBusyId(appId);
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      next.add(appId);
+      return next;
+    });
     setError(null);
     try {
       await installApp(appId);
@@ -190,7 +200,11 @@ export function StoreApp({ onClose, onInstalled }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Install failed");
     } finally {
-      setBusyId(null);
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(appId);
+        return next;
+      });
     }
   }
 
@@ -203,16 +217,16 @@ export function StoreApp({ onClose, onInstalled }: Props) {
     }
   }
 
+  function stepSlide(delta: number) {
+    const next =
+      (activeSlideRef.current + delta + FEATURED.length) % FEATURED.length;
+    goToSlide(next);
+  }
+
   function catalogItem(appId: StoreCatalogId | undefined) {
     if (!appId || !data) return null;
     return data.catalog.find((row) => row.listing.id === appId) ?? null;
   }
-
-  const todayLabel = new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(new Date());
 
   return (
     <div className={styles.shell} data-app="store" role="dialog" aria-modal="true">
@@ -220,77 +234,102 @@ export function StoreApp({ onClose, onInstalled }: Props) {
         <button type="button" className={styles.back} onClick={onClose}>
           ‹ Home
         </button>
-        <div className={styles.headerTitles}>
-          <p className={styles.today}>{todayLabel}</p>
-          <h1 className={styles.brand}>Apps</h1>
-        </div>
+        <h1 className={styles.brand}>Apps</h1>
       </header>
 
       <main className={styles.main}>
         <section className={styles.featured} aria-label="Featured">
-          <div
-            ref={carouselRef}
-            className={styles.carousel}
-            tabIndex={0}
-            aria-roledescription="carousel"
-          >
-            {FEATURED.map((slide, index) => {
-              const item = catalogItem(slide.appId);
-              const paid = item ? item.listing.price > 0 : false;
-              return (
-                <article
-                  key={slide.id}
-                  className={styles.featureCard}
-                  data-theme={slide.theme}
-                  aria-label={`${slide.eyebrow}: ${slide.title}`}
-                  aria-hidden={index !== activeSlide}
-                >
-                  <div className={styles.featureArt} aria-hidden="true">
-                    <span className={styles.featureArtMark}>{slide.artLabel}</span>
-                    <span className={styles.featureArtGlow} />
-                    <span className={styles.featureArtGrid} />
-                  </div>
-                  <div className={styles.featureBody}>
-                    <p className={styles.featureEyebrow}>{slide.eyebrow}</p>
-                    <h2 className={styles.featureTitle}>{slide.title}</h2>
-                    <p className={styles.featureCopy}>{slide.copy}</p>
-                    {item ? (
-                      <div className={styles.featureCtaRow}>
-                        <div className={styles.miniIcon} data-paid={paid ? "true" : "false"}>
-                          {glyphFor(item.listing.name)}
-                        </div>
-                        <div className={styles.miniMeta}>
-                          <span className={styles.miniName}>{item.listing.name}</span>
-                          <span className={styles.miniSub}>
-                            {item.listing.free
-                              ? "Free"
-                              : formatMoney(item.priceNow)}
-                          </span>
-                        </div>
-                        {item.installed ? (
-                          <span className={styles.installed}>OPEN</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className={paid ? styles.buy : styles.get}
-                            disabled={busyId === item.listing.id}
-                            onClick={() => void onInstall(item.listing.id)}
+          <div className={styles.carouselFrame}>
+            <button
+              type="button"
+              className={styles.carouselArrow}
+              data-dir="prev"
+              aria-label="Previous featured"
+              onClick={() => stepSlide(-1)}
+            >
+              ‹
+            </button>
+            <div
+              ref={carouselRef}
+              className={styles.carousel}
+              tabIndex={0}
+              aria-roledescription="carousel"
+            >
+              {FEATURED.map((slide, index) => {
+                const item = catalogItem(slide.appId);
+                const paid = item ? item.listing.price > 0 : false;
+                const busy = item ? isBusy(item.listing.id) : false;
+                return (
+                  <article
+                    key={slide.id}
+                    className={styles.featureCard}
+                    data-theme={slide.theme}
+                    aria-label={`${slide.eyebrow}: ${slide.title}`}
+                    aria-hidden={index !== activeSlide}
+                  >
+                    <div className={styles.featureArt} aria-hidden="true">
+                      <span className={styles.featureArtMark}>{slide.artLabel}</span>
+                      <span className={styles.featureArtGlow} />
+                      <span className={styles.featureArtGrid} />
+                    </div>
+                    <div className={styles.featureBody}>
+                      <p className={styles.featureEyebrow}>{slide.eyebrow}</p>
+                      <h2 className={styles.featureTitle}>{slide.title}</h2>
+                      <p className={styles.featureCopy}>{slide.copy}</p>
+                      {item ? (
+                        <div className={styles.featureCtaRow}>
+                          <div
+                            className={styles.miniIcon}
+                            data-paid={paid ? "true" : "false"}
                           >
-                            {busyId === item.listing.id
-                              ? "…"
-                              : paid
-                                ? formatMoney(item.priceNow)
-                                : "Get"}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <p className={styles.featureHint}>Scroll the catalog below</p>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                            {glyphFor(item.listing.name)}
+                          </div>
+                          <div className={styles.miniMeta}>
+                            <span className={styles.miniName}>
+                              {item.listing.name}
+                            </span>
+                            <span className={styles.miniSub}>
+                              {item.listing.free
+                                ? "Free"
+                                : formatMoney(item.priceNow)}
+                            </span>
+                          </div>
+                          {item.installed ? (
+                            <span className={styles.installed}>OPEN</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className={paid ? styles.buy : styles.get}
+                              disabled={busy}
+                              onClick={() => void onInstall(item.listing.id)}
+                            >
+                              {busy
+                                ? "…"
+                                : paid
+                                  ? formatMoney(item.priceNow)
+                                  : "Get"}
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <p className={styles.featureHint}>
+                          Scroll the catalog below
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className={styles.carouselArrow}
+              data-dir="next"
+              aria-label="Next featured"
+              onClick={() => stepSlide(1)}
+            >
+              ›
+            </button>
           </div>
           <div className={styles.dots} role="tablist" aria-label="Featured slides">
             {FEATURED.map((slide, index) => (
@@ -350,10 +389,10 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                       <button
                         type="button"
                         className={styles.get}
-                        disabled={busyId === item.listing.id}
+                        disabled={isBusy(item.listing.id)}
                         onClick={() => void onInstall(item.listing.id)}
                       >
-                        {busyId === item.listing.id ? "…" : "Get"}
+                        {isBusy(item.listing.id) ? "…" : "Get"}
                       </button>
                     )}
                   </div>
@@ -400,10 +439,10 @@ export function StoreApp({ onClose, onInstalled }: Props) {
                       <button
                         type="button"
                         className={styles.buy}
-                        disabled={busyId === item.listing.id}
+                        disabled={isBusy(item.listing.id)}
                         onClick={() => void onInstall(item.listing.id)}
                       >
-                        {busyId === item.listing.id
+                        {isBusy(item.listing.id)
                           ? "…"
                           : formatMoney(item.priceNow)}
                       </button>
