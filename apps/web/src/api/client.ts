@@ -5,6 +5,8 @@ import type {
   ChatMessage,
   ConversationsResponse,
   GlobalClock,
+  H4ckStatusResponse,
+  HackJobView,
   LoginRequest,
   MarketStatusResponse,
   MeResponse,
@@ -16,6 +18,7 @@ import type {
   ReportRequest,
   SearchProfilesResponse,
   ServerHubStatusResponse,
+  StartHackRequest,
   StoreStatusResponse,
   UpsertProfileRequest,
   UserFacesMeResponse,
@@ -151,12 +154,56 @@ export function fetchMarket(): Promise<MarketStatusResponse> {
 
 export function stealDataHook(targetId?: string): Promise<{
   ok: boolean;
-  deferred: boolean;
-  message: string;
+  deferred?: boolean;
+  message?: string;
+  jobId?: string;
+  endsAt?: string;
 }> {
   return request("/api/h4ck/steal-data", {
     method: "POST",
     body: JSON.stringify({ targetId }),
+  });
+}
+
+export function fetchH4ck(): Promise<H4ckStatusResponse> {
+  return request<H4ckStatusResponse>("/api/h4ck");
+}
+
+export function startHack(
+  body: StartHackRequest,
+): Promise<{ ok: boolean; job: HackJobView }> {
+  return request("/api/h4ck/start", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function sellPacketNpc(
+  packetId: string,
+): Promise<{ ok: boolean; paid: number; balanceAfter: number; qty: number }> {
+  return request("/api/h4ck/sell-npc", {
+    method: "POST",
+    body: JSON.stringify({ packetId }),
+  });
+}
+
+export function forceCompleteHack(
+  outcome?: "succeeded" | "failed",
+): Promise<{ ok: boolean; job: HackJobView }> {
+  return request("/api/h4ck/dev/force-complete", {
+    method: "POST",
+    body: JSON.stringify({ outcome }),
+  });
+}
+
+export function startAiHook(agentId?: string): Promise<{
+  ok: boolean;
+  deferred: boolean;
+  message: string;
+}> {
+  return request("/api/h4ck/start-ai", {
+    method: "POST",
+    body: JSON.stringify({ agentId }),
   });
 }
 

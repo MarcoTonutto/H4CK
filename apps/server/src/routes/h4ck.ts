@@ -1,0 +1,144 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { requireUser } from "../auth/session.js";
+import { attemptStartAi } from "../economy/hooks.js";
+import {
+  forceCompleteJob,
+  getH4ckStatus,
+  sellPacketToNpc,
+  startHack,
+} from "../h4ck/service.js";
+
+function errorStatus(err: unknown): number {
+  if (err && typeof err === "object" && "statusCode" in err) {
+    return Number((err as { statusCode: number }).statusCode);
+  }
+  return 500;
+}
+
+function errorPayload(err: unknown, fallback: string) {
+  const message = err instanceof Error ? err.message : fallback;
+  return {
+    error: message,
+    code:
+      err && typeof err === "object" && "code" in err
+        ? (err as { code: string }).code
+        : undefined,
+  };
+}
+
+const startSchema = z.object({
+  hackType: z.enum(["steal_data", "scam"]),
+  targetId: z.string().min(1),
+  targetKind: z.enum(["npc", "player", "company", "state"]),
+  packetId: z.string().uuid().optional(),
+  missionId: z.string().min(1).optional(),
+});
+
+const sellSchema = z.object({
+  packetId: z.string().uuid(),
+});
+
+const startAiSchema = z.object({
+  agentId: z.string().min(1).optional(),
+});
+
+export async function h4ckRoutes(app: FastifyInstance) {
+  app.get("/api/h4ck", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      return await getH4ckStatus(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not load H4CK"));
+    }
+  });
+
+  app.post("/api/h4ck/start", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = startSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid start body" });
+    }
+
+    try {
+      const job = await startHack(user.id, parsed.data);
+      return { ok: true, job };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not start hack"));
+    }
+  });
+
+  app.post("/api/h4ck/sell-npc", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = sellSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid packet id" });
+    }
+
+    try {
+      const result = await sellPacketToNpc(user.id, parsed.data.packetId);
+      return { ok: true, ...result };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not sell packet"));
+    }
+  });
+
+  /** AI Agents memory gate (post-MVP loop deferred). */
+  app.post("/api/h4ck/start-ai", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = startAiSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+
+    try {
+      return await attemptStartAi(user.id, parsed.data.agentId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Start AI blocked"));
+    }
+  });
+
+  /**
+   * Dev/smoke helper: force-complete the running job.
+   * Disabled in production.
+   */
+  app.post("/api/h4ck/dev/force-complete", async (request, reply) => {
+    if (process.env.NODE_ENV === "production") {
+      return reply.status(404).send({ error: "Not found" });
+    }
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const outcomeSchema = z.object({
+      outcome: z.enum(["succeeded", "failed"]).optional(),
+    });
+    const parsed = outcomeSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+
+    try {
+      const job = await forceCompleteJob(user.id, parsed.data.outcome);
+      return { ok: true, job };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Force complete failed"));
+    }
+  });
+}

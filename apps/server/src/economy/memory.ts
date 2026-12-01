@@ -23,6 +23,7 @@ export function memoryStatusFromRow(row: MemoryRow): MemoryStatus {
       stealData: full,
       newBackup: full,
       buyData: full,
+      startAi: full,
     },
   };
 }
@@ -54,13 +55,14 @@ export async function getMemoryStatus(accountId: string): Promise<MemoryStatus> 
  */
 export function assertMemoryNotFull(
   row: MemoryRow,
-  action: "stealData" | "newBackup" | "buyData",
+  action: "stealData" | "newBackup" | "buyData" | "startAi",
 ): void {
   if (!isMemoryFull(row.memory_used, row.memory_cap)) return;
   const labels = {
     stealData: "Steal data",
     newBackup: "Backup",
     buyData: "Buy data",
+    startAi: "Start AI",
   } as const;
   throw Object.assign(
     new Error(`Memory full — ${labels[action]} blocked until you free space`),

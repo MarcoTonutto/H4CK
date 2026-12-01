@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–004)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–005)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -168,6 +168,72 @@ CREATE TABLE IF NOT EXISTS userfaces_reports (
 
 CREATE INDEX IF NOT EXISTS userfaces_reports_created_idx
   ON userfaces_reports (created_at DESC);
+
+-- H4CK: seeded world targets + persistent data packets + hack jobs
+CREATE TABLE IF NOT EXISTS world_targets (
+  id              TEXT PRIMARY KEY,
+  kind            TEXT NOT NULL CHECK (kind IN ('npc', 'company', 'state')),
+  label           TEXT NOT NULL,
+  difficulty      REAL NOT NULL DEFAULT 0.3
+    CHECK (difficulty >= 0 AND difficulty <= 1),
+  data_stock      INT NOT NULL DEFAULT 5 CHECK (data_stock > 0),
+  money           BIGINT NOT NULL DEFAULT 2000 CHECK (money >= 0),
+  security        REAL NOT NULL DEFAULT 0.2
+    CHECK (security >= 0 AND security <= 1),
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS data_packets (
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_account_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  subject_kind            TEXT NOT NULL
+    CHECK (subject_kind IN ('npc', 'player', 'company', 'state')),
+  subject_id              TEXT NOT NULL,
+  subject_label           TEXT NOT NULL,
+  qty                     INT NOT NULL CHECK (qty > 0),
+  source                  TEXT NOT NULL
+    CHECK (source IN ('steal', 'buy', 'mission', 'seed')),
+  usable_for_scam_sale    BOOLEAN NOT NULL DEFAULT TRUE,
+  still_occupies_memory   BOOLEAN NOT NULL DEFAULT TRUE,
+  backed_up               BOOLEAN NOT NULL DEFAULT FALSE,
+  obtained_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  mission_id              TEXT
+);
+
+CREATE INDEX IF NOT EXISTS data_packets_owner_idx
+  ON data_packets (owner_account_id, obtained_at DESC);
+
+CREATE INDEX IF NOT EXISTS data_packets_owner_subject_idx
+  ON data_packets (owner_account_id, subject_kind, subject_id);
+
+CREATE TABLE IF NOT EXISTS hack_jobs (
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  attacker_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam')),
+  target_kind        TEXT NOT NULL
+    CHECK (target_kind IN ('npc', 'player', 'company', 'state')),
+  target_id          TEXT NOT NULL,
+  target_label       TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'running'
+    CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled_by_police')),
+  packet_id          UUID REFERENCES data_packets(id) ON DELETE SET NULL,
+  started_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ends_at            TIMESTAMPTZ NOT NULL,
+  completed_at       TIMESTAMPTZ,
+  success_chance     REAL NOT NULL DEFAULT 0.7
+    CHECK (success_chance >= 0 AND success_chance <= 1),
+  result_json        JSONB,
+  mission_id         TEXT,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS hack_jobs_one_running_uidx
+  ON hack_jobs (attacker_id)
+  WHERE status = 'running';
+
+CREATE INDEX IF NOT EXISTS hack_jobs_ends_at_running_idx
+  ON hack_jobs (ends_at)
+  WHERE status = 'running';
 
 -- Schema migrations bookkeeping
 CREATE TABLE IF NOT EXISTS schema_migrations (

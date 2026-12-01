@@ -194,9 +194,10 @@ async function main() {
     "snapshot records used",
   );
 
-  // Steal / buy hooks succeed (deferred) when memory free
-  const stealOk = await attemptStealData(accountId);
-  assert(stealOk.deferred === true, "steal deferred ok");
+  // Steal starts a real job when H4CK is installed; buy stays deferred (BM P2P later)
+  const stealOk = await attemptStealData(accountId, "npc-cafe-wifi");
+  assert(stealOk.ok === true, "steal starts when memory free");
+  assert(typeof stealOk.jobId === "string", "steal returns job id");
   const buyOk = await attemptBuyData(accountId);
   assert(buyOk.deferred === true, "buy deferred ok");
 

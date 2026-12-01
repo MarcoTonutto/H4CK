@@ -1,0 +1,856 @@
+import {
+  NETWORK_TECH_SUCCESS_BONUS,
+  NEWBIE_DATA_THRESHOLD,
+  NEWBIE_PROTECTION_DAYS,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
+  SOFTWARE_ENGINEER_TIME_FACTOR,
+  SCAM_MIN_TAKE,
+  SCAM_PCT_FIRST_SERVER,
+  SCAM_PCT_NO_SERVER,
+  approxHackHours,
+  computeScamTake,
+  npcSalePrice,
+  type H4ckStatusResponse,
+  type HackJobView,
+  type HackTarget,
+  type HackType,
+  type TargetKind,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { getGlobalClock } from "../clock.js";
+import { pool, query } from "../db/pool.js";
+import { applyMoneyDelta } from "../economy/ledger.js";
+import {
+  assertMemoryNotFull,
+  lockMemoryRow,
+  memoryStatusFromRow,
+  type MemoryRow,
+} from "../economy/memory.js";
+import { isAppInstalled } from "../economy/store.js";
+import { isNewbieProtected, playDaysSince } from "./newbie.js";
+import {
+  findUsablePacketOnSubject,
+  getPacketForOwner,
+  insertStolenPacket,
+  listPackets,
+  markPacketSold,
+  packetToView,
+} from "./packets.js";
+
+interface PlayerHackRow {
+  money: string;
+  memory_cap: number;
+  memory_used: number;
+  has_server: boolean;
+  tracking: number;
+  active_job_id: string | null;
+  police_lock_until: Date | null;
+  created_at: Date;
+}
+
+interface WorldTargetRow {
+  id: string;
+  kind: "npc" | "company" | "state";
+  label: string;
+  difficulty: number;
+  data_stock: number;
+  money: string;
+  security: number;
+}
+
+interface HackJobRow {
+  id: string;
+  attacker_id: string;
+  hack_type: HackType;
+  target_kind: TargetKind;
+  target_id: string;
+  target_label: string;
+  status: HackJobView["status"];
+  packet_id: string | null;
+  started_at: Date;
+  ends_at: Date;
+  completed_at: Date | null;
+  success_chance: number;
+  result_json: Record<string, unknown> | null;
+  mission_id: string | null;
+}
+
+function jobToView(row: HackJobRow): HackJobView {
+  return {
+    id: row.id,
+    hackType: row.hack_type,
+    targetKind: row.target_kind,
+    targetId: row.target_id,
+    targetLabel: row.target_label,
+    status: row.status,
+    startedAt: row.started_at.toISOString(),
+    endsAt: row.ends_at.toISOString(),
+    completedAt: row.completed_at ? row.completed_at.toISOString() : null,
+    successChance: row.success_chance,
+    result: row.result_json,
+    missionId: row.mission_id,
+  };
+}
+
+async function requireH4ckInstalled(accountId: string): Promise<void> {
+  const installed = await isAppInstalled(accountId, "h4ck");
+  if (!installed) {
+    throw Object.assign(
+      new Error("H4CK is not installed — get it from Store"),
+      { statusCode: 403 },
+    );
+  }
+}
+
+async function lockPlayer(
+  client: PoolClient,
+  accountId: string,
+): Promise<PlayerHackRow> {
+  const { rows } = await client.query<PlayerHackRow>(
+    `SELECT money::text, memory_cap, memory_used, has_server, tracking,
+            active_job_id, police_lock_until, a.created_at
+     FROM player_state ps
+     JOIN accounts a ON a.id = ps.account_id
+     WHERE ps.account_id = $1
+     FOR UPDATE OF ps`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
+  }
+  return row;
+}
+
+function assertNotPoliceLocked(row: PlayerHackRow): void {
+  if (row.police_lock_until && row.police_lock_until.getTime() > Date.now()) {
+    throw Object.assign(
+      new Error("Police lock active — hacking tools are offline"),
+      { statusCode: 403, code: "POLICE_LOCK" },
+    );
+  }
+}
+
+async function getRunningJob(
+  client: PoolClient,
+  accountId: string,
+): Promise<HackJobRow | null> {
+  const { rows } = await client.query<HackJobRow>(
+    `SELECT * FROM hack_jobs
+     WHERE attacker_id = $1 AND status = 'running'
+     LIMIT 1
+     FOR UPDATE`,
+    [accountId],
+  );
+  return rows[0] ?? null;
+}
+
+function hackDurationMs(
+  hasServer: boolean,
+  activeJobId: string | null,
+): number {
+  let hours = approxHackHours(hasServer);
+  if (activeJobId === "software_engineer") {
+    hours *= SOFTWARE_ENGINEER_TIME_FACTOR;
+  }
+  return Math.max(1_000, Math.round(hours * 3_600_000));
+}
+
+function successChance(
+  difficultyOrSecurity: number,
+  activeJobId: string | null,
+): number {
+  let chance = Math.max(0.05, Math.min(0.95, 1 - difficultyOrSecurity));
+  if (activeJobId === "network_technician") {
+    chance = Math.min(0.98, chance + NETWORK_TECH_SUCCESS_BONUS);
+  }
+  return Math.round(chance * 1000) / 1000;
+}
+
+async function resolveWorldTarget(
+  targetId: string,
+): Promise<WorldTargetRow | null> {
+  const { rows } = await query<WorldTargetRow>(
+    `SELECT id, kind, label, difficulty, data_stock, money::text, security
+     FROM world_targets WHERE id = $1`,
+    [targetId],
+  );
+  return rows[0] ?? null;
+}
+
+async function resolvePlayerTarget(targetId: string): Promise<{
+  accountId: string;
+  label: string;
+  money: number;
+  memoryUsed: number;
+  security: number;
+  createdAt: Date;
+} | null> {
+  // Accept account UUID or UserFaces nick
+  const { rows } = await query<{
+    account_id: string;
+    nick: string | null;
+    money: string;
+    memory_used: number;
+    tracking: number;
+    created_at: Date;
+  }>(
+    `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used, ps.tracking,
+            a.created_at
+     FROM player_state ps
+     JOIN accounts a ON a.id = ps.account_id
+     LEFT JOIN userfaces_profiles uf ON uf.account_id = ps.account_id
+     WHERE ps.account_id::text = $1
+        OR uf.nick_lower = lower($1)`,
+    [targetId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    accountId: row.account_id,
+    label: row.nick ?? `player:${row.account_id.slice(0, 8)}`,
+    money: Number(row.money),
+    memoryUsed: row.memory_used,
+    // Soft proxy until full hardening: tracking/security blend
+    security: Math.min(0.9, 0.15 + row.tracking * 0.5),
+    createdAt: row.created_at,
+  };
+}
+
+export async function listTargetsFor(
+  accountId: string,
+): Promise<HackTarget[]> {
+  const now = new Date(getGlobalClock().nowUtc);
+  const { rows: world } = await query<WorldTargetRow>(
+    `SELECT id, kind, label, difficulty, data_stock, money::text, security
+     FROM world_targets
+     ORDER BY kind, label`,
+  );
+
+  const packets = await listPackets(accountId);
+  const usableSubjects = new Set(
+    packets
+      .filter((p) => p.usableForScamSale)
+      .map((p) => `${p.subjectKind}:${p.subjectId}`),
+  );
+
+  const targets: HackTarget[] = world.map((t) => ({
+    id: t.id,
+    kind: t.kind,
+    label: t.label,
+    difficulty: t.difficulty,
+    protected: false,
+    protectionReason: null,
+    hasUsableIntel: usableSubjects.has(`${t.kind}:${t.id}`),
+  }));
+
+  const { rows: players } = await query<{
+    account_id: string;
+    nick: string;
+    memory_used: number;
+    created_at: Date;
+  }>(
+    `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at
+     FROM userfaces_profiles uf
+     JOIN player_state ps ON ps.account_id = uf.account_id
+     JOIN accounts a ON a.id = uf.account_id
+     WHERE uf.account_id <> $1
+     ORDER BY uf.nick_lower
+     LIMIT 40`,
+    [accountId],
+  );
+
+  for (const p of players) {
+    const shield = isNewbieProtected(p.memory_used, p.created_at, now);
+    targets.push({
+      id: p.account_id,
+      kind: "player",
+      label: p.nick,
+      protected: shield.protected,
+      protectionReason: shield.reason,
+      hasUsableIntel: usableSubjects.has(`player:${p.account_id}`),
+    });
+  }
+
+  return targets;
+}
+
+export async function getH4ckStatus(
+  accountId: string,
+): Promise<H4ckStatusResponse> {
+  await requireH4ckInstalled(accountId);
+
+  // Complete due jobs before returning status
+  await completeDueJobsForAttacker(accountId);
+
+  const { rows } = await query<PlayerHackRow>(
+    `SELECT ps.money::text, ps.memory_cap, ps.memory_used, ps.has_server,
+            ps.tracking, ps.active_job_id, ps.police_lock_until, a.created_at
+     FROM player_state ps
+     JOIN accounts a ON a.id = ps.account_id
+     WHERE ps.account_id = $1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
+  }
+
+  const { rows: running } = await query<HackJobRow>(
+    `SELECT * FROM hack_jobs
+     WHERE attacker_id = $1 AND status = 'running'
+     LIMIT 1`,
+    [accountId],
+  );
+
+  const clock = getGlobalClock();
+  const playDays = playDaysSince(row.created_at, new Date(clock.nowUtc));
+  const scamPct = row.has_server ? SCAM_PCT_FIRST_SERVER : SCAM_PCT_NO_SERVER;
+
+  return {
+    installed: true,
+    money: Number(row.money),
+    memory: memoryStatusFromRow(row),
+    tracking: row.tracking,
+    hasServer: row.has_server,
+    approxEasyHackHours: approxHackHours(row.has_server),
+    activeJob: running[0] ? jobToView(running[0]) : null,
+    packets: await listPackets(accountId),
+    targets: await listTargetsFor(accountId),
+    constants: {
+      npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
+      scamMinTake: SCAM_MIN_TAKE,
+      scamPct,
+      newbieDataThreshold: NEWBIE_DATA_THRESHOLD,
+      newbieProtectionDays: NEWBIE_PROTECTION_DAYS,
+    },
+    gamberoMissionTargetId: null,
+    gameDayUtc: clock.gameDayUtc,
+    playDays,
+  };
+}
+
+async function assertTargetAttackable(
+  attackerId: string,
+  targetKind: TargetKind,
+  targetId: string,
+): Promise<{
+  label: string;
+  difficultyOrSecurity: number;
+  dataStock: number;
+  money: number;
+  resolvedId: string;
+}> {
+  if (targetKind === "player") {
+    const player = await resolvePlayerTarget(targetId);
+    if (!player) {
+      throw Object.assign(new Error("Player target not found"), {
+        statusCode: 404,
+      });
+    }
+    if (player.accountId === attackerId) {
+      throw Object.assign(new Error("Cannot target yourself"), {
+        statusCode: 400,
+      });
+    }
+    const shield = isNewbieProtected(
+      player.memoryUsed,
+      player.createdAt,
+      new Date(getGlobalClock().nowUtc),
+    );
+    if (shield.protected) {
+      throw Object.assign(
+        new Error(shield.reason ?? "Target is under newbie protection"),
+        { statusCode: 403, code: "NEWBIE_PROTECTED" },
+      );
+    }
+    return {
+      label: player.label,
+      difficultyOrSecurity: player.security,
+      dataStock: Math.max(1, Math.min(10, Math.ceil(player.memoryUsed / 10) || 3)),
+      money: player.money,
+      resolvedId: player.accountId,
+    };
+  }
+
+  const world = await resolveWorldTarget(targetId);
+  if (!world || world.kind !== targetKind) {
+    throw Object.assign(new Error("Target not found"), { statusCode: 404 });
+  }
+  return {
+    label: world.label,
+    difficultyOrSecurity:
+      targetKind === "npc" ? world.difficulty : world.security,
+    dataStock: world.data_stock,
+    money: Number(world.money),
+    resolvedId: world.id,
+  };
+}
+
+export async function startHack(
+  accountId: string,
+  opts: {
+    hackType: HackType;
+    targetId: string;
+    targetKind: TargetKind;
+    packetId?: string;
+    /** Optional Gambero mission hook */
+    missionId?: string | null;
+  },
+): Promise<HackJobView> {
+  await requireH4ckInstalled(accountId);
+
+  await completeDueJobsForAttacker(accountId);
+
+  const target = await assertTargetAttackable(
+    accountId,
+    opts.targetKind,
+    opts.targetId,
+  );
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const player = await lockPlayer(client, accountId);
+    assertNotPoliceLocked(player);
+
+    const existing = await getRunningJob(client, accountId);
+    if (existing) {
+      throw Object.assign(
+        new Error("Already running a hack — finish it first"),
+        { statusCode: 409, code: "HACK_IN_PROGRESS" },
+      );
+    }
+
+    let packetId: string | null = null;
+
+    if (opts.hackType === "steal_data") {
+      assertMemoryNotFull(player, "stealData");
+      const free = player.memory_cap - player.memory_used;
+      if (free < 1) {
+        assertMemoryNotFull(player, "stealData");
+      }
+    } else if (opts.hackType === "scam") {
+      if (!opts.packetId) {
+        // Auto-pick usable intel on this subject if present
+        const found = await findUsablePacketOnSubject(
+          accountId,
+          opts.targetKind,
+          target.resolvedId,
+        );
+        if (!found) {
+          throw Object.assign(
+            new Error("Scam needs usable intel on this target (Steal data first)"),
+            { statusCode: 400, code: "INTEL_REQUIRED" },
+          );
+        }
+        packetId = found.id;
+      } else {
+        const packet = await getPacketForOwner(
+          client,
+          accountId,
+          opts.packetId,
+          true,
+        );
+        if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
+          throw Object.assign(
+            new Error("Packet is not usable for Scam"),
+            { statusCode: 400, code: "INTEL_UNUSABLE" },
+          );
+        }
+        if (
+          packet.subject_kind !== opts.targetKind ||
+          packet.subject_id !== target.resolvedId
+        ) {
+          throw Object.assign(
+            new Error("Packet subject does not match target"),
+            { statusCode: 400 },
+          );
+        }
+        packetId = packet.id;
+      }
+    } else {
+      throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
+    }
+
+    const durationMs = hackDurationMs(player.has_server, player.active_job_id);
+    const endsAt = new Date(Date.now() + durationMs);
+    const chance = successChance(
+      target.difficultyOrSecurity,
+      player.active_job_id,
+    );
+
+    const { rows } = await client.query<HackJobRow>(
+      `INSERT INTO hack_jobs (
+         attacker_id, hack_type, target_kind, target_id, target_label,
+         status, packet_id, ends_at, success_chance, mission_id
+       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9)
+       RETURNING *`,
+      [
+        accountId,
+        opts.hackType,
+        opts.targetKind,
+        target.resolvedId,
+        target.label,
+        packetId,
+        endsAt.toISOString(),
+        chance,
+        opts.missionId ?? null,
+      ],
+    );
+
+    await client.query("COMMIT");
+    return jobToView(rows[0]!);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function applyStealSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+  mem: MemoryRow,
+): Promise<Record<string, unknown>> {
+  const free = mem.memory_cap - mem.memory_used;
+  if (free < 1) {
+    return {
+      ok: false,
+      reason: "Memory filled before completion — no data copied",
+      qty: 0,
+    };
+  }
+
+  let desiredQty = 5;
+  if (job.target_kind === "player") {
+    const player = await resolvePlayerTarget(job.target_id);
+    desiredQty = player
+      ? Math.max(1, Math.min(10, Math.ceil(player.memoryUsed / 10) || 3))
+      : 3;
+  } else {
+    const world = await resolveWorldTarget(job.target_id);
+    desiredQty = world?.data_stock ?? 5;
+  }
+  const qty = Math.min(desiredQty, free);
+
+  const packet = await insertStolenPacket(client, {
+    ownerAccountId: job.attacker_id,
+    subjectKind: job.target_kind,
+    subjectId: job.target_id,
+    subjectLabel: job.target_label,
+    qty,
+    missionId: job.mission_id,
+  });
+
+  await client.query(
+    `UPDATE player_state
+     SET memory_used = memory_used + $2,
+         updated_at = now()
+     WHERE account_id = $1`,
+    [job.attacker_id, qty],
+  );
+
+  // Victim stock is NOT reduced (architecture D8).
+  return {
+    ok: true,
+    qty,
+    packetId: packet.id,
+    subjectLabel: job.target_label,
+  };
+}
+
+async function applyScamSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+  attackerHasServer: boolean,
+): Promise<Record<string, unknown>> {
+  // Packet is NOT consumed (architecture D17).
+  if (job.packet_id) {
+    const { rows } = await client.query<{ usable_for_scam_sale: boolean }>(
+      `SELECT usable_for_scam_sale FROM data_packets WHERE id = $1`,
+      [job.packet_id],
+    );
+    if (!rows[0]?.usable_for_scam_sale) {
+      return {
+        ok: false,
+        reason: "Intel became unusable before Scam finished",
+        amount: 0,
+      };
+    }
+  }
+
+  let take = 0;
+  let victimBalanceBefore = 0;
+
+  if (job.target_kind === "player") {
+    const { rows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const victim = rows[0];
+    if (!victim) {
+      return { ok: false, reason: "Victim gone", amount: 0 };
+    }
+    victimBalanceBefore = Number(victim.money);
+    take = computeScamTake(victimBalanceBefore, attackerHasServer);
+    if (take <= 0) {
+      return {
+        ok: true,
+        amount: 0,
+        note: "Victim had no money",
+        victimBalanceBefore,
+      };
+    }
+    await applyMoneyDelta(
+      client,
+      job.target_id,
+      -take,
+      "scam_loss",
+      `Scammed by hack job ${job.id.slice(0, 8)}`,
+    );
+  } else {
+    const { rows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const world = rows[0];
+    if (!world) {
+      return { ok: false, reason: "Target gone", amount: 0 };
+    }
+    victimBalanceBefore = Number(world.money);
+    take = computeScamTake(victimBalanceBefore, attackerHasServer);
+    if (take > 0) {
+      await client.query(
+        `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
+        [job.target_id, take],
+      );
+    }
+  }
+
+  if (take > 0) {
+    await applyMoneyDelta(
+      client,
+      job.attacker_id,
+      take,
+      "scam_loot",
+      `Scam vs ${job.target_label}`,
+    );
+  }
+
+  return {
+    ok: true,
+    amount: take,
+    victimBalanceBefore,
+    victimBalanceAfter: Math.max(0, victimBalanceBefore - take),
+    packetConsumed: false,
+  };
+}
+
+async function finishJob(
+  client: PoolClient,
+  job: HackJobRow,
+  forcedOutcome?: "succeeded" | "failed",
+): Promise<HackJobView> {
+  const player = await lockPlayer(client, job.attacker_id);
+  const rolled =
+    forcedOutcome ??
+    (Math.random() < job.success_chance ? "succeeded" : "failed");
+
+  let result: Record<string, unknown> = { ok: false };
+
+  if (rolled === "succeeded") {
+    if (job.hack_type === "steal_data") {
+      result = await applyStealSuccess(client, job, player);
+      if (!result.ok) {
+        // Treat memory race as soft fail
+        await client.query(
+          `UPDATE hack_jobs
+           SET status = 'failed', completed_at = now(), result_json = $2::jsonb
+           WHERE id = $1`,
+          [job.id, JSON.stringify(result)],
+        );
+        const { rows } = await client.query<HackJobRow>(
+          `SELECT * FROM hack_jobs WHERE id = $1`,
+          [job.id],
+        );
+        return jobToView(rows[0]!);
+      }
+    } else {
+      result = await applyScamSuccess(client, job, player.has_server);
+    }
+  } else {
+    // Tracking bump (~10 fails → full). Alpha: +0.1 per fail.
+    const nextTracking = Math.min(1, player.tracking + 0.1);
+    await client.query(
+      `UPDATE player_state SET tracking = $2, updated_at = now()
+       WHERE account_id = $1`,
+      [job.attacker_id, nextTracking],
+    );
+    result = { ok: false, trackingAfter: nextTracking };
+  }
+
+  await client.query(
+    `UPDATE hack_jobs
+     SET status = $2, completed_at = now(), result_json = $3::jsonb
+     WHERE id = $1`,
+    [job.id, rolled, JSON.stringify(result)],
+  );
+
+  const { rows } = await client.query<HackJobRow>(
+    `SELECT * FROM hack_jobs WHERE id = $1`,
+    [job.id],
+  );
+  return jobToView(rows[0]!);
+}
+
+export async function completeDueJobsForAttacker(
+  accountId: string,
+): Promise<number> {
+  const client = await pool.connect();
+  let completed = 0;
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<HackJobRow>(
+      `SELECT * FROM hack_jobs
+       WHERE attacker_id = $1
+         AND status = 'running'
+         AND ends_at <= now()
+       FOR UPDATE`,
+      [accountId],
+    );
+    for (const job of rows) {
+      await finishJob(client, job);
+      completed += 1;
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return completed;
+}
+
+export async function completeAllDueHackJobs(): Promise<number> {
+  const { rows } = await query<{ id: string; attacker_id: string }>(
+    `SELECT id, attacker_id FROM hack_jobs
+     WHERE status = 'running' AND ends_at <= now()
+     ORDER BY ends_at
+     LIMIT 50`,
+  );
+  let n = 0;
+  for (const row of rows) {
+    n += await completeDueJobsForAttacker(row.attacker_id);
+  }
+  return n;
+}
+
+/** Test helper: force-complete a running job now (optionally force outcome). */
+export async function forceCompleteJob(
+  accountId: string,
+  outcome?: "succeeded" | "failed",
+): Promise<HackJobView> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const job = await getRunningJob(client, accountId);
+    if (!job) {
+      throw Object.assign(new Error("No running hack"), { statusCode: 404 });
+    }
+    // Move ends_at into the past for consistency
+    await client.query(
+      `UPDATE hack_jobs SET ends_at = now() - interval '1 second' WHERE id = $1`,
+      [job.id],
+    );
+    job.ends_at = new Date(Date.now() - 1000);
+    const view = await finishJob(client, job, outcome);
+    await client.query("COMMIT");
+    return view;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function sellPacketToNpc(
+  accountId: string,
+  packetId: string,
+): Promise<{ paid: number; balanceAfter: number; qty: number }> {
+  await requireH4ckInstalled(accountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await lockPlayer(client, accountId);
+    const packet = await getPacketForOwner(client, accountId, packetId, true);
+
+    if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
+      throw Object.assign(
+        new Error("Packet cannot be sold (changed or already freed)"),
+        { statusCode: 400 },
+      );
+    }
+
+    const paid = npcSalePrice(packet.qty);
+    const { balanceAfter } = await applyMoneyDelta(
+      client,
+      accountId,
+      paid,
+      "npc_data_sale",
+      `NPC buyer · ${packet.subject_label} ×${packet.qty}`,
+    );
+
+    if (packet.still_occupies_memory) {
+      await client.query(
+        `UPDATE player_state
+         SET memory_used = GREATEST(0, memory_used - $2),
+             updated_at = now()
+         WHERE account_id = $1`,
+        [accountId, packet.qty],
+      );
+    }
+
+    await markPacketSold(client, packet.id);
+    await client.query("COMMIT");
+    return { paid, balanceAfter, qty: packet.qty };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Memory-full gate for AI Agents (post-MVP). Wired so callers can refuse early.
+ */
+export async function attemptStartAi(
+  accountId: string,
+  _agentId?: string,
+): Promise<{ ok: true; deferred: true; message: string }> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const mem = await lockMemoryRow(client, accountId);
+    assertMemoryNotFull(mem, "startAi");
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return {
+    ok: true,
+    deferred: true,
+    message:
+      "Memory has free space. AI Agents + Crawler land in a later slice.",
+  };
+}
+
+export { packetToView };
