@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AuthUserPublic, OsAppId } from "@h4ck/shared";
+import type { AuthUserPublic, OsAppId, OsNotification } from "@h4ck/shared";
 import { fetchMe, fetchStore, logout } from "./api/client";
 import { useGlobalClock } from "./hooks/useGlobalClock";
+import { useOsNotifications } from "./hooks/useOsNotifications";
 import { StatusBar } from "./components/StatusBar";
+import {
+  NotificationBanner,
+  NotificationBell,
+} from "./components/NotificationCenter";
 import { HomeGrid } from "./components/HomeGrid";
 import { Dock } from "./components/Dock";
 import { AppStub } from "./components/AppStub";
@@ -24,6 +29,12 @@ export function App() {
   const [bootstrapped, setBootstrapped] = useState(false);
   const [openApp, setOpenApp] = useState<OsAppId | null>(null);
   const [homeApps, setHomeApps] = useState<OsAppId[]>(DEFAULT_HOME);
+  const [ufDeepLink, setUfDeepLink] = useState<{
+    conversationId?: string;
+    peerNick?: string;
+  } | null>(null);
+
+  const notifications = useOsNotifications(Boolean(user));
 
   const refreshHome = useCallback(async () => {
     const store = await fetchStore();
@@ -61,6 +72,7 @@ export function App() {
     } finally {
       setUser(null);
       setOpenApp(null);
+      setUfDeepLink(null);
       setHomeApps(DEFAULT_HOME);
     }
   }
@@ -72,6 +84,27 @@ export function App() {
     } catch {
       setHomeApps(DEFAULT_HOME);
     }
+  }
+
+  function openFromNotification(n: OsNotification) {
+    void notifications.markRead(n.id);
+    notifications.dismissBanner();
+    notifications.setTrayOpen(false);
+
+    const href = n.href;
+    if (!href) return;
+
+    if (href.app === "userfaces") {
+      setUfDeepLink({
+        conversationId: href.conversationId,
+        peerNick: href.peerNick,
+      });
+      setOpenApp("userfaces");
+      return;
+    }
+
+    setUfDeepLink(null);
+    setOpenApp(href.app);
   }
 
   function renderOpenApp() {
@@ -99,7 +132,21 @@ export function App() {
       return <BigBlackMarketApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "userfaces") {
-      return <UserFacesApp onClose={() => setOpenApp(null)} />;
+      return (
+        <UserFacesApp
+          key={
+            ufDeepLink
+              ? `uf-${ufDeepLink.conversationId ?? ""}-${ufDeepLink.peerNick ?? ""}`
+              : "uf-default"
+          }
+          onClose={() => {
+            setOpenApp(null);
+            setUfDeepLink(null);
+          }}
+          initialConversationId={ufDeepLink?.conversationId ?? null}
+          initialPeerNick={ufDeepLink?.peerNick ?? null}
+        />
+      );
     }
     if (openApp === "h4ck") {
       return <H4CKApp onClose={() => setOpenApp(null)} />;
@@ -115,6 +162,26 @@ export function App() {
         clockSynced={synced}
         user={user}
         onLogout={() => void handleLogout()}
+        trailingStart={
+          user ? (
+            <NotificationBell
+              unreadCount={notifications.unreadCount}
+              open={notifications.trayOpen}
+              onToggle={() =>
+                notifications.setTrayOpen(!notifications.trayOpen)
+              }
+              items={notifications.items}
+              onSelect={openFromNotification}
+              onMarkAllRead={() => void notifications.markAllRead()}
+            />
+          ) : null
+        }
+      />
+
+      <NotificationBanner
+        notification={notifications.banner}
+        onActivate={openFromNotification}
+        onDismiss={notifications.dismissBanner}
       />
 
       <div className={styles.stage}>
@@ -127,10 +194,21 @@ export function App() {
             {openApp ? (
               <>
                 {renderOpenApp()}
-                <Dock onHome={() => setOpenApp(null)} />
+                <Dock
+                  onHome={() => {
+                    setOpenApp(null);
+                    setUfDeepLink(null);
+                  }}
+                />
               </>
             ) : (
-              <HomeGrid appIds={homeApps} onOpenApp={setOpenApp} />
+              <HomeGrid
+                appIds={homeApps}
+                onOpenApp={(id) => {
+                  setUfDeepLink(null);
+                  setOpenApp(id);
+                }}
+              />
             )}
           </>
         )}

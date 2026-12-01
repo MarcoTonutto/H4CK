@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AuthUserPublic } from "@h4ck/shared";
 import styles from "./StatusBar.module.css";
 
@@ -7,6 +7,7 @@ interface StatusBarProps {
   clockSynced: boolean;
   user?: AuthUserPublic | null;
   onLogout?: () => void;
+  trailingStart?: ReactNode;
 }
 
 function avatarInitials(email: string): string {
@@ -23,6 +24,7 @@ export function StatusBar({
   clockSynced,
   user = null,
   onLogout,
+  trailingStart = null,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -64,6 +66,7 @@ export function StatusBar({
         {clockLabel}
       </div>
       <div className={styles.trailing}>
+        {user ? trailingStart : null}
         {user ? (
           <div className={styles.account} ref={wrapRef}>
             <button

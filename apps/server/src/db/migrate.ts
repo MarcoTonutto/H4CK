@@ -35,6 +35,7 @@ function migrationFile(name: string): string {
  * 003 adds Store installs + ServerHub backups.
  * 004 adds UserFaces nick/profile/chat + mute/block/report.
  * 005 adds H4CK packets, hack jobs, world targets.
+ * 006 adds OS notification log.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -98,6 +99,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "005_h4ck",
     resolveSql: () => migrationFile("005_h4ck.sql"),
+  },
+  {
+    id: "006_notifications",
+    resolveSql: () => migrationFile("006_notifications.sql"),
   },
 ];
 

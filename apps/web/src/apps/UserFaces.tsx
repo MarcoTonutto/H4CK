@@ -27,6 +27,9 @@ import styles from "./UserFaces.module.css";
 
 interface Props {
   onClose: () => void;
+  /** Deep-link from OS notification → open this conversation */
+  initialConversationId?: string | null;
+  initialPeerNick?: string | null;
 }
 
 /** Icon-driven screens — no tabs */
@@ -131,7 +134,11 @@ function avatarLetter(nick: string): string {
   return (nick.trim()[0] ?? "?").toUpperCase();
 }
 
-export function UserFacesApp({ onClose }: Props) {
+export function UserFacesApp({
+  onClose,
+  initialConversationId = null,
+  initialPeerNick = null,
+}: Props) {
   const [me, setMe] = useState<UserFacesMeResponse | null>(null);
   const [screen, setScreen] = useState<Screen>("home");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -145,6 +152,7 @@ export function UserFacesApp({ onClose }: Props) {
     [],
   );
   const [active, setActive] = useState<ChatConversationSummary | null>(null);
+  const deepLinkHandled = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [searchQ, setSearchQ] = useState("");
@@ -184,7 +192,42 @@ export function UserFacesApp({ onClose }: Props) {
         const status = await reloadMe();
         if (cancelled) return;
         if (status.profile) {
-          await reloadConversations();
+          const list = await reloadConversations();
+          if (cancelled || deepLinkHandled.current) return;
+          if (initialConversationId || initialPeerNick) {
+            deepLinkHandled.current = true;
+            let target =
+              list.find((c) => c.id === initialConversationId) ??
+              list.find(
+                (c) =>
+                  initialPeerNick &&
+                  c.peerNick.toLowerCase() === initialPeerNick.toLowerCase(),
+              ) ??
+              null;
+            if (!target && initialPeerNick) {
+              try {
+                const opened = await openConversation(initialPeerNick);
+                target = opened.conversation;
+                await reloadConversations();
+              } catch {
+                /* fall through */
+              }
+            }
+            if (target && !cancelled) {
+              setActive(target);
+              setScreen("thread");
+              try {
+                const res = await fetchUserFacesMessages(target.id);
+                if (!cancelled) setMessages(res.messages);
+              } catch (err) {
+                if (!cancelled) {
+                  setError(
+                    err instanceof Error ? err.message : "Failed to load chat",
+                  );
+                }
+              }
+            }
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -195,7 +238,12 @@ export function UserFacesApp({ onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [reloadMe, reloadConversations]);
+  }, [
+    reloadMe,
+    reloadConversations,
+    initialConversationId,
+    initialPeerNick,
+  ]);
 
   useEffect(() => {
     activeIdRef.current = active?.id ?? null;
