@@ -20,78 +20,64 @@
 }
 
 .swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
   flex-shrink: 0;
 }
 
-.swatchIn {
+.swatchLine {
   background: #1f6b4f;
-}
-
-.swatchOut {
-  background: #8a2f2f;
 }
 
 .plot {
   background: #fbfcfe;
   border: 1px solid #c5d2e0;
   border-radius: 10px;
-  padding: 14px 12px 10px;
+  padding: 10px 8px 6px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-.bars {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  min-width: 100%;
-  min-height: 148px;
-}
-
-.dayCol {
-  flex: 1 1 0;
-  min-width: 36px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
-.dayBars {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 112px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 3px;
-  border-bottom: 1px solid #c5d2e0;
-}
-
-.bar {
-  width: 42%;
-  max-width: 14px;
-  min-width: 6px;
-  border-radius: 3px 3px 1px 1px;
+.svg {
   display: block;
+  width: 100%;
+  min-width: 240px;
+  height: 148px;
 }
 
-.barIn {
-  background: #1f6b4f;
+.baseline {
+  stroke: #c5d2e0;
+  stroke-width: 1;
+  fill: none;
 }
 
-.barOut {
-  background: #8a2f2f;
+.area {
+  opacity: 0;
+  animation: fadeArea 500ms ease 200ms forwards;
+}
+
+.line {
+  fill: none;
+  stroke: #1f6b4f;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: drawLine 1100ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.dot {
+  fill: #1f6b4f;
+  opacity: 0;
+  animation: fadeDot 320ms ease 900ms forwards;
 }
 
 .tick {
-  color: #6a8098;
-  font-size: 0.68rem;
+  fill: #6a8098;
+  font-size: 9px;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
 }
 
 .totals {
@@ -99,4 +85,39 @@
   font-size: 0.8rem;
   color: #5a718a;
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes drawLine {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fadeArea {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fadeDot {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line,
+  .area,
+  .dot {
+    animation: none;
+  }
+
+  .line {
+    stroke-dashoffset: 0;
+  }
+
+  .area,
+  .dot {
+    opacity: 1;
+  }
 }

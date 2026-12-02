@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  aggregateCashflowByDay,
+  balanceSeriesFromLedger,
   MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
@@ -62,7 +62,7 @@ function formatNationProductBonus(
   return `${(affinity * 100).toFixed(0)}% · ${formatMod(mod)}`;
 }
 
-/** Map economy lean (−1…+1) to a spectrum color — no text labels. */
+/** Map economy lean (-1 to +1) to a spectrum color; no text labels. */
 function leanColor(lean: EconomyLean): string {
   switch (lean) {
     case -1:
@@ -161,7 +161,7 @@ export function EntrepeniourApp({ onClose }: Props) {
       dailySalary > MAX_EMPLOYEE_DAILY_SALARY
     ) {
       setError(
-        `Salary must be an integer ${MIN_EMPLOYEE_DAILY_SALARY}–${MAX_EMPLOYEE_DAILY_SALARY}`,
+        `Salary must be an integer ${MIN_EMPLOYEE_DAILY_SALARY}-${MAX_EMPLOYEE_DAILY_SALARY}`,
       );
       return;
     }
@@ -471,8 +471,8 @@ function CompanyDashboard({
 }) {
   const finance = company.finance;
   const branchSeats = company.seats.filter((s) => !s.isHq);
-  const cashflowDays = useMemo(
-    () => aggregateCashflowByDay(finance.recentLedger),
+  const balancePoints = useMemo(
+    () => balanceSeriesFromLedger(finance.recentLedger),
     [finance.recentLedger],
   );
 
@@ -674,16 +674,14 @@ function CompanyDashboard({
             </div>
           </dl>
 
-          <div className={styles.chartBlock} aria-label="Earnings vs spending over time">
+          <div className={styles.chartBlock} aria-label="Company cash over time">
             <p className={styles.chartHint}>
-              Earnings vs spending by day from company ledger
+              Company cash balance from the ledger
             </p>
-            {cashflowDays.length > 0 ? (
+            {balancePoints.length > 0 ? (
               <CashflowChart
-                days={cashflowDays}
-                incomeLabel="Earnings"
-                expensesLabel="Spending"
-                ariaLabel="Company earnings and spending over time"
+                points={balancePoints}
+                ariaLabel="Company cash balance over time"
               />
             ) : (
               <p className={styles.panelHint}>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  aggregateCashflowByDay,
+  balanceSeriesFromLedger,
   type BankSummaryResponse,
   type LedgerEntry,
 } from "@h4ck/shared";
@@ -79,8 +79,8 @@ export function MoneyBankApp({ onClose }: Props) {
     };
   }, [reload]);
 
-  const cashflowDays = useMemo(
-    () => aggregateCashflowByDay(data?.ledger ?? ([] as LedgerEntry[])),
+  const balancePoints = useMemo(
+    () => balanceSeriesFromLedger(data?.ledger ?? ([] as LedgerEntry[])),
     [data?.ledger],
   );
 
@@ -94,7 +94,7 @@ export function MoneyBankApp({ onClose }: Props) {
     loading,
     error,
     settled: data !== null,
-    isEmpty: cashflowDays.length === 0,
+    isEmpty: balancePoints.length === 0,
   });
 
   return (
@@ -152,10 +152,12 @@ export function MoneyBankApp({ onClose }: Props) {
           </section>
         ) : null}
 
-        <section className={styles.chartSection} aria-label="Income and expenses over time">
+        <section className={styles.chartSection} aria-label="Account balance over time">
           <div className={styles.chartHeader}>
-            <h2 className={styles.sectionTitle}>Income &amp; expenses</h2>
-            <p className={styles.chartHint}>Daily totals from your ledger (UTC)</p>
+            <h2 className={styles.sectionTitle}>Balance over time</h2>
+            <p className={styles.chartHint}>
+              Account balance from your ledger (UTC)
+            </p>
           </div>
 
           {chartPhase === "loading" || chartPhase === "idle" ? (
@@ -167,7 +169,7 @@ export function MoneyBankApp({ onClose }: Props) {
           ) : null}
 
           {chartPhase === "ready" ? (
-            <CashflowChart days={cashflowDays} />
+            <CashflowChart points={balancePoints} />
           ) : null}
         </section>
 
