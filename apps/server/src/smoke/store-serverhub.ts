@@ -1,25 +1,32 @@
 /**
- * Local smoke for Store + ServerHub + memory gates (no HTTP server required).
+ * Local smoke for Store + ServerHub four axes + memory gates (no HTTP server).
  */
 import "dotenv/config";
 import {
+  AXIS_UPGRADE_BASE_COST,
   BACKUP_COST,
   BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
-  HACK_TIME_NO_SERVER_HOURS,
-  HACK_TIME_WITH_SERVER_HOURS,
   MEMORY_CAP_FIRST_SERVER,
   MEMORY_CAP_NO_SERVER,
+  MEMORY_COST_MULT,
+  axisStat,
+  axisUpgradeCost,
+  hackSuccessChance,
+  memoryCapForLevel,
+  memoryUpgradeCost,
   purchasePrice,
+  stealMinutes,
+  HACK_TIME_FLOOR_PLAYER_MIN,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import { attemptBuyData, attemptStealData } from "../economy/hooks.js";
 import { setMemoryUsedForTests } from "../economy/memory.js";
 import {
-  buyFirstServer,
   createBackup,
   getServerHubStatus,
+  upgradeServerAxis,
 } from "../economy/serverhub.js";
 import {
   getStoreStatus,
@@ -32,6 +39,30 @@ function assert(cond: unknown, msg: string): asserts cond {
 }
 
 async function main() {
+  // Pure formula checks
+  assert(memoryCapForLevel(0) === MEMORY_CAP_NO_SERVER, "cap L0 = 100");
+  assert(memoryCapForLevel(1) === MEMORY_CAP_FIRST_SERVER, "cap L1 = 1000");
+  assert(memoryCapForLevel(2) === 10_000, "cap L2 = 10000");
+  assert(memoryUpgradeCost(0) === FIRST_SERVER_COST, "first server 1000");
+  assert(
+    memoryUpgradeCost(1) === FIRST_SERVER_COST * MEMORY_COST_MULT,
+    "memory L1→2 ×11",
+  );
+  assert(axisUpgradeCost(0) === AXIS_UPGRADE_BASE_COST, "axis first 2000");
+  assert(
+    axisUpgradeCost(1) === Math.floor(AXIS_UPGRADE_BASE_COST * 2.3),
+    "axis ×2.3",
+  );
+  assert(axisStat(false, 0) === 1, "no server stats = 1");
+  assert(axisStat(true, 0) === 10, "server base = 10");
+  assert(Math.abs(axisStat(true, 1) - 12) < 1e-9, "server L1 = 12");
+  const peer = hackSuccessChance(10, 10);
+  assert(peer > 0.7 && peer < 0.85, `peer success ~80% (got ${peer})`);
+  assert(
+    stealMinutes(10, 10, HACK_TIME_FLOOR_PLAYER_MIN) === 120,
+    "peer steal 120 min",
+  );
+
   const email = `smoke-store-${Date.now()}@example.com`;
   const passwordHash = await hashPassword("smoketest-password");
 
@@ -62,11 +93,17 @@ async function main() {
     const { rows } = await pool.query<{
       memory_cap: number;
       has_server: boolean;
-    }>(`SELECT memory_cap, has_server FROM player_state WHERE account_id = $1`, [
-      accountId,
-    ]);
+      memory_level: number;
+      power_level: number;
+    }>(
+      `SELECT memory_cap, has_server, memory_level, power_level
+       FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
     assert(rows[0]!.memory_cap === MEMORY_CAP_NO_SERVER, "default cap 100");
     assert(rows[0]!.has_server === false, "starts without server");
+    assert(rows[0]!.memory_level === 0, "memory level 0");
+    assert(rows[0]!.power_level === 0, "power level 0");
   }
 
   // Free install ServerHub
@@ -109,31 +146,53 @@ async function main() {
   assert(bm.paid === BIG_BLACK_MARKET_PRICE, `BM paid ${bm.paid}`);
   assert(bm.balanceAfter === 0, "BM should drain wallet");
 
-  // Fund for server + backup
+  // Fund for server + power upgrade + backup
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
-    [accountId, FIRST_SERVER_COST + BACKUP_COST + 500],
+    [
+      accountId,
+      FIRST_SERVER_COST + AXIS_UPGRADE_BASE_COST + BACKUP_COST + 500,
+    ],
   );
 
   const hubBefore = await getServerHubStatus(accountId);
   assert(hubBefore.hasServer === false, "no server yet");
-  assert(
-    hubBefore.approxEasyHackHours === HACK_TIME_NO_SERVER_HOURS,
-    "8h placeholder without server",
-  );
+  assert(hubBefore.stats.power === 1, "power 1 without server");
+  assert(hubBefore.stats.speed === 1, "speed 1 without server");
+  assert(hubBefore.stats.security === 1, "security 1 without server");
   assert(hubBefore.memory.cap === MEMORY_CAP_NO_SERVER, "cap 100");
+  assert(
+    hubBefore.axes.find((a) => a.id === "power")?.nextCost == null,
+    "power locked until server",
+  );
 
-  const bought = await buyFirstServer(accountId);
+  const bought = await upgradeServerAxis(accountId, "memory");
   assert(bought.paid === FIRST_SERVER_COST, "server cost 1000");
   assert(bought.memoryCap === MEMORY_CAP_FIRST_SERVER, "cap becomes 1000");
+  assert(bought.levelAfter === 1, "memory level 1");
 
   const hubAfter = await getServerHubStatus(accountId);
   assert(hubAfter.hasServer === true, "has server");
-  assert(
-    hubAfter.approxEasyHackHours === HACK_TIME_WITH_SERVER_HOURS,
-    "times ÷~3",
-  );
+  assert(hubAfter.stats.power === 10, "power base 10");
+  assert(hubAfter.stats.speed === 10, "speed base 10");
+  assert(hubAfter.stats.security === 10, "security base 10");
   assert(hubAfter.memory.cap === MEMORY_CAP_FIRST_SERVER, "cap 1000");
+  assert(hubAfter.levels.memoryLevel === 1, "memory L1");
+  assert(
+    hubAfter.axes.find((a) => a.id === "power")?.nextCost ===
+      AXIS_UPGRADE_BASE_COST,
+    "power upgrade listed at 2000",
+  );
+
+  const powered = await upgradeServerAxis(accountId, "power");
+  assert(powered.paid === AXIS_UPGRADE_BASE_COST, "power cost 2000");
+  assert(powered.levelAfter === 1, "power L1");
+  const hubPower = await getServerHubStatus(accountId);
+  assert(Math.abs(hubPower.stats.power - 12) < 1e-9, "power 12 after L1");
+
+  // Power locked path without server — already bought; try speed ok
+  const sped = await upgradeServerAxis(accountId, "speed");
+  assert(sped.levelAfter === 1, "speed L1");
 
   // Memory full blocks steal / backup / buy
   const client = await pool.connect();
@@ -217,17 +276,17 @@ async function main() {
 
   await pool.query(`DELETE FROM accounts WHERE id = $1`, [accountId]);
 
-  console.log("SMOKE OK: store + serverhub + memory gates");
+  console.log("SMOKE OK: store + serverhub four axes + memory gates");
   console.log(
     JSON.stringify(
       {
         firstServer: FIRST_SERVER_COST,
+        axisFirst: AXIS_UPGRADE_BASE_COST,
         backup: BACKUP_COST,
         bigBlackMarket: BIG_BLACK_MARKET_PRICE,
         capNoServer: MEMORY_CAP_NO_SERVER,
         capServer: MEMORY_CAP_FIRST_SERVER,
-        hoursNoServer: HACK_TIME_NO_SERVER_HOURS,
-        hoursWithServer: HACK_TIME_WITH_SERVER_HOURS,
+        peerSuccess: peer,
       },
       null,
       2,

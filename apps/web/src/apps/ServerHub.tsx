@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ServerHubStatusResponse } from "@h4ck/shared";
-import { buyServer, createBackup, fetchServerHub } from "../api/client";
+import type { ServerAxisId, ServerHubStatusResponse } from "@h4ck/shared";
+import {
+  createBackup,
+  fetchServerHub,
+  upgradeServerAxis,
+} from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./ServerHub.module.css";
@@ -13,11 +17,16 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+function formatStat(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  return value.toFixed(2).replace(/\.?0+$/, "");
+}
+
 export function ServerHubApp({ onClose }: Props) {
   const [data, setData] = useState<ServerHubStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<"server" | "backup" | null>(null);
+  const [busy, setBusy] = useState<"backup" | ServerAxisId | null>(null);
 
   const reload = useCallback(async () => {
     const status = await fetchServerHub();
@@ -43,15 +52,15 @@ export function ServerHubApp({ onClose }: Props) {
     };
   }, [reload]);
 
-  async function onBuyServer() {
+  async function onUpgrade(axis: ServerAxisId) {
     if (busy) return;
-    setBusy("server");
+    setBusy(axis);
     setError(null);
     try {
-      await buyServer();
+      await upgradeServerAxis(axis);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Purchase failed");
+      setError(err instanceof Error ? err.message : "Upgrade failed");
     } finally {
       setBusy(null);
     }
@@ -79,7 +88,10 @@ export function ServerHubApp({ onClose }: Props) {
   });
 
   const memPct = data
-    ? Math.min(100, Math.round((data.memory.used / Math.max(1, data.memory.cap)) * 100))
+    ? Math.min(
+        100,
+        Math.round((data.memory.used / Math.max(1, data.memory.cap)) * 100),
+      )
     : 0;
 
   return (
@@ -95,7 +107,7 @@ export function ServerHubApp({ onClose }: Props) {
         </button>
         <div className={styles.brandBlock}>
           <p className={styles.brand}>ServerHub</p>
-          <p className={styles.tagline}>Rack control · UTC ops</p>
+          <p className={styles.tagline}>Four-axis rack · UTC ops</p>
         </div>
         <div className={styles.wallet}>
           <span className={styles.walletLabel}>Funds</span>
@@ -144,8 +156,8 @@ export function ServerHubApp({ onClose }: Props) {
                     </p>
                     <p className={styles.unitMeta}>
                       {data.hasServer
-                        ? `Cap ${data.memory.cap} · ~${data.approxEasyHackHours}h easy hacks`
-                        : `No server · Cap ${data.memory.cap} · ~${data.approxEasyHackHours}h placeholder`}
+                        ? `P ${formatStat(data.stats.power)} · V ${formatStat(data.stats.speed)} · Sec ${formatStat(data.stats.security)} · ~${data.approxEasyHackHours}h peer Steal`
+                        : `No server · stats 1 · Cap ${data.memory.cap} · ~${data.approxEasyHackHours}h peer Steal`}
                     </p>
                   </div>
                   <div className={styles.vents} aria-hidden="true" />
@@ -193,35 +205,66 @@ export function ServerHubApp({ onClose }: Props) {
               ) : null}
             </section>
 
+            <section className={styles.axes} aria-label="Server axes">
+              <h2 className={styles.axesTitle}>Upgrade tracks</h2>
+              <p className={styles.axesLead}>
+                Memory first. Power / Speed / Security unlock after the node is
+                online.
+              </p>
+              <ul className={styles.axisList}>
+                {data.axes.map((axis) => {
+                  const canBuy =
+                    axis.nextCostNow != null &&
+                    (axis.id === "memory" || data.hasServer);
+                  const label =
+                    axis.id === "memory" && !data.hasServer
+                      ? `Buy first server · ${formatMoney(axis.nextCostNow ?? 0)}`
+                      : `Upgrade ${axis.label} · ${formatMoney(axis.nextCostNow ?? 0)}`;
+                  return (
+                    <li key={axis.id} className={styles.axisCard}>
+                      <div className={styles.axisHead}>
+                        <span className={styles.axisName}>{axis.label}</span>
+                        <span className={styles.axisLevel}>
+                          L{axis.level}
+                          {axis.id === "memory"
+                            ? ` · cap ${formatStat(axis.value)}`
+                            : ` · ${formatStat(axis.value)}`}
+                        </span>
+                      </div>
+                      <p className={styles.axisBlurb}>{axis.blurb}</p>
+                      <button
+                        type="button"
+                        className={styles.axisBuy}
+                        disabled={!canBuy || busy !== null}
+                        aria-busy={busy === axis.id}
+                        onClick={() => void onUpgrade(axis.id)}
+                      >
+                        <BusyLabel
+                          busy={busy === axis.id}
+                          idle={
+                            canBuy
+                              ? label
+                              : axis.id === "memory"
+                                ? "Memory maxed?"
+                                : "Needs server online"
+                          }
+                          pending="Provisioning…"
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
             {error ? <p className={styles.error}>{error}</p> : null}
             {data.accountantDiscount ? (
               <p className={styles.perk}>
-                Accountant: −3% on server &amp; backup.
+                Accountant: −3% on server upgrades &amp; backup.
               </p>
             ) : null}
 
             <section className={styles.actions}>
-              {!data.hasServer ? (
-                <button
-                  type="button"
-                  className={styles.primary}
-                  disabled={busy !== null}
-                  aria-busy={busy === "server"}
-                  onClick={() => void onBuyServer()}
-                >
-                  <BusyLabel
-                    busy={busy === "server"}
-                    idle={`Buy first server · ${formatMoney(data.firstServerCostNow)}`}
-                    pending="Provisioning…"
-                  />
-                </button>
-              ) : (
-                <p className={styles.onlineNote}>
-                  First server online. Cap 1000 · times ≈ ÷3. No further upgrades
-                  in MVP.
-                </p>
-              )}
-
               <button
                 type="button"
                 className={styles.secondary}
@@ -237,7 +280,8 @@ export function ServerHubApp({ onClose }: Props) {
               </button>
               <p className={styles.hint}>
                 Backup locks in data you hold right now. New data stays at risk
-                until you pay again.
+                until you pay again. Heat fail gradient is unchanged; your
+                Security only lengthens attackers&apos; jobs.
               </p>
             </section>
           </>
