@@ -49,6 +49,7 @@ export const OS_APP_IDS = [
   "h4ck",
   "serverhub",
   "bigblackmarket",
+  "aiagents",
   "entrepeniour",
   "globalnews23",
 ] as const;
@@ -96,6 +97,12 @@ export const OS_APPS: Record<
     preinstalled: false,
     system: false,
   },
+  aiagents: {
+    name: "AI Agents",
+    label: "Bots",
+    preinstalled: false,
+    system: false,
+  },
   entrepeniour: {
     name: "Entrepeniour",
     label: "Company",
@@ -119,6 +126,7 @@ export const STORE_CATALOG_IDS = [
   "workworkwork",
   "h4ck",
   "serverhub",
+  "aiagents",
   "bigblackmarket",
   "entrepeniour",
   "globalnews23",
@@ -135,7 +143,10 @@ export interface StoreListing {
   free: boolean;
 }
 
-export const BIG_BLACK_MARKET_PRICE = 100_000;
+/** Store unlock — BigBlackMarket (late-game sink) */
+export const BIG_BLACK_MARKET_PRICE = 500_000;
+/** Store unlock — AI Agents (parallel steal/scam bots) */
+export const AI_AGENTS_PRICE = 100_000;
 /** Store unlock — ServerHub */
 export const SERVERHUB_PRICE = 500;
 /** Store unlock — GlobalNews23 */
@@ -145,6 +156,59 @@ export const GLOBALNEWS23_PRICE = 1_000;
  * this is the app unlock cost only.
  */
 export const ENTREPENIOUR_PRICE = 1_000_000;
+
+/** Max owned AI agents per account */
+export const AI_AGENTS_MAX = 10;
+/** Cost of the 1st agent; nth costs base × 10^(n-1) */
+export const AI_AGENT_BASE_COST = 10_000;
+/** Prepaid run duration bounds (game/UTC days) */
+export const AI_AGENT_RUN_DAYS_MIN = 1;
+export const AI_AGENT_RUN_DAYS_MAX = 30;
+/** Linear prepaid run cost: day 1 */
+export const AI_AGENT_RUN_COST_DAY1 = 24_000;
+/** Linear prepaid run cost: day 30 */
+export const AI_AGENT_RUN_COST_DAY30 = 500_000;
+/**
+ * Agent fail heat vs manual same action (~50%).
+ * Applied as a multiplier on the computed heat bump.
+ */
+export const AI_AGENT_HEAT_SCALE = 0.5;
+
+export const AI_AGENT_ACTIONS = ["steal", "scam"] as const;
+export type AiAgentAction = (typeof AI_AGENT_ACTIONS)[number];
+
+export const AI_AGENT_RISK_BANDS = ["easy", "mid", "hard"] as const;
+export type AiAgentRiskBand = (typeof AI_AGENT_RISK_BANDS)[number];
+
+export type AiAgentStatus = "idle" | "active";
+
+/** Cost of the nth owned agent (1-indexed). */
+export function aiAgentPurchaseCost(nth: number): number {
+  const n = Math.floor(nth);
+  if (n < 1 || n > AI_AGENTS_MAX) {
+    throw new Error(`Agent slot must be 1..${AI_AGENTS_MAX}`);
+  }
+  return AI_AGENT_BASE_COST * 10 ** (n - 1);
+}
+
+/**
+ * Prepaid run cost for duration days (1–30).
+ * cost(d) = round(24000 + (d-1) * (500000-24000)/29)
+ */
+export function aiAgentRunCost(days: number): number {
+  const d = Math.floor(days);
+  if (d < AI_AGENT_RUN_DAYS_MIN || d > AI_AGENT_RUN_DAYS_MAX) {
+    throw new Error(
+      `Run duration must be ${AI_AGENT_RUN_DAYS_MIN}..${AI_AGENT_RUN_DAYS_MAX} days`,
+    );
+  }
+  if (d === 1) return AI_AGENT_RUN_COST_DAY1;
+  if (d === AI_AGENT_RUN_DAYS_MAX) return AI_AGENT_RUN_COST_DAY30;
+  const step =
+    (AI_AGENT_RUN_COST_DAY30 - AI_AGENT_RUN_COST_DAY1) /
+    (AI_AGENT_RUN_DAYS_MAX - 1);
+  return Math.round(AI_AGENT_RUN_COST_DAY1 + (d - 1) * step);
+}
 
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
@@ -173,6 +237,13 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "ServerHub",
     blurb: "First server, Disk upgrades, and Backup snapshots.",
     price: SERVERHUB_PRICE,
+    free: false,
+  },
+  aiagents: {
+    id: "aiagents",
+    name: "AI Agents",
+    blurb: "Hire bots for parallel steal and scam runs. Mid-game multiplier.",
+    price: AI_AGENTS_PRICE,
     free: false,
   },
   bigblackmarket: {
@@ -423,6 +494,18 @@ export function securityBandForCompany(sec: number): SecurityBandId {
   return "elite";
 }
 
+/**
+ * AI Agents risk → Sec band buckets (world_targets).
+ * easy = soft+easy, mid = mid, hard = hard+elite.
+ */
+export function securityBandsForAiRisk(
+  risk: AiAgentRiskBand,
+): SecurityBandId[] {
+  if (risk === "easy") return ["soft", "easy"];
+  if (risk === "mid") return ["mid"];
+  return ["hard", "elite"];
+}
+
 /** True when band counts form a soft→elite pyramid (non-increasing). */
 export function isSecurityPyramid(
   counts: Partial<Record<SecurityBandId, number>>,
@@ -598,6 +681,8 @@ export type LedgerKind =
   | "company_invest"
   | "company_seat_open"
   | "company_salary"
+  | "ai_agent_buy"
+  | "ai_agent_run"
   | "dev_cheat";
 
 /**
@@ -704,7 +789,7 @@ export interface MemoryStatus {
     stealData: boolean;
     newBackup: boolean;
     buyData: boolean;
-    /** AI Agents post-MVP — hook reserved */
+    /** AI Agents — blocked when Disk is full */
     startAi: boolean;
   };
 }
@@ -914,6 +999,65 @@ export interface HackJobView {
   successChance: number;
   result: Record<string, unknown> | null;
   missionId: string | null;
+  /** Set when the job belongs to an AI agent (null = manual) */
+  agentId?: string | null;
+  /** Heat multiplier applied on fail (agents use AI_AGENT_HEAT_SCALE) */
+  heatScale?: number;
+}
+
+export interface AiAgentView {
+  id: string;
+  slotIndex: number;
+  status: AiAgentStatus;
+  action: AiAgentAction | null;
+  riskBand: AiAgentRiskBand | null;
+  durationDays: number | null;
+  prepaidCost: number | null;
+  runStartedAt: string | null;
+  runEndsAt: string | null;
+  stopReason: string | null;
+  /** Current running job for this agent, if any */
+  activeJob: HackJobView | null;
+  /** Scam follow-up after steal-easy when no intel existed */
+  pendingScamTargetLabel: string | null;
+}
+
+export interface AiAgentsStatusResponse {
+  installed: boolean;
+  money: number;
+  memory: MemoryStatus;
+  agents: AiAgentView[];
+  ownedCount: number;
+  maxAgents: number;
+  /** Cost to buy the next agent; null when at cap */
+  nextAgentCost: number | null;
+  constants: {
+    maxAgents: number;
+    heatScale: number;
+    runDaysMin: number;
+    runDaysMax: number;
+    runCostDay1: number;
+    runCostDay30: number;
+    purchaseCosts: number[];
+  };
+  gameDayUtc: string;
+  policeLocked: boolean;
+}
+
+export interface BuyAiAgentRequest {
+  /** Ignored — server assigns next slot */
+  confirm?: boolean;
+}
+
+export interface ActivateAiAgentRequest {
+  agentId: string;
+  action: AiAgentAction;
+  riskBand: AiAgentRiskBand;
+  durationDays: number;
+}
+
+export interface StopAiAgentRequest {
+  agentId: string;
 }
 
 export interface H4ckStatusResponse {
@@ -990,7 +1134,7 @@ export interface SellNpcRequest {
 }
 
 export interface StartAiHookRequest {
-  /** Placeholder agent id — AI Agents post-MVP */
+  /** Optional agent id (legacy hook; prefer /api/ai-agents) */
   agentId?: string;
 }
 

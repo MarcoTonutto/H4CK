@@ -1,9 +1,10 @@
+import { tickAiAgents } from "../economy/aiAgents.js";
 import { completeAllDueHackJobs } from "../h4ck/service.js";
 
 const TICK_MS = 15_000;
 
 /**
- * Completes hack jobs whose ends_at has passed (server-authoritative).
+ * Completes hack jobs whose ends_at has passed, then feeds AI agent runs.
  */
 export function startHackTick(log: {
   info: (obj: unknown, msg?: string) => void;
@@ -11,9 +12,17 @@ export function startHackTick(log: {
 }): NodeJS.Timeout {
   const run = () => {
     void completeAllDueHackJobs()
-      .then((n) => {
+      .then(async (n) => {
         if (n > 0) {
           log.info({ completed: n }, "Hack jobs completed");
+        }
+        try {
+          const agents = await tickAiAgents();
+          if (agents.expired > 0 || agents.dispatched > 0) {
+            log.info(agents, "AI agents tick");
+          }
+        } catch (err) {
+          log.error({ err }, "AI agents tick failed");
         }
       })
       .catch((err) => {

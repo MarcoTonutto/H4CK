@@ -1,0 +1,203 @@
+/**
+ * Local smoke for AI Agents: unlock, buy curve, prepaid run, parallel job slot.
+ */
+import "dotenv/config";
+import {
+  AI_AGENT_HEAT_SCALE,
+  AI_AGENTS_MAX,
+  AI_AGENTS_PRICE,
+  BIG_BLACK_MARKET_PRICE,
+  aiAgentPurchaseCost,
+  aiAgentRunCost,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import { hashPassword } from "../auth/crypto.js";
+import {
+  activateAiAgent,
+  buyAiAgent,
+  getAiAgentsStatus,
+  stopAiAgent,
+  tickAiAgents,
+} from "../economy/aiAgents.js";
+import { installStoreApp } from "../economy/store.js";
+import { forceCompleteJob, getH4ckStatus, startHack } from "../h4ck/service.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function fund(accountId: string, money: number): Promise<void> {
+  await pool.query(`UPDATE player_state SET money = $2 WHERE account_id = $1`, [
+    accountId,
+    money,
+  ]);
+}
+
+async function makeAccount(tag: string): Promise<string> {
+  const stamp = `${Date.now()}`.slice(-8);
+  const email = `smoke-ai-${tag}-${stamp}@example.com`;
+  const passwordHash = await hashPassword("smoketest-password");
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2)
+     RETURNING id`,
+    [email, passwordHash],
+  );
+  const accountId = rows[0]!.id;
+  await pool.query(`INSERT INTO player_state (account_id) VALUES ($1)`, [
+    accountId,
+  ]);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'userfaces', 0)`,
+    [accountId],
+  );
+  return accountId;
+}
+
+async function main() {
+  assert(AI_AGENTS_PRICE === 100_000, "AI Agents unlock 100k");
+  assert(BIG_BLACK_MARKET_PRICE === 500_000, "BBM unlock 500k");
+  assert(aiAgentPurchaseCost(1) === 10_000, "1st agent 10k");
+  assert(aiAgentPurchaseCost(2) === 100_000, "2nd agent 100k");
+  assert(aiAgentPurchaseCost(3) === 1_000_000, "3rd agent 1M");
+  // Formula 10k×10^(n-1): 10th = 10_000_000_000_000 (spec ellipsis "1B" was arithmetic slip)
+  assert(aiAgentPurchaseCost(10) === 10_000_000_000_000, "10th agent 10T");
+  assert(aiAgentPurchaseCost(6) === 1_000_000_000, "6th agent 1B");
+  assert(aiAgentRunCost(1) === 24_000, "run day1 = 24k");
+  assert(aiAgentRunCost(30) === 500_000, "run day30 = 500k");
+  assert(AI_AGENT_HEAT_SCALE === 0.5, "agent heat 50%");
+
+  const accountId = await makeAccount("main");
+  await installStoreApp(accountId, "h4ck");
+  await installStoreApp(accountId, "moneybank");
+
+  // Unlock AI Agents
+  await fund(accountId, AI_AGENTS_PRICE);
+  const unlock = await installStoreApp(accountId, "aiagents");
+  assert(unlock.paid === AI_AGENTS_PRICE, `unlock paid ${unlock.paid}`);
+
+  let status = await getAiAgentsStatus(accountId);
+  assert(status.installed === true, "installed");
+  assert(status.ownedCount === 0, "no agents yet");
+  assert(status.nextAgentCost === 10_000, "next cost 10k");
+
+  await fund(accountId, 50_000);
+  const bought = await buyAiAgent(accountId);
+  assert(bought.paid === 10_000, `buy paid ${bought.paid}`);
+  assert(bought.agent.slotIndex === 1, "slot 1");
+  assert(bought.agent.status === "idle", "idle after buy");
+
+  status = await getAiAgentsStatus(accountId);
+  assert(status.ownedCount === 1, "owned 1");
+  assert(status.nextAgentCost === 100_000, "next 100k");
+
+  // Manual hack + agent hack in parallel
+  await fund(accountId, 100_000);
+  const activated = await activateAiAgent(accountId, {
+    agentId: bought.agent.id,
+    action: "steal",
+    riskBand: "easy",
+    durationDays: 1,
+  });
+  assert(activated.paid === 24_000, `prepaid ${activated.paid}`);
+  assert(activated.agent.status === "active", "active after activate");
+
+  // Ensure agent has a job (activate dispatches; tick as backup)
+  await tickAiAgents();
+  status = await getAiAgentsStatus(accountId);
+  const agent = status.agents[0]!;
+  assert(agent.status === "active", "still active");
+  assert(agent.activeJob != null, "agent has running job");
+
+  // Manual job should still be allowed
+  const manual = await startHack(accountId, {
+    hackType: "steal_data",
+    targetId: "npc-parking-meter",
+    targetKind: "npc",
+  });
+  assert(manual.agentId == null || manual.agentId === undefined, "manual job");
+
+  const h4ck = await getH4ckStatus(accountId);
+  assert(h4ck.activeJob?.id === manual.id, "H4CK shows manual job only");
+
+  // Force-complete manual only
+  await forceCompleteJob(accountId, "succeeded");
+
+  await stopAiAgent(accountId, bought.agent.id);
+  status = await getAiAgentsStatus(accountId);
+  assert(status.agents[0]!.status === "idle", "stopped to idle");
+
+  // Cap check: buy up to max with huge wallet (sum of 10 slots ≈ 11.11T)
+  await fund(accountId, 20_000_000_000_000);
+  for (let i = 2; i <= AI_AGENTS_MAX; i += 1) {
+    const b = await buyAiAgent(accountId);
+    assert(b.agent.slotIndex === i, `slot ${i}`);
+    assert(b.paid === aiAgentPurchaseCost(i), `cost slot ${i}`);
+  }
+  status = await getAiAgentsStatus(accountId);
+  assert(status.ownedCount === AI_AGENTS_MAX, "full roster");
+  assert(status.nextAgentCost === null, "no next cost");
+
+  let capped = false;
+  try {
+    await buyAiAgent(accountId);
+  } catch {
+    capped = true;
+  }
+  assert(capped, "11th buy rejected");
+
+  // Scam-without-data path: activate scam → steal easy pending
+  const scamAgent = status.agents[1]!;
+  // Wipe packets so scam has no intel
+  await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
+    accountId,
+  ]);
+  await pool.query(
+    `UPDATE player_state SET memory_used = 0, memory_cap = 1000, has_server = TRUE
+     WHERE account_id = $1`,
+    [accountId],
+  );
+  await fund(accountId, 100_000);
+  const scamRun = await activateAiAgent(accountId, {
+    agentId: scamAgent.id,
+    action: "scam",
+    riskBand: "mid",
+    durationDays: 1,
+  });
+  assert(scamRun.agent.status === "active", "scam run active");
+  await tickAiAgents();
+  status = await getAiAgentsStatus(accountId);
+  const runningScam = status.agents.find((a) => a.id === scamAgent.id)!;
+  assert(
+    runningScam.activeJob?.hackType === "steal_data" ||
+      runningScam.pendingScamTargetLabel != null,
+    "scam without data falls back to steal-easy",
+  );
+
+  console.log(
+    JSON.stringify(
+      {
+        ok: true,
+        unlock: AI_AGENTS_PRICE,
+        bbm: BIG_BLACK_MARKET_PRICE,
+        heatScale: AI_AGENT_HEAT_SCALE,
+        owned: status.ownedCount,
+      },
+      null,
+      2,
+    ),
+  );
+
+  await pool.end();
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  try {
+    await pool.end();
+  } catch {
+    /* ignore */
+  }
+  process.exit(1);
+});

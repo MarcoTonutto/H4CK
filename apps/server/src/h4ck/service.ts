@@ -117,6 +117,8 @@ interface HackJobRow {
   success_chance: number;
   result_json: Record<string, unknown> | null;
   mission_id: string | null;
+  agent_id: string | null;
+  heat_scale: number;
 }
 
 function jobToView(row: HackJobRow): HackJobView {
@@ -133,6 +135,8 @@ function jobToView(row: HackJobRow): HackJobView {
     successChance: row.success_chance,
     result: row.result_json,
     missionId: row.mission_id,
+    agentId: row.agent_id,
+    heatScale: row.heat_scale ?? 1,
   };
 }
 
@@ -172,16 +176,31 @@ function assertNotPoliceLocked(row: PlayerHackRow): void {
   assertPoliceLockInactive(row.police_lock_until);
 }
 
-async function getRunningJob(
+/** Manual (player) running job only — agents use their own slot. */
+async function getRunningManualJob(
   client: PoolClient,
   accountId: string,
 ): Promise<HackJobRow | null> {
   const { rows } = await client.query<HackJobRow>(
     `SELECT * FROM hack_jobs
-     WHERE attacker_id = $1 AND status = 'running'
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
      LIMIT 1
      FOR UPDATE`,
     [accountId],
+  );
+  return rows[0] ?? null;
+}
+
+async function getRunningAgentJob(
+  client: PoolClient,
+  agentId: string,
+): Promise<HackJobRow | null> {
+  const { rows } = await client.query<HackJobRow>(
+    `SELECT * FROM hack_jobs
+     WHERE agent_id = $1 AND status = 'running'
+     LIMIT 1
+     FOR UPDATE`,
+    [agentId],
   );
   return rows[0] ?? null;
 }
@@ -685,7 +704,7 @@ export async function getH4ckStatus(
 
   const { rows: running } = await query<HackJobRow>(
     `SELECT * FROM hack_jobs
-     WHERE attacker_id = $1 AND status = 'running'
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
      LIMIT 1`,
     [accountId],
   );
@@ -858,6 +877,10 @@ export async function startHack(
     packetId?: string;
     /** Optional Gambero mission hook */
     missionId?: string | null;
+    /** When set, job occupies this agent's parallel slot */
+    agentId?: string | null;
+    /** Fail heat multiplier (agents use ~0.5) */
+    heatScale?: number;
   },
 ): Promise<HackJobView> {
   await requireH4ckInstalled(accountId);
@@ -870,15 +893,24 @@ export async function startHack(
     opts.targetId,
   );
 
-  const activeMission = await getActiveMissionTargetId(accountId);
-  const activeDaily = await getActiveDailyJob(accountId);
-  const missionId =
-    opts.missionId ??
-    (activeMission && target.resolvedId === activeMission
-      ? `gambero-onb-mission`
-      : activeDaily && target.resolvedId === activeDaily.targetId
-        ? `gambero-daily-${activeDaily.gameDay}`
-        : null);
+  const agentId = opts.agentId ?? null;
+  const heatScale =
+    typeof opts.heatScale === "number" && opts.heatScale > 0
+      ? Math.min(1, opts.heatScale)
+      : 1;
+
+  const activeMission = agentId
+    ? null
+    : await getActiveMissionTargetId(accountId);
+  const activeDaily = agentId ? null : await getActiveDailyJob(accountId);
+  const missionId = agentId
+    ? null
+    : (opts.missionId ??
+      (activeMission && target.resolvedId === activeMission
+        ? `gambero-onb-mission`
+        : activeDaily && target.resolvedId === activeDaily.targetId
+          ? `gambero-daily-${activeDaily.gameDay}`
+          : null));
 
   const client = await pool.connect();
   try {
@@ -886,21 +918,31 @@ export async function startHack(
     const player = await lockPlayer(client, accountId);
     assertNotPoliceLocked(player);
 
-    const existing = await getRunningJob(client, accountId);
-    if (existing) {
-      throw Object.assign(
-        new Error("Already running a hack. Finish it first"),
-        { statusCode: 409, code: "HACK_IN_PROGRESS" },
-      );
+    if (agentId) {
+      const existingAgent = await getRunningAgentJob(client, agentId);
+      if (existingAgent) {
+        throw Object.assign(
+          new Error("This agent already has a running job"),
+          { statusCode: 409, code: "AGENT_HACK_IN_PROGRESS" },
+        );
+      }
+    } else {
+      const existing = await getRunningManualJob(client, accountId);
+      if (existing) {
+        throw Object.assign(
+          new Error("Already running a hack. Finish it first"),
+          { statusCode: 409, code: "HACK_IN_PROGRESS" },
+        );
+      }
     }
 
     let packetId: string | null = null;
 
     if (opts.hackType === "steal_data") {
-      assertMemoryNotFull(player, "stealData");
+      assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
       const free = player.memory_cap - player.memory_used;
       if (free < 1) {
-        assertMemoryNotFull(player, "stealData");
+        assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
       }
     } else if (opts.hackType === "scam") {
       if (!opts.packetId) {
@@ -960,8 +1002,9 @@ export async function startHack(
     const { rows } = await client.query<HackJobRow>(
       `INSERT INTO hack_jobs (
          attacker_id, hack_type, target_kind, target_id, target_label,
-         status, packet_id, ends_at, success_chance, mission_id
-       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9)
+         status, packet_id, ends_at, success_chance, mission_id,
+         agent_id, heat_scale
+       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         accountId,
@@ -973,6 +1016,8 @@ export async function startHack(
         endsAt.toISOString(),
         chance,
         missionId,
+        agentId,
+        heatScale,
       ],
     );
 
@@ -1201,6 +1246,24 @@ async function finishJob(
            WHERE id = $1`,
           [job.id, JSON.stringify(result)],
         );
+        if (job.agent_id) {
+          await client.query(
+            `UPDATE ai_agents
+             SET status = 'idle',
+                 stop_reason = 'disk_full',
+                 action = NULL,
+                 risk_band = NULL,
+                 duration_days = NULL,
+                 prepaid_cost = NULL,
+                 run_started_at = NULL,
+                 run_ends_at = NULL,
+                 pending_scam_target_kind = NULL,
+                 pending_scam_target_id = NULL,
+                 pending_scam_target_label = NULL
+             WHERE id = $1 AND status = 'active'`,
+            [job.agent_id],
+          );
+        }
         const { rows } = await client.query<HackJobRow>(
           `SELECT * FROM hack_jobs WHERE id = $1`,
           [job.id],
@@ -1209,6 +1272,16 @@ async function finishJob(
       }
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
+      if (job.agent_id && result.ok) {
+        await client.query(
+          `UPDATE ai_agents
+           SET pending_scam_target_kind = NULL,
+               pending_scam_target_id = NULL,
+               pending_scam_target_label = NULL
+           WHERE id = $1`,
+          [job.agent_id],
+        );
+      }
     }
   } else {
     const heat = await resolveHeatFailBump(client, {
@@ -1216,18 +1289,20 @@ async function finishJob(
       targetKind: job.target_kind,
       targetId: job.target_id,
     });
+    const scaledBump = heat.heatBump * (job.heat_scale ?? 1);
     const bump = await bumpTrackingOnFail(
       client,
       job.attacker_id,
       Number(player.tracking),
       player.tracking_updated_at,
-      heat.heatBump,
+      scaledBump,
     );
     if (bump.raided) {
       policeRaid = bump;
       result = {
         ok: false,
-        heatBump: bump.heatBump,
+        heatBump: scaledBump,
+        heatScale: job.heat_scale ?? 1,
         attackerLevel: heat.attackerLevel,
         targetLevel: heat.targetLevel,
         targetLevelSource: heat.targetLevelSource,
@@ -1237,10 +1312,28 @@ async function finishJob(
         confiscatedPackets: bump.confiscatedPackets,
         lockMs: bump.lockMs,
       };
+      // Police lock stops all active agents for this account.
+      await client.query(
+        `UPDATE ai_agents
+         SET status = 'idle',
+             stop_reason = 'police_lock',
+             action = NULL,
+             risk_band = NULL,
+             duration_days = NULL,
+             prepaid_cost = NULL,
+             run_started_at = NULL,
+             run_ends_at = NULL,
+             pending_scam_target_kind = NULL,
+             pending_scam_target_id = NULL,
+             pending_scam_target_label = NULL
+         WHERE account_id = $1 AND status = 'active'`,
+        [job.attacker_id],
+      );
     } else {
       result = {
         ok: false,
-        heatBump: bump.heatBump,
+        heatBump: scaledBump,
+        heatScale: job.heat_scale ?? 1,
         attackerLevel: heat.attackerLevel,
         targetLevel: heat.targetLevel,
         targetLevelSource: heat.targetLevelSource,
@@ -1351,7 +1444,7 @@ export async function forceCompleteJob(
   let finished: FinishJobOutcome | null = null;
   try {
     await client.query("BEGIN");
-    const job = await getRunningJob(client, accountId);
+    const job = await getRunningManualJob(client, accountId);
     if (!job) {
       throw Object.assign(new Error("No running hack"), { statusCode: 404 });
     }
@@ -1434,7 +1527,7 @@ export async function sellPacketToNpc(
 }
 
 /**
- * Memory-full gate for AI Agents (post-MVP). Wired so callers can refuse early.
+ * Memory-full gate for AI Agents. Prefer /api/ai-agents activate/buy.
  */
 export async function attemptStartAi(
   accountId: string,
@@ -1456,7 +1549,7 @@ export async function attemptStartAi(
     ok: true,
     deferred: true,
     message:
-      "Disk has free space. AI Agents + Crawler land in a later slice.",
+      "Disk has free space. Open AI Agents from Store to buy and activate bots.",
   };
 }
 

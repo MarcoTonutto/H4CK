@@ -55,29 +55,30 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 ## What’s in this slice
 
 1. **Monorepo** workspaces: `apps/web`, `apps/server`, `packages/shared`
-2. **Postgres** schema + migrations `001`–`016` + **Redis** client ready
+2. **Postgres** schema + migrations `001`–`017` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only — no UTC/timezone label
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
 6. **MoneyBank** — balance + ledger movements; **DEV** floor **1_000_000** when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
-7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK); **UserFaces** preinstalled; paid unlocks: **ServerHub** **500**, **GlobalNews23** **1000**, **Entrepeniour** **1_000_000**, **BigBlackMarket** **100000**
+7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK); **UserFaces** preinstalled; paid unlocks: **ServerHub** **500**, **GlobalNews23** **1000**, **AI Agents** **100000**, **BigBlackMarket** **500000**, **Entrepeniour** **1_000_000**
 8. **ServerHub** — Store unlock **500**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level, cost **2000** ×**2.3**). API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
-9. **Disk full** blocks Steal data / new Backup / buy data / Start AI
+9. **Disk full** blocks Steal data / new Backup / buy data / AI Agents steal runs
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
-11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets with **security-band pyramid** (more soft NPC/companies, fewer elite) + **23 nation state** targets (`state-<id>`, Sec `250×` temp power) + **player-founded companies** (listed with NPC companies; Sec `100+Σ` employee productivity live; scam hits company cash) · newbie shield (&lt;50 data / 30 play days) · no Disinformation
-12. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login); after `done`, **1 NPC daily job / UTC game day** (no peer matching, money reward only — fame on hold)
-13. **BigBlackMarket** — unlock **100000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
-14. **Police / heat** — fail heat is a **continuous gradient** by target (player ~**5–30%** vs data-level, company **20–50%** avg-employee proxy, state **50–100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
-15. **OS shell** status bar: `[game clock] … [fake wifi][heat battery]`; no game-name brand; wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23; home shows installed apps only
-16. **Entrepeniour** — Store unlock **1_000_000**; founding a company is **free**; pick nation + one of **20** bipolar sectors; productivity = **Σ** employee prod × nation affinity × **HQ 1.5**; income **per seat** then summed; seat mgmt **10_000**/day; headcount cap HQ **10** + **5**/extra seat; P2P hire/apply/leave (one company job per account); **no** salary floor (0 allowed); employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
-17. **GlobalNews23** — Store unlock **1000**; read-only geopolitics desk (23 nations, affinities, friends/rivals); no map / no disinformation (beta)
-18. This README
+11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets with **security-band pyramid** (more soft NPC/companies, fewer elite) + **23 nation state** targets (`state-<id>`, Sec `250×` temp power) + **player-founded companies** (listed with NPC companies; Sec `100+Σ` employee productivity live; scam hits company cash) · newbie shield (&lt;50 data / 30 play days) · no Disinformation · **1 manual job** at a time
+12. **AI Agents** — unlock **100000**; buy up to **10** bots (`10k × 10^(n-1)`, 10th = **10T**); prepaid runs **1–30** days (linear **24k→500k**); action steal|scam + risk easy|mid|hard; **1 job per active agent** in parallel with manual; random Sec-band targets else NPC; scam without intel → steal easy then scam; agent fail heat **×0.5**; stop on disk full / police / run end. **No crawler** yet
+13. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login); after `done`, **1 NPC daily job / UTC game day** (no peer matching, money reward only — fame on hold)
+14. **BigBlackMarket** — unlock **500000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
+15. **Police / heat** — fail heat is a **continuous gradient** by target (player ~**5–30%** vs data-level, company **20–50%** avg-employee proxy, state **50–100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
+16. **OS shell** status bar: `[game clock] … [fake wifi][heat battery]`; no game-name brand; wires UserFaces, Store, ServerHub, H4CK, AI Agents, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23; home shows installed apps only
+17. **Entrepeniour** — Store unlock **1_000_000**; founding a company is **free**; pick nation + one of **20** bipolar sectors; productivity = **Σ** employee prod × nation affinity × **HQ 1.5**; income **per seat** then summed; seat mgmt **10_000**/day; headcount cap HQ **10** + **5**/extra seat; P2P hire/apply/leave (one company job per account); **no** salary floor (0 allowed); employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
+18. **GlobalNews23** — Store unlock **1000**; read-only geopolitics desk (23 nations, affinities, friends/rivals); no map / no disinformation (beta)
+19. This README
 
 Next slices follow architecture §10 (hardening leftovers → …).
 
 ### Verify BigBlackMarket (manual)
 
-1. Fund wallet ≥ **100000**, install **BigBlackMarket** from Store (icon appears on home).
+1. Fund wallet ≥ **500000**, install **BigBlackMarket** from Store (icon appears on home).
 2. Own a data packet (Steal data in H4CK). Open BM → **Sell** → set free price → publish.
 3. Confirm packet still counts toward seller memory while listed; NPC sale refuses until cancel.
 4. Second account with BM + free memory → **Browse** → **Buy** → money moves; buyer gets `source=buy` packet; seller memory frees.
@@ -129,7 +130,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/bank` | Balance + recent ledger (DEV: auto floor top-up) |
 | `POST` | `/api/bank/dev/top-up` | DEV-only refill to floor; **404** in production |
 | `GET` | `/api/store` | Catalog + install state + money/memory |
-| `POST` | `/api/store/install` | `{ appId }` — free core or paid unlocks (ServerHub 500, GlobalNews23 1000, Entrepeniour 1M, BigBlackMarket 100000) |
+| `POST` | `/api/store/install` | `{ appId }` — free core or paid unlocks (ServerHub 500, GlobalNews23 1000, AI Agents 100000, BigBlackMarket 500000, Entrepeniour 1M) |
 | `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |
 | `POST` | `/api/serverhub/buy-server` | Disk (memory) L0→1 (first server 1000) |
 | `POST` | `/api/serverhub/upgrade` | `{ axis: memory\|power\|speed\|security }` |
@@ -139,8 +140,13 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `POST` | `/api/h4ck/start` | `{ hackType, targetId, targetKind, packetId? }` |
 | `POST` | `/api/h4ck/steal-data` | Compat helper → starts Steal data (memory gate) |
 | `POST` | `/api/h4ck/sell-npc` | `{ packetId }` — NPC buyer 200×qty |
-| `POST` | `/api/h4ck/start-ai` | Memory gate hook (AI Agents deferred) |
-| `POST` | `/api/h4ck/dev/force-complete` | Dev/smoke only |
+| `POST` | `/api/h4ck/start-ai` | Memory gate (prefer `/api/ai-agents`) |
+| `POST` | `/api/h4ck/dev/force-complete` | Dev/smoke only (manual job) |
+| `GET` | `/api/ai-agents` | Roster + active jobs + constants |
+| `GET` | `/api/ai-agents/quote` | `?durationDays=` prepaid run cost |
+| `POST` | `/api/ai-agents/buy` | Buy next agent slot |
+| `POST` | `/api/ai-agents/activate` | `{ agentId, action, riskBand, durationDays }` prepaid |
+| `POST` | `/api/ai-agents/stop` | `{ agentId }` idle early |
 | `GET` | `/api/market` | BigBlackMarket status + active listings + listable packets |
 | `POST` | `/api/market/list` | `{ packetId, price }` — create 7-day listing (data stays in seller memory) |
 | `POST` | `/api/market/cancel` | `{ listingId }` — cancel own active listing |

@@ -152,7 +152,7 @@ export async function getMarketStatus(
       memory,
       gameDayUtc: clock.gameDayUtc,
       listingTtlDays: MARKET_LISTING_TTL_DAYS,
-      note: "Install BigBlackMarket from Store (100000) to unlock P2P listings.",
+      note: "Install BigBlackMarket from Store (500000) to unlock P2P listings.",
     };
   }
 

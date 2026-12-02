@@ -34,6 +34,8 @@ function kindLabel(kind: string): string {
   if (kind === "company_invest") return "Company invest";
   if (kind === "company_seat_open") return "Company seat";
   if (kind === "company_salary") return "Company salary";
+  if (kind === "ai_agent_buy") return "AI agent buy";
+  if (kind === "ai_agent_run") return "AI agent run";
   if (kind === "dev_cheat") return "DEV top-up";
   return kind;
 }
