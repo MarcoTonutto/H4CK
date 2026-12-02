@@ -38,32 +38,34 @@ export const GLOBALNEWS23_ADS: FakeAd[] = [
     src: "/ads/globalnews23/megapill-banner.jpg",
   },
   {
-    id: "dr-disk",
-    brand: "Dr. Disk Cleaner 3000",
-    tagline: "YOUR PC IS SLOW!! FREE SCAN",
-    cta: "START NOW",
+    id: "mega-sale",
+    brand: "MEGA SALE",
+    tagline: "EVERYTHING MUST GO!!! 99% OFF TODAY ONLY",
+    cta: "SHOP NOW",
     kind: "popup",
-    src: "/ads/globalnews23/dr-disk-cleaner-popup.jpg",
+    src: "/ads/globalnews23/mega-sale-banner.png",
   },
   {
-    id: "hotsingles",
-    brand: "HotSinglesInYourArea",
-    tagline: "HOT SINGLES NEAR YOU!!!",
+    id: "adults-only",
+    brand: "Adults Only",
+    tagline: "18+ CONTENT — ENTER IF YOU DARE!!!",
     cta: "ENTER",
     kind: "popup",
-    src: "/ads/globalnews23/hotsingles-popup.jpg",
+    src: "/ads/globalnews23/adults-only-banner.png",
   },
   {
-    id: "freetoolbar",
-    brand: "FreeToolbar Download",
-    tagline: "INSTALL FREE TOOLBAR!! ONLY 47 TOOLBARS",
-    cta: "YES DOWNLOAD",
+    id: "pillow-wars",
+    brand: "Pillow Wars",
+    tagline: "PILLOW FIGHT CHAMPIONSHIP — FREE DOWNLOAD",
+    cta: "PLAY FREE",
     kind: "popup",
-    src: "/ads/globalnews23/freetoolbar-popup.jpg",
+    src: "/ads/globalnews23/pillow-wars-banner.png",
   },
 ];
 
 export const BANNER_ADS = GLOBALNEWS23_ADS.filter((a) => a.kind === "banner");
+
+/** Sequential modal chain — closing one immediately opens the next. */
 export const POPUP_ADS = GLOBALNEWS23_ADS.filter((a) => a.kind === "popup");
 
 /** Insert a banner after every N headlines (cosmetic interleave). */

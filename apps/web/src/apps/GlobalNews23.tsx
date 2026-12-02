@@ -36,17 +36,13 @@ function FakeBanner({ ad }: { ad: FakeAd }) {
   );
 }
 
-function FakePopupStack({
-  open,
+function FakePopupModal({
   ad,
   onClose,
 }: {
-  open: boolean;
-  ad: FakeAd | null;
+  ad: FakeAd;
   onClose: () => void;
 }) {
-  if (!open || !ad) return null;
-
   return (
     <div className={styles.adPopupLayer} role="presentation">
       <div
@@ -106,9 +102,9 @@ export function GlobalNews23App({ onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"headlines" | "nations">("headlines");
-  const [popupIndex, setPopupIndex] = useState(0);
-  const [popupOpen, setPopupOpen] = useState(false);
-  const [popupsDismissed, setPopupsDismissed] = useState(0);
+  /** Index into POPUP_ADS; equals length when the chain is finished. */
+  const [modalStep, setModalStep] = useState(0);
+  const [chainArmed, setChainArmed] = useState(false);
 
   const reload = useCallback(async () => {
     const status = await fetchGlobalNews23();
@@ -132,19 +128,13 @@ export function GlobalNews23App({ onClose }: Props) {
     };
   }, [reload]);
 
-  // Mid-2000s vibe: first popup after a short delay, then another after close.
+  // Arm the sequential modal chain shortly after the desk is ready.
   useEffect(() => {
     if (!data?.installed || POPUP_ADS.length === 0) return;
-    if (popupsDismissed >= POPUP_ADS.length) return;
-    if (popupOpen) return;
-
-    const delay = popupsDismissed === 0 ? 1800 : 2200;
-    const t = window.setTimeout(() => {
-      setPopupIndex(popupsDismissed % POPUP_ADS.length);
-      setPopupOpen(true);
-    }, delay);
+    if (chainArmed || modalStep >= POPUP_ADS.length) return;
+    const t = window.setTimeout(() => setChainArmed(true), 900);
     return () => window.clearTimeout(t);
-  }, [data?.installed, popupsDismissed, popupOpen]);
+  }, [data?.installed, chainArmed, modalStep]);
 
   const phase = resolveLoadPhase({
     loading,
@@ -158,13 +148,21 @@ export function GlobalNews23App({ onClose }: Props) {
     return interleaveBanners(data.headlines.slice(0, 40), BANNER_ADS);
   }, [data]);
 
-  const activePopup = POPUP_ADS[popupIndex] ?? null;
+  const chainActive =
+    Boolean(data?.installed) &&
+    chainArmed &&
+    modalStep < POPUP_ADS.length;
+  const activePopup = chainActive ? (POPUP_ADS[modalStep] ?? null) : null;
+  /** Modal UI only on Headlines; Nations stays usable while the chain is open. */
+  const showModal = chainActive && tab === "headlines" && activePopup !== null;
+  const headlinesBlocked = chainActive;
+
   const topBanner = BANNER_ADS[0];
   const nationsBanner = BANNER_ADS[1] ?? BANNER_ADS[0];
 
-  const closePopup = () => {
-    setPopupOpen(false);
-    setPopupsDismissed((n) => n + 1);
+  const advanceModalChain = () => {
+    // Closing one immediately opens the next (no delay between steps).
+    setModalStep((step) => Math.min(step + 1, POPUP_ADS.length));
   };
 
   return (
@@ -206,104 +204,119 @@ export function GlobalNews23App({ onClose }: Props) {
         </button>
       </div>
 
-      <main className={styles.main}>
-        {phase === "loading" || phase === "idle" ? (
-          <LoadingBlock label="Loading wire desk…" size={18} />
-        ) : null}
+      <div className={styles.body}>
+        <main
+          className={styles.main}
+          aria-hidden={showModal ? true : undefined}
+        >
+          {phase === "loading" || phase === "idle" ? (
+            <LoadingBlock label="Loading wire desk…" size={18} />
+          ) : null}
 
-        {error ? <p className={styles.error}>{error}</p> : null}
+          {error ? <p className={styles.error}>{error}</p> : null}
 
-        {data && !data.installed ? (
-          <p className={styles.note}>
-            Install GlobalNews23 from the Store to open the geopolitics desk.
-          </p>
-        ) : null}
+          {data && !data.installed ? (
+            <p className={styles.note}>
+              Install GlobalNews23 from the Store to open the geopolitics desk.
+            </p>
+          ) : null}
 
-        {data?.installed && tab === "headlines" ? (
-          <section className={styles.feed} aria-label="Headlines">
-            {topBanner ? <FakeBanner ad={topBanner} /> : null}
-            {feedRows.map((row, i) =>
-              row.type === "ad" ? (
-                <FakeBanner key={`ad-${row.ad.id}-${i}`} ad={row.ad} />
-              ) : (
-                <article
-                  key={row.item.id}
-                  className={styles.card}
-                  data-kind={row.item.kind}
-                >
-                  <p className={styles.kind}>{row.item.kind}</p>
-                  <h2>{row.item.title}</h2>
-                  <p>{row.item.body}</p>
-                </article>
-              ),
-            )}
-            <p className={styles.note}>{data.note}</p>
-          </section>
-        ) : null}
+          {data?.installed && tab === "headlines" ? (
+            <section
+              className={
+                headlinesBlocked
+                  ? `${styles.feed} ${styles.feedBlocked}`
+                  : styles.feed
+              }
+              aria-label="Headlines"
+              inert={headlinesBlocked ? true : undefined}
+            >
+              {topBanner ? <FakeBanner ad={topBanner} /> : null}
+              {feedRows.map((row, i) =>
+                row.type === "ad" ? (
+                  <FakeBanner key={`ad-${row.ad.id}-${i}`} ad={row.ad} />
+                ) : (
+                  <article
+                    key={row.item.id}
+                    className={styles.card}
+                    data-kind={row.item.kind}
+                  >
+                    <p className={styles.kind}>{row.item.kind}</p>
+                    <h2>{row.item.title}</h2>
+                    <p>{row.item.body}</p>
+                  </article>
+                ),
+              )}
+              <p className={styles.note}>{data.note}</p>
+            </section>
+          ) : null}
 
-        {data?.installed && tab === "nations" ? (
-          <section className={styles.nations} aria-label="Nations">
-            {nationsBanner ? <FakeBanner ad={nationsBanner} /> : null}
-            {data.nations.map((n, i) => (
-              <div key={n.id} className={styles.nationBlock}>
-                <article className={styles.nation}>
-                  <header>
-                    <h2>{n.name}</h2>
-                    <p>
-                      {n.bloc} · {n.size} · hack {n.hackDifficulty}
+          {data?.installed && tab === "nations" ? (
+            <section className={styles.nations} aria-label="Nations">
+              {nationsBanner ? <FakeBanner ad={nationsBanner} /> : null}
+              {data.nations.map((n, i) => (
+                <div key={n.id} className={styles.nationBlock}>
+                  <article className={styles.nation}>
+                    <header>
+                      <h2>{n.name}</h2>
+                      <p>
+                        {n.bloc} · {n.size} · hack {n.hackDifficulty}
+                      </p>
+                    </header>
+                    <p className={styles.axes}>
+                      {n.axes.economy} · {n.axes.power} · {n.axes.foreign}
                     </p>
-                  </header>
-                  <p className={styles.axes}>
-                    {n.axes.economy} · {n.axes.power} · {n.axes.foreign}
-                  </p>
-                  <div className={styles.cols}>
-                    <div>
-                      <p className={styles.colTitle}>Top sectors</p>
-                      <ol>
-                        {n.topSectors.map((s) => (
-                          <li key={s.sectorId}>
-                            {s.name}{" "}
-                            <span>{(s.affinity * 100).toFixed(0)}%</span>
-                          </li>
-                        ))}
-                      </ol>
+                    <div className={styles.cols}>
+                      <div>
+                        <p className={styles.colTitle}>Top sectors</p>
+                        <ol>
+                          {n.topSectors.map((s) => (
+                            <li key={s.sectorId}>
+                              {s.name}{" "}
+                              <span>{(s.affinity * 100).toFixed(0)}%</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                      <div>
+                        <p className={styles.colTitle}>Friends</p>
+                        <ul>
+                          {n.friends.length === 0 ? (
+                            <li className={styles.muted}>None listed</li>
+                          ) : (
+                            n.friends.map((f) => <li key={f.id}>{f.name}</li>)
+                          )}
+                        </ul>
+                      </div>
+                      <div>
+                        <p className={styles.colTitle}>Rivals</p>
+                        <ul>
+                          {n.rivals.length === 0 ? (
+                            <li className={styles.muted}>None listed</li>
+                          ) : (
+                            n.rivals.map((r) => <li key={r.id}>{r.name}</li>)
+                          )}
+                        </ul>
+                      </div>
                     </div>
-                    <div>
-                      <p className={styles.colTitle}>Friends</p>
-                      <ul>
-                        {n.friends.length === 0 ? (
-                          <li className={styles.muted}>None listed</li>
-                        ) : (
-                          n.friends.map((f) => <li key={f.id}>{f.name}</li>)
-                        )}
-                      </ul>
-                    </div>
-                    <div>
-                      <p className={styles.colTitle}>Rivals</p>
-                      <ul>
-                        {n.rivals.length === 0 ? (
-                          <li className={styles.muted}>None listed</li>
-                        ) : (
-                          n.rivals.map((r) => <li key={r.id}>{r.name}</li>)
-                        )}
-                      </ul>
-                    </div>
-                  </div>
-                </article>
-                {(i + 1) % 4 === 0
-                  ? (() => {
-                      const mid = BANNER_ADS[(i + 2) % BANNER_ADS.length];
-                      return mid ? <FakeBanner ad={mid} /> : null;
-                    })()
-                  : null}
-              </div>
-            ))}
-            <p className={styles.note}>{data.note}</p>
-          </section>
-        ) : null}
-      </main>
+                  </article>
+                  {(i + 1) % 4 === 0
+                    ? (() => {
+                        const mid = BANNER_ADS[(i + 2) % BANNER_ADS.length];
+                        return mid ? <FakeBanner ad={mid} /> : null;
+                      })()
+                    : null}
+                </div>
+              ))}
+              <p className={styles.note}>{data.note}</p>
+            </section>
+          ) : null}
+        </main>
 
-      <FakePopupStack open={popupOpen} ad={activePopup} onClose={closePopup} />
+        {showModal && activePopup ? (
+          <FakePopupModal ad={activePopup} onClose={advanceModalChain} />
+        ) : null}
+      </div>
     </div>
   );
 }
