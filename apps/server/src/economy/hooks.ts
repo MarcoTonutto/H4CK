@@ -32,7 +32,7 @@ export async function attemptStealData(
       ok: true,
       deferred: true,
       message:
-        "Memory has free space. Install H4CK from Store to start Steal data.",
+        "Disk has free space. Install H4CK from Store to start Steal data.",
     };
   }
 

@@ -267,7 +267,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
           <>
             <p className={styles.note}>{data.note}</p>
             <p className={styles.meta}>
-              Wallet {formatMoney(data.money)} · Memory {data.memory.used}/
+              Wallet {formatMoney(data.money)} · Disk {data.memory.used}/
               {data.memory.cap}
               {data.memory.full ? " · FULL (buy blocked)" : ""} · Listings{" "}
               {data.listings.length} · TTL {data.listingTtlDays}d

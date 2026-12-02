@@ -1,6 +1,7 @@
 import {
   BACKUP_COST,
   FIRST_SERVER_COST,
+  SERVER_AXIS_LABELS,
   approxHackHours,
   axisUpgradeCost,
   memoryCapForLevel,
@@ -78,7 +79,7 @@ function buildAxisTracks(
   }> = [
     {
       id: "memory",
-      label: "Memory",
+      label: SERVER_AXIS_LABELS.memory,
       level: levels.memoryLevel,
       value: stats.memoryCap,
       nextCost: memoryNext,
@@ -86,23 +87,23 @@ function buildAxisTracks(
     },
     {
       id: "power",
-      label: "Power",
+      label: SERVER_AXIS_LABELS.power,
       level: levels.powerLevel,
       value: stats.power,
       nextCost: powerNext,
-      blurb: "Raises Steal/Scam success vs target security.",
+      blurb: "Raises Steal/Scam success vs target Firewall.",
     },
     {
       id: "speed",
-      label: "Speed",
+      label: SERVER_AXIS_LABELS.speed,
       level: levels.speedLevel,
       value: stats.speed,
       nextCost: speedNext,
-      blurb: "Shortens hack timers (120×Sec/V).",
+      blurb: "Shortens hack timers (120×Sec/Bandwidth).",
     },
     {
       id: "security",
-      label: "Security",
+      label: SERVER_AXIS_LABELS.security,
       level: levels.securityLevel,
       value: stats.security,
       nextCost: securityNext,
@@ -228,7 +229,9 @@ export async function upgradeServerAxis(
 
     if (axis !== "memory" && !row.has_server) {
       throw Object.assign(
-        new Error("Buy a server (Memory) before upgrading Power/Speed/Security"),
+        new Error(
+          "Buy a server (Disk) before upgrading CPU / Bandwidth / Firewall",
+        ),
         { statusCode: 400, code: "SERVER_REQUIRED" },
       );
     }

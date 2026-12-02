@@ -61,8 +61,8 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
 6. **MoneyBank** — balance + ledger movements; **DEV** floor **1_000_000** when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
 7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK, ServerHub); **UserFaces** preinstalled; **BigBlackMarket** paid gate **100000**
-8. **ServerHub** — **4 axes**: Memory (cap ×10 / cost ×11; first server **1000** → cap **1000**), Power / Speed / Security (base **10** ×**1.2**/level, cost **2000** ×**2.3**). No server → stats **1**, cap **100**. **Backup** **10000**
-9. **Memory full** blocks Steal data / new Backup / buy data / Start AI
+8. **ServerHub** — **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level, cost **2000** ×**2.3**). API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
+9. **Disk full** blocks Steal data / new Backup / buy data / Start AI
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
 11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets with **security-band pyramid** (more soft NPC/companies, fewer elite) · newbie shield (&lt;50 data / 30 play days) · no Disinformation
 12. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login)
@@ -129,7 +129,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/store` | Catalog + install state + money/memory |
 | `POST` | `/api/store/install` | `{ appId }` — free core or BigBlackMarket 100000 |
 | `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |
-| `POST` | `/api/serverhub/buy-server` | Memory L0→1 (first server 1000) |
+| `POST` | `/api/serverhub/buy-server` | Disk (memory) L0→1 (first server 1000) |
 | `POST` | `/api/serverhub/upgrade` | `{ axis: memory\|power\|speed\|security }` |
 | `POST` | `/api/serverhub/backup` | Snapshot 10000; blocked if memory full |
 | `GET` | `/api/memory` | Cap / used / full + blocked actions |

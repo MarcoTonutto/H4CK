@@ -65,7 +65,7 @@ export function assertMemoryNotFull(
     startAi: "Start AI",
   } as const;
   throw Object.assign(
-    new Error(`Memory full — ${labels[action]} blocked until you free space`),
+    new Error(`Disk full — ${labels[action]} blocked until you free space`),
     { statusCode: 409, code: "MEMORY_FULL", action },
   );
 }

@@ -10,6 +10,7 @@ import {
   MEMORY_CAP_FIRST_SERVER,
   MEMORY_CAP_NO_SERVER,
   MEMORY_COST_MULT,
+  SERVER_AXIS_LABELS,
   axisStat,
   axisUpgradeCost,
   hackSuccessChance,
@@ -165,6 +166,17 @@ async function main() {
     hubBefore.axes.find((a) => a.id === "power")?.nextCost == null,
     "power locked until server",
   );
+  // EN UI labels (API ids unchanged)
+  for (const axis of hubBefore.axes) {
+    assert(
+      axis.label === SERVER_AXIS_LABELS[axis.id],
+      `${axis.id} label ${axis.label}`,
+    );
+  }
+  assert(SERVER_AXIS_LABELS.memory === "Disk", "Disk label");
+  assert(SERVER_AXIS_LABELS.power === "CPU", "CPU label");
+  assert(SERVER_AXIS_LABELS.speed === "Bandwidth", "Bandwidth label");
+  assert(SERVER_AXIS_LABELS.security === "Firewall", "Firewall label");
 
   const bought = await upgradeServerAxis(accountId, "memory");
   assert(bought.paid === FIRST_SERVER_COST, "server cost 1000");

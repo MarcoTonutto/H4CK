@@ -444,7 +444,7 @@ export function H4CKApp({ onClose }: Props) {
 
             {data.memory.full ? (
               <p className={styles.note}>
-                Memory full — Steal data, new Backup, buy data, and Start AI are
+                Disk full — Steal data, new Backup, buy data, and Start AI are
                 blocked until you free space (sell or delete packets).
               </p>
             ) : null}

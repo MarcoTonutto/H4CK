@@ -690,7 +690,7 @@ async function applyStealSuccess(
   if (free < 1) {
     return {
       ok: false,
-      reason: "Memory filled before completion — no data copied",
+      reason: "Disk filled before completion — no data copied",
       qty: 0,
     };
   }
@@ -1104,7 +1104,7 @@ export async function attemptStartAi(
     ok: true,
     deferred: true,
     message:
-      "Memory has free space. AI Agents + Crawler land in a later slice.",
+      "Disk has free space. AI Agents + Crawler land in a later slice.",
   };
 }
 

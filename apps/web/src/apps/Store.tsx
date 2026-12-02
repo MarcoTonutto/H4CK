@@ -667,7 +667,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
 
         {data ? (
           <p className={styles.memory}>
-            Memory {data.memory.used}/{data.memory.cap}
+            Disk {data.memory.used}/{data.memory.cap}
             {data.memory.full ? " — full (Steal / Backup / buy blocked)" : ""}
           </p>
         ) : null}
