@@ -86,7 +86,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
 
       <div className={styles.banner}>
         <strong>NATIONAL EMPLOYMENT PORTAL</strong>
-        <span> — Public Employment Service (beta since 2004)</span>
+        <span> - Public Employment Service (beta since 2004)</span>
       </div>
 
       <div className={styles.marquee}>
@@ -95,7 +95,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
       </div>
 
       <main className={styles.main}>
-        <h1 className={styles.h1}>WorkWorkWork — Job listings</h1>
+        <h1 className={styles.h1}>WorkWorkWork - Job listings</h1>
         <p className={styles.blurb}>
           One active job only. Full salary is credited automatically when you
           sign in each UTC day. If you miss a day, you receive{" "}
@@ -112,7 +112,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
             <div className={styles.current}>
               <p className={styles.currentTitle}>Current employment</p>
               <p>
-                <b>{data.employment.activeJob.name}</b> —{" "}
+                <b>{data.employment.activeJob.name}</b> -{" "}
                 {data.employment.activeJob.dailySalary} / day
               </p>
               <p className={styles.meta}>
@@ -137,7 +137,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
             </div>
           ) : (
             <p className={styles.unemployed}>
-              Status: <b>UNEMPLOYED</b> — select a vacancy below.
+              Status: <b>UNEMPLOYED</b>. Select a vacancy below.
             </p>
           )
         ) : null}

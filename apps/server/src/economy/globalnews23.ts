@@ -61,7 +61,7 @@ function buildHeadlines(): GlobalNewsHeadline[] {
       id: `affinity-${n.id}`,
       kind: "affinity",
       title: `${n.name} leans ${top.name}`,
-      body: `Sector affinity ${(top.affinity * 100).toFixed(0)}% — economy axis “${n.axes.economy}”, power “${n.axes.power}”.`,
+      body: `Sector affinity ${(top.affinity * 100).toFixed(0)}%. Economy axis “${n.axes.economy}”, power “${n.axes.power}”.`,
       nationIds: [n.id],
     });
   }
@@ -92,7 +92,7 @@ function buildHeadlines(): GlobalNewsHeadline[] {
         id: `rival-${key}`,
         kind: "rivalry",
         title: `${n.name} vs ${WORLD_NATIONS[rid].name}`,
-        body: `Cold copy only — rivalry flagged in the seed graph. No ops desk.`,
+        body: `Cold copy only. Rivalry flagged in the seed graph. No ops desk.`,
         nationIds: [n.id, rid],
       });
     }

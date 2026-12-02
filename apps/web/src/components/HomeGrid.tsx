@@ -32,7 +32,7 @@ export function HomeGrid({
               onOpen={onOpenApp}
               disabled={disabled}
               disabledReason={
-                disabled ? "Police lock — only chat works" : undefined
+                disabled ? "Police lock - only chat works" : undefined
               }
             />
           );

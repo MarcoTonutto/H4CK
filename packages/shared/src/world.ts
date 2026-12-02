@@ -1,5 +1,6 @@
 /**
- * Seed geopolitics — 23 states from docs/stati-mondo.md (exact names).
+ * Seed geopolitics - 23 states from docs/stati-mondo.md.
+ * Nation ids/slugs stay stable; display names and blocs are English UI labels.
  * Nation sector affinity is derived from economy lean + preferred industries.
  */
 
@@ -42,13 +43,13 @@ export type HackDifficulty = "easy" | "medium" | "hard";
 
 /**
  * Economy lean on −1…+1 (left → right).
- * Derived from stati-mondo inclinazione economia — no invented poles.
+ * Derived from stati-mondo inclinazione economia - no invented poles.
  */
 export type EconomyLean = -1 | -0.5 | 0 | 0.5 | 1;
 
 export interface WorldNation {
   id: WorldNationId;
-  /** Exact seed name from stati-mondo.md */
+  /** English display name (ids/slugs stay stable) */
   name: string;
   size: NationSize;
   hackDifficulty: HackDifficulty;
@@ -80,7 +81,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "authoritarian",
       foreign: "isolationist",
     },
-    bloc: "Asse Goro–Tuscaria",
+    bloc: "Goro-Tuscaria Axis",
     preferredSectors: ["fossil_energy", "defense", "mining", "automotive"],
     friends: ["goro", "tuscaria", "braka", "weren", "homiria_nord"],
     rivals: ["domoria", "berendir"],
@@ -96,7 +97,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "authoritarian",
       foreign: "isolationist",
     },
-    bloc: "Asse Goro–Tuscaria",
+    bloc: "Goro-Tuscaria Axis",
     preferredSectors: ["defense", "mining", "automotive"],
     friends: ["golia", "homiria_nord", "porran", "tuscaria"],
     rivals: ["homiria_sud"],
@@ -112,14 +113,14 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "isolationist",
     },
-    bloc: "Cerchio Parateno",
+    bloc: "Paraten Circle",
     preferredSectors: ["software", "telecom", "recycling", "media"],
     friends: ["parateni", "malla", "amaran", "lasty"],
     rivals: [],
   },
   goro: {
     id: "goro",
-    name: "Unione degli stati del Goro",
+    name: "Union of the States of Goro",
     size: "large",
     hackDifficulty: "hard",
     economyLean: 1,
@@ -128,14 +129,14 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "authoritarian",
       foreign: "internationalist",
     },
-    bloc: "Asse Goro–Tuscaria",
+    bloc: "Goro-Tuscaria Axis",
     preferredSectors: ["fossil_energy", "defense", "mining", "automotive"],
     friends: ["tuscaria", "golia", "homiria_nord", "weren", "braka"],
     rivals: ["berendir"],
   },
   tuscaria: {
     id: "tuscaria",
-    name: "Alleanza del Tuscaria",
+    name: "Alliance of Tuscaria",
     size: "large",
     hackDifficulty: "hard",
     economyLean: 1,
@@ -144,14 +145,14 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "semi-authoritarian",
       foreign: "internationalist",
     },
-    bloc: "Asse Goro–Tuscaria",
+    bloc: "Goro-Tuscaria Axis",
     preferredSectors: ["mining", "defense", "automotive", "fossil_energy"],
     friends: ["goro", "golia", "braka", "porran"],
     rivals: ["samassa", "unidas"],
   },
   homiria_nord: {
     id: "homiria_nord",
-    name: "Homiria del nord",
+    name: "Northern Homiria",
     size: "large",
     hackDifficulty: "hard",
     economyLean: 1,
@@ -160,14 +161,14 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "authoritarian",
       foreign: "isolationist",
     },
-    bloc: "Asse Goro–Tuscaria",
+    bloc: "Goro-Tuscaria Axis",
     preferredSectors: ["mining", "fossil_energy", "defense", "automotive"],
     friends: ["goro", "golia", "braka", "zaniry"],
     rivals: ["homiria_sud", "berendir"],
   },
   homiria_sud: {
     id: "homiria_sud",
-    name: "Homiria del sud",
+    name: "Southern Homiria",
     size: "medium",
     hackDifficulty: "medium",
     economyLean: -0.5,
@@ -176,7 +177,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Patto di Berendir (orbit)",
+    bloc: "Berendir Pact (orbit)",
     preferredSectors: [
       "logistics",
       "media",
@@ -197,7 +198,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Cerchio Parateno",
+    bloc: "Paraten Circle",
     preferredSectors: [
       "pharma_generics",
       "renewable_energy",
@@ -218,7 +219,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Patto di Berendir (orbit)",
+    bloc: "Berendir Pact (orbit)",
     preferredSectors: [
       "renewable_energy",
       "pharma_generics",
@@ -246,7 +247,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
   },
   malla: {
     id: "malla",
-    name: "Regno del Malla",
+    name: "Kingdom of Malla",
     size: "medium",
     hackDifficulty: "medium",
     economyLean: 0,
@@ -255,7 +256,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "semi-liberal",
       foreign: "internationalist",
     },
-    bloc: "Cerchio Parateno",
+    bloc: "Paraten Circle",
     preferredSectors: [
       "real_estate",
       "media",
@@ -267,7 +268,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
   },
   parateni: {
     id: "parateni",
-    name: "Unione dei regni Parateni",
+    name: "Union of the Parateni Kingdoms",
     size: "large",
     hackDifficulty: "hard",
     economyLean: -0.5,
@@ -276,7 +277,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Cerchio Parateno",
+    bloc: "Paraten Circle",
     preferredSectors: [
       "agribusiness",
       "renewable_energy",
@@ -288,7 +289,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
   },
   berendir: {
     id: "berendir",
-    name: "Stati uniti del Berendir",
+    name: "United States of Berendir",
     size: "large",
     hackDifficulty: "hard",
     economyLean: 0.5,
@@ -297,7 +298,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Patto di Berendir",
+    bloc: "Berendir Pact",
     preferredSectors: ["software", "banking", "media", "telecom"],
     friends: ["unidas", "samassa", "lowe", "amyriad", "homiria_sud"],
     rivals: ["goro", "tuscaria"],
@@ -313,7 +314,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Patto di Berendir",
+    bloc: "Berendir Pact",
     preferredSectors: ["logistics", "insurance", "banking", "telecom"],
     friends: ["berendir", "unidas", "boloenta"],
     rivals: ["weren"],
@@ -329,7 +330,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Patto di Berendir",
+    bloc: "Berendir Pact",
     preferredSectors: [
       "real_estate",
       "media",
@@ -371,7 +372,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Swing (Patto ↔ Cerchio)",
+    bloc: "Swing (Pact / Circle)",
     preferredSectors: ["banking", "logistics", "insurance", "telecom"],
     friends: ["samassa", "domoria"],
     rivals: ["unidas"],
@@ -387,7 +388,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "soft-authoritarian",
       foreign: "internationalist",
     },
-    bloc: "Asse Goro–Tuscaria",
+    bloc: "Goro-Tuscaria Axis",
     preferredSectors: ["fossil_energy", "mining", "insurance", "automotive"],
     friends: ["goro", "golia", "boloenta", "homiria_nord"],
     rivals: ["samassa", "lowe"],
@@ -440,7 +441,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "internationalist",
     },
-    bloc: "Patto di Berendir (orbit)",
+    bloc: "Berendir Pact (orbit)",
     preferredSectors: [
       "media",
       "software",
@@ -461,7 +462,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "liberal",
       foreign: "isolationist",
     },
-    bloc: "Cerchio Parateno",
+    bloc: "Paraten Circle",
     preferredSectors: [
       "food_processing",
       "agribusiness",
@@ -482,7 +483,7 @@ export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
       power: "authoritarian",
       foreign: "isolationist",
     },
-    bloc: "Asse Goro–Tuscaria",
+    bloc: "Goro-Tuscaria Axis",
     preferredSectors: ["mining", "defense", "tobacco", "automotive"],
     friends: ["tuscaria", "braka"],
     rivals: ["homiria_sud", "amaran"],

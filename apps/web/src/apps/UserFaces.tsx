@@ -542,7 +542,7 @@ export function UserFacesApp({
         reason: reportReason,
         note: reportNote,
       });
-      setFlash("Report submitted — thanks");
+      setFlash("Report submitted. Thanks");
       setReportNote("");
       setShowReport(false);
       setThreadMenuOpen(false);
@@ -756,7 +756,7 @@ export function UserFacesApp({
             </div>
             <h2 className={styles.claimTitle}>Pick your nick</h2>
             <p className={styles.claimCopy}>
-              Unique on UserFaces. Letters, numbers, underscore — 3 to 24 chars.
+              Unique on UserFaces. Letters, numbers, underscore. 3 to 24 chars.
               No feed posts in this alpha.
             </p>
             <form className={styles.form} onSubmit={(e) => void onSaveProfile(e)}>
@@ -807,7 +807,7 @@ export function UserFacesApp({
                 </div>
                 <h3 className={styles.feedTitle}>Posts coming soon</h3>
                 <p className={styles.feedCopy}>
-                  Alpha is profiles &amp; DMs. The feed lands later — tap search
+                  Alpha is profiles &amp; DMs. The feed lands later. Tap search
                   or messages above.
                 </p>
                 <div className={styles.feedHints}>
@@ -1127,7 +1127,7 @@ export function UserFacesApp({
                   />
                 ) : null}
                 {threadPhase === "empty" ? (
-                  <p className={styles.empty}>No messages yet — say hi.</p>
+                  <p className={styles.empty}>No messages yet. Say hi.</p>
                 ) : null}
                 {threadPhase === "ready"
                   ? messages.map((m) => {

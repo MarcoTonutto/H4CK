@@ -26,7 +26,7 @@ interface TrackingRow {
 
 function policeLockError(): Error {
   return Object.assign(
-    new Error("Police lock active — only UserFaces chat works"),
+    new Error("Police lock active. Only UserFaces chat works"),
     { statusCode: 403, code: "POLICE_LOCK" },
   );
 }

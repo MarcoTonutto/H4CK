@@ -45,7 +45,7 @@ async function requireMarketInstalled(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "bigblackmarket");
   if (!installed) {
     throw Object.assign(
-      new Error("BigBlackMarket is not installed — buy it from Store"),
+      new Error("BigBlackMarket is not installed. Buy it from Store"),
       { statusCode: 403, code: "MARKET_NOT_INSTALLED" },
     );
   }
@@ -384,7 +384,7 @@ export async function buyMarketListing(
     if (free < qty) {
       throw Object.assign(
         new Error(
-          `Not enough memory — need ${qty} free, have ${free}`,
+          `Not enough memory. Need ${qty} free, have ${free}`,
         ),
         { statusCode: 409, code: "MEMORY_FULL", action: "buyData" },
       );

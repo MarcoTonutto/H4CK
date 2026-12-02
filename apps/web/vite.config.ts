@@ -41,7 +41,7 @@ export default defineConfig({
       manifest: {
         name: "Future Hackers",
         short_name: "H4CK",
-        description: "Future Hackers — shared MMO OS",
+        description: "Future Hackers - shared MMO OS",
         theme_color: "#0b1220",
         background_color: "#0b1220",
         display: "standalone",

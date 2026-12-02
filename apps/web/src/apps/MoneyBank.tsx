@@ -173,7 +173,7 @@ export function MoneyBankApp({ onClose }: Props) {
           ) : (
             <>
               <p className={styles.balance}>
-                {data ? formatMoney(data.money) : "—"}
+                {data ? formatMoney(data.money) : "-"}
               </p>
               <p className={styles.day}>
                 Game day (UTC): {data?.gameDayUtc ?? "…"}
@@ -188,7 +188,7 @@ export function MoneyBankApp({ onClose }: Props) {
           <section className={styles.devPanel} aria-label="Developer cheats">
             <p className={styles.devBadge}>DEV</p>
             <p className={styles.devCopy}>
-              Cheats on — wallet floors at{" "}
+              Cheats on. Wallet floors at{" "}
               {formatMoney(data.devMoneyFloor ?? 0)} when you open MoneyBank.
               Production builds never enable this.
             </p>

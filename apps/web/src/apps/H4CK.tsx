@@ -42,7 +42,7 @@ function formatDurationMs(ms: number): string {
 
 function formatRemaining(endsAt: string, nowMs = Date.now()): string {
   const end = new Date(endsAt).getTime();
-  if (!Number.isFinite(end)) return "—";
+  if (!Number.isFinite(end)) return "-";
   const left = end - nowMs;
   if (left <= 0) return "0m";
   return formatDurationMs(left);
@@ -204,12 +204,12 @@ export function H4CKApp({ onClose }: Props) {
         </div>
         <div className={styles.meters}>
           <span>
-            MEM {data ? `${data.memory.used}/${data.memory.cap}` : "—"} ({memPct}
+            MEM {data ? `${data.memory.used}/${data.memory.cap}` : "-"} ({memPct}
             %)
           </span>
           <div className={styles.heatMeter} aria-label="Heat tracking">
             <span>
-              HEAT {data ? `${Math.round(data.tracking * 100)}%` : "—"}
+              HEAT {data ? `${Math.round(data.tracking * 100)}%` : "-"}
             </span>
             <span className={styles.heatTrack} aria-hidden="true">
               <span
@@ -226,7 +226,7 @@ export function H4CKApp({ onClose }: Props) {
       {data?.policeLockUntil &&
       new Date(data.policeLockUntil).getTime() > Date.now() ? (
         <p className={styles.lockBanner} role="status">
-          Police lock until {new Date(data.policeLockUntil).toISOString()} —
+          Police lock until {new Date(data.policeLockUntil).toISOString()}.
           tools offline; chat still works.
         </p>
       ) : null}
@@ -255,7 +255,7 @@ export function H4CKApp({ onClose }: Props) {
             {data.devCheats ? (
               <div className={styles.devRow} aria-label="Developer cheats">
                 <p className={styles.devHint}>
-                  DEV — force outcome now (fail heat by target: player{" "}
+                  DEV - force outcome now (fail heat by target: player{" "}
                   {Math.round(data.constants.heatFailRanges.player.min * 100)}–
                   {Math.round(data.constants.heatFailRanges.player.max * 100)}
                   %, company{" "}
@@ -421,10 +421,10 @@ export function H4CKApp({ onClose }: Props) {
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
                   })()}
-                  Server-authoritative — continues if you close the app.
+                  Server-authoritative. Continues if you close the app.
                   {data.gamberoMissionTargetId
                     ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
-                    : " Free targeting — Gambero missions arrive via UserFaces chat."}
+                    : " Free targeting. Gambero missions arrive via UserFaces chat."}
                 </p>
                 <button
                   type="button"
@@ -444,7 +444,7 @@ export function H4CKApp({ onClose }: Props) {
 
             {data.memory.full ? (
               <p className={styles.note}>
-                Disk full — Steal data, new Backup, buy data, and Start AI are
+                Disk full. Steal data, new Backup, buy data, and Start AI are
                 blocked until you free space (sell or delete packets).
               </p>
             ) : null}
@@ -493,7 +493,7 @@ export function H4CKApp({ onClose }: Props) {
         </section>
 
         <p className={styles.note}>
-          Play day {data?.playDays ?? "—"} /{" "}
+          Play day {data?.playDays ?? "-"} /{" "}
           {data?.constants.newbieProtectionDays ?? 30}. Newbie shield: &lt;
           {data?.constants.newbieDataThreshold ?? 50} data until then. No
           Disinformation in this build.

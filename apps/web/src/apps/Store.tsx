@@ -39,7 +39,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "essentials",
     eyebrow: "GET STARTED",
     title: "Essential apps, free",
-    copy: "MoneyBank, Work, and H4CK — install and build your OS.",
+    copy: "MoneyBank, Work, and H4CK. Install and build your OS.",
     theme: "ocean",
     artLabel: "FREE",
   },
@@ -65,7 +65,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "bbm",
     eyebrow: "EDITORS' CHOICE",
     title: "BigBlackMarket",
-    copy: "Player data marketplace. Late-game sink — expensive on purpose.",
+    copy: "Player data marketplace. Late-game sink. Expensive on purpose.",
     theme: "midnight",
     appId: "bigblackmarket",
     artLabel: "BM",
@@ -74,7 +74,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "entre",
     eyebrow: "NEW",
     title: "Entrepeniour",
-    copy: "Found a company — nation HQ, industry sector, productivity loop.",
+    copy: "Found a company: nation HQ, industry sector, productivity loop.",
     theme: "ember",
     appId: "entrepeniour",
     artLabel: "EP",
@@ -83,7 +83,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "news",
     eyebrow: "WORLD DESK",
     title: "GlobalNews23",
-    copy: "Read-only geopolitics. Nations, affinities, friends — no map yet.",
+    copy: "Read-only geopolitics. Nations, affinities, friends. No map yet.",
     theme: "violet",
     appId: "globalnews23",
     artLabel: "GN",
@@ -686,7 +686,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
         {data ? (
           <p className={styles.memory}>
             Disk {data.memory.used}/{data.memory.cap}
-            {data.memory.full ? " — full (Steal / Backup / buy blocked)" : ""}
+            {data.memory.full ? " - full (Steal / Backup / buy blocked)" : ""}
           </p>
         ) : null}
       </main>
