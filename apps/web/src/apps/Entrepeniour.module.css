@@ -199,6 +199,14 @@
   font-weight: 600;
 }
 
+.nationHint {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #5a6a7e;
+  line-height: 1.4;
+}
+
 .nationList {
   display: grid;
   gap: 6px;
@@ -207,6 +215,12 @@
   padding: 4px;
   border: 1px solid #9aabbc;
   background: #fff;
+}
+
+.nationList[data-locked="true"] {
+  opacity: 0.55;
+  pointer-events: none;
+  background: #f3f6fa;
 }
 
 .nationOption {
@@ -224,13 +238,18 @@
   font: inherit;
 }
 
-.nationOption:hover {
+.nationOption:hover:not(:disabled) {
   background: #f3f6fa;
 }
 
 .nationOption[data-active="true"] {
   background: #e8eef4;
   border-color: #17324f;
+}
+
+.nationOption:disabled {
+  cursor: not-allowed;
+  color: #6a7788;
 }
 
 .leanSwatch {
@@ -251,7 +270,8 @@
 .nationMeta {
   font-size: 0.78rem;
   color: #5a6a7e;
-  text-transform: capitalize;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .foundBtn {
