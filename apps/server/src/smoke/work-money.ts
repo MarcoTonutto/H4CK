@@ -4,7 +4,7 @@
  */
 import "dotenv/config";
 import {
-  aggregateCashflowByDay,
+  balanceSeriesFromLedger,
   DEV_MONEY_FLOOR,
   JOBS,
   SALARY_ABSENCE_CAP_DAYS,
@@ -173,20 +173,21 @@ async function main() {
     "ledger missing salary_partial",
   );
 
-  const cashflow = aggregateCashflowByDay(
+  const balanceSeries = balanceSeriesFromLedger(
     ledger.map((e) => ({
-      amount: Number(e.amount),
+      balanceAfter: Number(e.balance_after),
       createdAt: e.created_at.toISOString(),
     })),
   );
-  assert(cashflow.length >= 1, "cashflow chart series should not be empty");
+  assert(balanceSeries.length >= 1, "balance chart series should not be empty");
   assert(
-    cashflow.every((d) => d.income >= 0 && d.expenses >= 0),
-    "cashflow buckets must be non-negative",
+    balanceSeries.every((p) => Number.isFinite(p.balance)),
+    "balance points must be finite",
   );
   assert(
-    cashflow.reduce((sum, d) => sum + d.income, 0) >= 130,
-    "cashflow income should include salary full + partial",
+    balanceSeries[balanceSeries.length - 1]!.balance ===
+      Number(ledger[0]!.balance_after),
+    "series end balance matches newest ledger row",
   );
 
   // DEV cheats gate (pure) — production hard-off even with DEV_CHEATS=1
@@ -217,14 +218,14 @@ async function main() {
 
   await pool.query(`DELETE FROM accounts WHERE id = $1`, [accountId]);
 
-  console.log("SMOKE OK: work + money salary/ledger/cashflow rules");
+  console.log("SMOKE OK: work + money salary/ledger/balance chart rules");
   console.log(
     JSON.stringify(
       {
         partialRate: SALARY_PARTIAL_RATE,
         absenceCap: SALARY_ABSENCE_CAP_DAYS,
         gameDayUtc: today,
-        cashflowDays: cashflow.length,
+        balancePoints: balanceSeries.length,
         devMoneyFloor: DEV_MONEY_FLOOR,
       },
       null,

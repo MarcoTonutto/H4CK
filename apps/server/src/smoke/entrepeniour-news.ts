@@ -3,7 +3,7 @@
  */
 import "dotenv/config";
 import {
-  aggregateCashflowByDay,
+  balanceSeriesFromLedger,
   COMPANY_FOUNDING_COST,
   COMPANY_INCOME_PER_PROD,
   EMPLOYEE_PROD_BASE_CAP,
@@ -202,15 +202,17 @@ async function main() {
   {
     const invested = await investInCompany(accountId, 10_000);
     assert(invested.cash === 10_000, "invest raises company cash");
-    const cashflow = aggregateCashflowByDay(invested.finance.recentLedger);
-    assert(cashflow.length >= 1, "company cashflow chart has days");
+    const balanceSeries = balanceSeriesFromLedger(
+      invested.finance.recentLedger,
+    );
+    assert(balanceSeries.length >= 1, "company balance chart has points");
     assert(
-      cashflow.every((d) => d.income >= 0 && d.expenses >= 0),
-      "company cashflow buckets non-negative",
+      balanceSeries.every((p) => Number.isFinite(p.balance)),
+      "company balance points finite",
     );
     assert(
-      cashflow.reduce((sum, d) => sum + d.income, 0) >= 10_000,
-      "company cashflow income includes invest",
+      balanceSeries.some((p) => p.balance >= 10_000),
+      "company balance series includes invest level",
     );
   }
 

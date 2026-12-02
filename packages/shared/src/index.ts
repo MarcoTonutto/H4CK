@@ -604,48 +604,49 @@ export interface LedgerEntry {
   createdAt: string;
 }
 
-/** One UTC calendar day of aggregated ledger income / expenses */
-export interface CashflowDay {
-  /** YYYY-MM-DD in UTC */
+/** One point on a balance-over-time line chart */
+export interface BalancePoint {
+  /** YYYY-MM-DD label day (UTC / game day) */
   dayUtc: string;
-  /** Sum of positive ledger amounts that day */
-  income: number;
-  /** Absolute sum of negative ledger amounts that day */
-  expenses: number;
+  /** ISO timestamp used for chronological ordering */
+  at: string;
+  /** Account / company cash after this ledger row */
+  balance: number;
 }
 
 /**
- * Aggregate ledger rows into daily income/expense buckets (UTC dates).
- * Prefers `gameDay` when present (company cash ledger); otherwise uses
- * `createdAt` date. Input order does not matter; output is chronological
- * (oldest to newest).
+ * Build a chronological balance series from ledger rows that carry
+ * `balanceAfter`. Prefers `gameDay` for the tick label when present
+ * (company cash ledger); otherwise uses the `createdAt` date.
+ * Input order does not matter; output is oldest to newest.
  */
-export function aggregateCashflowByDay(
+export function balanceSeriesFromLedger(
   ledger: ReadonlyArray<{
-    amount: number;
+    balanceAfter: number;
     createdAt: string;
     gameDay?: string | null;
   }>,
-): CashflowDay[] {
-  const byDay = new Map<string, CashflowDay>();
+): BalancePoint[] {
+  const points: BalancePoint[] = [];
   for (const entry of ledger) {
+    if (!Number.isFinite(entry.balanceAfter)) continue;
     const fromGame =
       entry.gameDay && /^\d{4}-\d{2}-\d{2}$/.test(entry.gameDay)
         ? entry.gameDay
         : null;
     const dayUtc = fromGame ?? entry.createdAt.slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dayUtc)) continue;
-    let bucket = byDay.get(dayUtc);
-    if (!bucket) {
-      bucket = { dayUtc, income: 0, expenses: 0 };
-      byDay.set(dayUtc, bucket);
-    }
-    if (entry.amount > 0) bucket.income += entry.amount;
-    else if (entry.amount < 0) bucket.expenses += Math.abs(entry.amount);
+    points.push({
+      dayUtc,
+      at: entry.createdAt,
+      balance: entry.balanceAfter,
+    });
   }
-  return [...byDay.values()].sort((a, b) =>
-    a.dayUtc < b.dayUtc ? -1 : a.dayUtc > b.dayUtc ? 1 : 0,
-  );
+  return points.sort((a, b) => {
+    if (a.at < b.at) return -1;
+    if (a.at > b.at) return 1;
+    return a.dayUtc < b.dayUtc ? -1 : a.dayUtc > b.dayUtc ? 1 : 0;
+  });
 }
 
 export interface EmploymentState {

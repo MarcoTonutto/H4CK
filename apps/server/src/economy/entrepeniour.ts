@@ -273,7 +273,7 @@ async function loadSeats(
 async function loadLedger(
   client: PoolClient | typeof pool,
   companyId: string,
-  /** Enough rows for a multi-day income/expense chart. */
+  /** Enough rows for a multi-point balance line chart. */
   limit = 60,
 ): Promise<CompanyLedgerRow[]> {
   const { rows } = await client.query<CompanyLedgerRow>(
