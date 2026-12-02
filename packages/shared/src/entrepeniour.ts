@@ -43,11 +43,13 @@ export const MIN_EMPLOYEE_DAILY_SALARY = 0;
 export const MAX_EMPLOYEE_DAILY_SALARY = 10_000;
 
 /**
- * Gross daily income factor per seat:
- * `seatIncome = floor(Σ employee_prod × 1000 × seatNationMod)`.
- * Total income = sum of seat incomes (HQ included). NationMod once per seat.
+ * Gross daily income per seat (locked 2026-12-02):
+ * `floor(1000 × seatProdSum^COMPANY_INCOME_PROD_EXPONENT × seatNationMod)`.
+ * `seatProdSum` = Σ employee_prod (company-wide). Total = sum of seat incomes.
  */
 export const COMPANY_INCOME_PER_PROD = 1000;
+/** Exponent on seatProdSum before ×1000 × nationMod (locked). */
+export const COMPANY_INCOME_PROD_EXPONENT = 1.6;
 
 /** Minimum invest transfer from player wallet → company cash. */
 export const MIN_COMPANY_INVEST = 1;
@@ -170,39 +172,46 @@ export function companyProductivityForHq(
 
 /**
  * One seat's gross daily income:
- * `floor(Σ prod × 1000 × seatNationMod)` — nationMod applied once for that seat.
+ * `floor(1000 × seatProdSum^1.6 × seatNationMod)`.
  */
 export function seatDailyGrossIncome(
-  sumProd: number,
+  seatProdSum: number,
   nationMod: number,
 ): number {
-  if (!Number.isFinite(sumProd) || sumProd <= 0) return 0;
+  if (!Number.isFinite(seatProdSum) || seatProdSum <= 0) return 0;
   if (!Number.isFinite(nationMod) || nationMod <= 0) return 0;
-  return Math.floor(sumProd * COMPANY_INCOME_PER_PROD * nationMod);
+  return Math.floor(
+    COMPANY_INCOME_PER_PROD *
+      Math.pow(seatProdSum, COMPANY_INCOME_PROD_EXPONENT) *
+      nationMod,
+  );
 }
 
 /**
- * Multinational income: each seat (incl. HQ) earns with its own nationMod,
- * then incomes are summed. No seat-count cap.
+ * Multinational income: each seat (incl. HQ) earns with its own nationMod
+ * on the same seatProdSum^1.6 curve, then incomes are summed. No seat-count cap.
  */
 export function companyDailyGrossIncomeFromSeats(
-  sumProd: number,
+  seatProdSum: number,
   seatNationMods: readonly number[],
 ): number {
   if (seatNationMods.length === 0) return 0;
   return seatNationMods.reduce(
-    (acc, mod) => acc + seatDailyGrossIncome(sumProd, mod),
+    (acc, mod) => acc + seatDailyGrossIncome(seatProdSum, mod),
     0,
   );
 }
 
 /**
  * @deprecated Prefer seat-aware `companyDailyGrossIncomeFromSeats`.
- * Single-mod path kept for tests: floor(modulatedProd × 1000).
+ * Single-mod path: treat companyProd as already-modulated seatProdSum×mod,
+ * then apply the locked curve without a second nationMod.
  */
 export function companyDailyGrossIncome(companyProd: number): number {
   if (!Number.isFinite(companyProd) || companyProd <= 0) return 0;
-  return Math.floor(companyProd * COMPANY_INCOME_PER_PROD);
+  return Math.floor(
+    COMPANY_INCOME_PER_PROD * Math.pow(companyProd, COMPANY_INCOME_PROD_EXPONENT),
+  );
 }
 
 /**
@@ -315,6 +324,11 @@ export interface EntrepeniourStatusResponse {
   sectors: IndustrySector[];
   nations: WorldNation[];
   company: PlayerCompanyView | null;
+  /**
+   * True when the viewer is the company owner/founder.
+   * Only the boss may edit salaries, invest, or open seats; others are read-only.
+   */
+  canManage: boolean;
   gameDayUtc: string;
   canFound: boolean;
   /** Wallet cost to open an extra seat (Accountant discount may apply). */

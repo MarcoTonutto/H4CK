@@ -27,6 +27,21 @@ interface Props {
   onClose: () => void;
 }
 
+type CompanyPage =
+  | "overview"
+  | "employees"
+  | "cashflow"
+  | "invest"
+  | "seats";
+
+const COMPANY_PAGES: { id: CompanyPage; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "employees", label: "Employees" },
+  { id: "cashflow", label: "Cashflow" },
+  { id: "invest", label: "Invest" },
+  { id: "seats", label: "Seats" },
+];
+
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
@@ -76,6 +91,7 @@ export function EntrepeniourApp({ onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState<CompanyPage>("overview");
 
   const [name, setName] = useState("");
   const [nationId, setNationId] = useState<WorldNationId | "">("");
@@ -124,6 +140,7 @@ export function EntrepeniourApp({ onClose }: Props) {
         nationId,
         sectorId,
       });
+      setPage("overview");
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not found company");
@@ -133,7 +150,7 @@ export function EntrepeniourApp({ onClose }: Props) {
   }
 
   async function onSaveSalary(accountId: string) {
-    if (busy) return;
+    if (busy || !data?.canManage) return;
     const raw = salaryDrafts[accountId];
     const dailySalary = Number(raw);
     if (
@@ -165,7 +182,7 @@ export function EntrepeniourApp({ onClose }: Props) {
   }
 
   async function onInvest() {
-    if (busy) return;
+    if (busy || !data?.canManage) return;
     const amount = Number(investAmount);
     if (!Number.isInteger(amount) || amount < MIN_COMPANY_INVEST) {
       setError(`Invest at least ${MIN_COMPANY_INVEST}`);
@@ -193,7 +210,7 @@ export function EntrepeniourApp({ onClose }: Props) {
   }
 
   async function onOpenSeat() {
-    if (busy || !seatNationId) return;
+    if (busy || !seatNationId || !data?.canManage) return;
     setBusy(true);
     setError(null);
     try {
@@ -220,6 +237,7 @@ export function EntrepeniourApp({ onClose }: Props) {
   });
 
   const company = data?.company ?? null;
+  const canManage = data?.canManage ?? false;
   const sectors = data?.sectors ?? [];
 
   const availableSeatNations = useMemo(() => {
@@ -257,6 +275,9 @@ export function EntrepeniourApp({ onClose }: Props) {
           <CompanyDashboard
             company={company}
             data={data}
+            canManage={canManage}
+            page={page}
+            onPage={setPage}
             busy={busy}
             salaryDrafts={salaryDrafts}
             investAmount={investAmount}
@@ -414,6 +435,9 @@ export function EntrepeniourApp({ onClose }: Props) {
 function CompanyDashboard({
   company,
   data,
+  canManage,
+  page,
+  onPage,
   busy,
   salaryDrafts,
   investAmount,
@@ -428,6 +452,9 @@ function CompanyDashboard({
 }: {
   company: PlayerCompanyView;
   data: EntrepeniourStatusResponse;
+  canManage: boolean;
+  page: CompanyPage;
+  onPage: (page: CompanyPage) => void;
   busy: boolean;
   salaryDrafts: Record<string, string>;
   investAmount: string;
@@ -445,43 +472,268 @@ function CompanyDashboard({
 
   return (
     <div className={styles.dashboard}>
-      <section className={styles.company}>
+      <div className={styles.companyHeader}>
         <p className={styles.kicker}>Your company</p>
         <h2 className={styles.companyName}>{company.name}</h2>
-        <dl className={styles.dl}>
-          <div>
-            <dt>Product</dt>
-            <dd>{company.sectorName}</dd>
-          </div>
-          <div>
-            <dt>HQ</dt>
-            <dd>
-              {company.hqNationName}{" "}
-              <span className={styles.modChip}>
-                {formatMod(company.nationMod)}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Productivity</dt>
-            <dd>{company.productivity.toFixed(2)}</dd>
-          </div>
-          <div>
-            <dt>Headcount</dt>
-            <dd>
-              {company.employeeCount} / {company.employeeCap}
-            </dd>
-          </div>
-          <div>
-            <dt>Company cash</dt>
-            <dd>{formatMoney(company.cash)}</dd>
-          </div>
-        </dl>
-
-        <div className={styles.seatsBlock}>
-          <p className={styles.kicker}>
-            {branchSeats.length > 0 ? "Seats / nations" : "HQ seat"}
+        {!canManage ? (
+          <p className={styles.roBanner} role="status">
+            Read-only — only the owner can edit salaries, invest, or open seats.
           </p>
+        ) : null}
+      </div>
+
+      <nav className={styles.tabs} role="tablist" aria-label="Company pages">
+        {COMPANY_PAGES.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={page === tab.id}
+            data-active={page === tab.id ? "true" : "false"}
+            className={styles.tab}
+            onClick={() => onPage(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {page === "overview" ? (
+        <section className={styles.company} role="tabpanel">
+          <dl className={styles.dl}>
+            <div>
+              <dt>Product</dt>
+              <dd>{company.sectorName}</dd>
+            </div>
+            <div>
+              <dt>HQ</dt>
+              <dd>
+                {company.hqNationName}{" "}
+                <span className={styles.modChip}>
+                  {formatMod(company.nationMod)}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt>Productivity</dt>
+              <dd>{company.productivity.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>Headcount</dt>
+              <dd>
+                {company.employeeCount} / {company.employeeCap}
+              </dd>
+            </div>
+            <div>
+              <dt>Company cash</dt>
+              <dd>{formatMoney(company.cash)}</dd>
+            </div>
+            <div>
+              <dt>Daily net</dt>
+              <dd data-net={finance.dailyNet >= 0 ? "pos" : "neg"}>
+                {finance.dailyNet >= 0 ? "+" : "−"}
+                {formatMoney(Math.abs(finance.dailyNet))}
+              </dd>
+            </div>
+          </dl>
+
+          <div className={styles.seatsBlock}>
+            <p className={styles.kicker}>
+              {branchSeats.length > 0 ? "Seats / nations" : "HQ seat"}
+            </p>
+            <ul className={styles.seatList}>
+              {company.seats.map((s) => (
+                <li key={s.id}>
+                  <span>
+                    {s.nationName}
+                    {s.isHq ? " (HQ)" : ""}
+                  </span>
+                  <span className={styles.modChip}>
+                    {formatMod(s.nationMod)}
+                  </span>
+                  <span className={styles.seatCost}>
+                    +{formatMoney(s.dailyIncome)} · mgmt{" "}
+                    {formatMoney(s.dailyManagementCost)}/day
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className={styles.employees}>
+            <p className={styles.kicker}>Workforce snapshot</p>
+            <ul>
+              {company.employees.map((e) => (
+                <li key={e.accountId}>
+                  <span>{e.nick ?? "You"}</span>
+                  {e.isFounder ? (
+                    <span className={styles.badge}>founder</span>
+                  ) : null}
+                  <span className={styles.prod}>prod {e.productivity}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+
+      {page === "employees" ? (
+        <section className={styles.panel} role="tabpanel">
+          <p className={styles.kicker}>Employee salaries</p>
+          <p className={styles.panelHint}>
+            {canManage ? (
+              <>
+                Daily pay from company cash. You decide freely, including{" "}
+                {MIN_EMPLOYEE_DAILY_SALARY}. Max {MAX_EMPLOYEE_DAILY_SALARY}.
+              </>
+            ) : (
+              <>Daily pay set by the owner (read-only).</>
+            )}
+          </p>
+          <ul className={styles.salaryList}>
+            {company.employees.map((e) => (
+              <li key={e.accountId}>
+                <span className={styles.salaryName}>{e.nick ?? "You"}</span>
+                {canManage ? (
+                  <>
+                    <input
+                      className={styles.salaryInput}
+                      inputMode="numeric"
+                      value={
+                        salaryDrafts[e.accountId] ?? String(e.dailySalary)
+                      }
+                      onChange={(ev) =>
+                        onSalaryDraft(e.accountId, ev.target.value)
+                      }
+                      aria-label={`Daily salary for ${e.nick ?? "you"}`}
+                    />
+                    <button
+                      type="button"
+                      className={styles.smallBtn}
+                      disabled={busy}
+                      onClick={() => onSaveSalary(e.accountId)}
+                    >
+                      Save
+                    </button>
+                  </>
+                ) : (
+                  <span className={styles.roValue}>
+                    {formatMoney(e.dailySalary)}/day
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <p className={styles.kicker} style={{ marginTop: 18 }}>
+            Employee stats
+          </p>
+          <ul className={styles.statsList}>
+            {company.employees.map((e) => (
+              <li key={e.accountId}>
+                <span className={styles.salaryName}>{e.nick ?? "You"}</span>
+                <span>prod {e.productivity}</span>
+                <span>absence {e.absenceDays}d</span>
+                {e.isFounder ? (
+                  <span className={styles.badge}>founder</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {page === "cashflow" ? (
+        <section className={styles.panel} role="tabpanel">
+          <p className={styles.kicker}>Income &amp; expenses</p>
+          <dl className={styles.financeDl}>
+            <div>
+              <dt>Daily income</dt>
+              <dd>+{formatMoney(finance.dailyIncome)}</dd>
+            </div>
+            <div>
+              <dt>Salaries</dt>
+              <dd>−{formatMoney(finance.dailySalaries)}</dd>
+            </div>
+            <div>
+              <dt>Seat management</dt>
+              <dd>−{formatMoney(finance.dailySeatManagement)}</dd>
+            </div>
+            <div>
+              <dt>Net / day</dt>
+              <dd data-net={finance.dailyNet >= 0 ? "pos" : "neg"}>
+                {finance.dailyNet >= 0 ? "+" : "−"}
+                {formatMoney(Math.abs(finance.dailyNet))}
+              </dd>
+            </div>
+          </dl>
+          {finance.recentLedger.length > 0 ? (
+            <ul className={styles.ledgerList}>
+              {finance.recentLedger.slice(0, 12).map((row) => (
+                <li key={row.id}>
+                  <span>{ledgerKindLabel(row.kind)}</span>
+                  <span
+                    className={styles.ledgerAmt}
+                    data-sign={row.amount >= 0 ? "in" : "out"}
+                  >
+                    {row.amount >= 0 ? "+" : "−"}
+                    {formatMoney(Math.abs(row.amount))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.panelHint}>
+              Settles at midnight. Projected numbers above are
+              server-authoritative.
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      {page === "invest" ? (
+        <section className={styles.panel} role="tabpanel">
+          <p className={styles.kicker}>Invest</p>
+          {canManage ? (
+            <>
+              <p className={styles.panelHint}>
+                Move money from your wallet into company cash. Wallet:{" "}
+                <b>{formatMoney(data.money)}</b>
+              </p>
+              <div className={styles.investRow}>
+                <input
+                  className={styles.salaryInput}
+                  inputMode="numeric"
+                  value={investAmount}
+                  onChange={(e) => onInvestAmount(e.target.value)}
+                  aria-label="Invest amount"
+                />
+                <button
+                  type="button"
+                  className={styles.foundBtn}
+                  disabled={busy}
+                  onClick={onInvest}
+                >
+                  <BusyLabel
+                    busy={busy}
+                    idle="Invest"
+                    pending="Transferring…"
+                  />
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className={styles.panelHint}>
+              Only the company owner can invest wallet funds into company cash.
+              Current company cash: <b>{formatMoney(company.cash)}</b>.
+            </p>
+          )}
+        </section>
+      ) : null}
+
+      {page === "seats" ? (
+        <section className={styles.panel} role="tabpanel">
+          <p className={styles.kicker}>Seats</p>
           <ul className={styles.seatList}>
             {company.seats.map((s) => (
               <li key={s.id}>
@@ -499,176 +751,59 @@ function CompanyDashboard({
               </li>
             ))}
           </ul>
-        </div>
-
-        <div className={styles.employees}>
-          <p className={styles.kicker}>Employee productivity</p>
-          <ul>
-            {company.employees.map((e) => (
-              <li key={e.accountId}>
-                <span>{e.nick ?? "You"}</span>
-                {e.isFounder ? (
-                  <span className={styles.badge}>founder</span>
-                ) : null}
-                <span className={styles.prod}>prod {e.productivity}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className={styles.panel}>
-        <p className={styles.kicker}>Employee salaries</p>
-        <p className={styles.panelHint}>
-          Daily pay from company cash (editable). You decide freely, including{" "}
-          {MIN_EMPLOYEE_DAILY_SALARY}. Max {MAX_EMPLOYEE_DAILY_SALARY}.
-        </p>
-        <ul className={styles.salaryList}>
-          {company.employees.map((e) => (
-            <li key={e.accountId}>
-              <span className={styles.salaryName}>{e.nick ?? "You"}</span>
-              <input
-                className={styles.salaryInput}
-                inputMode="numeric"
-                value={salaryDrafts[e.accountId] ?? String(e.dailySalary)}
-                onChange={(ev) => onSalaryDraft(e.accountId, ev.target.value)}
-                aria-label={`Daily salary for ${e.nick ?? "you"}`}
-              />
-              <button
-                type="button"
-                className={styles.smallBtn}
-                disabled={busy}
-                onClick={() => onSaveSalary(e.accountId)}
-              >
-                Save
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className={styles.panel}>
-        <p className={styles.kicker}>Employee stats</p>
-        <ul className={styles.statsList}>
-          {company.employees.map((e) => (
-            <li key={e.accountId}>
-              <span className={styles.salaryName}>{e.nick ?? "You"}</span>
-              <span>prod {e.productivity}</span>
-              <span>absence {e.absenceDays}d</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className={styles.panel}>
-        <p className={styles.kicker}>Income &amp; expenses</p>
-        <dl className={styles.financeDl}>
-          <div>
-            <dt>Daily income</dt>
-            <dd>+{formatMoney(finance.dailyIncome)}</dd>
-          </div>
-          <div>
-            <dt>Salaries</dt>
-            <dd>−{formatMoney(finance.dailySalaries)}</dd>
-          </div>
-          <div>
-            <dt>Seat management</dt>
-            <dd>−{formatMoney(finance.dailySeatManagement)}</dd>
-          </div>
-          <div>
-            <dt>Net / day</dt>
-            <dd data-net={finance.dailyNet >= 0 ? "pos" : "neg"}>
-              {finance.dailyNet >= 0 ? "+" : "−"}
-              {formatMoney(Math.abs(finance.dailyNet))}
-            </dd>
-          </div>
-        </dl>
-        {finance.recentLedger.length > 0 ? (
-          <ul className={styles.ledgerList}>
-            {finance.recentLedger.slice(0, 8).map((row) => (
-              <li key={row.id}>
-                <span>{ledgerKindLabel(row.kind)}</span>
-                <span className={styles.ledgerAmt} data-sign={row.amount >= 0 ? "in" : "out"}>
-                  {row.amount >= 0 ? "+" : "−"}
-                  {formatMoney(Math.abs(row.amount))}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
           <p className={styles.panelHint}>
-            Settles at midnight. Projected numbers above are server-authoritative.
+            No seat limit. Each seat costs{" "}
+            {formatMoney(data.seatDailyManagementCost)}/day management and adds
+            its own income (floor(1000 × prod^1.6 × mod)). Headcount cap: HQ{" "}
+            {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per
+            extra seat.
+            {canManage ? (
+              <>
+                {" "}
+                Open cost: {formatMoney(data.seatOpenCostNow)}
+                {data.accountantDiscount ? " (Accountant discount)" : ""}.
+              </>
+            ) : null}
           </p>
-        )}
-      </section>
-
-      <section className={styles.panel}>
-        <p className={styles.kicker}>Invest</p>
-        <p className={styles.panelHint}>
-          Move money from your wallet into company cash. Wallet:{" "}
-          <b>{formatMoney(data.money)}</b>
-        </p>
-        <div className={styles.investRow}>
-          <input
-            className={styles.salaryInput}
-            inputMode="numeric"
-            value={investAmount}
-            onChange={(e) => onInvestAmount(e.target.value)}
-            aria-label="Invest amount"
-          />
-          <button
-            type="button"
-            className={styles.foundBtn}
-            disabled={busy}
-            onClick={onInvest}
-          >
-            <BusyLabel busy={busy} idle="Invest" pending="Transferring…" />
-          </button>
-        </div>
-      </section>
-
-      <section className={styles.panel}>
-        <p className={styles.kicker}>Open a seat</p>
-        <p className={styles.panelHint}>
-          No seat limit. Each seat costs{" "}
-          {formatMoney(data.seatDailyManagementCost)}/day management and adds
-          its own income (Σ prod × mod). Headcount cap: HQ{" "}
-          {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per extra
-          seat. Open cost: {formatMoney(data.seatOpenCostNow)}
-          {data.accountantDiscount ? " (Accountant discount)" : ""}.
-        </p>
-        {availableSeatNations.length === 0 ? (
-          <p className={styles.note}>All nations already have a seat.</p>
-        ) : (
-          <div className={styles.investRow}>
-            <select
-              className={styles.seatSelect}
-              value={seatNationId}
-              onChange={(e) =>
-                onSeatNation(e.target.value as WorldNationId | "")
-              }
-            >
-              <option value="">Select nation…</option>
-              {availableSeatNations.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.name} ·{" "}
-                  {formatMod(
-                    nationModForSector(n.id, company.sectorId, false),
-                  )}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={styles.smallBtn}
-              disabled={busy || !seatNationId}
-              onClick={onOpenSeat}
-            >
-              Open seat
-            </button>
-          </div>
-        )}
-      </section>
+          {canManage ? (
+            availableSeatNations.length === 0 ? (
+              <p className={styles.note}>All nations already have a seat.</p>
+            ) : (
+              <div className={styles.investRow}>
+                <select
+                  className={styles.seatSelect}
+                  value={seatNationId}
+                  onChange={(e) =>
+                    onSeatNation(e.target.value as WorldNationId | "")
+                  }
+                >
+                  <option value="">Select nation…</option>
+                  {availableSeatNations.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name} ·{" "}
+                      {formatMod(
+                        nationModForSector(n.id, company.sectorId, false),
+                      )}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={styles.smallBtn}
+                  disabled={busy || !seatNationId}
+                  onClick={onOpenSeat}
+                >
+                  Open seat
+                </button>
+              </div>
+            )
+          ) : (
+            <p className={styles.panelHint}>
+              Only the company owner can open new seats.
+            </p>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

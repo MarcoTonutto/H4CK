@@ -294,6 +294,66 @@
   gap: 14px;
 }
 
+.companyHeader {
+  margin: 0;
+}
+
+.roBanner {
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #5a4520;
+  background: #f7efd8;
+  border-left: 3px solid #c4a35a;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  background: rgb(255 255 255 / 55%);
+  border: 1px solid rgb(23 50 79 / 12%);
+  border-bottom: none;
+}
+
+.tab {
+  flex: 1 1 auto;
+  min-width: 72px;
+  min-height: 40px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #5a6a7e;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  padding: 0 8px;
+}
+
+.tab[data-active="true"] {
+  color: #17324f;
+  border-bottom-color: #c4a35a;
+  background: rgb(255 255 255 / 85%);
+}
+
+.roValue {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #314255;
+}
+
+.dl dd[data-net="pos"] {
+  color: #1f6b3a;
+}
+
+.dl dd[data-net="neg"] {
+  color: #8a1f1f;
+}
+
 .modChip {
   display: inline-block;
   margin-left: 6px;
