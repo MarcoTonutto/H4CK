@@ -33,7 +33,8 @@ import styles from "./App.module.css";
 const DEFAULT_HOME: OsAppId[] = ["store", "userfaces"];
 
 export function App() {
-  const { display, synced } = useGlobalClock();
+  const clock = useGlobalClock();
+  const { display, synced } = clock;
   const [user, setUser] = useState<AuthUserPublic | null>(null);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
@@ -272,6 +273,12 @@ export function App() {
                 appIds={homeApps}
                 policeLocked={osStatus.policeLocked}
                 nameOverrides={{ entrepeniour: entreHomeName }}
+                clock={{
+                  timeWithSeconds: clock.timeWithSeconds,
+                  dateLabel: clock.dateLabel,
+                  gameDayUtc: clock.gameDayUtc,
+                  synced: clock.synced,
+                }}
                 onOpenApp={(id) => {
                   if (osStatus.policeLocked && id !== "userfaces") return;
                   setUfDeepLink(null);
