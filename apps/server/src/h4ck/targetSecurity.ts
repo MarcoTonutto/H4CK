@@ -15,6 +15,7 @@ import {
 import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
 import { stateLevelProxy } from "../economy/heatTarget.js";
+import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
 
 /**
  * Fallback state power for Sec = 250×power when seed nation id is unknown.
@@ -78,6 +79,16 @@ export async function resolveTargetSecurity(opts: {
         sec_rating: number;
       }>(sql, [opts.targetId]);
   const world = rows[0];
+
+  // Player-founded companies live outside world_targets: Sec = 100 + Σ prod.
+  if (!world && opts.targetKind === "company") {
+    const playerCo = await resolvePlayerCompanyTarget(opts.targetId, {
+      client: opts.client,
+    });
+    if (playerCo) return playerCo.secTarget;
+    return 1;
+  }
+
   if (!world) return 1;
 
   // Prefer seeded absolute Sec when present (pyramid bands).

@@ -92,7 +92,7 @@ async function hasAccountantDiscount(accountId: string): Promise<boolean> {
   return rows[0]?.active_job_id === "accountant";
 }
 
-async function applyCompanyCashDelta(
+export async function applyCompanyCashDelta(
   client: PoolClient,
   companyId: string,
   amount: number,

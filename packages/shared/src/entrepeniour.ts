@@ -238,7 +238,8 @@ export type CompanyCashLedgerKind =
   | "salaries"
   | "seat_management"
   | "invest"
-  | "salary_payout";
+  | "salary_payout"
+  | "scam_loss";
 
 export interface CompanySeatView {
   id: string;

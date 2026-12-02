@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/db/migrate.ts",
-    "test:smoke": "tsx src/smoke/work-money.ts && tsx src/smoke/store-serverhub.ts && tsx src/smoke/userfaces.ts && tsx src/smoke/h4ck.ts && tsx src/smoke/notifications.ts && tsx src/smoke/gambero.ts && tsx src/smoke/market.ts && tsx src/smoke/police.ts && tsx src/smoke/security-bands.ts && tsx src/smoke/entrepeniour-news.ts"
+    "test:smoke": "tsx src/smoke/work-money.ts && tsx src/smoke/store-serverhub.ts && tsx src/smoke/userfaces.ts && tsx src/smoke/h4ck.ts && tsx src/smoke/notifications.ts && tsx src/smoke/gambero.ts && tsx src/smoke/market.ts && tsx src/smoke/police.ts && tsx src/smoke/security-bands.ts && tsx src/smoke/entrepeniour-news.ts && tsx src/smoke/player-company-targets.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
