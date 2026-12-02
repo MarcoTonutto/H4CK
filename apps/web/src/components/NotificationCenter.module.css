@@ -1,6 +1,5 @@
 .bellWrap {
   position: relative;
-  margin-right: 8px;
 }
 
 .bell {
@@ -47,9 +46,11 @@
 }
 
 .tray {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  /* Portaled to document.body — stay inside the viewport (status bar is narrow on mobile). */
+  position: fixed;
+  top: calc(var(--os-status-h) + env(safe-area-inset-top, 0px) + 8px);
+  right: max(12px, env(safe-area-inset-right, 0px));
+  left: auto;
   width: min(320px, calc(100vw - 24px));
   max-height: min(420px, 70vh);
   display: flex;

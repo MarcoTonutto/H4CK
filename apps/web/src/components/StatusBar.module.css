@@ -17,24 +17,31 @@
   position: relative;
 }
 
+.leading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
 .clock {
   font-variant-numeric: tabular-nums;
   font-weight: 650;
   font-size: 0.82rem;
   letter-spacing: 0.06em;
   color: color-mix(in srgb, var(--os-text) 92%, #c8d4e0);
-  justify-self: start;
   flex: 0 0 auto;
   min-width: 3.2em;
 }
 
 .trailing {
-  justify-self: end;
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 28px;
   margin-left: auto;
+  flex: 0 0 auto;
 }
 
 .wifi {
@@ -177,9 +184,10 @@
 .menu {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  left: 0;
+  right: auto;
   min-width: 200px;
-  max-width: min(280px, 80vw);
+  max-width: min(280px, calc(100vw - 24px));
   padding: 10px;
   border-radius: 12px;
   border: 1px solid var(--os-chrome-line);
