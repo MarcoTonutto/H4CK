@@ -353,7 +353,7 @@ async function main() {
   );
   await startHack(accountId, {
     hackType: "steal_data",
-    targetId: "state-portalia",
+    targetId: "state-jota",
     targetKind: "state",
   });
   const stateFail = await forceCompleteJob(accountId, "failed");

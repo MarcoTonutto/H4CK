@@ -5,8 +5,10 @@
 import {
   companyLevelFromDataStock,
   companyTargetSecurity,
+  nationIdFromStateTargetId,
   npcTargetSecurity,
   playerTargetSecurity,
+  statePowerFromSeed,
   stateTargetSecurity,
   type TargetKind,
 } from "@h4ck/shared";
@@ -15,7 +17,7 @@ import { query } from "../db/pool.js";
 import { stateLevelProxy } from "../economy/heatTarget.js";
 
 /**
- * Alpha state power for Sec = 250×power.
+ * Fallback state power for Sec = 250×power when seed nation id is unknown.
  * Scales the heat geopolitics proxy down so mid-states are hard but finite.
  */
 export function statePowerForSecurity(
@@ -91,7 +93,11 @@ export async function resolveTargetSecurity(opts: {
     const prod = companyLevelFromDataStock(Number(world.data_stock));
     return companyTargetSecurity(prod);
   }
-  // state
+  // state — prefer shared seed power when id is `state-<nationId>`
+  const nationId = nationIdFromStateTargetId(opts.targetId);
+  if (nationId) {
+    return stateTargetSecurity(statePowerFromSeed(nationId));
+  }
   const power = statePowerForSecurity(
     Number(world.difficulty),
     Number(world.data_stock),
