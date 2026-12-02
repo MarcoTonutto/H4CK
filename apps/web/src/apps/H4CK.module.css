@@ -315,6 +315,44 @@
   cursor: pointer;
 }
 
+.devRow {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px dashed #3a5a2a;
+  background: rgb(20 40 18 / 45%);
+  display: grid;
+  gap: 8px;
+}
+
+.devHint {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #8aaa70;
+  letter-spacing: 0.03em;
+}
+
+.devActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.devFail {
+  border: 1px solid #7a3a2a;
+  background: rgb(80 28 18 / 35%);
+  color: #ffb39a;
+  font-family: inherit;
+  min-height: 40px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.devFail:disabled,
+.secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .progress {
   font-family: var(--app-font-h4ck-mono);
   font-size: 0.85rem;

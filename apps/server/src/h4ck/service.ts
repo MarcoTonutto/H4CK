@@ -22,6 +22,7 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
+import { config } from "../config.js";
 import { pool, query } from "../db/pool.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { isPacketListed } from "../economy/market.js";
@@ -371,6 +372,7 @@ export async function getH4ckStatus(
     gamberoMissionTargetId: await getActiveMissionTargetId(accountId),
     gameDayUtc: clock.gameDayUtc,
     playDays,
+    ...(config.devCheats ? { devCheats: true as const } : {}),
   };
 }
 
