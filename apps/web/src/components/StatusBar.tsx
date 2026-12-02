@@ -25,6 +25,90 @@ function avatarInitials(email: string): string {
   return local.slice(0, 2).toUpperCase() || "?";
 }
 
+/** Decorative Wi‑Fi glyph — placeholder for future shell meaning; no interaction. */
+function FakeWifiIcon() {
+  return (
+    <span className={styles.wifi} aria-hidden="true" title="">
+      <svg
+        className={styles.wifiSvg}
+        viewBox="0 0 24 24"
+        width="16"
+        height="16"
+        focusable="false"
+      >
+        <path
+          className={styles.wifiArc}
+          d="M4.5 9.6c4.1-4 10.9-4 15 0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          opacity="0.35"
+        />
+        <path
+          className={styles.wifiArc}
+          d="M7.2 12.6c2.7-2.5 6.9-2.5 9.6 0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          opacity="0.6"
+        />
+        <path
+          className={styles.wifiArc}
+          d="M9.8 15.5c1.3-1.1 3.1-1.1 4.4 0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          opacity="0.85"
+        />
+        <circle cx="12" cy="18.2" r="1.35" fill="currentColor" />
+      </svg>
+    </span>
+  );
+}
+
+function HeatBattery({
+  tracking,
+  policeLocked,
+}: {
+  tracking: number;
+  policeLocked: boolean;
+}) {
+  const pct = Math.max(0, Math.min(100, Math.round(tracking * 100)));
+  return (
+    <div
+      className={styles.heat}
+      data-locked={policeLocked ? "true" : "false"}
+      data-level={pct >= 80 ? "high" : pct >= 45 ? "mid" : "low"}
+      title={
+        policeLocked ? "Police lock active" : `Heat ${pct}%`
+      }
+      aria-label={
+        policeLocked
+          ? `Police lock active, heat ${pct} percent`
+          : `Heat ${pct} percent`
+      }
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={pct}
+    >
+      <span className={styles.battery} aria-hidden="true">
+        <span className={styles.batteryBody}>
+          <span
+            className={styles.batteryFill}
+            style={{ width: `${pct}%` }}
+          />
+          <span className={styles.batteryPct}>{pct}%</span>
+        </span>
+        <span className={styles.batteryCap} />
+      </span>
+    </div>
+  );
+}
+
 export function StatusBar({
   clockLabel,
   clockSynced,
@@ -66,41 +150,14 @@ export function StatusBar({
 
   return (
     <header className={styles.bar} role="banner">
-      <div className={styles.brand}>H4CK</div>
       <div
         className={styles.clock}
-        title={clockSynced ? "Global game clock (UTC)" : "Syncing clock…"}
+        title={clockSynced ? "Game clock" : "Syncing game clock…"}
         aria-live="polite"
       >
         {clockLabel}
       </div>
       <div className={styles.trailing}>
-        {user && tracking != null ? (
-          <div
-            className={styles.heat}
-            data-locked={policeLocked ? "true" : "false"}
-            title={
-              policeLocked
-                ? "Police lock active"
-                : `Heat ${Math.round(tracking * 100)}%`
-            }
-            aria-label={
-              policeLocked
-                ? "Police lock active"
-                : `Heat ${Math.round(tracking * 100)} percent`
-            }
-          >
-            <span className={styles.heatLabel}>
-              {policeLocked ? "LOCK" : "HEAT"}
-            </span>
-            <span className={styles.heatTrack} aria-hidden="true">
-              <span
-                className={styles.heatFill}
-                style={{ width: `${Math.round(tracking * 100)}%` }}
-              />
-            </span>
-          </div>
-        ) : null}
         {user ? trailingStart : null}
         {user ? (
           <div className={styles.account} ref={wrapRef}>
@@ -147,6 +204,10 @@ export function StatusBar({
               </div>
             ) : null}
           </div>
+        ) : null}
+        <FakeWifiIcon />
+        {user && tracking != null ? (
+          <HeatBattery tracking={tracking} policeLocked={policeLocked} />
         ) : (
           <span className={styles.spacer} aria-hidden="true" />
         )}

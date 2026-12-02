@@ -1,8 +1,11 @@
 import type { GlobalClock } from "@h4ck/shared";
 
 /**
- * Authoritative game clock — always UTC.
- * Game day midnight = 00:00 UTC (salary boundary).
+ * Authoritative shared game clock (server-driven).
+ * Internally uses a fixed UTC epoch so every client sees the same HH:MM and the
+ * same game-day boundary; the OS status bar must NOT show "UTC" or any real-world
+ * timezone / DST label — players see fictional in-world time only.
+ * Game day midnight = 00:00 on that shared timeline (salary / settlement boundary).
  */
 export function getGlobalClock(now: Date = new Date()): GlobalClock {
   const epochMs = now.getTime();
