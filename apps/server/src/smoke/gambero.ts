@@ -1,15 +1,17 @@
 /**
- * Local smoke for Gambero onboarding: nick → work → H4CK → steal/scam → mission → done.
+ * Local smoke for Gambero onboarding + post-onboarding NPC daily jobs.
  */
 import "dotenv/config";
 import {
+  GAMBERO_DAILY_TEMPLATES,
   GAMBERO_MISSION_TARGET_ID,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
-import { takeJob } from "../economy/salary.js";
+import { getGlobalClock } from "../clock.js";
+import { takeJob, addGameDays } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { buyFirstServer, createBackup } from "../economy/serverhub.js";
@@ -21,6 +23,7 @@ import {
 import { listMessages } from "../social/chat.js";
 import { upsertMyProfile } from "../social/profile.js";
 import {
+  ensureDailyJob,
   ensureGamberoSeeded,
   ensureOnboardingStarted,
   getOnboardingStatus,
@@ -189,8 +192,8 @@ async function main() {
   await onHackFinished(accountId, missionDone);
   await waitForStep(accountId, "server");
 
-  await installStoreApp(accountId, "serverhub");
   await fund(accountId, 50_000);
+  await installStoreApp(accountId, "serverhub");
   await buyFirstServer(accountId);
   await onServerPurchased(accountId);
   await waitForStep(accountId, "backup");
@@ -207,7 +210,127 @@ async function main() {
   const persisted = await ensureOnboardingStarted(accountId);
   assert(persisted?.step === "done", "progress survives re-ensure");
 
-  console.log("SMOKE OK: gambero onboarding");
+  // Same game day as completion → no daily yet (copy: tomorrow's whisper)
+  const sameDay = await ensureDailyJob(accountId);
+  assert(sameDay === null, "no daily on completion day");
+
+  await pool.query(
+    `UPDATE gambero_onboarding
+     SET completed_at = (now() AT TIME ZONE 'utc') - interval '1 day'
+     WHERE account_id = $1`,
+    [accountId],
+  );
+
+  const daily = await ensureDailyJob(accountId);
+  assert(daily, "daily offered next game day");
+  assert(daily.status === "offered", "daily offered");
+  assert(daily.templateId === GAMBERO_DAILY_TEMPLATES[0]!.id, "first template");
+  assert(
+    daily.targetId === GAMBERO_DAILY_TEMPLATES[0]!.targetId,
+    "NPC target (no peer)",
+  );
+  assert(daily.gameDay === getGlobalClock().gameDayUtc, "today's game day");
+
+  const againDaily = await ensureDailyJob(accountId);
+  assert(againDaily?.id === daily.id, "one job per day idempotent");
+
+  const { rows: dailyCount } = await pool.query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM gambero_daily_jobs WHERE account_id = $1`,
+    [accountId],
+  );
+  assert(dailyCount[0]!.n === 1, "exactly one daily row");
+
+  const h4ckDaily = await getH4ckStatus(accountId);
+  assert(
+    h4ckDaily.gamberoDailyTargetId === daily.targetId,
+    "H4CK exposes daily target",
+  );
+  assert(
+    h4ckDaily.gamberoDailyTargetLabel === daily.targetLabel,
+    "H4CK exposes daily label",
+  );
+
+  const { rows: moneyBefore } = await pool.query<{
+    money: string;
+    fame: string;
+  }>(
+    `SELECT money::text, fame::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const fameBefore = Number(moneyBefore[0]!.fame);
+  const balanceBefore = Number(moneyBefore[0]!.money);
+
+  await startHack(accountId, {
+    hackType: "steal_data",
+    targetId: daily.targetId,
+    targetKind: "company",
+  });
+  const dailyHack = await forceCompleteJob(accountId, "succeeded");
+  // forceComplete already hooks onHackFinished; call explicitly then poll.
+  await onHackFinished(accountId, dailyHack);
+
+  const payDeadline = Date.now() + 4000;
+  let afterPay: {
+    money: string;
+    fame: string;
+    status: string;
+    reward_paid: boolean;
+  } | null = null;
+  while (Date.now() < payDeadline) {
+    const { rows } = await pool.query<{
+      money: string;
+      fame: string;
+      status: string;
+      reward_paid: boolean;
+    }>(
+      `SELECT ps.money::text, ps.fame::text, d.status, d.reward_paid
+       FROM player_state ps
+       JOIN gambero_daily_jobs d ON d.account_id = ps.account_id
+       WHERE ps.account_id = $1 AND d.id = $2`,
+      [accountId, daily.id],
+    );
+    afterPay = rows[0] ?? null;
+    if (afterPay?.status === "completed" && afterPay.reward_paid) break;
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  assert(afterPay?.status === "completed", "daily completed");
+  assert(afterPay?.reward_paid, "reward paid");
+  assert(
+    Number(afterPay!.money) === balanceBefore + daily.rewardMoney,
+    "money reward only",
+  );
+  assert(Number(afterPay!.fame) === fameBefore, "fame unchanged");
+
+  let msgs = await listMessages(accountId, conv[0]!.id);
+  const msgDeadline = Date.now() + 4000;
+  while (
+    Date.now() < msgDeadline &&
+    !msgs.some((m) => m.body.includes(`${daily.rewardMoney} money landed`))
+  ) {
+    await new Promise((r) => setTimeout(r, 40));
+    msgs = await listMessages(accountId, conv[0]!.id);
+  }
+  assert(
+    msgs.some((m) => m.body.includes("Today's whisper")),
+    "daily offer chat",
+  );
+  assert(
+    msgs.some((m) => m.body.includes(`${daily.rewardMoney} money landed`)),
+    "daily done chat",
+  );
+
+  // Second game day → new job (still one per day)
+  const tomorrow = addGameDays(getGlobalClock().gameDayUtc, 1);
+  const tomorrowDate = new Date(`${tomorrow}T12:00:00.000Z`);
+  const next = await ensureDailyJob(accountId, tomorrowDate);
+  assert(next, "next day daily");
+  assert(next.gameDay === tomorrow, "next day stamp");
+  assert(next.templateId === GAMBERO_DAILY_TEMPLATES[1]!.id, "rotates template");
+  assert(next.id !== daily.id, "new row for new day");
+
+  // Let forceComplete's fire-and-forget onHackFinished settle before closing pool.
+  await new Promise((r) => setTimeout(r, 150));
+  console.log("SMOKE OK: gambero onboarding + daily");
   await pool.end();
 }
 

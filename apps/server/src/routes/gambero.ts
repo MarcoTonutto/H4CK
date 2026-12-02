@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { requireUser } from "../auth/session.js";
 import {
+  ensureDailyJob,
   ensureOnboardingStarted,
   getOnboardingStatus,
 } from "../gambero/service.js";
@@ -12,6 +13,7 @@ export async function gamberoRoutes(app: FastifyInstance) {
     const status =
       (await getOnboardingStatus(user.id)) ??
       (await ensureOnboardingStarted(user.id));
-    return { onboarding: status };
+    const daily = await ensureDailyJob(user.id);
+    return { onboarding: status, daily };
   });
 }

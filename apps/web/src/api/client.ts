@@ -32,6 +32,7 @@ import type {
   UserFacesMeResponse,
   UserFacesProfile,
   WorkStatusResponse,
+  GamberoDailyJobView,
   GamberoOnboardingStatus,
 } from "@h4ck/shared";
 
@@ -313,6 +314,7 @@ export function fetchUserFacesMe(): Promise<UserFacesMeResponse> {
 
 export function fetchGamberoOnboarding(): Promise<{
   onboarding: GamberoOnboardingStatus | null;
+  daily: GamberoDailyJobView | null;
 }> {
   return request("/api/gambero/onboarding");
 }
