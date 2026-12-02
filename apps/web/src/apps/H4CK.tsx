@@ -227,8 +227,17 @@ export function H4CKApp({ onClose }: Props) {
             {data.devCheats ? (
               <div className={styles.devRow} aria-label="Developer cheats">
                 <p className={styles.devHint}>
-                  DEV — force outcome now (fail bumps heat ~+
-                  {Math.round(data.constants.trackingFailBump * 100)}%)
+                  DEV — force outcome now (fail heat by target: player{" "}
+                  {Math.round(data.constants.heatFailRanges.player.min * 100)}–
+                  {Math.round(data.constants.heatFailRanges.player.max * 100)}
+                  %, company{" "}
+                  {Math.round(data.constants.heatFailRanges.company.min * 100)}–
+                  {Math.round(data.constants.heatFailRanges.company.max * 100)}
+                  %, state{" "}
+                  {Math.round(data.constants.heatFailRanges.state.min * 100)}–
+                  {Math.round(data.constants.heatFailRanges.state.max * 100)}%,
+                  NPC ~
+                  {Math.round(data.constants.heatFailRanges.npc * 100)}%)
                 </p>
                 <div className={styles.devActions}>
                   <button

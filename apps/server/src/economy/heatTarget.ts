@@ -1,0 +1,126 @@
+/**
+ * Resolve attacker/target “levels” for fail-heat gradient.
+ *
+ * Player level = memory_used (same metric as Gambero peer ±20% data).
+ * Company level = avg employee memory_used (alpha: data_stock proxy).
+ * State level = temp power (alleati×5 + amici + aziende territorio);
+ *   alpha: difficulty/data_stock proxy until geopolitics is live.
+ * Server security is intentionally NOT blended into heat yet.
+ */
+import {
+  companyLevelFromDataStock,
+  heatFailBumpForTarget,
+  playerLevelFromData,
+  type TargetKind,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+
+export interface HeatLevelResolution {
+  attackerLevel: number;
+  targetLevel: number;
+  heatBump: number;
+  /** How targetLevel was derived (for result_json / smoke) */
+  targetLevelSource:
+    | "player_memory"
+    | "company_employees_avg"
+    | "company_data_stock_proxy"
+    | "state_temp_power_proxy"
+    | "npc_flat";
+}
+
+async function avgEmployeeLevel(
+  client: PoolClient,
+  companyId: string,
+): Promise<number | null> {
+  // Employment-at-company not in alpha schema yet — hook for Entrepenuour.
+  void client;
+  void companyId;
+  return null;
+}
+
+/**
+ * Alpha state power proxy until allies/friends/companies graph is seeded.
+ * Tuned so early-game memory_used (~0–100) compares in a similar band.
+ */
+export function stateLevelProxy(difficulty: number, dataStock: number): number {
+  const d = Math.min(1, Math.max(0, difficulty));
+  const stock = Math.max(0, dataStock);
+  return Math.max(1, Math.round(d * 40 + stock));
+}
+
+export async function resolveHeatFailBump(
+  client: PoolClient,
+  opts: {
+    attackerMemoryUsed: number;
+    targetKind: TargetKind;
+    targetId: string;
+  },
+): Promise<HeatLevelResolution> {
+  const attackerLevel = playerLevelFromData(opts.attackerMemoryUsed);
+
+  if (opts.targetKind === "npc") {
+    return {
+      attackerLevel,
+      targetLevel: attackerLevel,
+      heatBump: heatFailBumpForTarget("npc", attackerLevel, attackerLevel),
+      targetLevelSource: "npc_flat",
+    };
+  }
+
+  if (opts.targetKind === "player") {
+    const { rows } = await client.query<{ memory_used: number }>(
+      `SELECT memory_used FROM player_state
+       WHERE account_id::text = $1
+       LIMIT 1`,
+      [opts.targetId],
+    );
+    const targetLevel = playerLevelFromData(Number(rows[0]?.memory_used ?? 0));
+    return {
+      attackerLevel,
+      targetLevel,
+      heatBump: heatFailBumpForTarget("player", attackerLevel, targetLevel),
+      targetLevelSource: "player_memory",
+    };
+  }
+
+  const { rows: worldRows } = await client.query<{
+    kind: string;
+    difficulty: number;
+    data_stock: number;
+  }>(
+    `SELECT kind, difficulty, data_stock FROM world_targets WHERE id = $1`,
+    [opts.targetId],
+  );
+  const world = worldRows[0];
+
+  if (opts.targetKind === "company") {
+    const avg = await avgEmployeeLevel(client, opts.targetId);
+    if (avg != null) {
+      return {
+        attackerLevel,
+        targetLevel: avg,
+        heatBump: heatFailBumpForTarget("company", attackerLevel, avg),
+        targetLevelSource: "company_employees_avg",
+      };
+    }
+    const targetLevel = companyLevelFromDataStock(world?.data_stock ?? 1);
+    return {
+      attackerLevel,
+      targetLevel,
+      heatBump: heatFailBumpForTarget("company", attackerLevel, targetLevel),
+      targetLevelSource: "company_data_stock_proxy",
+    };
+  }
+
+  // state
+  const targetLevel = stateLevelProxy(
+    Number(world?.difficulty ?? 0.5),
+    Number(world?.data_stock ?? 1),
+  );
+  return {
+    attackerLevel,
+    targetLevel,
+    heatBump: heatFailBumpForTarget("state", attackerLevel, targetLevel),
+    targetLevelSource: "state_temp_power_proxy",
+  };
+}

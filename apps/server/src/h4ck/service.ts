@@ -9,6 +9,7 @@ import {
   SCAM_MIN_TAKE,
   SCAM_PCT_FIRST_SERVER,
   SCAM_PCT_NO_SERVER,
+  HEAT_FAIL_RANGES,
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
   approxHackHours,
@@ -24,6 +25,7 @@ import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { config } from "../config.js";
 import { pool, query } from "../db/pool.js";
+import { resolveHeatFailBump } from "../economy/heatTarget.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { isPacketListed } from "../economy/market.js";
 import {
@@ -365,6 +367,12 @@ export async function getH4ckStatus(
       newbieDataThreshold: NEWBIE_DATA_THRESHOLD,
       newbieProtectionDays: NEWBIE_PROTECTION_DAYS,
       trackingFailBump: TRACKING_FAIL_BUMP,
+      heatFailRanges: {
+        player: { ...HEAT_FAIL_RANGES.player },
+        company: { ...HEAT_FAIL_RANGES.company },
+        state: { ...HEAT_FAIL_RANGES.state },
+        npc: HEAT_FAIL_RANGES.npc,
+      },
       trackingDecayMs: TRACKING_DECAY_MS,
       policeLockBaseMs: POLICE_LOCK_BASE_MS,
       policeLockCapMs: POLICE_LOCK_CAP_MS,
@@ -740,16 +748,26 @@ async function finishJob(
       result = await applyScamSuccess(client, job, player.has_server);
     }
   } else {
+    const heat = await resolveHeatFailBump(client, {
+      attackerMemoryUsed: player.memory_used,
+      targetKind: job.target_kind,
+      targetId: job.target_id,
+    });
     const bump = await bumpTrackingOnFail(
       client,
       job.attacker_id,
       Number(player.tracking),
       player.tracking_updated_at,
+      heat.heatBump,
     );
     if (bump.raided) {
       policeRaid = bump;
       result = {
         ok: false,
+        heatBump: bump.heatBump,
+        attackerLevel: heat.attackerLevel,
+        targetLevel: heat.targetLevel,
+        targetLevelSource: heat.targetLevelSource,
         trackingAfter: bump.trackingAfter,
         policeLockUntil: bump.lockUntil,
         confiscatedQty: bump.confiscatedQty,
@@ -757,7 +775,14 @@ async function finishJob(
         lockMs: bump.lockMs,
       };
     } else {
-      result = { ok: false, trackingAfter: bump.trackingAfter };
+      result = {
+        ok: false,
+        heatBump: bump.heatBump,
+        attackerLevel: heat.attackerLevel,
+        targetLevel: heat.targetLevel,
+        targetLevelSource: heat.targetLevelSource,
+        trackingAfter: bump.trackingAfter,
+      };
     }
   }
 

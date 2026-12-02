@@ -235,28 +235,31 @@ export async function applyPoliceRaid(
 /**
  * Bump heat after a Steal/Scam fail. May trigger a police raid at full bar.
  * Caller must hold player_state FOR UPDATE.
+ * `heatBump` is a continuous fraction from {@link heatFailBumpForTarget}.
  */
 export async function bumpTrackingOnFail(
   client: PoolClient,
   accountId: string,
   currentTracking: number,
   trackingUpdatedAt: Date,
+  heatBump: number = TRACKING_FAIL_BUMP,
   nowMs: number = Date.now(),
 ): Promise<
-  | { raided: false; trackingAfter: number }
-  | ({ raided: true } & PoliceRaidResult)
+  | { raided: false; trackingAfter: number; heatBump: number }
+  | ({ raided: true; heatBump: number } & PoliceRaidResult)
 > {
+  const bump = Math.min(1, Math.max(0, heatBump));
   const decayed = decayTracking(
     currentTracking,
     trackingUpdatedAt.getTime(),
     nowMs,
     TRACKING_DECAY_MS,
   );
-  const nextTracking = Math.min(1, decayed + TRACKING_FAIL_BUMP);
+  const nextTracking = Math.min(1, decayed + bump);
 
   if (nextTracking >= 1) {
     const raid = await applyPoliceRaid(client, accountId, nowMs);
-    return { raided: true, ...raid };
+    return { raided: true, heatBump: bump, ...raid };
   }
 
   await client.query(
@@ -268,5 +271,5 @@ export async function bumpTrackingOnFail(
     [accountId, nextTracking, new Date(nowMs).toISOString()],
   );
 
-  return { raided: false, trackingAfter: nextTracking };
+  return { raided: false, trackingAfter: nextTracking, heatBump: bump };
 }
