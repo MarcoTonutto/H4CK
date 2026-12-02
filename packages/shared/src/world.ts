@@ -498,6 +498,125 @@ export function isWorldNationId(value: string): value is WorldNationId {
   return (WORLD_NATION_IDS as readonly string[]).includes(value);
 }
 
+/** H4CK world_targets id for a nation (`state-<nationId>`). */
+export function stateWorldTargetId(nationId: WorldNationId): string {
+  return `state-${nationId}`;
+}
+
+/**
+ * Tight alliance cliques from mondo.md (“Alleanza stretta”).
+ * Each clique member counts the other members as allies (×5 in temp power).
+ */
+export const WORLD_ALLY_CLIQUES: readonly (readonly WorldNationId[])[] = [
+  ["berendir", "unidas", "samassa"],
+  ["goro", "tuscaria", "golia"],
+  ["parateni", "malla", "domo"],
+] as const;
+
+/** NPC company world_targets id seated in each nation (1:1 seed). */
+export const NPC_COMPANY_BY_NATION: Record<WorldNationId, string> = {
+  golia: "company-karnavex-arms",
+  braka: "company-veldrik-security",
+  domo: "company-civicnet-domo",
+  goro: "company-goroenergo",
+  tuscaria: "company-tuscar-foundries",
+  homiria_nord: "company-nordforge-steel",
+  homiria_sud: "company-sunveil-hospitality",
+  amaran: "company-heliora-ethica",
+  lowe: "company-verdant-ledger",
+  soveriti: "company-sanctara-harvest",
+  malla: "company-maison-mallare",
+  parateni: "company-paraten-greenways",
+  berendir: "company-aetherion-systems",
+  samassa: "company-tidegate-maritime",
+  unidas: "company-unidas-retail",
+  domoria: "company-deepvein-commodities",
+  boloenta: "company-clearspan-bank",
+  weren: "company-pipehold-energy",
+  jota: "company-coralreach",
+  zaniry: "company-peoples-ore",
+  amyriad: "company-signalweave",
+  lasty: "company-hillcroft-foods",
+  porran: "company-frontier-korr",
+};
+
+function allyIdsFor(nationId: WorldNationId): WorldNationId[] {
+  for (const clique of WORLD_ALLY_CLIQUES) {
+    if (clique.includes(nationId)) {
+      return clique.filter((id) => id !== nationId);
+    }
+  }
+  return [];
+}
+
+/**
+ * Temp power parts from shared geopolitics seed.
+ * Allies = tight-clique partners; friends = other `friends[]` edges;
+ * companies = NPC company in territory (alpha: always 1).
+ */
+export function statePowerPartsFromSeed(nationId: WorldNationId): {
+  allies: number;
+  friendlyStates: number;
+  companiesInTerritory: number;
+  allyIds: WorldNationId[];
+  friendIds: WorldNationId[];
+} {
+  const nation = WORLD_NATIONS[nationId];
+  const allyIds = allyIdsFor(nationId);
+  const allySet = new Set<string>(allyIds);
+  const friendIds = nation.friends.filter((id) => !allySet.has(id));
+  const companiesInTerritory = NPC_COMPANY_BY_NATION[nationId] ? 1 : 0;
+  return {
+    allies: allyIds.length,
+    friendlyStates: friendIds.length,
+    companiesInTerritory,
+    allyIds,
+    friendIds,
+  };
+}
+
+/** Parse `state-<nationId>` → nation id when valid. */
+export function nationIdFromStateTargetId(
+  targetId: string,
+): WorldNationId | null {
+  if (!targetId.startsWith("state-")) return null;
+  const nationId = targetId.slice("state-".length);
+  return isWorldNationId(nationId) ? nationId : null;
+}
+
+export function hackDifficultyToLegacy(difficulty: HackDifficulty): number {
+  switch (difficulty) {
+    case "easy":
+      return 0.25;
+    case "medium":
+      return 0.5;
+    case "hard":
+      return 0.75;
+  }
+}
+
+export function nationSizeDataStock(size: NationSize): number {
+  switch (size) {
+    case "small":
+      return 8;
+    case "medium":
+      return 14;
+    case "large":
+      return 22;
+  }
+}
+
+export function nationSizeMoney(size: NationSize): number {
+  switch (size) {
+    case "small":
+      return 45_000;
+    case "medium":
+      return 90_000;
+    case "large":
+      return 160_000;
+  }
+}
+
 /**
  * Sector preference 0–1 from economy lean + preferred industries.
  * Right sectors score higher on right-leaning nations (and vice versa).

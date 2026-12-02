@@ -3,14 +3,17 @@
  *
  * Player level = memory_used (same metric as Gambero peer ±20% data).
  * Company level = avg employee memory_used (alpha: data_stock proxy).
- * State level = temp power (alleati×5 + amici + aziende territorio);
- *   alpha: difficulty/data_stock proxy until geopolitics is live.
+ * State level = temp power (alleati×5 + amici + aziende territorio)
+ *   from shared geopolitics seed when id is `state-<nationId>`;
+ *   else difficulty/data_stock proxy for unknown ids.
  * Server security is intentionally NOT blended into heat yet.
  */
 import {
   companyLevelFromDataStock,
   heatFailBumpForTarget,
+  nationIdFromStateTargetId,
   playerLevelFromData,
+  statePowerFromSeed,
   type TargetKind,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
@@ -24,6 +27,7 @@ export interface HeatLevelResolution {
     | "player_memory"
     | "company_employees_avg"
     | "company_data_stock_proxy"
+    | "state_temp_power_seed"
     | "state_temp_power_proxy"
     | "npc_flat";
 }
@@ -39,13 +43,32 @@ async function avgEmployeeLevel(
 }
 
 /**
- * Alpha state power proxy until allies/friends/companies graph is seeded.
+ * Fallback state power when target id is not a known `state-<nationId>`.
  * Tuned so early-game memory_used (~0–100) compares in a similar band.
  */
 export function stateLevelProxy(difficulty: number, dataStock: number): number {
   const d = Math.min(1, Math.max(0, difficulty));
   const stock = Math.max(0, dataStock);
   return Math.max(1, Math.round(d * 40 + stock));
+}
+
+/** Prefer seed temp power; fall back to difficulty/stock proxy. */
+export function resolveStateLevel(
+  targetId: string,
+  difficulty: number,
+  dataStock: number,
+): { level: number; source: "state_temp_power_seed" | "state_temp_power_proxy" } {
+  const nationId = nationIdFromStateTargetId(targetId);
+  if (nationId) {
+    return {
+      level: Math.max(1, statePowerFromSeed(nationId)),
+      source: "state_temp_power_seed",
+    };
+  }
+  return {
+    level: stateLevelProxy(difficulty, dataStock),
+    source: "state_temp_power_proxy",
+  };
 }
 
 export async function resolveHeatFailBump(
@@ -113,14 +136,15 @@ export async function resolveHeatFailBump(
   }
 
   // state
-  const targetLevel = stateLevelProxy(
+  const resolved = resolveStateLevel(
+    opts.targetId,
     Number(world?.difficulty ?? 0.5),
     Number(world?.data_stock ?? 1),
   );
   return {
     attackerLevel,
-    targetLevel,
-    heatBump: heatFailBumpForTarget("state", attackerLevel, targetLevel),
-    targetLevelSource: "state_temp_power_proxy",
+    targetLevel: resolved.level,
+    heatBump: heatFailBumpForTarget("state", attackerLevel, resolved.level),
+    targetLevelSource: resolved.source,
   };
 }

@@ -43,6 +43,7 @@ function migrationFile(name: string): string {
  * 011 adds world_targets.sec_rating + pyramid NPC/company seeds.
  * 012 adds player_companies + company_employees (Entrepeniour).
  * 013 adds company cash, seats, salaries, company_cash_ledger.
+ * 014 replaces Portalia/Nordwick with 23 nation state targets (Sec = 250×temp power).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -138,6 +139,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "013_company_dashboard",
     resolveSql: () => migrationFile("013_company_dashboard.sql"),
+  },
+  {
+    id: "014_state_targets_23",
+    resolveSql: () => migrationFile("014_state_targets_23.sql"),
   },
 ];
 

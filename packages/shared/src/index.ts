@@ -1,5 +1,10 @@
 /** Shared types for Future Hackers / H4CK alpha */
 
+import {
+  statePowerPartsFromSeed,
+  type WorldNationId,
+} from "./world.js";
+
 export interface GlobalClock {
   /** ISO-8601 UTC timestamp from the authoritative server clock */
   nowUtc: string;
@@ -1260,6 +1265,11 @@ export function stateTempPower(parts: {
   const friends = Math.max(0, Math.floor(parts.friendlyStates));
   const companies = Math.max(0, Math.floor(parts.companiesInTerritory));
   return allies * 5 + friends + companies;
+}
+
+/** State power from shared geopolitics seed (ally cliques + friends + NPC company). */
+export function statePowerFromSeed(nationId: WorldNationId): number {
+  return stateTempPower(statePowerPartsFromSeed(nationId));
 }
 
 /**

@@ -1,11 +1,16 @@
 /**
  * Smoke: NPC + company world targets form a soft→elite security pyramid.
+ * Also: 23 nation state targets with Sec = 250 × seed temp power.
  */
 import "dotenv/config";
 import {
+  WORLD_NATION_IDS,
   isSecurityPyramid,
   securityBandForCompany,
   securityBandForNpc,
+  statePowerFromSeed,
+  stateTargetSecurity,
+  stateWorldTargetId,
   type SecurityBandId,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -67,8 +72,43 @@ async function main() {
     "CivicNet Domo stays soft",
   );
 
-  console.log("SMOKE OK: security band pyramid");
-  console.log(JSON.stringify({ npcCounts, companyCounts, npcTotal, companyTotal }, null, 2));
+  // 23 nation states: ids + Sec wired to seed temp power; placeholders gone
+  const { rows: states } = await pool.query<{
+    id: string;
+    sec_rating: number;
+  }>(
+    `SELECT id, sec_rating FROM world_targets
+     WHERE kind = 'state'
+     ORDER BY id`,
+  );
+  assert(states.length === 23, `expected 23 states (got ${states.length})`);
+  const stateIds = new Set(states.map((s) => s.id));
+  assert(!stateIds.has("state-portalia"), "Portalia retired");
+  assert(!stateIds.has("state-nordwick"), "Nordwick retired");
+  for (const nationId of WORLD_NATION_IDS) {
+    const id = stateWorldTargetId(nationId);
+    const row = states.find((s) => s.id === id);
+    assert(row, `missing state target ${id}`);
+    const expected = stateTargetSecurity(statePowerFromSeed(nationId));
+    assert(
+      row.sec_rating === expected,
+      `${id} sec_rating ${row.sec_rating} ≠ seed ${expected}`,
+    );
+    const wired = await resolveTargetSecurity({
+      targetKind: "state",
+      targetId: id,
+    });
+    assert(wired === expected, `${id} resolveTargetSecurity wired`);
+  }
+
+  console.log("SMOKE OK: security band pyramid + 23 state targets");
+  console.log(
+    JSON.stringify(
+      { npcCounts, companyCounts, npcTotal, companyTotal, stateCount: states.length },
+      null,
+      2,
+    ),
+  );
 }
 
 main()
