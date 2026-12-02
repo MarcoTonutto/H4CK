@@ -770,6 +770,12 @@ export type HackJobStatus =
   | "failed"
   | "cancelled_by_police";
 
+export interface HackTargetEstimate {
+  successChance: number;
+  /** Planned job length from attacker Speed / target Sec (ms) */
+  durationMs: number;
+}
+
 export interface HackTarget {
   id: string;
   kind: TargetKind;
@@ -781,6 +787,11 @@ export interface HackTarget {
   protectionReason?: string | null;
   /** Whether attacker already holds a usable packet on this subject */
   hasUsableIntel?: boolean;
+  /** Preview odds + duration for Steal / Scam (attacker stats applied) */
+  estimates?: {
+    steal_data: HackTargetEstimate;
+    scam: HackTargetEstimate;
+  };
 }
 
 export interface DataPacketView {
