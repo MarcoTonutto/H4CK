@@ -167,11 +167,16 @@ export function EntrepeniourApp({ onClose }: Props) {
           <section className={styles.found}>
             <p className={styles.kicker}>Found a company</p>
             <p className={styles.blurb}>
-              Pay{" "}
-              <b>{formatMoney(data.foundingCostNow)}</b>
-              {data.accountantDiscount ? " (Accountant discount)" : ""}. Choose
-              one nation and one industry sector. One company per account in
-              alpha.
+              {data.foundingCostNow > 0 ? (
+                <>
+                  Pay <b>{formatMoney(data.foundingCostNow)}</b>
+                  {data.accountantDiscount ? " (Accountant discount)" : ""}.{" "}
+                </>
+              ) : (
+                <>Incorporation is free. </>
+              )}
+              Choose one nation and one industry sector. One company per account
+              in alpha.
             </p>
             <p className={styles.wallet}>
               Wallet: <b>{formatMoney(data.money)}</b>
@@ -250,11 +255,17 @@ export function EntrepeniourApp({ onClose }: Props) {
             >
               <BusyLabel
                 busy={busy}
-                idle={`Incorporate — ${formatMoney(data.foundingCostNow)}`}
+                idle={
+                  data.foundingCostNow > 0
+                    ? `Incorporate — ${formatMoney(data.foundingCostNow)}`
+                    : "Incorporate — Free"
+                }
                 pending="Filing…"
               />
             </button>
-            {!data.canFound && data.money < data.foundingCostNow ? (
+            {!data.canFound &&
+            data.foundingCostNow > 0 &&
+            data.money < data.foundingCostNow ? (
               <p className={styles.note}>Need more money in MoneyBank.</p>
             ) : null}
           </section>

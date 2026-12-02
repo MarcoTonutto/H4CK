@@ -6,10 +6,13 @@ import {
   AXIS_UPGRADE_BASE_COST,
   BACKUP_COST,
   BIG_BLACK_MARKET_PRICE,
+  ENTREPENIOUR_PRICE,
   FIRST_SERVER_COST,
+  GLOBALNEWS23_PRICE,
   MEMORY_CAP_FIRST_SERVER,
   MEMORY_CAP_NO_SERVER,
   MEMORY_COST_MULT,
+  SERVERHUB_PRICE,
   SERVER_AXIS_LABELS,
   axisStat,
   axisUpgradeCost,
@@ -107,19 +110,55 @@ async function main() {
     assert(rows[0]!.power_level === 0, "power level 0");
   }
 
-  // Free install ServerHub + economy / geopolitics apps
-  await installStoreApp(accountId, "serverhub");
+  // Free core installs
   await installStoreApp(accountId, "moneybank");
   await installStoreApp(accountId, "workworkwork");
   await installStoreApp(accountId, "h4ck");
-  await installStoreApp(accountId, "entrepeniour");
-  await installStoreApp(accountId, "globalnews23");
   {
     const store = await getStoreStatus(accountId);
     assert(
       store.catalog.every((c) => (c.listing.free ? c.installed : true)),
       "free core apps installable",
     );
+    assert(
+      store.catalog.find((c) => c.listing.id === "serverhub")?.listing.price ===
+        SERVERHUB_PRICE,
+      "ServerHub unlock 500",
+    );
+    assert(
+      store.catalog.find((c) => c.listing.id === "entrepeniour")?.listing
+        .price === ENTREPENIOUR_PRICE,
+      "Entrepeniour unlock 1M",
+    );
+    assert(
+      store.catalog.find((c) => c.listing.id === "globalnews23")?.listing
+        .price === GLOBALNEWS23_PRICE,
+      "GlobalNews23 unlock 1000",
+    );
+  }
+
+  // Paid unlocks: ServerHub / Entrepeniour / GlobalNews23
+  await pool.query(
+    `UPDATE player_state SET money = $2 WHERE account_id = $1`,
+    [
+      accountId,
+      SERVERHUB_PRICE + ENTREPENIOUR_PRICE + GLOBALNEWS23_PRICE,
+    ],
+  );
+  {
+    const sh = await installStoreApp(accountId, "serverhub");
+    assert(sh.paid === SERVERHUB_PRICE, `ServerHub paid ${sh.paid}`);
+  }
+  {
+    const ep = await installStoreApp(accountId, "entrepeniour");
+    assert(ep.paid === ENTREPENIOUR_PRICE, `Entrepeniour paid ${ep.paid}`);
+  }
+  {
+    const gn = await installStoreApp(accountId, "globalnews23");
+    assert(gn.paid === GLOBALNEWS23_PRICE, `GlobalNews23 paid ${gn.paid}`);
+  }
+  {
+    const store = await getStoreStatus(accountId);
     assert(
       store.installedAppIds.includes("serverhub"),
       "serverhub installed",
@@ -295,6 +334,9 @@ async function main() {
         firstServer: FIRST_SERVER_COST,
         axisFirst: AXIS_UPGRADE_BASE_COST,
         backup: BACKUP_COST,
+        serverHub: SERVERHUB_PRICE,
+        entrepeniour: ENTREPENIOUR_PRICE,
+        globalNews23: GLOBALNEWS23_PRICE,
         bigBlackMarket: BIG_BLACK_MARKET_PRICE,
         capNoServer: MEMORY_CAP_NO_SERVER,
         capServer: MEMORY_CAP_FIRST_SERVER,
