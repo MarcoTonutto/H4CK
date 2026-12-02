@@ -3,11 +3,13 @@ import type { AuthUserPublic, OsAppId, OsNotification } from "@h4ck/shared";
 import { fetchMe, fetchStore, logout } from "./api/client";
 import { useGlobalClock } from "./hooks/useGlobalClock";
 import { useOsNotifications } from "./hooks/useOsNotifications";
+import { useOsStatus } from "./hooks/useOsStatus";
 import { StatusBar } from "./components/StatusBar";
 import {
   NotificationBanner,
   NotificationBell,
 } from "./components/NotificationCenter";
+import { PoliceLockOverlay } from "./components/PoliceLockOverlay";
 import { HomeGrid } from "./components/HomeGrid";
 import { Dock } from "./components/Dock";
 import { AppStub } from "./components/AppStub";
@@ -36,6 +38,7 @@ export function App() {
   } | null>(null);
 
   const notifications = useOsNotifications(Boolean(user));
+  const osStatus = useOsStatus(Boolean(user));
 
   const refreshHome = useCallback(async () => {
     const store = await fetchStore();
@@ -90,6 +93,27 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    if (!osStatus.policeLocked) return;
+    if (openApp && openApp !== "userfaces") {
+      setOpenApp(null);
+      setUfDeepLink(null);
+    }
+  }, [osStatus.policeLocked, openApp]);
+
+  const refreshOs = osStatus.refresh;
+  const latestNotifId =
+    notifications.banner?.id ?? notifications.items[0]?.id ?? null;
+  const latestNotifKind =
+    notifications.banner?.kind ?? notifications.items[0]?.kind ?? null;
+
+  useEffect(() => {
+    if (!user || !latestNotifId) return;
+    if (latestNotifKind === "police_lock" || latestNotifKind === "hack_complete") {
+      void refreshOs();
+    }
+  }, [latestNotifId, latestNotifKind, refreshOs, user]);
+
   function openFromNotification(n: OsNotification) {
     void notifications.markRead(n.id);
     notifications.dismissBanner();
@@ -106,6 +130,9 @@ export function App() {
       setOpenApp("userfaces");
       return;
     }
+
+    // Non-chat apps stay offline during police lock.
+    if (osStatus.policeLocked) return;
 
     setUfDeepLink(null);
     setOpenApp(href.app);
@@ -171,6 +198,8 @@ export function App() {
         user={user}
         onLogout={() => void handleLogout()}
         logoutBusy={logoutBusy}
+        tracking={user ? osStatus.tracking : null}
+        policeLocked={osStatus.policeLocked}
         trailingStart={
           user ? (
             <NotificationBell
@@ -196,6 +225,10 @@ export function App() {
         onDismiss={notifications.dismissBanner}
       />
 
+      {user && osStatus.policeLocked && osStatus.policeLockUntil ? (
+        <PoliceLockOverlay lockUntil={osStatus.policeLockUntil} />
+      ) : null}
+
       <div className={styles.stage}>
         {!bootstrapped ? (
           <p className={styles.loading}>Booting OS…</p>
@@ -216,7 +249,9 @@ export function App() {
             ) : (
               <HomeGrid
                 appIds={homeApps}
+                policeLocked={osStatus.policeLocked}
                 onOpenApp={(id) => {
+                  if (osStatus.policeLocked && id !== "userfaces") return;
                   setUfDeepLink(null);
                   setOpenApp(id);
                 }}

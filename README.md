@@ -67,10 +67,11 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets · newbie shield (&lt;50 data / 30 play days) · no Disinformation
 12. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login)
 13. **BigBlackMarket** — unlock **100000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
-14. **OS shell** wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket, Work, MoneyBank; home shows installed apps only
-15. This README
+14. **Police / heat** — fail bumps heat (~**10** → full); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; shell heat bar + lock countdown (UserFaces only); OS notification
+15. **OS shell** wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket, Work, MoneyBank; home shows installed apps only
+16. This README
 
-Next slices follow architecture §10 (police/hardening → …).
+Next slices follow architecture §10 (hardening leftovers → …).
 
 ### Verify BigBlackMarket (manual)
 
@@ -91,6 +92,14 @@ Next slices follow architecture §10 (police/hardening → …).
 6. Fill memory to cap → Steal data / Start AI / Backup / buy data refuse.
 7. Fresh player with &lt;50 data is protected; after 30 game days (or aged `created_at`) they are attackable.
 8. Smoke: `npm run test:smoke` (includes `h4ck`).
+
+### Verify police / heat (manual)
+
+1. Fail Steal/Scam jobs (Dev force-fail or natural) — status-bar **HEAT** and H4CK meter rise (~**+10%** each).
+2. Buy **Backup** in ServerHub — packets show **backed up**; new steals stay **at risk**.
+3. Force heat near full (`tracking ≈ 0.95`) then fail once → OS **police_lock** notification; unprotected data gone; lock countdown; only **UserFaces** opens; heat ≈ **50%**.
+4. Lock length = **30 min + 1 min per 10 confiscated data** (cap **3h**).
+5. Smoke: `npm run test:smoke` (includes `police`).
 
 ### Design choices (simple defaults)
 

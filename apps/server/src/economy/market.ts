@@ -23,6 +23,7 @@ import {
   getMemoryStatus,
   lockMemoryRow,
 } from "./memory.js";
+import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
 
 interface ListingRow {
@@ -181,6 +182,7 @@ export async function createMarketListing(
   price: number,
 ): Promise<MarketListing> {
   await requireMarketInstalled(accountId);
+  await assertAccountNotPoliceLocked(accountId);
 
   if (!Number.isInteger(price) || price < 0) {
     throw Object.assign(new Error("Price must be a non-negative integer"), {
@@ -249,6 +251,7 @@ export async function cancelMarketListing(
   listingId: string,
 ): Promise<{ ok: true }> {
   await requireMarketInstalled(accountId);
+  await assertAccountNotPoliceLocked(accountId);
 
   const client = await pool.connect();
   try {
@@ -308,6 +311,7 @@ export async function buyMarketListing(
   packetId: string;
 }> {
   await requireMarketInstalled(buyerId);
+  await assertAccountNotPoliceLocked(buyerId);
 
   const client = await pool.connect();
   try {

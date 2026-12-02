@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–008)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–009)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS player_state (
   money           BIGINT NOT NULL DEFAULT 0 CHECK (money >= 0),
   fame            BIGINT NOT NULL DEFAULT 0 CHECK (fame >= 0),
   tracking        REAL NOT NULL DEFAULT 0 CHECK (tracking >= 0 AND tracking <= 1),
+  tracking_updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   memory_cap      INT NOT NULL DEFAULT 100,
   memory_used     INT NOT NULL DEFAULT 0 CHECK (memory_used >= 0),
   has_server      BOOLEAN NOT NULL DEFAULT FALSE,

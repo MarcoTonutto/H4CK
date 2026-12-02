@@ -14,6 +14,11 @@ import {
   lockMemoryRow,
   memoryStatusFromRow,
 } from "./memory.js";
+import {
+  assertAccountNotPoliceLocked,
+  assertPoliceLockInactive,
+  markPacketsBackedUp,
+} from "./police.js";
 import { isAppInstalled } from "./store.js";
 
 export async function getServerHubStatus(
@@ -80,6 +85,8 @@ export async function buyFirstServer(
     });
   }
 
+  await assertAccountNotPoliceLocked(accountId);
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -87,8 +94,9 @@ export async function buyFirstServer(
       money: string;
       has_server: boolean;
       active_job_id: string | null;
+      police_lock_until: Date | null;
     }>(
-      `SELECT money::text, has_server, active_job_id
+      `SELECT money::text, has_server, active_job_id, police_lock_until
        FROM player_state WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
@@ -103,6 +111,7 @@ export async function buyFirstServer(
         statusCode: 409,
       });
     }
+    assertPoliceLockInactive(row.police_lock_until);
 
     const accountantDiscount = row.active_job_id === "accountant";
     const price = purchasePrice(FIRST_SERVER_COST, accountantDiscount);
@@ -147,6 +156,8 @@ export async function createBackup(
     });
   }
 
+  await assertAccountNotPoliceLocked(accountId);
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -157,8 +168,9 @@ export async function createBackup(
       money: string;
       active_job_id: string | null;
       memory_used: number;
+      police_lock_until: Date | null;
     }>(
-      `SELECT money::text, active_job_id, memory_used
+      `SELECT money::text, active_job_id, memory_used, police_lock_until
        FROM player_state WHERE account_id = $1`,
       [accountId],
     );
@@ -168,6 +180,7 @@ export async function createBackup(
         statusCode: 500,
       });
     }
+    assertPoliceLockInactive(row.police_lock_until);
 
     const accountantDiscount = row.active_job_id === "accountant";
     const price = purchasePrice(BACKUP_COST, accountantDiscount);
@@ -188,6 +201,8 @@ export async function createBackup(
        VALUES ($1, $2, $3)`,
       [accountId, row.memory_used, price],
     );
+
+    await markPacketsBackedUp(client, accountId);
 
     await client.query(
       `UPDATE player_state

@@ -1,0 +1,48 @@
+.banner {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 10px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgb(220 90 70 / 45%);
+  background:
+    linear-gradient(120deg, rgb(60 18 14 / 88%), rgb(28 12 16 / 92%));
+  color: #f6d7d0;
+  font-family: var(--os-font);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 28%);
+}
+
+.copy {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffb4a6;
+}
+
+.sub {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: rgb(246 215 208 / 78%);
+}
+
+.countdown {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  color: #ffe8e2;
+  min-width: 4.5rem;
+  text-align: right;
+}

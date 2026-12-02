@@ -34,7 +34,47 @@
   justify-self: end;
   display: flex;
   align-items: center;
+  gap: 8px;
   min-height: 28px;
+}
+
+.heat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.heatLabel {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--os-muted);
+}
+
+.heat[data-locked="true"] .heatLabel {
+  color: #ff9a86;
+}
+
+.heatTrack {
+  width: 44px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 10%);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 12%);
+}
+
+.heatFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c9853a 0%, #d4523a 70%, #c03333 100%);
+  transition: width 240ms ease;
+}
+
+.heat[data-locked="true"] .heatFill {
+  background: linear-gradient(90deg, #d4523a 0%, #ff6b52 100%);
 }
 
 .spacer {

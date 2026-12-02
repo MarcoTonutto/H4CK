@@ -12,9 +12,18 @@ interface AppIconProps {
   name: string;
   label: string;
   onOpen: (id: OsAppId) => void;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
-export function AppIcon({ id, name, label, onOpen }: AppIconProps) {
+export function AppIcon({
+  id,
+  name,
+  label,
+  onOpen,
+  disabled = false,
+  disabledReason,
+}: AppIconProps) {
   // Re-render when boot preload swaps path → sticky blob URL.
   useSyncExternalStore(
     subscribeAppIconCache,
@@ -28,8 +37,18 @@ export function AppIcon({ id, name, label, onOpen }: AppIconProps) {
       type="button"
       className={styles.icon}
       data-app={id}
-      onClick={() => onOpen(id)}
-      aria-label={`Open ${name}`}
+      data-disabled={disabled ? "true" : "false"}
+      disabled={disabled}
+      title={disabled ? disabledReason : undefined}
+      onClick={() => {
+        if (disabled) return;
+        onOpen(id);
+      }}
+      aria-label={
+        disabled
+          ? `${name} unavailable${disabledReason ? ` — ${disabledReason}` : ""}`
+          : `Open ${name}`
+      }
     >
       <span className={styles.glyphFrame} aria-hidden="true">
         <img
