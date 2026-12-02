@@ -299,11 +299,77 @@ export function stateTargetSecurity(statePower: number): number {
 
 /**
  * Soft NPC Sec from legacy 0–1 difficulty (alpha seeds).
- * Cafe ~3, mid ~5–6 — doable without a server, unlike companies.
+ * Prefer stored `sec_rating` on world_targets when present.
  */
 export function npcTargetSecurity(difficulty: number): number {
   const d = Math.min(1, Math.max(0, difficulty));
   return Math.max(1, Math.round(d * 20));
+}
+
+/**
+ * Security bands for seeded NPC / company targets (pyramid: more soft, fewer elite).
+ * NPC bands use absolute Sec; company bands use Sec = 100 + prod.
+ */
+export const SECURITY_BAND_IDS = [
+  "soft",
+  "easy",
+  "mid",
+  "hard",
+  "elite",
+] as const;
+export type SecurityBandId = (typeof SECURITY_BAND_IDS)[number];
+
+/** NPC absolute-Sec band edges (inclusive max via next min). */
+export const NPC_SECURITY_BANDS: Record<
+  SecurityBandId,
+  { minSec: number; maxSec: number }
+> = {
+  soft: { minSec: 1, maxSec: 3 },
+  easy: { minSec: 4, maxSec: 7 },
+  mid: { minSec: 8, maxSec: 14 },
+  hard: { minSec: 15, maxSec: 29 },
+  elite: { minSec: 30, maxSec: 9999 },
+};
+
+/** Company Sec = 100+prod band edges. */
+export const COMPANY_SECURITY_BANDS: Record<
+  SecurityBandId,
+  { minSec: number; maxSec: number }
+> = {
+  soft: { minSec: 100, maxSec: 109 },
+  easy: { minSec: 110, maxSec: 129 },
+  mid: { minSec: 130, maxSec: 169 },
+  hard: { minSec: 170, maxSec: 249 },
+  elite: { minSec: 250, maxSec: 9999 },
+};
+
+export function securityBandForNpc(sec: number): SecurityBandId {
+  const s = Math.max(1, Math.floor(sec));
+  if (s <= NPC_SECURITY_BANDS.soft.maxSec) return "soft";
+  if (s <= NPC_SECURITY_BANDS.easy.maxSec) return "easy";
+  if (s <= NPC_SECURITY_BANDS.mid.maxSec) return "mid";
+  if (s <= NPC_SECURITY_BANDS.hard.maxSec) return "hard";
+  return "elite";
+}
+
+export function securityBandForCompany(sec: number): SecurityBandId {
+  const s = Math.max(1, Math.floor(sec));
+  if (s <= COMPANY_SECURITY_BANDS.soft.maxSec) return "soft";
+  if (s <= COMPANY_SECURITY_BANDS.easy.maxSec) return "easy";
+  if (s <= COMPANY_SECURITY_BANDS.mid.maxSec) return "mid";
+  if (s <= COMPANY_SECURITY_BANDS.hard.maxSec) return "hard";
+  return "elite";
+}
+
+/** True when band counts form a soft→elite pyramid (non-increasing). */
+export function isSecurityPyramid(
+  counts: Partial<Record<SecurityBandId, number>>,
+): boolean {
+  const seq = SECURITY_BAND_IDS.map((id) => counts[id] ?? 0);
+  for (let i = 1; i < seq.length; i++) {
+    if (seq[i]! > seq[i - 1]!) return false;
+  }
+  return seq[0]! > 0 && SECURITY_BAND_IDS.every((id) => (counts[id] ?? 0) >= 1);
 }
 
 export function hackTimeFloorMinutes(targetKind: TargetKind): number {

@@ -55,7 +55,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 ## What’s in this slice
 
 1. **Monorepo** workspaces: `apps/web`, `apps/server`, `packages/shared`
-2. **Postgres** schema + migrations `001`–`010` + **Redis** client ready
+2. **Postgres** schema + migrations `001`–`011` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only — no UTC/timezone label
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
@@ -64,7 +64,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 8. **ServerHub** — **4 axes**: Memory (cap ×10 / cost ×11; first server **1000** → cap **1000**), Power / Speed / Security (base **10** ×**1.2**/level, cost **2000** ×**2.3**). No server → stats **1**, cap **100**. **Backup** **10000**
 9. **Memory full** blocks Steal data / new Backup / buy data / Start AI
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
-11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets · newbie shield (&lt;50 data / 30 play days) · no Disinformation
+11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets with **security-band pyramid** (more soft NPC/companies, fewer elite) · newbie shield (&lt;50 data / 30 play days) · no Disinformation
 12. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login)
 13. **BigBlackMarket** — unlock **100000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
 14. **Police / heat** — fail heat is a **continuous gradient** by target (player ~**5–30%** vs data-level, company **20–50%** avg-employee proxy, state **50–100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**

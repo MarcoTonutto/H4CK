@@ -60,20 +60,29 @@ export async function resolveTargetSecurity(opts: {
     );
   }
 
-  const sql = `SELECT kind, difficulty, data_stock FROM world_targets WHERE id = $1`;
+  const sql = `SELECT kind, difficulty, data_stock, sec_rating
+               FROM world_targets WHERE id = $1`;
   const { rows } = opts.client
     ? await opts.client.query<{
         kind: string;
         difficulty: number;
         data_stock: number;
+        sec_rating: number;
       }>(sql, [opts.targetId])
     : await query<{
         kind: string;
         difficulty: number;
         data_stock: number;
+        sec_rating: number;
       }>(sql, [opts.targetId]);
   const world = rows[0];
   if (!world) return 1;
+
+  // Prefer seeded absolute Sec when present (pyramid bands).
+  const rated = Number(world.sec_rating);
+  if (Number.isFinite(rated) && rated >= 1) {
+    return Math.floor(rated);
+  }
 
   if (opts.targetKind === "npc") {
     return npcTargetSecurity(Number(world.difficulty));

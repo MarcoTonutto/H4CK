@@ -12,7 +12,6 @@ import {
   hackDurationMinutes,
   hackSuccessChance,
   npcSalePrice,
-  npcTargetSecurity,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -167,7 +166,8 @@ async function main() {
     assert(job.status === "running", "steal job running");
     assert(job.hackType === "steal_data", "type steal");
 
-    const cafeSec = npcTargetSecurity(0.15);
+    // CafeWiFi soft band: sec_rating 2 (seeded)
+    const cafeSec = 2;
     const expectedChance = hackSuccessChance(1, cafeSec); // no server → P=1
     assert(
       Math.abs(job.successChance - expectedChance) < 0.002,
@@ -194,20 +194,20 @@ async function main() {
     const done = await forceCompleteJob(attackerId, "succeeded");
     assert(done.status === "succeeded", "steal succeeded");
     assert(
-      done.result && (done.result as { qty?: number }).qty === 5,
-      "copied cafe wifi stock qty 5",
+      done.result && (done.result as { qty?: number }).qty === 4,
+      "copied cafe wifi stock qty 4",
     );
 
     const status = await getH4ckStatus(attackerId);
     assert(status.packets.length === 1, "one persistent packet");
-    assert(status.memory.used === 5, "memory used += qty");
+    assert(status.memory.used === 4, "memory used += qty");
     assert(status.activeJob === null, "no running job");
 
     // Victim NPC stock unchanged
     const { rows } = await pool.query<{ data_stock: number }>(
       `SELECT data_stock FROM world_targets WHERE id = 'npc-cafe-wifi'`,
     );
-    assert(rows[0]!.data_stock === 5, "NPC stock not consumed");
+    assert(rows[0]!.data_stock === 4, "NPC stock not consumed");
   }
 
   // --- Scam does not consume packet; takes money (min 500) ---
