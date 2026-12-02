@@ -1,9 +1,11 @@
 .home {
   flex: 1;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 20px 16px 88px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 16px 16px 88px;
   overflow: auto;
 }
 
@@ -29,6 +31,7 @@
 /* Desktop: Linux-like sparse desktop icons + side widgets */
 @media (min-width: 900px) {
   .home {
+    flex-direction: row;
     align-items: flex-start;
     justify-content: space-between;
     gap: 28px;

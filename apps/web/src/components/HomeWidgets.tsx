@@ -145,7 +145,7 @@ export function HomeWidgets({ clock }: HomeWidgetsProps) {
   const dateText = clock.synced && clock.dateLabel ? clock.dateLabel : "Syncing…";
 
   return (
-    <aside className={styles.widgets} aria-label="Desktop widgets">
+    <aside className={styles.widgets} aria-label="Home widgets">
       <article
         className={styles.card}
         data-widget="clock"

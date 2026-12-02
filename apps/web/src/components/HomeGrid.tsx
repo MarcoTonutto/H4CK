@@ -11,7 +11,7 @@ interface HomeGridProps {
   policeLocked?: boolean;
   /** Display-name overrides (Entrepeniour random misspell on home) */
   nameOverrides?: Partial<Record<OsAppId, string>>;
-  /** Shared game clock for desktop widgets */
+  /** Shared game clock for home widgets */
   clock: Pick<
     GlobalClockView,
     "timeWithSeconds" | "dateLabel" | "gameDayUtc" | "synced"
