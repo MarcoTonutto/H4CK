@@ -260,8 +260,45 @@ async function resolvePlayerTarget(targetId: string): Promise<{
   };
 }
 
+type AttackerPreview = {
+  power: number;
+  speed: number;
+  activeJobId: string | null;
+};
+
+function estimateForTarget(
+  attacker: AttackerPreview,
+  targetKind: TargetKind,
+  secTarget: number,
+): HackTarget["estimates"] {
+  const stealMs = hackDurationMs({
+    hackType: "steal_data",
+    secTarget,
+    speed: attacker.speed,
+    targetKind,
+    activeJobId: attacker.activeJobId,
+  });
+  const scamMs = hackDurationMs({
+    hackType: "scam",
+    secTarget,
+    speed: attacker.speed,
+    targetKind,
+    activeJobId: attacker.activeJobId,
+  });
+  const chance = successChance(
+    attacker.power,
+    secTarget,
+    attacker.activeJobId,
+  );
+  return {
+    steal_data: { successChance: chance, durationMs: stealMs },
+    scam: { successChance: chance, durationMs: scamMs },
+  };
+}
+
 export async function listTargetsFor(
   accountId: string,
+  attacker?: AttackerPreview,
 ): Promise<HackTarget[]> {
   const now = new Date(getGlobalClock().nowUtc);
   const { rows: world } = await query<WorldTargetRow>(
@@ -277,23 +314,37 @@ export async function listTargetsFor(
       .map((p) => `${p.subjectKind}:${p.subjectId}`),
   );
 
-  const targets: HackTarget[] = world.map((t) => ({
-    id: t.id,
-    kind: t.kind,
-    label: t.label,
-    difficulty: t.difficulty,
-    protected: false,
-    protectionReason: null,
-    hasUsableIntel: usableSubjects.has(`${t.kind}:${t.id}`),
-  }));
+  const targets: HackTarget[] = [];
+  for (const t of world) {
+    const base: HackTarget = {
+      id: t.id,
+      kind: t.kind,
+      label: t.label,
+      difficulty: t.difficulty,
+      protected: false,
+      protectionReason: null,
+      hasUsableIntel: usableSubjects.has(`${t.kind}:${t.id}`),
+    };
+    if (attacker) {
+      const secTarget = await resolveTargetSecurity({
+        targetKind: t.kind,
+        targetId: t.id,
+      });
+      base.estimates = estimateForTarget(attacker, t.kind, secTarget);
+    }
+    targets.push(base);
+  }
 
   const { rows: players } = await query<{
     account_id: string;
     nick: string;
     memory_used: number;
     created_at: Date;
+    has_server: boolean;
+    security_level: number;
   }>(
-    `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at
+    `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at,
+            ps.has_server, ps.security_level
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
@@ -305,14 +356,24 @@ export async function listTargetsFor(
 
   for (const p of players) {
     const shield = isNewbieProtected(p.memory_used, p.created_at, now);
-    targets.push({
+    const base: HackTarget = {
       id: p.account_id,
       kind: "player",
       label: p.nick,
       protected: shield.protected,
       protectionReason: shield.reason,
       hasUsableIntel: usableSubjects.has(`player:${p.account_id}`),
-    });
+    };
+    if (attacker) {
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "player",
+        targetId: p.account_id,
+        playerHasServer: p.has_server,
+        playerSecurityLevel: p.security_level,
+      });
+      base.estimates = estimateForTarget(attacker, "player", secTarget);
+    }
+    targets.push(base);
   }
 
   return targets;
@@ -397,7 +458,11 @@ export async function getH4ckStatus(
     }),
     activeJob: running[0] ? jobToView(running[0]) : null,
     packets: await listPackets(accountId),
-    targets: await listTargetsFor(accountId),
+    targets: await listTargetsFor(accountId, {
+      power: stats.power,
+      speed: stats.speed,
+      activeJobId: row.active_job_id,
+    }),
     constants: {
       npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
       scamMinTake: SCAM_MIN_TAKE,

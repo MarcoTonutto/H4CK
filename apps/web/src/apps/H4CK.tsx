@@ -26,6 +26,27 @@ function formatHours(hours: number): string {
   return `~${Math.round(hours * 60)}m`;
 }
 
+/** Compact remaining / planned duration: `1d 3h 32m` (omit zero units). */
+function formatDurationMs(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const days = Math.floor(totalSec / 86_400);
+  const hours = Math.floor((totalSec % 86_400) / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0 || days > 0) parts.push(`${hours}h`);
+  parts.push(`${minutes}m`);
+  return parts.join(" ");
+}
+
+function formatRemaining(endsAt: string, nowMs = Date.now()): string {
+  const end = new Date(endsAt).getTime();
+  if (!Number.isFinite(end)) return "—";
+  const left = end - nowMs;
+  if (left <= 0) return "0m";
+  return formatDurationMs(left);
+}
+
 function progressPct(startedAt: string, endsAt: string): number {
   const start = new Date(startedAt).getTime();
   const end = new Date(endsAt).getTime();
@@ -68,13 +89,18 @@ export function H4CKApp({ onClose }: Props) {
 
   useEffect(() => {
     if (!data?.activeJob) return;
-    const id = window.setInterval(() => {
+    const tickId = window.setInterval(() => {
       setTick((t) => t + 1);
+    }, 1000);
+    const reloadId = window.setInterval(() => {
       void reload().catch(() => {
         /* keep UI alive */
       });
     }, 5000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(tickId);
+      window.clearInterval(reloadId);
+    };
   }, [data?.activeJob, reload]);
 
   const filteredTargets = useMemo(() => {
@@ -221,7 +247,7 @@ export function H4CKApp({ onClose }: Props) {
               {`> ${data.activeJob.hackType === "steal_data" ? "STEAL_DATA" : "SCAM"}`}
               {`\n> target ${data.activeJob.targetLabel}`}
               {`\n> success ~${Math.round(data.activeJob.successChance * 100)}%`}
-              {`\n> ends ${new Date(data.activeJob.endsAt).toISOString()}`}
+              {`\n> remaining ${formatRemaining(data.activeJob.endsAt)}`}
               {`\n> progress ${jobPct}%`}
             </p>
             {data.devCheats ? (
@@ -386,7 +412,13 @@ export function H4CKApp({ onClose }: Props) {
                   on <strong>{target.label}</strong> ({target.kind}).
                 </p>
                 <p className={styles.note}>
-                  ETA {formatHours(data.approxEasyHackHours)}.
+                  {(() => {
+                    const est = target.estimates?.[hackType];
+                    if (est) {
+                      return `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
+                    }
+                    return `ETA ${formatHours(data.approxEasyHackHours)}. `;
+                  })()}
                   Server-authoritative — continues if you close the app.
                   {data.gamberoMissionTargetId
                     ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
