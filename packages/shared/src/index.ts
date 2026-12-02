@@ -44,6 +44,8 @@ export const OS_APP_IDS = [
   "h4ck",
   "serverhub",
   "bigblackmarket",
+  "entrepeniour",
+  "globalnews23",
 ] as const;
 
 export type OsAppId = (typeof OS_APP_IDS)[number];
@@ -89,6 +91,18 @@ export const OS_APPS: Record<
     preinstalled: false,
     system: false,
   },
+  entrepeniour: {
+    name: "Entrepeniour",
+    label: "Company",
+    preinstalled: false,
+    system: false,
+  },
+  globalnews23: {
+    name: "GlobalNews23",
+    label: "News",
+    preinstalled: false,
+    system: false,
+  },
 };
 
 /** @deprecated Prefer OS_APPS */
@@ -101,6 +115,8 @@ export const STORE_CATALOG_IDS = [
   "h4ck",
   "serverhub",
   "bigblackmarket",
+  "entrepeniour",
+  "globalnews23",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -151,6 +167,20 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     blurb: "Player data marketplace. Late-game sink — expensive on purpose.",
     price: BIG_BLACK_MARKET_PRICE,
     free: false,
+  },
+  entrepeniour: {
+    id: "entrepeniour",
+    name: "Entrepeniour",
+    blurb: "Found a company — pick a nation and industry sector.",
+    price: 0,
+    free: true,
+  },
+  globalnews23: {
+    id: "globalnews23",
+    name: "GlobalNews23",
+    blurb: "Read-only geopolitics desk. Nations, affinities, friends.",
+    price: 0,
+    free: true,
   },
 };
 
@@ -544,6 +574,7 @@ export type LedgerKind =
   | "npc_data_sale"
   | "market_sale"
   | "market_buy"
+  | "company_found"
   | "dev_cheat";
 
 /**
@@ -1314,3 +1345,8 @@ export interface GamberoOnboardingStatus {
   updatedAt: string;
   completedAt: string | null;
 }
+
+export * from "./sectors.js";
+export * from "./world.js";
+export * from "./entrepeniour.js";
+export * from "./globalnews23.js";

@@ -19,6 +19,8 @@ import { h4ckRoutes } from "./routes/h4ck.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { gamberoRoutes } from "./routes/gambero.js";
 import { osRoutes } from "./routes/os.js";
+import { entrepeniourRoutes } from "./routes/entrepeniour.js";
+import { globalNews23Routes } from "./routes/globalnews23.js";
 import { ensureGamberoSeeded } from "./gambero/service.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
 import { startHackTick } from "./worker/hackTick.js";
@@ -53,6 +55,8 @@ async function main() {
   await app.register(notificationRoutes);
   await app.register(gamberoRoutes);
   await app.register(osRoutes);
+  await app.register(entrepeniourRoutes);
+  await app.register(globalNews23Routes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {

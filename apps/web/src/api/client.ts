@@ -4,7 +4,10 @@ import type {
   ChatConversationSummary,
   ChatMessage,
   ConversationsResponse,
+  EntrepeniourStatusResponse,
+  FoundCompanyRequest,
   GlobalClock,
+  GlobalNews23StatusResponse,
   H4ckStatusResponse,
   HackJobView,
   LoginRequest,
@@ -17,6 +20,7 @@ import type {
   OpenConversationRequest,
   OsNotification,
   OsStatusResponse,
+  PlayerCompanyView,
   RegisterRequest,
   ReportRequest,
   SearchProfilesResponse,
@@ -422,4 +426,21 @@ export function markNotificationRead(
 
 export function markAllNotificationsRead(): Promise<{ unreadCount: number }> {
   return request("/api/notifications/read-all", { method: "POST" });
+}
+
+export function fetchEntrepeniour(): Promise<EntrepeniourStatusResponse> {
+  return request<EntrepeniourStatusResponse>("/api/entrepeniour");
+}
+
+export function foundCompany(
+  body: FoundCompanyRequest,
+): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/found", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchGlobalNews23(): Promise<GlobalNews23StatusResponse> {
+  return request<GlobalNews23StatusResponse>("/api/globalnews23");
 }

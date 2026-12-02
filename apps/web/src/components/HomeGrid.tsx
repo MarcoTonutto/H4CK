@@ -7,12 +7,15 @@ interface HomeGridProps {
   onOpenApp: (id: OsAppId) => void;
   /** When true, only UserFaces stays clickable */
   policeLocked?: boolean;
+  /** Display-name overrides (Entrepeniour random misspell on home) */
+  nameOverrides?: Partial<Record<OsAppId, string>>;
 }
 
 export function HomeGrid({
   appIds,
   onOpenApp,
   policeLocked = false,
+  nameOverrides,
 }: HomeGridProps) {
   return (
     <section className={styles.home} aria-label="Home screen">
@@ -24,7 +27,7 @@ export function HomeGrid({
             <AppIcon
               key={id}
               id={id}
-              name={app.name}
+              name={nameOverrides?.[id] ?? app.name}
               label={app.label}
               onOpen={onOpenApp}
               disabled={disabled}

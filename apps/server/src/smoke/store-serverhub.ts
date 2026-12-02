@@ -107,17 +107,17 @@ async function main() {
     assert(rows[0]!.power_level === 0, "power level 0");
   }
 
-  // Free install ServerHub
+  // Free install ServerHub + economy / geopolitics apps
   await installStoreApp(accountId, "serverhub");
   await installStoreApp(accountId, "moneybank");
   await installStoreApp(accountId, "workworkwork");
   await installStoreApp(accountId, "h4ck");
+  await installStoreApp(accountId, "entrepeniour");
+  await installStoreApp(accountId, "globalnews23");
   {
     const store = await getStoreStatus(accountId);
     assert(
-      store.catalog.every((c) =>
-        c.listing.free ? c.installed || c.listing.id === "bigblackmarket" : true,
-      ),
+      store.catalog.every((c) => (c.listing.free ? c.installed : true)),
       "free core apps installable",
     );
     assert(
