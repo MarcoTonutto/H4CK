@@ -28,6 +28,12 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    animation: none;
+  }
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -89,102 +95,13 @@
   width: 100%;
 }
 
-.rack {
-  display: grid;
-  grid-template-columns: 14px 1fr 14px;
-  gap: 0;
-  margin-bottom: 18px;
-  background: #1a1f26;
-  border: 2px solid #2f3844;
-  box-shadow: inset 0 0 0 1px #0a0c10;
+.rackWrap {
+  margin-bottom: 16px;
 }
 
-.rackRail {
-  background:
-    repeating-linear-gradient(
-      180deg,
-      #3a4450 0 4px,
-      #1c2229 4px 10px
-    );
-}
-
-.bay {
-  padding: 10px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: #0e1217;
-}
-
-.bayLabel {
-  font-size: 0.65rem;
-  letter-spacing: 0.12em;
-  color: #5f6d7c;
-  padding: 0 4px 4px;
-}
-
-.unit {
-  display: grid;
-  grid-template-columns: auto 1fr 28px;
-  gap: 10px;
-  align-items: center;
-  min-height: 64px;
-  padding: 10px 10px;
-  background: linear-gradient(180deg, #252c35 0%, #1a2028 100%);
-  border: 1px solid #3a4552;
-  border-radius: 2px;
-}
-
-.unit[data-online="false"] {
-  opacity: 0.72;
-}
-
-.unit[data-kind="storage"] {
-  background: linear-gradient(180deg, #1f2a28 0%, #151c1a 100%);
-  border-color: #355248;
-}
-
-.leds {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.led,
-.ledPulse {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #2a313a;
-  box-shadow: inset 0 0 2px #000;
-}
-
-.led[data-on="true"] {
-  background: #3dff8a;
-  box-shadow: 0 0 8px #3dff8a88;
-}
-
-.ledPulse[data-on="true"] {
-  background: #5ec8ff;
-  box-shadow: 0 0 8px #5ec8ff88;
-  animation: blink 1.4s ease-in-out infinite;
-}
-
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
-.unitTitle {
-  margin: 0 0 4px;
-  font-size: 0.82rem;
-  letter-spacing: 0.06em;
-  color: #e8eef7;
+.rackWrap .unitMeta {
+  margin: -10px 2px 0;
+  padding: 0 2px 2px;
 }
 
 .unitMeta {
@@ -192,17 +109,6 @@
   font-size: 0.72rem;
   color: #8492a3;
   line-height: 1.35;
-}
-
-.vents {
-  height: 40px;
-  background:
-    repeating-linear-gradient(
-      180deg,
-      #0c0f13 0 2px,
-      #2a323c 2px 3px
-    );
-  border-radius: 1px;
 }
 
 .meter {
