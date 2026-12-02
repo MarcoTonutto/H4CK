@@ -226,6 +226,206 @@
   margin-left: -18px;
 }
 
+.nationBlock {
+  display: grid;
+  gap: 12px;
+}
+
+/* —— Fake mid-2000s ads (cosmetic only) —— */
+
+.adBanner {
+  border: 2px solid #1b1f24;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      #fff7a8,
+      #fff7a8 6px,
+      #ffe566 6px,
+      #ffe566 12px
+    );
+  box-shadow: 3px 3px 0 #1b1f24;
+}
+
+.adLabel {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: #5a1208;
+  background: #ffcc00;
+  border-bottom: 1px solid #1b1f24;
+}
+
+.adBannerHit {
+  display: grid;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: #0a0a0a;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+}
+
+.adBannerImg {
+  display: block;
+  width: 100%;
+  max-height: 140px;
+  object-fit: cover;
+  object-position: center;
+}
+
+.adBannerMeta {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  background: linear-gradient(180deg, #1a1a2e 0%, #0d0d18 100%);
+  color: #ffe566;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.adBannerMeta strong {
+  font-size: 0.92rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.adCta {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 4px 10px;
+  width: fit-content;
+  background: linear-gradient(180deg, #ff6b2c 0%, #c41e0a 100%);
+  border: 2px outset #ff9a6a;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adPopupLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(10 12 18 / 55%);
+  animation: fade 160ms ease both;
+}
+
+.adPopup {
+  width: min(360px, 100%);
+  background: #c0c0c0;
+  border: 3px solid;
+  border-color: #fff #404040 #404040 #fff;
+  box-shadow: 6px 8px 0 rgb(0 0 0 / 45%);
+  font-family: Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.adPopupChrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 8px;
+  background: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+  color: #fff;
+}
+
+.adPopupTitle {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adPopupClose {
+  flex-shrink: 0;
+  width: 22px;
+  height: 20px;
+  border: 2px solid;
+  border-color: #fff #404040 #404040 #fff;
+  background: #c0c0c0;
+  color: #000;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.adPopupClose:active {
+  border-color: #404040 #fff #fff #404040;
+}
+
+.adPopupBody {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border: none;
+  background: #ffffff;
+  cursor: pointer;
+  text-align: center;
+}
+
+.adPopupImg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 2px inset #808080;
+}
+
+.adPopupTag {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #c00000;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  animation: adBlink 900ms steps(2, end) infinite;
+}
+
+.adPopupCta {
+  display: inline-block;
+  justify-self: center;
+  padding: 8px 18px;
+  background: linear-gradient(180deg, #39ff14 0%, #1a9e0a 100%);
+  border: 3px outset #7dff6a;
+  color: #003300;
+  font-weight: 900;
+  font-size: 0.9rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.adPopupFine {
+  margin: 0;
+  padding: 4px 8px 6px;
+  font-size: 0.58rem;
+  color: #555;
+  background: #dcdcdc;
+  border-top: 1px solid #808080;
+  text-align: center;
+}
+
+@keyframes adBlink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @media (max-width: 640px) {
   .masthead {
     grid-template-columns: auto 1fr;
