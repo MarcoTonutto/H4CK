@@ -42,6 +42,7 @@ function migrationFile(name: string): string {
  * 010 adds ServerHub four-axis levels (memory/power/speed/security).
  * 011 adds world_targets.sec_rating + pyramid NPC/company seeds.
  * 012 adds player_companies + company_employees (Entrepeniour).
+ * 013 adds company cash, seats, salaries, company_cash_ledger.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -133,6 +134,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "012_entrepeniour_globalnews23",
     resolveSql: () => migrationFile("012_entrepeniour_globalnews23.sql"),
+  },
+  {
+    id: "013_company_dashboard",
+    resolveSql: () => migrationFile("013_company_dashboard.sql"),
   },
 ];
 

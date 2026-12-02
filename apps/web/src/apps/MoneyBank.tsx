@@ -30,6 +30,10 @@ function kindLabel(kind: string): string {
   if (kind === "npc_data_sale") return "Data sale";
   if (kind === "market_sale") return "Market sale";
   if (kind === "market_buy") return "Market buy";
+  if (kind === "company_found") return "Company founding";
+  if (kind === "company_invest") return "Company invest";
+  if (kind === "company_seat_open") return "Company seat";
+  if (kind === "company_salary") return "Company salary";
   if (kind === "dev_cheat") return "DEV top-up";
   return kind;
 }

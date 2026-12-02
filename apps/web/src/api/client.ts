@@ -441,6 +441,34 @@ export function foundCompany(
   });
 }
 
+export function setCompanyEmployeeSalary(body: {
+  accountId: string;
+  dailySalary: number;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/salary", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function investInCompany(body: {
+  amount: number;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/invest", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function openCompanySeat(body: {
+  nationId: string;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/seats", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function fetchGlobalNews23(): Promise<GlobalNews23StatusResponse> {
   return request<GlobalNews23StatusResponse>("/api/globalnews23");
 }

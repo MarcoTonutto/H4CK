@@ -584,6 +584,9 @@ export type LedgerKind =
   | "market_sale"
   | "market_buy"
   | "company_found"
+  | "company_invest"
+  | "company_seat_open"
+  | "company_salary"
   | "dev_cheat";
 
 /**

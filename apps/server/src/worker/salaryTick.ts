@@ -1,4 +1,7 @@
-import { runMidnightEmployeeProductivity } from "../economy/entrepeniour.js";
+import {
+  runMidnightCompanyFinance,
+  runMidnightEmployeeProductivity,
+} from "../economy/entrepeniour.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 
 const TICK_MS = 60_000;
@@ -29,6 +32,15 @@ export function startSalaryTick(log: {
       })
       .catch((err) => {
         log.error({ err }, "Employee productivity midnight settlement failed");
+      });
+    void runMidnightCompanyFinance()
+      .then((result) => {
+        if (result.settledDay) {
+          log.info(result, "Company finance midnight settlement ran");
+        }
+      })
+      .catch((err) => {
+        log.error({ err }, "Company finance midnight settlement failed");
       });
   };
 
