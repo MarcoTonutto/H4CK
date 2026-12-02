@@ -113,7 +113,7 @@ export function ServerHubApp({ onClose }: Props) {
         <div className={styles.wallet}>
           <span className={styles.walletLabel}>Funds</span>
           <span className={styles.walletValue}>
-            {data ? formatMoney(data.money) : "—"}
+            {data ? formatMoney(data.money) : "-"}
           </span>
         </div>
       </header>
@@ -161,7 +161,7 @@ export function ServerHubApp({ onClose }: Props) {
               </div>
               {data.memory.full ? (
                 <p className={styles.warn}>
-                  Disk full — Steal data, new Backup, and buy data are blocked.
+                  Disk full. Steal data, new Backup, and buy data are blocked.
                 </p>
               ) : null}
             </section>

@@ -20,7 +20,7 @@ export function AppStub({ appId, onClose }: AppStubProps) {
       <main className={styles.body}>
         <p className={styles.lead}>Coming soon in a later alpha slice.</p>
         <p className={styles.copy}>
-          This is a stub surface. Game state stays on the server — opening this
+          This is a stub surface. Game state stays on the server. Opening this
           app does nothing authoritative yet.
         </p>
       </main>

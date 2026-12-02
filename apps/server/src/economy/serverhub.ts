@@ -124,7 +124,7 @@ async function requireServerHub(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "serverhub");
   if (!installed) {
     throw Object.assign(
-      new Error("ServerHub is not installed — get it from Store"),
+      new Error("ServerHub is not installed. Get it from Store"),
       { statusCode: 403 },
     );
   }

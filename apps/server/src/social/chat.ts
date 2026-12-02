@@ -76,7 +76,7 @@ export async function openConversationWithNick(
   }
   if (await isBlockedEitherWay(accountId, peer.accountId)) {
     throw new SocialError(
-      "Cannot open chat — blocked",
+      "Cannot open chat. Blocked",
       403,
       "BLOCKED",
     );
@@ -220,7 +220,7 @@ async function assertParticipant(
   }
   const peerId = ids.find((id) => id !== accountId)!;
   if (await isBlockedEitherWay(accountId, peerId)) {
-    throw new SocialError("Cannot use this chat — blocked", 403, "BLOCKED");
+    throw new SocialError("Cannot use this chat. Blocked", 403, "BLOCKED");
   }
   return { peerId };
 }
@@ -271,7 +271,7 @@ function enforceRateLimit(accountId: string): void {
   const now = Date.now();
   const prev = lastSendAt.get(accountId) ?? 0;
   if (now - prev < CHAT_SEND_MIN_INTERVAL_MS) {
-    throw new SocialError("Slow down — chat rate limited", 429, "RATE_LIMIT");
+    throw new SocialError("Slow down. Chat rate limited", 429, "RATE_LIMIT");
   }
   lastSendAt.set(accountId, now);
 }

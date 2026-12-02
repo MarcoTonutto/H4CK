@@ -24,7 +24,7 @@ export const GLOBALNEWS23_ADS: FakeAd[] = [
   {
     id: "luckyloot",
     brand: "LuckyLoot Casino",
-    tagline: "WIN $$$ TODAY — NO DEPOSIT!!!",
+    tagline: "WIN $$$ TODAY - NO DEPOSIT!!!",
     cta: "PLAY FREE",
     kind: "banner",
     src: "/ads/globalnews23/luckyloot-casino-banner.jpg",
@@ -32,7 +32,7 @@ export const GLOBALNEWS23_ADS: FakeAd[] = [
   {
     id: "megapill",
     brand: "MegaPill Vitaminz",
-    tagline: "GROW YOUR BRAIN 200% — DOCTORS HATE THIS",
+    tagline: "GROW YOUR BRAIN 200% - DOCTORS HATE THIS",
     cta: "ORDER NOW",
     kind: "banner",
     src: "/ads/globalnews23/megapill-banner.jpg",
@@ -48,7 +48,7 @@ export const GLOBALNEWS23_ADS: FakeAd[] = [
   {
     id: "adults-only",
     brand: "Adults Only",
-    tagline: "18+ CONTENT — ENTER IF YOU DARE!!!",
+    tagline: "18+ CONTENT - ENTER IF YOU DARE!!!",
     cta: "ENTER",
     kind: "popup",
     src: "/ads/globalnews23/adults-only-banner.png",
@@ -56,7 +56,7 @@ export const GLOBALNEWS23_ADS: FakeAd[] = [
   {
     id: "pillow-wars",
     brand: "Pillow Wars",
-    tagline: "PILLOW FIGHT CHAMPIONSHIP — FREE DOWNLOAD",
+    tagline: "PILLOW FIGHT CHAMPIONSHIP - FREE DOWNLOAD",
     cta: "PLAY FREE",
     kind: "popup",
     src: "/ads/globalnews23/pillow-wars-banner.png",

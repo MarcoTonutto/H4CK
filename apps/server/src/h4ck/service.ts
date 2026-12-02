@@ -129,7 +129,7 @@ async function requireH4ckInstalled(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "h4ck");
   if (!installed) {
     throw Object.assign(
-      new Error("H4CK is not installed — get it from Store"),
+      new Error("H4CK is not installed. Get it from Store"),
       { statusCode: 403 },
     );
   }
@@ -584,7 +584,7 @@ export async function startHack(
     const existing = await getRunningJob(client, accountId);
     if (existing) {
       throw Object.assign(
-        new Error("Already running a hack — finish it first"),
+        new Error("Already running a hack. Finish it first"),
         { statusCode: 409, code: "HACK_IN_PROGRESS" },
       );
     }
@@ -690,7 +690,7 @@ async function applyStealSuccess(
   if (free < 1) {
     return {
       ok: false,
-      reason: "Disk filled before completion — no data copied",
+      reason: "Disk filled before completion. No data copied",
       qty: 0,
     };
   }
@@ -1046,7 +1046,7 @@ export async function sellPacketToNpc(
 
     if (await isPacketListed(client, packet.id)) {
       throw Object.assign(
-        new Error("Packet is listed on BigBlackMarket — cancel listing first"),
+        new Error("Packet is listed on BigBlackMarket. Cancel listing first"),
         { statusCode: 409, code: "PACKET_LISTED" },
       );
     }

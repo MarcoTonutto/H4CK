@@ -46,7 +46,7 @@ export function AppIcon({
       }}
       aria-label={
         disabled
-          ? `${name} unavailable${disabledReason ? ` — ${disabledReason}` : ""}`
+          ? `${name} unavailable${disabledReason ? ` - ${disabledReason}` : ""}`
           : `Open ${name}`
       }
     >

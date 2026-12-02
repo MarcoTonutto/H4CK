@@ -23,7 +23,7 @@ function FakeBanner({ ad }: { ad: FakeAd }) {
         type="button"
         className={styles.adBannerHit}
         onClick={(e) => e.preventDefault()}
-        aria-label={`${ad.brand} — ${ad.cta} (fake ad)`}
+        aria-label={`${ad.brand} - ${ad.cta} (fake ad)`}
       >
         <img src={ad.src} alt="" className={styles.adBannerImg} />
         <span className={styles.adBannerMeta}>
@@ -53,7 +53,7 @@ function FakePopupModal({
       >
         <div className={styles.adPopupChrome}>
           <span className={styles.adPopupTitle}>
-            ★ SPECIAL OFFER ★ — {ad.brand}
+            ★ SPECIAL OFFER ★ - {ad.brand}
           </span>
           <button
             type="button"
@@ -68,7 +68,7 @@ function FakePopupModal({
           type="button"
           className={styles.adPopupBody}
           onClick={(e) => e.preventDefault()}
-          aria-label={`${ad.brand} — ${ad.cta} (fake ad)`}
+          aria-label={`${ad.brand} - ${ad.cta} (fake ad)`}
         >
           <img src={ad.src} alt="" className={styles.adPopupImg} />
           <p className={styles.adPopupTag}>{ad.tagline}</p>
@@ -180,7 +180,7 @@ export function GlobalNews23App({ onClose }: Props) {
           <p className={styles.edition}>World desk · read-only</p>
           <h1 className={styles.brand}>GlobalNews23</h1>
         </div>
-        <p className={styles.day}>{data?.gameDayUtc ?? "—"}</p>
+        <p className={styles.day}>{data?.gameDayUtc ?? "-"}</p>
       </header>
 
       <div className={styles.tabs} role="tablist">

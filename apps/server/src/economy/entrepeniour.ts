@@ -414,7 +414,7 @@ export async function getEntrepeniourStatus(
       ? canManage
         ? "Your company desk: overview, employees, cashflow, invest, seats. Income = floor(1000 × prod^1.6 × nationMod) per seat."
         : "Company desk (read-only). Only the owner can edit salaries, invest, or open seats."
-      : "Found one company (nation + sector). Incorporation is free — the 1,000,000 sink is the Store unlock.",
+      : "Found one company (nation + sector). Incorporation is free. The 1,000,000 sink is the Store unlock.",
   };
 }
 

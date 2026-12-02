@@ -389,7 +389,7 @@ export function EntrepeniourApp({ onClose }: Props) {
                           {formatNationProductBonus(n.id, sectorId)}
                         </span>
                       ) : (
-                        <span className={styles.nationMeta}>—</span>
+                        <span className={styles.nationMeta}>-</span>
                       )}
                     </button>
                   );
@@ -414,8 +414,8 @@ export function EntrepeniourApp({ onClose }: Props) {
                 busy={busy}
                 idle={
                   data.foundingCostNow > 0
-                    ? `Incorporate — ${formatMoney(data.foundingCostNow)}`
-                    : "Incorporate — Free"
+                    ? `Incorporate - ${formatMoney(data.foundingCostNow)}`
+                    : "Incorporate - Free"
                 }
                 pending="Filing…"
               />
@@ -477,7 +477,7 @@ function CompanyDashboard({
         <h2 className={styles.companyName}>{company.name}</h2>
         {!canManage ? (
           <p className={styles.roBanner} role="status">
-            Read-only — only the owner can edit salaries, invest, or open seats.
+            Read-only. Only the owner can edit salaries, invest, or open seats.
           </p>
         ) : null}
       </div>

@@ -173,14 +173,14 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   bigblackmarket: {
     id: "bigblackmarket",
     name: "BigBlackMarket",
-    blurb: "Player data marketplace. Late-game sink — expensive on purpose.",
+    blurb: "Player data marketplace. Late-game sink. Expensive on purpose.",
     price: BIG_BLACK_MARKET_PRICE,
     free: false,
   },
   entrepeniour: {
     id: "entrepeniour",
     name: "Entrepeniour",
-    blurb: "Found a company — pick a nation and industry sector.",
+    blurb: "Found a company. Pick a nation and industry sector.",
     price: ENTREPENIOUR_PRICE,
     free: false,
   },

@@ -130,7 +130,7 @@ async function settleAbsenceArrears(
   while (cursor < today) {
     if (absence < SALARY_ABSENCE_CAP_DAYS) {
       const amount = partialAmount(job.dailySalary);
-      const memo = `Absence salary (${Math.round(SALARY_PARTIAL_RATE * 100)}%) — ${job.name} — ${cursor}`;
+      const memo = `Absence salary (${Math.round(SALARY_PARTIAL_RATE * 100)}%) - ${job.name} - ${cursor}`;
       await applyMoneyDelta(
         client,
         row.account_id,
@@ -180,7 +180,7 @@ async function payFullForToday(
   if (row.last_salary_game_day === today) return row;
 
   const job = JOBS[row.active_job_id];
-  const memo = `Daily salary — ${job.name} — ${today}`;
+  const memo = `Daily salary - ${job.name} - ${today}`;
   await applyMoneyDelta(
     client,
     row.account_id,
@@ -309,7 +309,7 @@ export async function runMidnightSalarySettlement(
 
         if (attended) {
           const job = JOBS[player.active_job_id];
-          const memo = `Daily salary — ${job.name} — ${cursor}`;
+          const memo = `Daily salary - ${job.name} - ${cursor}`;
           await applyMoneyDelta(
             client,
             player.account_id,
@@ -345,7 +345,7 @@ export async function runMidnightSalarySettlement(
         if (absence < SALARY_ABSENCE_CAP_DAYS) {
           const job = JOBS[player.active_job_id];
           const amount = partialAmount(job.dailySalary);
-          const memo = `Absence salary (${Math.round(SALARY_PARTIAL_RATE * 100)}%) — ${job.name} — ${cursor}`;
+          const memo = `Absence salary (${Math.round(SALARY_PARTIAL_RATE * 100)}%) - ${job.name} - ${cursor}`;
           await applyMoneyDelta(
             client,
             player.account_id,

@@ -2,7 +2,7 @@
 
 Cosmetic mid-2000s-style advertisements for the GlobalNews23 desk.
 
-- No tracking, no third-party requests — images are local static assets.
+- No tracking, no third-party requests. Images are local static assets.
 - Brands are fictional game flavor only.
 
 | File | Brand | Use |
