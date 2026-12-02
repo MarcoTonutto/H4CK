@@ -491,6 +491,16 @@
   color: #8a1f1f;
 }
 
+.chartBlock {
+  margin: 4px 0 14px;
+}
+
+.chartHint {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  color: #5a6a7e;
+}
+
 .ledgerAmt {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
