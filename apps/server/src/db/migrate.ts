@@ -40,6 +40,7 @@ function migrationFile(name: string): string {
  * 008 adds BigBlackMarket P2P listings.
  * 009 adds tracking_updated_at for police heat decay.
  * 010 adds ServerHub four-axis levels (memory/power/speed/security).
+ * 011 adds world_targets.sec_rating + pyramid NPC/company seeds.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -123,6 +124,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "010_server_axes",
     resolveSql: () => migrationFile("010_server_axes.sql"),
+  },
+  {
+    id: "011_security_bands",
+    resolveSql: () => migrationFile("011_security_bands.sql"),
   },
 ];
 

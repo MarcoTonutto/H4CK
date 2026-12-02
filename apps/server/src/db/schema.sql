@@ -185,6 +185,8 @@ CREATE TABLE IF NOT EXISTS world_targets (
   money           BIGINT NOT NULL DEFAULT 2000 CHECK (money >= 0),
   security        REAL NOT NULL DEFAULT 0.2
     CHECK (security >= 0 AND security <= 1),
+  -- Absolute Sec for duration/success formulas (NPC absolute; company 100+prod)
+  sec_rating      INT NOT NULL DEFAULT 1 CHECK (sec_rating >= 1),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
