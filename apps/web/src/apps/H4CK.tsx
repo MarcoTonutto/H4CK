@@ -13,6 +13,7 @@ import {
 } from "../api/client";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
+import { HackJobViz } from "./HackJobViz";
 import styles from "./H4CK.module.css";
 
 interface Props {
@@ -240,6 +241,7 @@ export function H4CKApp({ onClose }: Props) {
         {data?.activeJob ? (
           <section className={styles.panel} aria-live="polite">
             <h2 className={styles.panelTitle}>Active job</h2>
+            <HackJobViz hackType={data.activeJob.hackType} />
             <div className={styles.barTrack} aria-hidden="true">
               <div className={styles.barFill} style={{ width: `${jobPct}%` }} />
             </div>
