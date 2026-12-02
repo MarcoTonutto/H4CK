@@ -95,7 +95,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 ### Verify police / heat (manual)
 
-1. Fail Steal/Scam jobs (Dev force-fail or natural) — status-bar **HEAT** and H4CK meter rise (~**+10%** each).
+1. Fail Steal/Scam jobs (H4CK DEV panel **Force fail (heat)** while a job runs, or natural roll) — status-bar **HEAT** and H4CK meter rise (~**+10%** each).
 2. Buy **Backup** in ServerHub — packets show **backed up**; new steals stay **at risk**.
 3. Force heat near full (`tracking ≈ 0.95`) then fail once → OS **police_lock** notification; unprotected data gone; lock countdown; only **UserFaces** opens; heat ≈ **50%**.
 4. Lock length = **30 min + 1 min per 10 confiscated data** (cap **3h**).
@@ -107,7 +107,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 - Scam %: 5% no server / 10% first server; floor **500** (or entire balance if &lt;500).
 - Steal qty = world `data_stock` (NPC) or a small derived amount (player); never reduces victim stock.
 - `usable_for_scam_sale` ready for future crawler **change**; Gambero fills `gamberoMissionTargetId` during the onboarding mission step.
-- Dev-only `POST /api/h4ck/dev/force-complete` for smoke/UI (404 in production).
+- Dev-only `POST /api/h4ck/dev/force-complete` `{ outcome?: "succeeded"|"failed" }` (gated by DEV cheats; 404 in production). UI: **Force succeed** / **Force fail (heat)** on the active job.
 
 ### Verify Gambero (manual)
 

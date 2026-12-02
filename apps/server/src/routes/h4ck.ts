@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/session.js";
+import { assertDevCheatsEnabled } from "../economy/devCheats.js";
 import { attemptStartAi } from "../economy/hooks.js";
 import {
   forceCompleteJob,
@@ -114,13 +115,16 @@ export async function h4ckRoutes(app: FastifyInstance) {
   });
 
   /**
-   * Dev/smoke helper: force-complete the running job.
-   * Disabled in production.
+   * DEV-only: force-complete the running job (succeed or fail for heat tests).
+   * Returns 404 when NODE_ENV=production or cheats are off.
    */
   app.post("/api/h4ck/dev/force-complete", async (request, reply) => {
-    if (process.env.NODE_ENV === "production") {
+    try {
+      assertDevCheatsEnabled();
+    } catch {
       return reply.status(404).send({ error: "Not found" });
     }
+
     const user = await requireUser(request, reply);
     if (!user) return;
 

@@ -561,6 +561,12 @@ export interface H4ckStatusResponse {
   gamberoMissionTargetId: string | null;
   gameDayUtc: string;
   playDays: number;
+  /**
+   * Present only when server DEV cheats are active
+   * (NODE_ENV=development or DEV_CHEATS=1; never in production).
+   * Enables force-complete / force-fail controls in the H4CK UI.
+   */
+  devCheats?: boolean;
 }
 
 /** Shell chrome — heat bar + police lock (no salary side effects) */

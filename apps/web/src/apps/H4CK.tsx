@@ -119,15 +119,21 @@ export function H4CKApp({ onClose }: Props) {
     }
   }
 
-  async function onForceComplete() {
+  async function onForceComplete(outcome: "succeeded" | "failed") {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      await forceCompleteHack("succeeded");
+      await forceCompleteHack(outcome);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Force complete failed");
+      setError(
+        err instanceof Error
+          ? err.message
+          : outcome === "failed"
+            ? "Force fail failed"
+            : "Force complete failed",
+      );
     } finally {
       setBusy(false);
     }
@@ -218,20 +224,41 @@ export function H4CKApp({ onClose }: Props) {
               {`\n> ends ${new Date(data.activeJob.endsAt).toISOString()}`}
               {`\n> progress ${jobPct}%`}
             </p>
-            {import.meta.env.DEV ? (
-              <button
-                type="button"
-                className={styles.secondary}
-                disabled={busy}
-                aria-busy={busy}
-                onClick={() => void onForceComplete()}
-              >
-                <BusyLabel
-                  busy={busy}
-                  idle="Dev: force complete"
-                  pending="Completing…"
-                />
-              </button>
+            {data.devCheats ? (
+              <div className={styles.devRow} aria-label="Developer cheats">
+                <p className={styles.devHint}>
+                  DEV — force outcome now (fail bumps heat ~+
+                  {Math.round(data.constants.trackingFailBump * 100)}%)
+                </p>
+                <div className={styles.devActions}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={busy}
+                    aria-busy={busy}
+                    onClick={() => void onForceComplete("succeeded")}
+                  >
+                    <BusyLabel
+                      busy={busy}
+                      idle="Force succeed"
+                      pending="Completing…"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.devFail}
+                    disabled={busy}
+                    aria-busy={busy}
+                    onClick={() => void onForceComplete("failed")}
+                  >
+                    <BusyLabel
+                      busy={busy}
+                      idle="Force fail (heat)"
+                      pending="Failing…"
+                    />
+                  </button>
+                </div>
+              </div>
             ) : null}
           </section>
         ) : data ? (
