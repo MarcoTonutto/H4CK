@@ -305,18 +305,9 @@ async function loadEmployees(
   return rows;
 }
 
-async function loadCompanyForOwner(
-  accountId: string,
-): Promise<PlayerCompanyView | null> {
-  const { rows: companies } = await pool.query<CompanyRow>(
-    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
-            cash::text
-     FROM player_companies WHERE owner_account_id = $1`,
-    [accountId],
-  );
-  const company = companies[0];
-  if (!company) return null;
-
+async function materializeCompanyView(
+  company: CompanyRow,
+): Promise<PlayerCompanyView> {
   const [employees, seats, ledger] = await Promise.all([
     loadEmployees(pool, company.id),
     loadSeats(pool, company.id),
@@ -338,6 +329,49 @@ async function loadCompanyForOwner(
   return viewFromRows(company, employees, seats, ledger);
 }
 
+async function loadCompanyForOwner(
+  accountId: string,
+): Promise<PlayerCompanyView | null> {
+  const { rows: companies } = await pool.query<CompanyRow>(
+    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
+            cash::text
+     FROM player_companies WHERE owner_account_id = $1`,
+    [accountId],
+  );
+  const company = companies[0];
+  if (!company) return null;
+  return materializeCompanyView(company);
+}
+
+/**
+ * Prefer owned company (boss); else company where the account is an employee (read-only).
+ */
+async function loadCompanyForViewer(
+  accountId: string,
+): Promise<{ company: PlayerCompanyView; canManage: boolean } | null> {
+  const owned = await loadCompanyForOwner(accountId);
+  if (owned) {
+    return { company: owned, canManage: true };
+  }
+
+  const { rows: companies } = await pool.query<CompanyRow>(
+    `SELECT c.id, c.owner_account_id, c.name, c.hq_nation_id, c.sector_id,
+            c.founded_at, c.cash::text
+     FROM company_employees e
+     JOIN player_companies c ON c.id = e.company_id
+     WHERE e.account_id = $1
+     ORDER BY e.joined_at ASC
+     LIMIT 1`,
+    [accountId],
+  );
+  const company = companies[0];
+  if (!company) return null;
+  return {
+    company: await materializeCompanyView(company),
+    canManage: company.owner_account_id === accountId,
+  };
+}
+
 export async function getEntrepeniourStatus(
   accountId: string,
 ): Promise<EntrepeniourStatusResponse> {
@@ -353,7 +387,9 @@ export async function getEntrepeniourStatus(
     accountantDiscount,
   );
   const seatOpenCostNow = purchasePrice(SEAT_OPEN_COST, accountantDiscount);
-  const company = installed ? await loadCompanyForOwner(accountId) : null;
+  const membership = installed ? await loadCompanyForViewer(accountId) : null;
+  const company = membership?.company ?? null;
+  const canManage = membership?.canManage ?? false;
   const clock = getGlobalClock();
 
   return {
@@ -366,6 +402,7 @@ export async function getEntrepeniourStatus(
     sectors: INDUSTRY_SECTOR_LIST,
     nations: WORLD_NATION_LIST,
     company,
+    canManage,
     gameDayUtc: clock.gameDayUtc,
     canFound: installed && !company && money >= foundingCostNow,
     seatOpenCost: SEAT_OPEN_COST,
@@ -374,7 +411,9 @@ export async function getEntrepeniourStatus(
     initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     note: company
-      ? "Your company desk: HQ mod, seats, salaries, cashflow, invest. Income uses server productivity × 1000."
+      ? canManage
+        ? "Your company desk: overview, employees, cashflow, invest, seats. Income = floor(1000 × prod^1.6 × nationMod) per seat."
+        : "Company desk (read-only). Only the owner can edit salaries, invest, or open seats."
       : "Found one company (nation + sector). Incorporation is free — the 1,000,000 sink is the Store unlock.",
   };
 }
@@ -536,7 +575,10 @@ export async function setEmployeeSalary(
     );
     const company = companies[0];
     if (!company) {
-      throw Object.assign(new Error("No company found"), { statusCode: 404 });
+      throw Object.assign(
+        new Error("Only the company owner can edit salaries"),
+        { statusCode: 403 },
+      );
     }
 
     const { rows: updated } = await client.query(
@@ -587,7 +629,10 @@ export async function investInCompany(
     );
     const company = companies[0];
     if (!company) {
-      throw Object.assign(new Error("No company found"), { statusCode: 404 });
+      throw Object.assign(
+        new Error("Only the company owner can invest"),
+        { statusCode: 403 },
+      );
     }
 
     await client.query(
@@ -653,7 +698,10 @@ export async function openCompanySeat(
     );
     const company = companies[0];
     if (!company) {
-      throw Object.assign(new Error("No company found"), { statusCode: 404 });
+      throw Object.assign(
+        new Error("Only the company owner can open seats"),
+        { statusCode: 403 },
+      );
     }
     if (company.hq_nation_id === nationId) {
       throw Object.assign(new Error("HQ seat already exists in that nation"), {

@@ -88,8 +88,10 @@ async function main() {
   );
   assert(
     seatDailyGrossIncome(rawSum, hqMod) ===
-      Math.floor(rawSum * COMPANY_INCOME_PER_PROD * hqMod),
-    "seat income = floor(Σ × 1000 × seatMod) — mod once per seat",
+      Math.floor(
+        COMPANY_INCOME_PER_PROD * Math.pow(rawSum, 1.6) * hqMod,
+      ),
+    "seat income = floor(1000 × seatProdSum^1.6 × seatMod)",
   );
   assert(SEAT_DAILY_MANAGEMENT_COST === 10_000, "seat mgmt 10k/day");
   assert(employeeCapForSeatCount(1) === INITIAL_EMPLOYEE_CAP, "cap HQ = 10");
@@ -165,7 +167,7 @@ async function main() {
   assert(
     company.finance.dailyIncome ===
       seatDailyGrossIncome(company.productivity, company.nationMod),
-    "HQ-only income = Σ × 1000 × HQ mod",
+    "HQ-only income = floor(1000 × prod^1.6 × HQ mod)",
   );
   assert(
     company.finance.dailySeatManagement === SEAT_DAILY_MANAGEMENT_COST,
@@ -250,6 +252,75 @@ async function main() {
   {
     const status = await getEntrepeniourStatus(accountId);
     assert(status.company?.employees[0]?.productivity === 13, "login +12");
+    assert(status.canManage === true, "owner can manage");
+  }
+
+  // Employee viewer: read-only status; mutations forbidden
+  {
+    const emailEmp = `smoke-entre-emp-${Date.now()}@example.com`;
+    const hashEmp = await hashPassword("smoketest-password");
+    const { rows: empRows } = await pool.query<{ id: string }>(
+      `INSERT INTO accounts (email, password_hash)
+       VALUES ($1, $2) RETURNING id`,
+      [emailEmp, hashEmp],
+    );
+    const empId = empRows[0]!.id;
+    await pool.query(
+      `INSERT INTO player_state (account_id, money) VALUES ($1, $2)`,
+      [empId, ENTREPENIOUR_PRICE + 100_000],
+    );
+    await pool.query(
+      `INSERT INTO installed_apps (account_id, app_id, paid_price)
+       VALUES ($1, 'userfaces', 0), ($1, 'entrepeniour', 0)`,
+      [empId],
+    );
+    const ownerCompanyId = (
+      await pool.query<{ id: string }>(
+        `SELECT id FROM player_companies WHERE owner_account_id = $1`,
+        [accountId],
+      )
+    ).rows[0]!.id;
+    await pool.query(
+      `INSERT INTO company_employees
+         (company_id, account_id, productivity, is_founder, daily_salary)
+       VALUES ($1, $2, 40, FALSE, 100)`,
+      [ownerCompanyId, empId],
+    );
+
+    const empStatus = await getEntrepeniourStatus(empId);
+    assert(empStatus.company?.id === ownerCompanyId, "employee sees employer");
+    assert(empStatus.canManage === false, "employee cannot manage");
+    assert(empStatus.canFound === false, "employed viewer cannot found");
+
+    let salaryBlocked = false;
+    try {
+      await setEmployeeSalary(empId, empId, 50);
+    } catch (err) {
+      salaryBlocked =
+        err instanceof Error &&
+        (err as { statusCode?: number }).statusCode === 403;
+    }
+    assert(salaryBlocked, "employee salary edit forbidden");
+
+    let investBlocked = false;
+    try {
+      await investInCompany(empId, 100);
+    } catch (err) {
+      investBlocked =
+        err instanceof Error &&
+        (err as { statusCode?: number }).statusCode === 403;
+    }
+    assert(investBlocked, "employee invest forbidden");
+
+    let seatBlocked = false;
+    try {
+      await openCompanySeat(empId, "jota");
+    } catch (err) {
+      seatBlocked =
+        err instanceof Error &&
+        (err as { statusCode?: number }).statusCode === 403;
+    }
+    assert(seatBlocked, "employee open seat forbidden");
   }
 
   // Store unlock gate for Entrepeniour (1M) — founding itself is free
