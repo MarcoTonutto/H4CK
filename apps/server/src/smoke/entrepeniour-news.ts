@@ -27,10 +27,16 @@ import {
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import {
+  acceptApplication,
+  applyToCompany,
+  fireEmployee,
   foundCompany,
   getEntrepeniourStatus,
+  hireEmployeeByNick,
   investInCompany,
+  leaveCompany,
   openCompanySeat,
+  rejectApplication,
   setEmployeeSalary,
   tickEmployeeProductivityOnLogin,
 } from "../economy/entrepeniour.js";
@@ -268,8 +274,15 @@ async function main() {
     assert(status.canManage === true, "owner can manage");
   }
 
-  // Employee viewer: read-only status; mutations forbidden
+  // P2P hire / apply / leave / fire
   {
+    const ownerCompanyId = (
+      await pool.query<{ id: string }>(
+        `SELECT id FROM player_companies WHERE owner_account_id = $1`,
+        [accountId],
+      )
+    ).rows[0]!.id;
+
     const emailEmp = `smoke-entre-emp-${Date.now()}@example.com`;
     const hashEmp = await hashPassword("smoketest-password");
     const { rows: empRows } = await pool.query<{ id: string }>(
@@ -287,22 +300,24 @@ async function main() {
        VALUES ($1, 'userfaces', 0), ($1, 'entrepeniour', 0)`,
       [empId],
     );
-    const ownerCompanyId = (
-      await pool.query<{ id: string }>(
-        `SELECT id FROM player_companies WHERE owner_account_id = $1`,
-        [accountId],
-      )
-    ).rows[0]!.id;
+    const empNick = `Emp${Date.now().toString(36)}`.slice(0, 24);
     await pool.query(
-      `INSERT INTO company_employees
-         (company_id, account_id, productivity, is_founder, daily_salary)
-       VALUES ($1, $2, 40, FALSE, 100)`,
-      [ownerCompanyId, empId],
+      `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+       VALUES ($1, $2, lower($2), '')`,
+      [empId, empNick],
     );
+
+    const hired = await hireEmployeeByNick(accountId, empNick);
+    assert(
+      hired.employees.some((e) => e.accountId === empId),
+      "hire by nick adds employee",
+    );
+    assert(hired.employeeCount === 2, "headcount 2 after hire");
 
     const empStatus = await getEntrepeniourStatus(empId);
     assert(empStatus.company?.id === ownerCompanyId, "employee sees employer");
     assert(empStatus.canManage === false, "employee cannot manage");
+    assert(empStatus.canLeave === true, "employee can leave");
     assert(empStatus.canFound === false, "employed viewer cannot found");
 
     let salaryBlocked = false;
@@ -334,6 +349,79 @@ async function main() {
         (err as { statusCode?: number }).statusCode === 403;
     }
     assert(seatBlocked, "employee open seat forbidden");
+
+    await leaveCompany(empId);
+    const afterLeave = await getEntrepeniourStatus(empId);
+    assert(afterLeave.company === null, "left company clears membership");
+    assert(afterLeave.canLeave === false, "canLeave false when unemployed");
+    assert(
+      afterLeave.openCompanies.some((c) => c.id === ownerCompanyId),
+      "former employer listed with open slots",
+    );
+
+    const applied = await applyToCompany(empId, ownerCompanyId);
+    assert(applied.application.status === "pending", "application pending");
+    const bossView = await getEntrepeniourStatus(accountId);
+    assert(
+      bossView.incomingApplications.some((a) => a.id === applied.application.id),
+      "boss sees incoming application",
+    );
+
+    const emailEmp2 = `smoke-entre-emp2-${Date.now()}@example.com`;
+    const hashEmp2 = await hashPassword("smoketest-password");
+    const { rows: emp2Rows } = await pool.query<{ id: string }>(
+      `INSERT INTO accounts (email, password_hash)
+       VALUES ($1, $2) RETURNING id`,
+      [emailEmp2, hashEmp2],
+    );
+    const emp2Id = emp2Rows[0]!.id;
+    await pool.query(
+      `INSERT INTO player_state (account_id, money) VALUES ($1, 50_000)`,
+      [emp2Id],
+    );
+    await pool.query(
+      `INSERT INTO installed_apps (account_id, app_id, paid_price)
+       VALUES ($1, 'userfaces', 0), ($1, 'entrepeniour', 0)`,
+      [emp2Id],
+    );
+    const emp2Nick = `Em2${Date.now().toString(36)}`.slice(0, 24);
+    await pool.query(
+      `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+       VALUES ($1, $2, lower($2), '')`,
+      [emp2Id, emp2Nick],
+    );
+    const app2 = await applyToCompany(emp2Id, ownerCompanyId);
+    await rejectApplication(accountId, app2.application.id);
+    const rejectedStatus = await getEntrepeniourStatus(emp2Id);
+    assert(
+      rejectedStatus.myApplications.length === 0,
+      "rejected app cleared from pending",
+    );
+
+    const rejoined = await acceptApplication(
+      accountId,
+      applied.application.id,
+    );
+    assert(
+      rejoined.employees.some((e) => e.accountId === empId),
+      "accept application hires",
+    );
+
+    const fired = await fireEmployee(accountId, empId);
+    assert(
+      !fired.employees.some((e) => e.accountId === empId),
+      "fire removes employee",
+    );
+
+    let founderLeaveBlocked = false;
+    try {
+      await leaveCompany(accountId);
+    } catch (err) {
+      founderLeaveBlocked =
+        err instanceof Error &&
+        (err as { statusCode?: number }).statusCode === 400;
+    }
+    assert(founderLeaveBlocked, "founder cannot leave");
   }
 
   // Store unlock gate for Entrepeniour (1M) — founding itself is free

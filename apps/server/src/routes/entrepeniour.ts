@@ -9,10 +9,16 @@ import {
 } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
 import {
+  acceptApplication,
+  applyToCompany,
+  fireEmployee,
   foundCompany,
   getEntrepeniourStatus,
+  hireEmployeeByNick,
   investInCompany,
+  leaveCompany,
   openCompanySeat,
+  rejectApplication,
   setEmployeeSalary,
 } from "../economy/entrepeniour.js";
 
@@ -37,6 +43,22 @@ const investSchema = z.object({
 
 const openSeatSchema = z.object({
   nationId: z.enum(WORLD_NATION_IDS as unknown as [string, ...string[]]),
+});
+
+const hireSchema = z.object({
+  nick: z.string().trim().min(2).max(24),
+});
+
+const fireSchema = z.object({
+  accountId: z.string().uuid(),
+});
+
+const applySchema = z.object({
+  companyId: z.string().uuid(),
+});
+
+const applicationActionSchema = z.object({
+  applicationId: z.string().uuid(),
 });
 
 function errorStatus(err: unknown): number {
@@ -133,6 +155,115 @@ export async function entrepeniourRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send({ error: errorMessage(err, "Could not open seat") });
+    }
+  });
+
+  app.post("/api/entrepeniour/hire", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = hireSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid hire payload" });
+    }
+
+    try {
+      const company = await hireEmployeeByNick(user.id, parsed.data.nick);
+      return { ok: true, company };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not hire") });
+    }
+  });
+
+  app.post("/api/entrepeniour/fire", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = fireSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid fire payload" });
+    }
+
+    try {
+      const company = await fireEmployee(user.id, parsed.data.accountId);
+      return { ok: true, company };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not fire employee") });
+    }
+  });
+
+  app.post("/api/entrepeniour/apply", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = applySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid apply payload" });
+    }
+
+    try {
+      return await applyToCompany(user.id, parsed.data.companyId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not apply") });
+    }
+  });
+
+  app.post("/api/entrepeniour/applications/accept", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = applicationActionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid application payload" });
+    }
+
+    try {
+      const company = await acceptApplication(
+        user.id,
+        parsed.data.applicationId,
+      );
+      return { ok: true, company };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not accept application") });
+    }
+  });
+
+  app.post("/api/entrepeniour/applications/reject", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = applicationActionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid application payload" });
+    }
+
+    try {
+      return await rejectApplication(user.id, parsed.data.applicationId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not reject application") });
+    }
+  });
+
+  app.post("/api/entrepeniour/leave", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    try {
+      return await leaveCompany(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not leave company") });
     }
   });
 }

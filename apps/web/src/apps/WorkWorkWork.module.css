@@ -175,6 +175,16 @@
   color: #444;
 }
 
+.companyNote {
+  margin-top: 14px;
+  padding: 8px 10px;
+  border: 1px dashed #666;
+  background: #ebe4d2;
+  color: #222;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .footer {
   margin-top: 16px;
   padding-top: 8px;

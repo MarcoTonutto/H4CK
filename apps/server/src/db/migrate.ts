@@ -144,6 +144,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "014_state_targets_23",
     resolveSql: () => migrationFile("014_state_targets_23.sql"),
   },
+  {
+    id: "015_company_employment",
+    resolveSql: () => migrationFile("015_company_employment.sql"),
+  },
 ];
 
 async function migrate() {
