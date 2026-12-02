@@ -156,8 +156,8 @@ export function ServerHubApp({ onClose }: Props) {
                     </p>
                     <p className={styles.unitMeta}>
                       {data.hasServer
-                        ? `P ${formatStat(data.stats.power)} · V ${formatStat(data.stats.speed)} · Sec ${formatStat(data.stats.security)} · ~${data.approxEasyHackHours}h peer Steal`
-                        : `No server · stats 1 · Cap ${data.memory.cap} · ~${data.approxEasyHackHours}h peer Steal`}
+                        ? `CPU ${formatStat(data.stats.power)} · BW ${formatStat(data.stats.speed)} · FW ${formatStat(data.stats.security)} · ~${data.approxEasyHackHours}h peer Steal`
+                        : `No server · stats 1 · Disk ${data.memory.cap} · ~${data.approxEasyHackHours}h peer Steal`}
                     </p>
                   </div>
                   <div className={styles.vents} aria-hidden="true" />
@@ -184,9 +184,9 @@ export function ServerHubApp({ onClose }: Props) {
               <div className={styles.rackRail} aria-hidden="true" />
             </div>
 
-            <section className={styles.meter} aria-label="Memory usage">
+            <section className={styles.meter} aria-label="Disk usage">
               <div className={styles.meterHead}>
-                <span>Memory</span>
+                <span>Disk</span>
                 <span>
                   {data.memory.used} / {data.memory.cap}
                 </span>
@@ -200,7 +200,7 @@ export function ServerHubApp({ onClose }: Props) {
               </div>
               {data.memory.full ? (
                 <p className={styles.warn}>
-                  Memory full — Steal data, new Backup, and buy data are blocked.
+                  Disk full — Steal data, new Backup, and buy data are blocked.
                 </p>
               ) : null}
             </section>
@@ -208,7 +208,7 @@ export function ServerHubApp({ onClose }: Props) {
             <section className={styles.axes} aria-label="Server axes">
               <h2 className={styles.axesTitle}>Upgrade tracks</h2>
               <p className={styles.axesLead}>
-                Memory first. Power / Speed / Security unlock after the node is
+                Disk first. CPU / Bandwidth / Firewall unlock after the node is
                 online.
               </p>
               <ul className={styles.axisList}>
@@ -245,7 +245,7 @@ export function ServerHubApp({ onClose }: Props) {
                             canBuy
                               ? label
                               : axis.id === "memory"
-                                ? "Memory maxed?"
+                                ? "Disk maxed?"
                                 : "Needs server online"
                           }
                           pending="Provisioning…"
@@ -281,7 +281,7 @@ export function ServerHubApp({ onClose }: Props) {
               <p className={styles.hint}>
                 Backup locks in data you hold right now. New data stays at risk
                 until you pay again. Heat fail gradient is unchanged; your
-                Security only lengthens attackers&apos; jobs.
+                Firewall only lengthens attackers&apos; jobs.
               </p>
             </section>
           </>

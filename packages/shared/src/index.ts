@@ -141,7 +141,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   serverhub: {
     id: "serverhub",
     name: "ServerHub",
-    blurb: "First server, memory cap, and Backup snapshots.",
+    blurb: "First server, Disk upgrades, and Backup snapshots.",
     price: 0,
     free: true,
   },
@@ -158,7 +158,11 @@ export const STORE_CATALOG_LIST: StoreListing[] = STORE_CATALOG_IDS.map(
   (id) => STORE_CATALOG[id],
 );
 
-/** ServerHub economy — four axes (Memory / Power / Speed / Security) */
+/**
+ * ServerHub economy — four axes.
+ * API/DB ids: memory | power | speed | security.
+ * EN UI labels (Marco 2026-12-02): Disk | CPU | Bandwidth | Firewall.
+ */
 export const MEMORY_CAP_NO_SERVER = 100;
 export const MEMORY_CAP_FIRST_SERVER = 1000;
 export const MEMORY_CAP_PER_LEVEL = 10;
@@ -166,10 +170,10 @@ export const MEMORY_COST_MULT = 11;
 export const FIRST_SERVER_COST = 1000;
 export const BACKUP_COST = 10_000;
 
-/** Power / Speed / Security with a server: base × growth^level */
+/** CPU / Bandwidth / Firewall with a server: base × growth^level */
 export const SERVER_AXIS_BASE = 10;
 export const SERVER_AXIS_GROWTH = 1.2;
-/** First P/V/S upgrade cost, then × mult each level */
+/** First CPU/Bandwidth/Firewall upgrade cost, then × mult each level */
 export const AXIS_UPGRADE_BASE_COST = 2000;
 export const AXIS_UPGRADE_COST_MULT = 2.3;
 /** Without a server, all combat axes are 1 */
@@ -196,6 +200,14 @@ export const HACK_TIME_WITH_SERVER_HOURS =
   100;
 
 export type ServerAxisId = "memory" | "power" | "speed" | "security";
+
+/** EN display names for ServerHub tracks (ids stay memory/power/speed/security). */
+export const SERVER_AXIS_LABELS = {
+  memory: "Disk",
+  power: "CPU",
+  speed: "Bandwidth",
+  security: "Firewall",
+} as const satisfies Record<ServerAxisId, string>;
 
 export interface ServerAxesLevels {
   memoryLevel: number;
