@@ -21,11 +21,11 @@ export const EMPLOYEE_PROD_LOGIN_GAIN = 12;
 export const EMPLOYEE_PROD_MISS_LOSS = 5;
 export const EMPLOYEE_PROD_OVERDRIVE_GAIN = 1;
 
-/** Initial headcount cap with HQ seat only. */
+/** Initial headcount cap with HQ seat only (locked 2026-12-02). */
 export const INITIAL_EMPLOYEE_CAP = 10;
 /**
- * Placeholder (unconfirmed by Marco): each seat beyond HQ raises the cap.
- * Wire stays ready; value may change when locked.
+ * Each seat beyond HQ raises the headcount cap by this amount (locked).
+ * HQ alone = 10; HQ + 1 branch = 15; no seat-count cap.
  */
 export const EMPLOYEE_CAP_PER_EXTRA_SEAT = 5;
 
@@ -36,7 +36,7 @@ export const SEAT_OPEN_COST = 50_000;
 
 /**
  * Default / bounds for editable employee daily salaries (company expense).
- * Floor (MIN) still open with Marco — keep 0 until locked.
+ * No salary floor: employer may set 0 (locked 2026-12-02).
  */
 export const DEFAULT_EMPLOYEE_DAILY_SALARY = 100;
 export const MIN_EMPLOYEE_DAILY_SALARY = 0;
@@ -206,8 +206,8 @@ export function companyDailyGrossIncome(companyProd: number): number {
 }
 
 /**
- * Headcount cap from seat count (HQ counts as 1).
- * Uses placeholder EMPLOYEE_CAP_PER_EXTRA_SEAT until Marco locks +cap/seat.
+ * Headcount cap from seat count (HQ counts as 1):
+ * `INITIAL_EMPLOYEE_CAP + (seats − 1) × EMPLOYEE_CAP_PER_EXTRA_SEAT`.
  */
 export function employeeCapForSeatCount(seatCount: number): number {
   const seats = Math.max(1, Math.floor(seatCount));
