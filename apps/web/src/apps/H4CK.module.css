@@ -215,6 +215,47 @@
   line-height: 1.35;
 }
 
+.targetPicker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fieldLabel {
+  margin: 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6fa889;
+}
+
+.kindSelect,
+.searchInput {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #1f3d2d;
+  background: #0a1a12;
+  color: #b7f5cf;
+  font-family: inherit;
+  font-size: 0.92rem;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 0;
+}
+
+.kindSelect:focus,
+.searchInput:focus {
+  outline: 1px solid #4caf7a;
+  border-color: #4caf7a;
+}
+
+.searchHint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #6fa889;
+  line-height: 1.35;
+}
+
 .targetList {
   display: flex;
   flex-direction: column;

@@ -17,11 +17,15 @@ import {
   computeScamTake,
   hackDurationMinutes,
   hackSuccessChance,
+  nationIdFromStateTargetId,
   npcSalePrice,
   serverAxesStats,
+  statePowerFromSeed,
   type H4ckStatusResponse,
+  type H4ckTargetSearchResponse,
   type HackJobView,
   type HackTarget,
+  type HackTargetCategory,
   type HackType,
   type TargetKind,
 } from "@h4ck/shared";
@@ -403,6 +407,236 @@ export async function listTargetsFor(
   }
 
   return targets;
+}
+
+async function loadAttackerPreview(
+  accountId: string,
+): Promise<AttackerPreview> {
+  const { rows } = await query<{
+    has_server: boolean;
+    power_level: number;
+    speed_level: number;
+    active_job_id: string | null;
+  }>(
+    `SELECT has_server, power_level, speed_level, active_job_id
+     FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
+  }
+  return {
+    power: axisStat(row.has_server, row.power_level),
+    speed: axisStat(row.has_server, row.speed_level),
+    activeJobId: row.active_job_id,
+  };
+}
+
+async function usableSubjectKeys(accountId: string): Promise<Set<string>> {
+  const packets = await listPackets(accountId);
+  return new Set(
+    packets
+      .filter((p) => p.usableForScamSale)
+      .map((p) => `${p.subjectKind}:${p.subjectId}`),
+  );
+}
+
+/**
+ * Target picker search / list.
+ * - person: players + NPCs matching `q` (required non-empty)
+ * - company: NPC + player companies matching `q` (required non-empty)
+ * - nation: all states sorted by geopolitics power (strongest first); `q` optional
+ */
+export async function searchTargetsFor(
+  accountId: string,
+  opts: {
+    category: HackTargetCategory;
+    q?: string;
+    /** When true, only subjects with usable intel (Scam picker). */
+    usableOnly?: boolean;
+    limit?: number;
+  },
+): Promise<H4ckTargetSearchResponse> {
+  await requireH4ckInstalled(accountId);
+
+  const q = (opts.q ?? "").trim();
+  const limit = Math.max(1, Math.min(40, opts.limit ?? 20));
+  const attacker = await loadAttackerPreview(accountId);
+  const usableSubjects = await usableSubjectKeys(accountId);
+  const now = new Date(getGlobalClock().nowUtc);
+  const results: HackTarget[] = [];
+
+  const pushIfAllowed = (t: HackTarget) => {
+    if (opts.usableOnly && !t.hasUsableIntel) return;
+    results.push(t);
+  };
+
+  if (opts.category === "person") {
+    if (q.length < 1) {
+      return { category: opts.category, query: q, results: [] };
+    }
+
+    const { rows: npcs } = await query<WorldTargetRow>(
+      `SELECT id, kind, label, difficulty, data_stock, money::text, security
+       FROM world_targets
+       WHERE kind = 'npc' AND label ILIKE '%' || $1 || '%'
+       ORDER BY lower(label), id
+       LIMIT $2`,
+      [q, limit],
+    );
+    for (const t of npcs) {
+      const base: HackTarget = {
+        id: t.id,
+        kind: "npc",
+        label: t.label,
+        difficulty: t.difficulty,
+        protected: false,
+        protectionReason: null,
+        hasUsableIntel: usableSubjects.has(`npc:${t.id}`),
+      };
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "npc",
+        targetId: t.id,
+      });
+      base.estimates = estimateForTarget(attacker, "npc", secTarget);
+      pushIfAllowed(base);
+    }
+
+    const remaining = Math.max(0, limit - results.length);
+    if (remaining > 0) {
+      const { rows: players } = await query<{
+        account_id: string;
+        nick: string;
+        memory_used: number;
+        created_at: Date;
+        has_server: boolean;
+        security_level: number;
+      }>(
+        `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at,
+                ps.has_server, ps.security_level
+         FROM userfaces_profiles uf
+         JOIN player_state ps ON ps.account_id = uf.account_id
+         JOIN accounts a ON a.id = uf.account_id
+         WHERE uf.account_id <> $1
+           AND uf.nick_lower LIKE lower($2) || '%'
+         ORDER BY uf.nick_lower
+         LIMIT $3`,
+        [accountId, q, remaining],
+      );
+      for (const p of players) {
+        const shield = isNewbieProtected(p.memory_used, p.created_at, now);
+        const base: HackTarget = {
+          id: p.account_id,
+          kind: "player",
+          label: p.nick,
+          protected: shield.protected,
+          protectionReason: shield.reason,
+          hasUsableIntel: usableSubjects.has(`player:${p.account_id}`),
+        };
+        const secTarget = await resolveTargetSecurity({
+          targetKind: "player",
+          targetId: p.account_id,
+          playerHasServer: p.has_server,
+          playerSecurityLevel: p.security_level,
+        });
+        base.estimates = estimateForTarget(attacker, "player", secTarget);
+        pushIfAllowed(base);
+      }
+    }
+  } else if (opts.category === "company") {
+    if (q.length < 1) {
+      return { category: opts.category, query: q, results: [] };
+    }
+
+    const { rows: worldCos } = await query<WorldTargetRow>(
+      `SELECT id, kind, label, difficulty, data_stock, money::text, security
+       FROM world_targets
+       WHERE kind = 'company' AND label ILIKE '%' || $1 || '%'
+       ORDER BY lower(label), id
+       LIMIT $2`,
+      [q, limit],
+    );
+    for (const t of worldCos) {
+      const base: HackTarget = {
+        id: t.id,
+        kind: "company",
+        label: t.label,
+        difficulty: t.difficulty,
+        protected: false,
+        protectionReason: null,
+        hasUsableIntel: usableSubjects.has(`company:${t.id}`),
+      };
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "company",
+        targetId: t.id,
+      });
+      base.estimates = estimateForTarget(attacker, "company", secTarget);
+      pushIfAllowed(base);
+    }
+
+    const remaining = Math.max(0, limit - results.length);
+    if (remaining > 0) {
+      const playerCos = await listPlayerCompanyTargets({
+        excludeOwnerAccountId: accountId,
+        q,
+        limit: remaining,
+      });
+      for (const c of playerCos) {
+        const base: HackTarget = {
+          id: c.id,
+          kind: "company",
+          label: c.label,
+          protected: false,
+          protectionReason: null,
+          hasUsableIntel: usableSubjects.has(`company:${c.id}`),
+        };
+        base.estimates = estimateForTarget(attacker, "company", c.secTarget);
+        pushIfAllowed(base);
+      }
+    }
+  } else {
+    // nation — full list strongest-first; optional soft filter on label
+    const { rows: states } = await query<WorldTargetRow>(
+      `SELECT id, kind, label, difficulty, data_stock, money::text, security
+       FROM world_targets
+       WHERE kind = 'state'
+         AND ($1 = '' OR label ILIKE '%' || $1 || '%')
+       ORDER BY label`,
+      [q],
+    );
+    const scored = states.map((t) => {
+      const nationId = nationIdFromStateTargetId(t.id);
+      const power = nationId
+        ? statePowerFromSeed(nationId)
+        : Math.max(1, Number(t.difficulty) || 1);
+      return { t, power };
+    });
+    scored.sort((a, b) => {
+      if (b.power !== a.power) return b.power - a.power;
+      return a.t.label.localeCompare(b.t.label);
+    });
+    for (const { t, power } of scored) {
+      const base: HackTarget = {
+        id: t.id,
+        kind: "state",
+        label: t.label,
+        difficulty: t.difficulty,
+        power,
+        protected: false,
+        protectionReason: null,
+        hasUsableIntel: usableSubjects.has(`state:${t.id}`),
+      };
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "state",
+        targetId: t.id,
+      });
+      base.estimates = estimateForTarget(attacker, "state", secTarget);
+      pushIfAllowed(base);
+    }
+  }
+
+  return { category: opts.category, query: q, results };
 }
 
 export async function getH4ckStatus(

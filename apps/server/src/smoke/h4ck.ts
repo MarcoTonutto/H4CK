@@ -12,6 +12,7 @@ import {
   hackDurationMinutes,
   hackSuccessChance,
   npcSalePrice,
+  statePowerFromSeed,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -21,6 +22,7 @@ import { installStoreApp } from "../economy/store.js";
 import {
   forceCompleteJob,
   getH4ckStatus,
+  searchTargetsFor,
   sellPacketToNpc,
   startHack,
 } from "../h4ck/service.js";
@@ -289,12 +291,90 @@ async function main() {
     );
   }
 
+  // --- Target picker search (person / company / nation) ---
+  {
+    const emptyPerson = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "",
+    });
+    assert(emptyPerson.results.length === 0, "person empty q → no results");
+
+    const cafe = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "Cafe",
+    });
+    assert(
+      cafe.results.some((t) => t.id === "npc-cafe-wifi"),
+      "person search finds CafeWiFi NPC",
+    );
+
+    const victimNick = (
+      await pool.query<{ nick: string }>(
+        `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+        [victimId],
+      )
+    ).rows[0]!.nick;
+    const players = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: victimNick.slice(0, 3),
+    });
+    assert(
+      players.results.some((t) => t.id === victimId && t.kind === "player"),
+      "person search finds player nick prefix",
+    );
+
+    const cos = await searchTargetsFor(attackerId, {
+      category: "company",
+      q: "a",
+    });
+    assert(cos.results.length > 0, "company search returns matches");
+    assert(
+      cos.results.every((t) => t.kind === "company"),
+      "company search only companies",
+    );
+
+    const nations = await searchTargetsFor(attackerId, {
+      category: "nation",
+    });
+    assert(nations.results.length >= 20, "nation list has geopolitics states");
+    assert(
+      nations.results.every((t) => t.kind === "state" && t.power != null),
+      "nation results are states with power",
+    );
+    for (let i = 1; i < nations.results.length; i++) {
+      assert(
+        (nations.results[i - 1]!.power ?? 0) >=
+          (nations.results[i]!.power ?? 0),
+        "nations sorted strongest-first",
+      );
+    }
+    const top = nations.results[0]!;
+    const goliaPower = statePowerFromSeed("golia");
+    assert(
+      (top.power ?? 0) >= goliaPower || top.id === "state-golia",
+      "top nation power is among strongest seeds",
+    );
+
+    const scamOnly = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "Cafe",
+      usableOnly: true,
+    });
+    // Packet was sold earlier — Cafe may no longer have usable intel
+    assert(
+      scamOnly.results.every((t) => t.hasUsableIntel),
+      "usableOnly filters to intel-bearing targets",
+    );
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
-  console.log("SMOKE OK: h4ck steal / scam / npc sale / memory / newbie");
+  console.log(
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search",
+  );
   console.log(
     JSON.stringify(
       {
