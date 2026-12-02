@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  nationModForSector,
+  nationSectorAffinity,
   randomEntrepeniourSpelling,
   type EconomyLean,
   type EntrepeniourStatusResponse,
@@ -17,6 +19,16 @@ interface Props {
 
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
+}
+
+/** Compact HQ bonus for selected product: affinity % and nationMod. */
+function formatNationProductBonus(
+  nationId: WorldNationId,
+  sectorId: IndustrySectorId,
+): string {
+  const affinity = nationSectorAffinity(nationId, sectorId);
+  const mod = nationModForSector(nationId, sectorId, true);
+  return `${(affinity * 100).toFixed(0)}% · ×${mod.toFixed(2)}`;
 }
 
 /** Map economy lean (−1…+1) to a spectrum color — no text labels. */
@@ -181,8 +193,8 @@ export function EntrepeniourApp({ onClose }: Props) {
               ) : (
                 <>Incorporation is free. </>
               )}
-              Choose one nation and one industry sector. One company per account
-              in alpha.
+              Pick a product sector first, then an HQ nation. Bonuses update per
+              product. One company per account in alpha.
             </p>
             <p className={styles.wallet}>
               Wallet: <b>{formatMoney(data.money)}</b>
@@ -198,47 +210,17 @@ export function EntrepeniourApp({ onClose }: Props) {
               />
             </label>
 
-            <fieldset className={styles.nationField}>
-              <legend>HQ nation</legend>
-              <div
-                className={styles.nationList}
-                role="listbox"
-                aria-label="HQ nation"
-              >
-                {data.nations.map((n) => {
-                  const selected = nationId === n.id;
-                  return (
-                    <button
-                      key={n.id}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      className={styles.nationOption}
-                      data-active={selected ? "true" : "false"}
-                      onClick={() => setNationId(n.id)}
-                    >
-                      <span
-                        className={styles.leanSwatch}
-                        style={{ background: leanColor(n.economyLean) }}
-                        aria-hidden="true"
-                      />
-                      <span className={styles.nationName}>{n.name}</span>
-                      <span className={styles.nationMeta}>{n.size}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-
             <label className={styles.field}>
-              <span>Industry sector</span>
+              <span>Product / sector</span>
               <select
                 value={sectorId}
-                onChange={(e) =>
-                  setSectorId(e.target.value as IndustrySectorId | "")
-                }
+                onChange={(e) => {
+                  const next = e.target.value as IndustrySectorId | "";
+                  setSectorId(next);
+                  if (!next) setNationId("");
+                }}
               >
-                <option value="">Select sector…</option>
+                <option value="">Select product…</option>
                 {sectors.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -246,6 +228,61 @@ export function EntrepeniourApp({ onClose }: Props) {
                 ))}
               </select>
             </label>
+
+            <fieldset
+              className={styles.nationField}
+              disabled={!sectorId}
+              aria-disabled={!sectorId}
+            >
+              <legend>HQ nation</legend>
+              {!sectorId ? (
+                <p className={styles.nationHint}>
+                  Select a product to unlock nations and see affinity bonuses.
+                </p>
+              ) : null}
+              <div
+                className={styles.nationList}
+                role="listbox"
+                aria-label="HQ nation"
+                aria-disabled={!sectorId}
+                data-locked={!sectorId ? "true" : "false"}
+              >
+                {data.nations.map((n) => {
+                  const selected = nationId === n.id;
+                  const locked = !sectorId;
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      aria-disabled={locked}
+                      disabled={locked}
+                      className={styles.nationOption}
+                      data-active={selected ? "true" : "false"}
+                      onClick={() => {
+                        if (!sectorId) return;
+                        setNationId(n.id);
+                      }}
+                    >
+                      <span
+                        className={styles.leanSwatch}
+                        style={{ background: leanColor(n.economyLean) }}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.nationName}>{n.name}</span>
+                      {sectorId ? (
+                        <span className={styles.nationMeta}>
+                          {formatNationProductBonus(n.id, sectorId)}
+                        </span>
+                      ) : (
+                        <span className={styles.nationMeta}>—</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
 
             <button
               type="button"
