@@ -29,6 +29,7 @@ import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { config } from "../config.js";
 import { pool, query } from "../db/pool.js";
+import { applyCompanyCashDelta } from "../economy/entrepeniour.js";
 import { resolveHeatFailBump } from "../economy/heatTarget.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { isPacketListed } from "../economy/market.js";
@@ -63,6 +64,10 @@ import {
   markPacketSold,
   packetToView,
 } from "./packets.js";
+import {
+  listPlayerCompanyTargets,
+  resolvePlayerCompanyTarget,
+} from "./playerCompanyTarget.js";
 import { resolveTargetSecurity } from "./targetSecurity.js";
 
 interface PlayerHackRow {
@@ -335,6 +340,25 @@ export async function listTargetsFor(
     targets.push(base);
   }
 
+  // Player-founded companies: same kind as NPC companies, Sec live from DB.
+  const playerCompanies = await listPlayerCompanyTargets({
+    excludeOwnerAccountId: accountId,
+  });
+  for (const c of playerCompanies) {
+    const base: HackTarget = {
+      id: c.id,
+      kind: "company",
+      label: c.label,
+      protected: false,
+      protectionReason: null,
+      hasUsableIntel: usableSubjects.has(`company:${c.id}`),
+    };
+    if (attacker) {
+      base.estimates = estimateForTarget(attacker, "company", c.secTarget);
+    }
+    targets.push(base);
+  }
+
   const { rows: players } = await query<{
     account_id: string;
     nick: string;
@@ -530,6 +554,39 @@ async function assertTargetAttackable(
     };
   }
 
+  if (targetKind === "company") {
+    const world = await resolveWorldTarget(targetId);
+    if (world && world.kind === "company") {
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "company",
+        targetId: world.id,
+      });
+      return {
+        label: world.label,
+        secTarget,
+        dataStock: world.data_stock,
+        money: Number(world.money),
+        resolvedId: world.id,
+      };
+    }
+    const playerCo = await resolvePlayerCompanyTarget(targetId);
+    if (!playerCo) {
+      throw Object.assign(new Error("Target not found"), { statusCode: 404 });
+    }
+    if (playerCo.ownerAccountId === attackerId) {
+      throw Object.assign(new Error("Cannot target your own company"), {
+        statusCode: 400,
+      });
+    }
+    return {
+      label: playerCo.label,
+      secTarget: playerCo.secTarget,
+      dataStock: playerCo.dataStock,
+      money: playerCo.cash,
+      resolvedId: playerCo.id,
+    };
+  }
+
   const world = await resolveWorldTarget(targetId);
   if (!world || world.kind !== targetKind) {
     throw Object.assign(new Error("Target not found"), { statusCode: 404 });
@@ -701,6 +758,16 @@ async function applyStealSuccess(
     desiredQty = player
       ? Math.max(1, Math.min(10, Math.ceil(player.memoryUsed / 10) || 3))
       : 3;
+  } else if (job.target_kind === "company") {
+    const world = await resolveWorldTarget(job.target_id);
+    if (world) {
+      desiredQty = world.data_stock;
+    } else {
+      const playerCo = await resolvePlayerCompanyTarget(job.target_id, {
+        client,
+      });
+      desiredQty = playerCo?.dataStock ?? 5;
+    }
   } else {
     const world = await resolveWorldTarget(job.target_id);
     desiredQty = world?.data_stock ?? 5;
@@ -782,6 +849,43 @@ async function applyScamSuccess(
       "scam_loss",
       `Scammed by hack job ${job.id.slice(0, 8)}`,
     );
+  } else if (job.target_kind === "company") {
+    const { rows: worldRows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const world = worldRows[0];
+    if (world) {
+      victimBalanceBefore = Number(world.money);
+      take = computeScamTake(victimBalanceBefore, attackerHasServer);
+      if (take > 0) {
+        await client.query(
+          `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
+          [job.target_id, take],
+        );
+      }
+    } else {
+      const { rows: coRows } = await client.query<{ cash: string }>(
+        `SELECT cash::text FROM player_companies
+         WHERE id = $1::uuid FOR UPDATE`,
+        [job.target_id],
+      );
+      const company = coRows[0];
+      if (!company) {
+        return { ok: false, reason: "Target gone", amount: 0 };
+      }
+      victimBalanceBefore = Number(company.cash);
+      take = computeScamTake(victimBalanceBefore, attackerHasServer);
+      if (take > 0) {
+        await applyCompanyCashDelta(
+          client,
+          job.target_id,
+          -take,
+          "scam_loss",
+          `Scammed by hack job ${job.id.slice(0, 8)}`,
+        );
+      }
+    }
   } else {
     const { rows } = await client.query<{ money: string }>(
       `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,

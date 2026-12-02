@@ -343,9 +343,15 @@ export function playerTargetSecurity(
   return axisStat(hasServer, securityLevel);
 }
 
-/** Company Sec = 100 + employee production (alpha: data_stock proxy). */
+/** Company Sec = 100 + Σ employee productivity (NPC seeds use stored sec_rating). */
 export function companyTargetSecurity(employeeProd: number): number {
-  return 100 + Math.max(0, employeeProd);
+  return 100 + Math.max(0, Math.floor(employeeProd));
+}
+
+/** Steal-data packet size proxy for player-founded companies (no world_targets row). */
+export function playerCompanyDataStock(employeeCount: number): number {
+  const n = Math.max(1, Math.floor(employeeCount));
+  return Math.max(5, Math.min(40, n * 5));
 }
 
 /** State Sec = 250 × state power (alpha: geopolitics proxy). */

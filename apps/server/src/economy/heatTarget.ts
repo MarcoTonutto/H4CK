@@ -36,10 +36,18 @@ async function avgEmployeeLevel(
   client: PoolClient,
   companyId: string,
 ): Promise<number | null> {
-  // Employment-at-company not in alpha schema yet — hook for Entrepenuour.
-  void client;
-  void companyId;
-  return null;
+  // Player-founded companies: average employee memory_used (founder counts).
+  // NPC company ids are not UUIDs — text compare avoids cast errors.
+  const { rows } = await client.query<{ avg_mem: string | null }>(
+    `SELECT AVG(ps.memory_used)::float8::text AS avg_mem
+     FROM company_employees ce
+     JOIN player_state ps ON ps.account_id = ce.account_id
+     WHERE ce.company_id::text = $1`,
+    [companyId],
+  );
+  const raw = rows[0]?.avg_mem;
+  if (raw == null || !Number.isFinite(Number(raw))) return null;
+  return playerLevelFromData(Math.round(Number(raw)));
 }
 
 /**
