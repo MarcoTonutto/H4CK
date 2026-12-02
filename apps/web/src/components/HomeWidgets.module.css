@@ -1,0 +1,152 @@
+.widgets {
+  display: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--os-chrome-line);
+  background: color-mix(in srgb, var(--os-chrome) 78%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 28%);
+  color: var(--os-text);
+  animation: rise 420ms ease both;
+}
+
+.card[data-widget="weather"] {
+  animation-delay: 60ms;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--os-muted) 92%, #fff 8%);
+}
+
+.clockTime {
+  margin: 0;
+  font-family: var(--os-mono);
+  font-size: 1.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  color: color-mix(in srgb, var(--os-text) 94%, #c8d4e0);
+}
+
+.clockDate {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--os-muted);
+  line-height: 1.3;
+}
+
+.weatherRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.glyphWrap {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 4%);
+  color: var(--os-accent);
+}
+
+.glyphWrap[data-kind="rain"],
+.glyphWrap[data-kind="storm"],
+.glyphWrap[data-kind="fog"],
+.glyphWrap[data-kind="overcast"] {
+  color: color-mix(in srgb, var(--os-accent) 55%, #9eb7d0);
+}
+
+.glyph {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+
+.weatherCopy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.temp {
+  margin: 0;
+  font-family: var(--os-mono);
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.tempUnit {
+  margin-left: 2px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--os-muted);
+}
+
+.condition {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--os-text) 88%, transparent);
+}
+
+.place {
+  margin: 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--os-muted);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Desktop: Linux-like widgets along the top-right of the home stage */
+@media (min-width: 900px) {
+  .widgets {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(240px, 28vw);
+    flex: 0 0 auto;
+    pointer-events: none;
+    user-select: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

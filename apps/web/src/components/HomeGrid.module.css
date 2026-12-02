@@ -26,11 +26,12 @@
   }
 }
 
-/* Desktop: Linux-like sparse desktop icons */
+/* Desktop: Linux-like sparse desktop icons + side widgets */
 @media (min-width: 900px) {
   .home {
-    align-items: stretch;
-    justify-content: flex-start;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 28px;
     padding: 28px 32px 96px;
   }
 
@@ -41,5 +42,7 @@
     flex-wrap: wrap;
     align-content: flex-start;
     gap: 28px 36px;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 }

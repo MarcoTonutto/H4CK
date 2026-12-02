@@ -1,5 +1,7 @@
 import { OS_APPS, type OsAppId } from "@h4ck/shared";
+import type { GlobalClockView } from "../hooks/useGlobalClock";
 import { AppIcon } from "./AppIcon";
+import { HomeWidgets } from "./HomeWidgets";
 import styles from "./HomeGrid.module.css";
 
 interface HomeGridProps {
@@ -9,6 +11,11 @@ interface HomeGridProps {
   policeLocked?: boolean;
   /** Display-name overrides (Entrepeniour random misspell on home) */
   nameOverrides?: Partial<Record<OsAppId, string>>;
+  /** Shared game clock for desktop widgets */
+  clock: Pick<
+    GlobalClockView,
+    "timeWithSeconds" | "dateLabel" | "gameDayUtc" | "synced"
+  >;
 }
 
 export function HomeGrid({
@@ -16,6 +23,7 @@ export function HomeGrid({
   onOpenApp,
   policeLocked = false,
   nameOverrides,
+  clock,
 }: HomeGridProps) {
   return (
     <section className={styles.home} aria-label="Home screen">
@@ -38,6 +46,7 @@ export function HomeGrid({
           );
         })}
       </div>
+      <HomeWidgets clock={clock} />
     </section>
   );
 }
