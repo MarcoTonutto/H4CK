@@ -95,7 +95,7 @@ async function main() {
   assert(employeeCapForSeatCount(1) === INITIAL_EMPLOYEE_CAP, "cap HQ = 10");
   assert(
     employeeCapForSeatCount(2) === INITIAL_EMPLOYEE_CAP + 5,
-    "placeholder +5/seat",
+    "locked +5/seat",
   );
 
   const email = `smoke-entre-${Date.now()}@example.com`;
@@ -188,6 +188,9 @@ async function main() {
   }
 
   {
+    const zeroPay = await setEmployeeSalary(accountId, accountId, 0);
+    assert(zeroPay.employees[0]!.dailySalary === 0, "salary 0 allowed");
+    assert(zeroPay.finance.dailySalaries === 0, "zero salary in expenses");
     const updated = await setEmployeeSalary(accountId, accountId, 250);
     assert(updated.employees[0]!.dailySalary === 250, "salary editable");
     assert(updated.finance.dailySalaries === 250, "salary in expenses");
@@ -203,7 +206,7 @@ async function main() {
     assert(branched.seats.length === 2, "second seat opened");
     assert(
       branched.employeeCap === INITIAL_EMPLOYEE_CAP + 5,
-      "placeholder cap raised by seat",
+      "cap raised +5 by seat",
     );
     const branch = branched.seats.find((s) => !s.isHq);
     assert(branch?.nationId === "domo", "branch in Domo");

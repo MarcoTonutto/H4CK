@@ -520,8 +520,8 @@ function CompanyDashboard({
       <section className={styles.panel}>
         <p className={styles.kicker}>Employee salaries</p>
         <p className={styles.panelHint}>
-          Daily pay from company cash (editable). Range{" "}
-          {MIN_EMPLOYEE_DAILY_SALARY}–{MAX_EMPLOYEE_DAILY_SALARY}.
+          Daily pay from company cash (editable). You decide freely, including{" "}
+          {MIN_EMPLOYEE_DAILY_SALARY}. Max {MAX_EMPLOYEE_DAILY_SALARY}.
         </p>
         <ul className={styles.salaryList}>
           {company.employees.map((e) => (
@@ -632,9 +632,9 @@ function CompanyDashboard({
         <p className={styles.panelHint}>
           No seat limit. Each seat costs{" "}
           {formatMoney(data.seatDailyManagementCost)}/day management and adds
-          its own income (Σ prod × mod). Cap raise per seat: +
-          {data.employeeCapPerExtraSeat} (placeholder). Open cost:{" "}
-          {formatMoney(data.seatOpenCostNow)}
+          its own income (Σ prod × mod). Headcount cap: HQ{" "}
+          {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per extra
+          seat. Open cost: {formatMoney(data.seatOpenCostNow)}
           {data.accountantDiscount ? " (Accountant discount)" : ""}.
         </p>
         {availableSeatNations.length === 0 ? (
