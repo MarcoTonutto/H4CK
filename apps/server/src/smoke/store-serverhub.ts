@@ -56,6 +56,7 @@ async function main() {
     const installed = await listInstalledAppIds(accountId);
     assert(installed.includes("userfaces"), "UserFaces should be preinstalled");
     assert(installed.includes("store"), "Store is always on home");
+    assert(installed[0] === "store", "Store is first on the home grid");
     assert(!installed.includes("serverhub"), "ServerHub not installed yet");
 
     const { rows } = await pool.query<{
