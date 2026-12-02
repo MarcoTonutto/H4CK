@@ -1,5 +1,5 @@
 /**
- * Entrepeniour founding + employee productivity (alpha lock 2026-12-02).
+ * Entrepeniour founding + Your company dashboard (alpha lock 2026-12-02).
  */
 
 import { type IndustrySector, type IndustrySectorId } from "./sectors.js";
@@ -20,6 +20,37 @@ export const EMPLOYEE_PROD_BASE_CAP = 100;
 export const EMPLOYEE_PROD_LOGIN_GAIN = 12;
 export const EMPLOYEE_PROD_MISS_LOSS = 5;
 export const EMPLOYEE_PROD_OVERDRIVE_GAIN = 1;
+
+/** Initial headcount cap with HQ seat only. */
+export const INITIAL_EMPLOYEE_CAP = 10;
+/**
+ * Placeholder (unconfirmed by Marco): each seat beyond HQ raises the cap.
+ * Wire stays ready; value may change when locked.
+ */
+export const EMPLOYEE_CAP_PER_EXTRA_SEAT = 5;
+
+/** Flat daily management cost per seat (HQ included), paid from company cash. */
+export const SEAT_DAILY_MANAGEMENT_COST = 10_000;
+/** Wallet cost to open an additional seat / branch in another nation. */
+export const SEAT_OPEN_COST = 50_000;
+
+/**
+ * Default / bounds for editable employee daily salaries (company expense).
+ * Floor (MIN) still open with Marco — keep 0 until locked.
+ */
+export const DEFAULT_EMPLOYEE_DAILY_SALARY = 100;
+export const MIN_EMPLOYEE_DAILY_SALARY = 0;
+export const MAX_EMPLOYEE_DAILY_SALARY = 10_000;
+
+/**
+ * Gross daily income factor per seat:
+ * `seatIncome = floor(Σ employee_prod × 1000 × seatNationMod)`.
+ * Total income = sum of seat incomes (HQ included). NationMod once per seat.
+ */
+export const COMPANY_INCOME_PER_PROD = 1000;
+
+/** Minimum invest transfer from player wallet → company cash. */
+export const MIN_COMPANY_INVEST = 1;
 
 /** Canonical Store / docs spelling (intentional brand misspell of Entrepreneur). */
 export const ENTREPENIOUR_CANONICAL = "Entrepeniour";
@@ -105,17 +136,25 @@ export function applyEmployeeMissedDays(
   return prod;
 }
 
+/** Raw workforce productivity: Σ employee_prod (SUM, not average). */
+export function sumEmployeeProductivity(
+  employeeProds: readonly number[],
+): number {
+  if (employeeProds.length === 0) return 0;
+  return employeeProds.reduce((a, b) => a + Math.max(0, b), 0);
+}
+
 /**
- * company = (Σ employee_prod / N) × nationMod
+ * Modulated productivity for one nation/seat:
+ * `(Σ employee_prod) × nationMod`. HQ nationMod includes ×1.5.
  */
 export function companyProductivity(
   employeeProds: readonly number[],
   nationMod: number,
 ): number {
-  if (employeeProds.length === 0) return 0;
-  const sum = employeeProds.reduce((a, b) => a + Math.max(0, b), 0);
-  const avg = sum / employeeProds.length;
-  return Math.round(avg * nationMod * 1000) / 1000;
+  const sum = sumEmployeeProductivity(employeeProds);
+  if (sum <= 0) return 0;
+  return Math.round(sum * nationMod * 1000) / 1000;
 }
 
 export function companyProductivityForHq(
@@ -129,8 +168,106 @@ export function companyProductivityForHq(
   );
 }
 
+/**
+ * One seat's gross daily income:
+ * `floor(Σ prod × 1000 × seatNationMod)` — nationMod applied once for that seat.
+ */
+export function seatDailyGrossIncome(
+  sumProd: number,
+  nationMod: number,
+): number {
+  if (!Number.isFinite(sumProd) || sumProd <= 0) return 0;
+  if (!Number.isFinite(nationMod) || nationMod <= 0) return 0;
+  return Math.floor(sumProd * COMPANY_INCOME_PER_PROD * nationMod);
+}
+
+/**
+ * Multinational income: each seat (incl. HQ) earns with its own nationMod,
+ * then incomes are summed. No seat-count cap.
+ */
+export function companyDailyGrossIncomeFromSeats(
+  sumProd: number,
+  seatNationMods: readonly number[],
+): number {
+  if (seatNationMods.length === 0) return 0;
+  return seatNationMods.reduce(
+    (acc, mod) => acc + seatDailyGrossIncome(sumProd, mod),
+    0,
+  );
+}
+
+/**
+ * @deprecated Prefer seat-aware `companyDailyGrossIncomeFromSeats`.
+ * Single-mod path kept for tests: floor(modulatedProd × 1000).
+ */
+export function companyDailyGrossIncome(companyProd: number): number {
+  if (!Number.isFinite(companyProd) || companyProd <= 0) return 0;
+  return Math.floor(companyProd * COMPANY_INCOME_PER_PROD);
+}
+
+/**
+ * Headcount cap from seat count (HQ counts as 1).
+ * Uses placeholder EMPLOYEE_CAP_PER_EXTRA_SEAT until Marco locks +cap/seat.
+ */
+export function employeeCapForSeatCount(seatCount: number): number {
+  const seats = Math.max(1, Math.floor(seatCount));
+  return (
+    INITIAL_EMPLOYEE_CAP +
+    Math.max(0, seats - 1) * EMPLOYEE_CAP_PER_EXTRA_SEAT
+  );
+}
+
+export function seatDailyManagementTotal(seatCount: number): number {
+  return Math.max(0, Math.floor(seatCount)) * SEAT_DAILY_MANAGEMENT_COST;
+}
+
 export const COMPANY_NAME_MIN = 3;
 export const COMPANY_NAME_MAX = 40;
+
+export type CompanyCashLedgerKind =
+  | "income"
+  | "salaries"
+  | "seat_management"
+  | "invest"
+  | "salary_payout";
+
+export interface CompanySeatView {
+  id: string;
+  nationId: WorldNationId;
+  nationName: string;
+  isHq: boolean;
+  /** Precomputed nationMod for this seat (HQ includes ×1.5). */
+  nationMod: number;
+  /** Projected daily gross income for this seat alone. */
+  dailyIncome: number;
+  dailyManagementCost: number;
+  openedAt: string;
+}
+
+export interface CompanyCashLedgerEntry {
+  id: string;
+  amount: number;
+  balanceAfter: number;
+  kind: CompanyCashLedgerKind | string;
+  memo: string;
+  gameDay: string | null;
+  createdAt: string;
+}
+
+export interface CompanyFinanceView {
+  cash: number;
+  /** Projected gross income for the next settlement (server-authoritative). */
+  dailyIncome: number;
+  /** Sum of employee daily salaries. */
+  dailySalaries: number;
+  /** Sum of seat management costs. */
+  dailySeatManagement: number;
+  /** salaries + seat management. */
+  dailyExpenses: number;
+  /** income − expenses (can be negative). */
+  dailyNet: number;
+  recentLedger: CompanyCashLedgerEntry[];
+}
 
 export interface PlayerCompanyView {
   id: string;
@@ -141,11 +278,20 @@ export interface PlayerCompanyView {
   sectorName: string;
   sectorSide: "right" | "left";
   foundedAt: string;
-  /** Average employee prod × HQ nationMod */
+  /**
+   * Σ employee prod (raw sum, server-authoritative).
+   * Seat incomes apply nationMod separately — do not fold HQ mod in here.
+   */
   productivity: number;
+  /** Precomputed HQ nationMod — no formula text needed in UI. */
   nationMod: number;
   sectorAffinity: number;
+  cash: number;
+  employeeCap: number;
+  employeeCount: number;
+  seats: CompanySeatView[];
   employees: CompanyEmployeeView[];
+  finance: CompanyFinanceView;
 }
 
 export interface CompanyEmployeeView {
@@ -154,6 +300,8 @@ export interface CompanyEmployeeView {
   productivity: number;
   lastProdGameDay: string | null;
   isFounder: boolean;
+  dailySalary: number;
+  absenceDays: number;
 }
 
 export interface EntrepeniourStatusResponse {
@@ -169,6 +317,12 @@ export interface EntrepeniourStatusResponse {
   company: PlayerCompanyView | null;
   gameDayUtc: string;
   canFound: boolean;
+  /** Wallet cost to open an extra seat (Accountant discount may apply). */
+  seatOpenCost: number;
+  seatOpenCostNow: number;
+  seatDailyManagementCost: number;
+  initialEmployeeCap: number;
+  employeeCapPerExtraSeat: number;
   note: string;
 }
 
@@ -176,4 +330,17 @@ export interface FoundCompanyRequest {
   name: string;
   nationId: WorldNationId;
   sectorId: IndustrySectorId;
+}
+
+export interface SetEmployeeSalaryRequest {
+  accountId: string;
+  dailySalary: number;
+}
+
+export interface InvestCompanyRequest {
+  amount: number;
+}
+
+export interface OpenSeatRequest {
+  nationId: WorldNationId;
 }

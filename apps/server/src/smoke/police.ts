@@ -139,15 +139,15 @@ async function main() {
   const stamp = Date.now();
   const accountId = await makeAccount(`smoke-police-${stamp}@example.com`);
 
-  await installStoreApp(accountId, "h4ck");
-  await installStoreApp(accountId, "moneybank");
-  await installStoreApp(accountId, "serverhub");
-
-  // Fund wallet for Backup
+  // Fund before paid Store unlocks (ServerHub 500+) and Backup
   await pool.query(
     `UPDATE player_state SET money = 50_000 WHERE account_id = $1`,
     [accountId],
   );
+
+  await installStoreApp(accountId, "h4ck");
+  await installStoreApp(accountId, "moneybank");
+  await installStoreApp(accountId, "serverhub");
 
   // Steal once → packet at risk
   await startHack(accountId, {

@@ -1,17 +1,25 @@
 /**
- * Smoke: Entrepeniour founding + productivity + GlobalNews23 read-only.
+ * Smoke: Entrepeniour founding + Your company dashboard + GlobalNews23.
  */
 import "dotenv/config";
 import {
   COMPANY_FOUNDING_COST,
+  COMPANY_INCOME_PER_PROD,
   EMPLOYEE_PROD_BASE_CAP,
   ENTREPENIOUR_PRICE,
   GLOBALNEWS23_PRICE,
+  INITIAL_EMPLOYEE_CAP,
+  SEAT_OPEN_COST,
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
+  SEAT_DAILY_MANAGEMENT_COST,
+  companyDailyGrossIncomeFromSeats,
   companyProductivityForHq,
+  employeeCapForSeatCount,
   nationModForSector,
   nationSectorAffinity,
+  seatDailyGrossIncome,
+  sumEmployeeProductivity,
   WORLD_NATION_IDS,
   INDUSTRY_SECTOR_IDS,
 } from "@h4ck/shared";
@@ -20,6 +28,9 @@ import { hashPassword } from "../auth/crypto.js";
 import {
   foundCompany,
   getEntrepeniourStatus,
+  investInCompany,
+  openCompanySeat,
+  setEmployeeSalary,
   tickEmployeeProductivityOnLogin,
 } from "../economy/entrepeniour.js";
 import { getGlobalNews23Status } from "../economy/globalnews23.js";
@@ -60,7 +71,31 @@ async function main() {
   const prod = companyProductivityForHq([100], "golia", "defense");
   assert(
     Math.abs(prod - 100 * hqMod) < 1e-6,
-    "company prod = avg × nationMod",
+    "HQ modulated prod = sum × nationMod (single emp)",
+  );
+  const rawSum = sumEmployeeProductivity([40, 60]);
+  assert(rawSum === 100, "workforce prod = SUM of employees (not average)");
+  const branchMod = nationModForSector("domo", "defense", false);
+  const multiIncome = companyDailyGrossIncomeFromSeats(rawSum, [
+    hqMod,
+    branchMod,
+  ]);
+  assert(
+    multiIncome ===
+      seatDailyGrossIncome(rawSum, hqMod) +
+        seatDailyGrossIncome(rawSum, branchMod),
+    "multinaz income = sum of per-seat incomes",
+  );
+  assert(
+    seatDailyGrossIncome(rawSum, hqMod) ===
+      Math.floor(rawSum * COMPANY_INCOME_PER_PROD * hqMod),
+    "seat income = floor(Σ × 1000 × seatMod) — mod once per seat",
+  );
+  assert(SEAT_DAILY_MANAGEMENT_COST === 10_000, "seat mgmt 10k/day");
+  assert(employeeCapForSeatCount(1) === INITIAL_EMPLOYEE_CAP, "cap HQ = 10");
+  assert(
+    employeeCapForSeatCount(2) === INITIAL_EMPLOYEE_CAP + 5,
+    "placeholder +5/seat",
   );
 
   const email = `smoke-entre-${Date.now()}@example.com`;
@@ -74,7 +109,7 @@ async function main() {
   const accountId = accounts[0]!.id;
   await pool.query(`INSERT INTO player_state (account_id, money) VALUES ($1, $2)`, [
     accountId,
-    ENTREPENIOUR_PRICE + GLOBALNEWS23_PRICE,
+    ENTREPENIOUR_PRICE + GLOBALNEWS23_PRICE + SEAT_OPEN_COST + 50_000,
   ]);
   await pool.query(
     `INSERT INTO installed_apps (account_id, app_id, paid_price)
@@ -99,7 +134,11 @@ async function main() {
     assert(status.foundingCostNow === 0, "founding cost now 0");
     assert(status.nations.length === 23, "nations listed");
     assert(status.sectors.length === 20, "sectors listed");
-    assert(status.money === 0, "unlocks drained wallet");
+    assert(
+      status.money === SEAT_OPEN_COST + 50_000,
+      "unlocks drained wallet; seat/invest buffer remains",
+    );
+    assert(status.initialEmployeeCap === INITIAL_EMPLOYEE_CAP, "cap 10");
   }
 
   {
@@ -119,13 +158,68 @@ async function main() {
   assert(company.sectorId === "defense", "sector defense");
   assert(company.employees.length === 1, "founder employee");
   assert(company.employees[0]!.productivity === 1, "start prod 1");
+  assert(company.seats.length === 1, "HQ seat created");
+  assert(company.seats[0]!.isHq, "first seat is HQ");
+  assert(company.employeeCap === INITIAL_EMPLOYEE_CAP, "cap 10 at founding");
+  assert(company.finance.dailyIncome >= 0, "finance block present");
+  assert(
+    company.finance.dailyIncome ===
+      seatDailyGrossIncome(company.productivity, company.nationMod),
+    "HQ-only income = Σ × 1000 × HQ mod",
+  );
+  assert(
+    company.finance.dailySeatManagement === SEAT_DAILY_MANAGEMENT_COST,
+    "HQ seat mgmt 10k",
+  );
+  assert(
+    company.seats[0]!.dailyIncome === company.finance.dailyIncome,
+    "seat dailyIncome matches finance",
+  );
 
   {
     const { rows } = await pool.query<{ money: string }>(
       `SELECT money::text FROM player_state WHERE account_id = $1`,
       [accountId],
     );
-    assert(Number(rows[0]!.money) === 0, "founding free — wallet unchanged");
+    assert(
+      Number(rows[0]!.money) === SEAT_OPEN_COST + 50_000,
+      "founding free — wallet unchanged",
+    );
+  }
+
+  {
+    const updated = await setEmployeeSalary(accountId, accountId, 250);
+    assert(updated.employees[0]!.dailySalary === 250, "salary editable");
+    assert(updated.finance.dailySalaries === 250, "salary in expenses");
+  }
+
+  {
+    const invested = await investInCompany(accountId, 10_000);
+    assert(invested.cash === 10_000, "invest raises company cash");
+  }
+
+  {
+    const branched = await openCompanySeat(accountId, "domo");
+    assert(branched.seats.length === 2, "second seat opened");
+    assert(
+      branched.employeeCap === INITIAL_EMPLOYEE_CAP + 5,
+      "placeholder cap raised by seat",
+    );
+    const branch = branched.seats.find((s) => !s.isHq);
+    assert(branch?.nationId === "domo", "branch in Domo");
+    assert(typeof branch?.nationMod === "number", "branch mod precomputed");
+    const expectedIncome = companyDailyGrossIncomeFromSeats(
+      branched.productivity,
+      branched.seats.map((s) => s.nationMod),
+    );
+    assert(
+      branched.finance.dailyIncome === expectedIncome,
+      "finance sums per-seat income",
+    );
+    assert(
+      branched.finance.dailySeatManagement === SEAT_DAILY_MANAGEMENT_COST * 2,
+      "2 seats × 10k mgmt",
+    );
   }
 
   // Second founding refused

@@ -2,19 +2,35 @@ import {
   COMPANY_FOUNDING_COST,
   COMPANY_NAME_MAX,
   COMPANY_NAME_MIN,
+  DEFAULT_EMPLOYEE_DAILY_SALARY,
+  EMPLOYEE_CAP_PER_EXTRA_SEAT,
   ENTREPENIOUR_CANONICAL,
   INDUSTRY_SECTOR_LIST,
   INDUSTRY_SECTORS,
+  INITIAL_EMPLOYEE_CAP,
+  MAX_EMPLOYEE_DAILY_SALARY,
+  MIN_COMPANY_INVEST,
+  MIN_EMPLOYEE_DAILY_SALARY,
+  SEAT_DAILY_MANAGEMENT_COST,
+  SEAT_OPEN_COST,
   WORLD_NATION_LIST,
   WORLD_NATIONS,
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
-  companyProductivityForHq,
+  companyDailyGrossIncomeFromSeats,
+  employeeCapForSeatCount,
   isIndustrySectorId,
   isWorldNationId,
   nationModForSector,
   nationSectorAffinity,
   purchasePrice,
+  seatDailyGrossIncome,
+  seatDailyManagementTotal,
+  sumEmployeeProductivity,
+  type CompanyCashLedgerEntry,
+  type CompanyCashLedgerKind,
+  type CompanyFinanceView,
+  type CompanySeatView,
   type EntrepeniourStatusResponse,
   type IndustrySectorId,
   type PlayerCompanyView,
@@ -34,6 +50,7 @@ interface CompanyRow {
   hq_nation_id: string;
   sector_id: string;
   founded_at: Date;
+  cash: string;
 }
 
 interface EmployeeRow {
@@ -42,7 +59,27 @@ interface EmployeeRow {
   productivity: number;
   last_prod_game_day: string | null;
   is_founder: boolean;
+  daily_salary: number;
+  absence_days: number;
   nick: string | null;
+}
+
+interface SeatRow {
+  id: string;
+  company_id: string;
+  nation_id: string;
+  is_hq: boolean;
+  opened_at: Date;
+}
+
+interface CompanyLedgerRow {
+  id: string;
+  amount: string;
+  balance_after: string;
+  kind: string;
+  memo: string;
+  game_day: string | null;
+  created_at: Date;
 }
 
 async function hasAccountantDiscount(accountId: string): Promise<boolean> {
@@ -53,9 +90,113 @@ async function hasAccountantDiscount(accountId: string): Promise<boolean> {
   return rows[0]?.active_job_id === "accountant";
 }
 
+async function applyCompanyCashDelta(
+  client: PoolClient,
+  companyId: string,
+  amount: number,
+  kind: CompanyCashLedgerKind | string,
+  memo: string,
+  gameDay: string | null = null,
+): Promise<{ balanceAfter: number }> {
+  if (!Number.isInteger(amount) || amount === 0) {
+    throw new Error("Company cash delta must be a non-zero integer");
+  }
+
+  const { rows } = await client.query<{ cash: string }>(
+    `UPDATE player_companies
+     SET cash = cash + $2,
+         updated_at = now()
+     WHERE id = $1
+     RETURNING cash::text`,
+    [companyId, amount],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  const balanceAfter = Number(row.cash);
+  if (balanceAfter < 0) {
+    throw Object.assign(new Error("Insufficient company funds"), {
+      statusCode: 400,
+    });
+  }
+
+  await client.query(
+    `INSERT INTO company_cash_ledger
+       (company_id, amount, balance_after, kind, memo, game_day)
+     VALUES ($1, $2, $3, $4, $5, $6::date)`,
+    [companyId, amount, balanceAfter, kind, memo, gameDay],
+  );
+  return { balanceAfter };
+}
+
+function seatViews(
+  seats: SeatRow[],
+  sectorId: IndustrySectorId,
+  sumProd: number,
+): CompanySeatView[] {
+  return seats.map((s) => {
+    if (!isWorldNationId(s.nation_id)) {
+      throw Object.assign(new Error("Seat nation seed missing"), {
+        statusCode: 500,
+      });
+    }
+    const nationId = s.nation_id;
+    const nationMod = nationModForSector(nationId, sectorId, s.is_hq);
+    return {
+      id: s.id,
+      nationId,
+      nationName: WORLD_NATIONS[nationId].name,
+      isHq: s.is_hq,
+      nationMod,
+      dailyIncome: seatDailyGrossIncome(sumProd, nationMod),
+      dailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
+      openedAt: s.opened_at.toISOString(),
+    };
+  });
+}
+
+function financeFromParts(
+  cash: number,
+  sumProd: number,
+  seatMods: readonly number[],
+  employees: EmployeeRow[],
+  seatCount: number,
+  ledger: CompanyLedgerRow[],
+): CompanyFinanceView {
+  const dailyIncome = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+  const dailySalaries = employees.reduce(
+    (sum, e) => sum + Math.max(0, e.daily_salary),
+    0,
+  );
+  const dailySeatManagement = seatDailyManagementTotal(seatCount);
+  const dailyExpenses = dailySalaries + dailySeatManagement;
+  return {
+    cash,
+    dailyIncome,
+    dailySalaries,
+    dailySeatManagement,
+    dailyExpenses,
+    dailyNet: dailyIncome - dailyExpenses,
+    recentLedger: ledger.map(
+      (row): CompanyCashLedgerEntry => ({
+        id: row.id,
+        amount: Number(row.amount),
+        balanceAfter: Number(row.balance_after),
+        kind: row.kind,
+        memo: row.memo,
+        gameDay: row.game_day,
+        createdAt: row.created_at.toISOString(),
+      }),
+    ),
+  };
+}
+
 function viewFromRows(
   company: CompanyRow,
   employees: EmployeeRow[],
+  seats: SeatRow[],
+  ledger: CompanyLedgerRow[],
 ): PlayerCompanyView {
   if (!isWorldNationId(company.hq_nation_id)) {
     throw Object.assign(new Error("Company nation seed missing"), {
@@ -72,8 +213,13 @@ function viewFromRows(
   const nation = WORLD_NATIONS[nationId];
   const sector = INDUSTRY_SECTORS[sectorId];
   const prods = employees.map((e) => e.productivity);
+  const sumProd = sumEmployeeProductivity(prods);
   const affinity = nationSectorAffinity(nationId, sectorId);
   const nationMod = nationModForSector(nationId, sectorId, true);
+  const cash = Number(company.cash);
+  const seatCount = Math.max(1, seats.length);
+  const seatList = seatViews(seats, sectorId, sumProd);
+  const seatMods = seatList.map((s) => s.nationMod);
   return {
     id: company.id,
     name: company.name,
@@ -83,41 +229,113 @@ function viewFromRows(
     sectorName: sector.name,
     sectorSide: sector.side,
     foundedAt: company.founded_at.toISOString(),
-    productivity: companyProductivityForHq(prods, nationId, sectorId),
+    productivity: sumProd,
     nationMod,
     sectorAffinity: affinity,
+    cash,
+    employeeCap: employeeCapForSeatCount(seatCount),
+    employeeCount: employees.length,
+    seats: seatList,
     employees: employees.map((e) => ({
       accountId: e.account_id,
       nick: e.nick,
       productivity: e.productivity,
       lastProdGameDay: e.last_prod_game_day,
       isFounder: e.is_founder,
+      dailySalary: e.daily_salary,
+      absenceDays: e.absence_days,
     })),
+    finance: financeFromParts(
+      cash,
+      sumProd,
+      seatMods,
+      employees,
+      seatCount,
+      ledger,
+    ),
   };
+}
+
+async function loadSeats(
+  client: PoolClient | typeof pool,
+  companyId: string,
+): Promise<SeatRow[]> {
+  const { rows } = await client.query<SeatRow>(
+    `SELECT id, company_id, nation_id, is_hq, opened_at
+     FROM company_seats
+     WHERE company_id = $1
+     ORDER BY is_hq DESC, opened_at ASC`,
+    [companyId],
+  );
+  return rows;
+}
+
+async function loadLedger(
+  client: PoolClient | typeof pool,
+  companyId: string,
+  limit = 20,
+): Promise<CompanyLedgerRow[]> {
+  const { rows } = await client.query<CompanyLedgerRow>(
+    `SELECT id, amount::text, balance_after::text, kind, memo,
+            game_day::text, created_at
+     FROM company_cash_ledger
+     WHERE company_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [companyId, limit],
+  );
+  return rows;
+}
+
+async function loadEmployees(
+  client: PoolClient | typeof pool,
+  companyId: string,
+): Promise<EmployeeRow[]> {
+  const { rows } = await client.query<EmployeeRow>(
+    `SELECT e.company_id, e.account_id, e.productivity,
+            e.last_prod_game_day::text, e.is_founder,
+            e.daily_salary, e.absence_days,
+            p.nick
+     FROM company_employees e
+     LEFT JOIN userfaces_profiles p ON p.account_id = e.account_id
+     WHERE e.company_id = $1
+     ORDER BY e.is_founder DESC, e.joined_at ASC`,
+    [companyId],
+  );
+  return rows;
 }
 
 async function loadCompanyForOwner(
   accountId: string,
 ): Promise<PlayerCompanyView | null> {
   const { rows: companies } = await pool.query<CompanyRow>(
-    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at
+    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
+            cash::text
      FROM player_companies WHERE owner_account_id = $1`,
     [accountId],
   );
   const company = companies[0];
   if (!company) return null;
 
-  const { rows: employees } = await pool.query<EmployeeRow>(
-    `SELECT e.company_id, e.account_id, e.productivity,
-            e.last_prod_game_day::text, e.is_founder,
-            p.nick
-     FROM company_employees e
-     LEFT JOIN userfaces_profiles p ON p.account_id = e.account_id
-     WHERE e.company_id = $1
-     ORDER BY e.is_founder DESC, e.joined_at ASC`,
-    [company.id],
-  );
-  return viewFromRows(company, employees);
+  const [employees, seats, ledger] = await Promise.all([
+    loadEmployees(pool, company.id),
+    loadSeats(pool, company.id),
+    loadLedger(pool, company.id),
+  ]);
+
+  // Ensure HQ seat exists for legacy rows (migration should cover; belt+suspenders)
+  if (seats.length === 0) {
+    await pool.query(
+      `INSERT INTO company_seats (company_id, nation_id, is_hq, opened_at)
+       VALUES ($1, $2, TRUE, $3)
+       ON CONFLICT (company_id, nation_id) DO NOTHING`,
+      [company.id, company.hq_nation_id, company.founded_at],
+    );
+    const refreshed = await loadSeats(pool, company.id);
+    return viewFromRows(company, employees, refreshed, ledger);
+  }
+
+  return viewFromRows(company, employees, seats, ledger);
 }
 
 export async function getEntrepeniourStatus(
@@ -134,6 +352,7 @@ export async function getEntrepeniourStatus(
     COMPANY_FOUNDING_COST,
     accountantDiscount,
   );
+  const seatOpenCostNow = purchasePrice(SEAT_OPEN_COST, accountantDiscount);
   const company = installed ? await loadCompanyForOwner(accountId) : null;
   const clock = getGlobalClock();
 
@@ -149,8 +368,13 @@ export async function getEntrepeniourStatus(
     company,
     gameDayUtc: clock.gameDayUtc,
     canFound: installed && !company && money >= foundingCostNow,
+    seatOpenCost: SEAT_OPEN_COST,
+    seatOpenCostNow,
+    seatDailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
+    initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
+    employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     note: company
-      ? "HQ productivity uses nation affinity × 1.5. Login raises employee prod."
+      ? "Your company desk: HQ mod, seats, salaries, cashflow, invest. Income uses server productivity × 1000."
       : "Found one company (nation + sector). Incorporation is free — the 1,000,000 sink is the Store unlock.",
   };
 }
@@ -243,18 +467,26 @@ export async function foundCompany(
     const today = getGlobalClock().gameDayUtc;
     const { rows: created } = await client.query<CompanyRow>(
       `INSERT INTO player_companies
-         (owner_account_id, name, hq_nation_id, sector_id)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, owner_account_id, name, hq_nation_id, sector_id, founded_at`,
+         (owner_account_id, name, hq_nation_id, sector_id, cash)
+       VALUES ($1, $2, $3, $4, 0)
+       RETURNING id, owner_account_id, name, hq_nation_id, sector_id,
+                 founded_at, cash::text`,
       [accountId, name, nationId, sectorId],
     );
     const company = created[0]!;
 
     await client.query(
+      `INSERT INTO company_seats (company_id, nation_id, is_hq, opened_at)
+       VALUES ($1, $2, TRUE, now())`,
+      [company.id, nationId],
+    );
+
+    await client.query(
       `INSERT INTO company_employees
-         (company_id, account_id, productivity, last_prod_game_day, is_founder)
-       VALUES ($1, $2, 1, $3::date, TRUE)`,
-      [company.id, accountId, today],
+         (company_id, account_id, productivity, last_prod_game_day, is_founder,
+          daily_salary, absence_days)
+       VALUES ($1, $2, 1, $3::date, TRUE, $4, 0)`,
+      [company.id, accountId, today, DEFAULT_EMPLOYEE_DAILY_SALARY],
     );
 
     await client.query("COMMIT");
@@ -270,6 +502,227 @@ export async function foundCompany(
     throw Object.assign(new Error("Company missing after founding"), {
       statusCode: 500,
     });
+  }
+  return view;
+}
+
+export async function setEmployeeSalary(
+  ownerAccountId: string,
+  employeeAccountId: string,
+  dailySalary: number,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  if (
+    !Number.isInteger(dailySalary) ||
+    dailySalary < MIN_EMPLOYEE_DAILY_SALARY ||
+    dailySalary > MAX_EMPLOYEE_DAILY_SALARY
+  ) {
+    throw Object.assign(
+      new Error(
+        `Daily salary must be an integer ${MIN_EMPLOYEE_DAILY_SALARY}–${MAX_EMPLOYEE_DAILY_SALARY}`,
+      ),
+      { statusCode: 400 },
+    );
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<{ id: string }>(
+      `SELECT id FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(new Error("No company found"), { statusCode: 404 });
+    }
+
+    const { rows: updated } = await client.query(
+      `UPDATE company_employees
+       SET daily_salary = $3, updated_at = now()
+       WHERE company_id = $1 AND account_id = $2
+       RETURNING account_id`,
+      [company.id, employeeAccountId, dailySalary],
+    );
+    if (updated.length === 0) {
+      throw Object.assign(new Error("Employee not found"), { statusCode: 404 });
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  return view;
+}
+
+export async function investInCompany(
+  ownerAccountId: string,
+  amount: number,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  if (!Number.isInteger(amount) || amount < MIN_COMPANY_INVEST) {
+    throw Object.assign(
+      new Error(`Invest amount must be an integer ≥ ${MIN_COMPANY_INVEST}`),
+      { statusCode: 400 },
+    );
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<{ id: string; name: string }>(
+      `SELECT id, name FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(new Error("No company found"), { statusCode: 404 });
+    }
+
+    await client.query(
+      `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+      [ownerAccountId],
+    );
+    await client.query(
+      `SELECT money FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+
+    await applyMoneyDelta(
+      client,
+      ownerAccountId,
+      -amount,
+      "company_invest",
+      `Invested in ${company.name}`,
+    );
+    await applyCompanyCashDelta(
+      client,
+      company.id,
+      amount,
+      "invest",
+      "Owner investment",
+      getGlobalClock().gameDayUtc,
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  return view;
+}
+
+export async function openCompanySeat(
+  ownerAccountId: string,
+  nationIdRaw: string,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  if (!isWorldNationId(nationIdRaw)) {
+    throw Object.assign(new Error("Unknown nation"), { statusCode: 400 });
+  }
+  const nationId = nationIdRaw as WorldNationId;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<CompanyRow>(
+      `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
+              cash::text
+       FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(new Error("No company found"), { statusCode: 404 });
+    }
+    if (company.hq_nation_id === nationId) {
+      throw Object.assign(new Error("HQ seat already exists in that nation"), {
+        statusCode: 409,
+      });
+    }
+
+    const { rows: existingSeat } = await client.query(
+      `SELECT 1 FROM company_seats
+       WHERE company_id = $1 AND nation_id = $2`,
+      [company.id, nationId],
+    );
+    if (existingSeat.length > 0) {
+      throw Object.assign(new Error("Seat already open in that nation"), {
+        statusCode: 409,
+      });
+    }
+
+    await client.query(
+      `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+      [ownerAccountId],
+    );
+    const { rows: stateRows } = await client.query<{
+      money: string;
+      active_job_id: string | null;
+    }>(
+      `SELECT money::text, active_job_id FROM player_state
+       WHERE account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const state = stateRows[0];
+    if (!state) {
+      throw Object.assign(new Error("Player state missing"), {
+        statusCode: 500,
+      });
+    }
+    const accountantDiscount = state.active_job_id === "accountant";
+    const price = purchasePrice(SEAT_OPEN_COST, accountantDiscount);
+    if (Number(state.money) < price) {
+      throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
+    }
+
+    if (price > 0) {
+      await applyMoneyDelta(
+        client,
+        ownerAccountId,
+        -price,
+        "company_seat_open",
+        `Opened seat in ${WORLD_NATIONS[nationId].name}`,
+      );
+    }
+
+    await client.query(
+      `INSERT INTO company_seats (company_id, nation_id, is_hq, opened_at)
+       VALUES ($1, $2, FALSE, now())`,
+      [company.id, nationId],
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
   }
   return view;
 }
@@ -290,8 +743,9 @@ export async function tickEmployeeProductivityOnLogin(
       company_id: string;
       productivity: number;
       last_prod_game_day: string | null;
+      absence_days: number;
     }>(
-      `SELECT company_id, productivity, last_prod_game_day::text
+      `SELECT company_id, productivity, last_prod_game_day::text, absence_days
        FROM company_employees
        WHERE account_id = $1
        FOR UPDATE`,
@@ -318,6 +772,7 @@ export async function tickEmployeeProductivityOnLogin(
         `UPDATE company_employees
          SET productivity = $3,
              last_prod_game_day = $4::date,
+             absence_days = 0,
              updated_at = now()
          WHERE company_id = $1 AND account_id = $2`,
         [row.company_id, accountId, prod, today],
@@ -401,8 +856,10 @@ async function settleEmployeeMissDay(
     account_id: string;
     productivity: number;
     last_prod_game_day: string | null;
+    absence_days: number;
   }>(
-    `SELECT company_id, account_id, productivity, last_prod_game_day::text
+    `SELECT company_id, account_id, productivity, last_prod_game_day::text,
+            absence_days
      FROM company_employees
      FOR UPDATE`,
   );
@@ -412,8 +869,6 @@ async function settleEmployeeMissDay(
     if (row.last_prod_game_day && row.last_prod_game_day >= gameDay) {
       continue;
     }
-    // Present that day via login tick already advanced last_prod.
-    // Absent: apply one miss if last day was before this game day.
     if (row.last_prod_game_day === gameDay) continue;
 
     const next = applyEmployeeProductivityDay(row.productivity, false);
@@ -421,6 +876,7 @@ async function settleEmployeeMissDay(
       `UPDATE company_employees
        SET productivity = $3,
            last_prod_game_day = $4::date,
+           absence_days = absence_days + 1,
            updated_at = now()
        WHERE company_id = $1 AND account_id = $2`,
       [row.company_id, row.account_id, next, gameDay],
@@ -428,6 +884,177 @@ async function settleEmployeeMissDay(
     updated += 1;
   }
   return updated;
+}
+
+/**
+ * Midnight company cash settlement: +income, −salaries (paid to employees),
+ * −seat management. Idempotent per game day via world_state.
+ */
+export async function runMidnightCompanyFinance(
+  now: Date = new Date(),
+): Promise<{ settledDay: string | null; companies: number }> {
+  const clock = getGlobalClock(now);
+  const endedDay = addGameDays(clock.gameDayUtc, -1);
+  const worldKey = "company_finance_last_settled_game_day";
+
+  const client = await pool.connect();
+  let companiesSettled = 0;
+  try {
+    await client.query("BEGIN");
+    const { rows: worldRows } = await client.query<{ value: string }>(
+      `SELECT value FROM world_state WHERE key = $1 FOR UPDATE`,
+      [worldKey],
+    );
+    const lastSettled = worldRows[0]?.value ?? null;
+    if (lastSettled && lastSettled >= endedDay) {
+      await client.query("COMMIT");
+      return { settledDay: null, companies: 0 };
+    }
+
+    let cursor = lastSettled ? addGameDays(lastSettled, 1) : endedDay;
+    while (cursor <= endedDay) {
+      companiesSettled += await settleCompanyFinanceDay(client, cursor);
+      cursor = addGameDays(cursor, 1);
+    }
+
+    await client.query(
+      `INSERT INTO world_state (key, value, updated_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE
+         SET value = EXCLUDED.value, updated_at = now()`,
+      [worldKey, endedDay],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return { settledDay: endedDay, companies: companiesSettled };
+}
+
+async function settleCompanyFinanceDay(
+  client: PoolClient,
+  gameDay: string,
+): Promise<number> {
+  const { rows: companies } = await client.query<{
+    id: string;
+    owner_account_id: string;
+    name: string;
+    hq_nation_id: string;
+    sector_id: string;
+    cash: string;
+  }>(
+    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, cash::text
+     FROM player_companies
+     FOR UPDATE`,
+  );
+
+  let settled = 0;
+  for (const company of companies) {
+    if (!isWorldNationId(company.hq_nation_id)) continue;
+    if (!isIndustrySectorId(company.sector_id)) continue;
+    const sectorId = company.sector_id as IndustrySectorId;
+
+    const { rows: employees } = await client.query<{
+      account_id: string;
+      productivity: number;
+      daily_salary: number;
+      is_founder: boolean;
+    }>(
+      `SELECT account_id, productivity, daily_salary, is_founder
+       FROM company_employees
+       WHERE company_id = $1
+       FOR UPDATE`,
+      [company.id],
+    );
+    const { rows: seatRows } = await client.query<{
+      nation_id: string;
+      is_hq: boolean;
+    }>(
+      `SELECT nation_id, is_hq FROM company_seats WHERE company_id = $1`,
+      [company.id],
+    );
+    const seatCount = Math.max(1, seatRows.length);
+    const sumProd = sumEmployeeProductivity(
+      employees.map((e) => e.productivity),
+    );
+    const seatMods = seatRows.map((s) => {
+      if (!isWorldNationId(s.nation_id)) return 0;
+      return nationModForSector(s.nation_id, sectorId, s.is_hq);
+    });
+    const income = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+    let cash = Number(company.cash);
+
+    if (income > 0) {
+      const { balanceAfter } = await applyCompanyCashDelta(
+        client,
+        company.id,
+        income,
+        "income",
+        `Daily income (Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+        gameDay,
+      );
+      cash = balanceAfter;
+    }
+
+    const salaryTotal = employees.reduce(
+      (sum, e) => sum + Math.max(0, e.daily_salary),
+      0,
+    );
+    if (salaryTotal > 0 && cash > 0) {
+      const payable = Math.min(cash, salaryTotal);
+      // Pro-rate if treasury cannot cover full payroll
+      for (const emp of employees) {
+        if (emp.daily_salary <= 0) continue;
+        const share =
+          salaryTotal === payable
+            ? emp.daily_salary
+            : Math.floor((emp.daily_salary / salaryTotal) * payable);
+        if (share <= 0) continue;
+        await applyCompanyCashDelta(
+          client,
+          company.id,
+          -share,
+          "salaries",
+          `Salary → employee`,
+          gameDay,
+        );
+        await client.query(
+          `INSERT INTO player_state (account_id) VALUES ($1)
+           ON CONFLICT DO NOTHING`,
+          [emp.account_id],
+        );
+        await applyMoneyDelta(
+          client,
+          emp.account_id,
+          share,
+          "company_salary",
+          `Salary from ${company.name}`,
+        );
+        cash -= share;
+      }
+    }
+
+    const management = seatDailyManagementTotal(seatCount);
+    if (management > 0 && cash > 0) {
+      const charge = Math.min(cash, management);
+      if (charge > 0) {
+        await applyCompanyCashDelta(
+          client,
+          company.id,
+          -charge,
+          "seat_management",
+          `Seat management (${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+          gameDay,
+        );
+      }
+    }
+
+    settled += 1;
+  }
+  return settled;
 }
 
 function daysBetween(fromDay: string, toDay: string): number {

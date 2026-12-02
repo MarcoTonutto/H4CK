@@ -325,6 +325,7 @@ CREATE TABLE IF NOT EXISTS player_companies (
   name             TEXT NOT NULL,
   hq_nation_id     TEXT NOT NULL,
   sector_id        TEXT NOT NULL,
+  cash             BIGINT NOT NULL DEFAULT 0 CHECK (cash >= 0),
   founded_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -345,6 +346,9 @@ CREATE TABLE IF NOT EXISTS company_employees (
     CHECK (productivity >= 1),
   last_prod_game_day DATE,
   is_founder         BOOLEAN NOT NULL DEFAULT FALSE,
+  daily_salary       INT NOT NULL DEFAULT 100
+    CHECK (daily_salary >= 0 AND daily_salary <= 10000),
+  absence_days       INT NOT NULL DEFAULT 0 CHECK (absence_days >= 0),
   joined_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, account_id)
@@ -352,6 +356,37 @@ CREATE TABLE IF NOT EXISTS company_employees (
 
 CREATE INDEX IF NOT EXISTS company_employees_account_idx
   ON company_employees (account_id);
+
+CREATE TABLE IF NOT EXISTS company_seats (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id   UUID NOT NULL REFERENCES player_companies(id) ON DELETE CASCADE,
+  nation_id    TEXT NOT NULL,
+  is_hq        BOOLEAN NOT NULL DEFAULT FALSE,
+  opened_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT company_seats_company_nation_uidx UNIQUE (company_id, nation_id)
+);
+
+CREATE INDEX IF NOT EXISTS company_seats_company_idx
+  ON company_seats (company_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS company_seats_hq_uidx
+  ON company_seats (company_id)
+  WHERE is_hq = TRUE;
+
+CREATE TABLE IF NOT EXISTS company_cash_ledger (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id    UUID NOT NULL REFERENCES player_companies(id) ON DELETE CASCADE,
+  amount        BIGINT NOT NULL,
+  balance_after BIGINT NOT NULL CHECK (balance_after >= 0),
+  kind          TEXT NOT NULL,
+  memo          TEXT NOT NULL DEFAULT '',
+  game_day      DATE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS company_cash_ledger_company_created_idx
+  ON company_cash_ledger (company_id, created_at DESC);
 
 -- Schema migrations bookkeeping
 CREATE TABLE IF NOT EXISTS schema_migrations (
