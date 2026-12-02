@@ -1,6 +1,8 @@
 import {
   GAMBERO_MISSION_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_LABEL,
+  gamberoDailyObjectiveLabel,
+  type GamberoDailyObjective,
   type GamberoMessageKey,
 } from "@h4ck/shared";
 
@@ -47,4 +49,16 @@ export function gamberoMessage(
     text = text.replaceAll("{{target}}", vars.target);
   }
   return text;
+}
+
+export function gamberoDailyOfferMessage(opts: {
+  objective: GamberoDailyObjective;
+  targetLabel: string;
+}): string {
+  const objective = gamberoDailyObjectiveLabel(opts.objective);
+  return `Today's whisper: ${objective} on ${opts.targetLabel}. Do the thing. I pay when it's done. Questions go unanswered on purpose.`;
+}
+
+export function gamberoDailyDoneMessage(rewardMoney: number): string {
+  return `Clean-ish. ${rewardMoney} money landed. Don't get heroic before midnight — heroes fill heat bars.`;
 }

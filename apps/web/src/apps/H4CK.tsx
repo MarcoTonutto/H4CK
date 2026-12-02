@@ -422,9 +422,11 @@ export function H4CKApp({ onClose }: Props) {
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
                   })()}
                   Server-authoritative. Continues if you close the app.
-                  {data.gamberoMissionTargetId
-                    ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
-                    : " Free targeting. Gambero missions arrive via UserFaces chat."}
+                  {data.gamberoDailyTargetLabel
+                    ? ` Gambero daily: ${data.gamberoDailyObjectiveLabel ?? "Steal data"} on ${data.gamberoDailyTargetLabel}.`
+                    : data.gamberoMissionTargetId
+                      ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
+                      : " Free targeting. Gambero jobs arrive via UserFaces chat."}
                 </p>
                 <button
                   type="button"

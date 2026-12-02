@@ -939,6 +939,11 @@ export interface H4ckStatusResponse {
   };
   /** Filled by Gambero slice — mission-only assigned target */
   gamberoMissionTargetId: string | null;
+  /** Active post-onboarding daily job target (NPC), if any */
+  gamberoDailyTargetId: string | null;
+  gamberoDailyTargetLabel: string | null;
+  /** EN objective text for the active daily, e.g. "Steal data" */
+  gamberoDailyObjectiveLabel: string | null;
   gameDayUtc: string;
   playDays: number;
   /**
@@ -1382,6 +1387,96 @@ export interface GamberoOnboardingStatus {
   missionTargetId: string | null;
   startedAt: string;
   updatedAt: string;
+  completedAt: string | null;
+}
+
+/** Post-onboarding daily job objectives (NPC-only; no peer matching). */
+export const GAMBERO_DAILY_OBJECTIVES = ["steal", "steal_then_scam"] as const;
+export type GamberoDailyObjective = (typeof GAMBERO_DAILY_OBJECTIVES)[number];
+
+export interface GamberoDailyTemplate {
+  id: string;
+  targetId: string;
+  targetLabel: string;
+  objective: GamberoDailyObjective;
+  rewardMoney: number;
+  /** Short EN brief (chat flavor; envelope uses objective + target) */
+  brief: string;
+}
+
+/**
+ * Rotating NPC daily jobs from docs/gambero-copy.md.
+ * Fame rewards intentionally omitted (fame on hold).
+ * daily.04 uses the Hillcroft NPC fallback — no peer 80–120% matching.
+ */
+export const GAMBERO_DAILY_TEMPLATES: readonly GamberoDailyTemplate[] = [
+  {
+    id: "daily.01",
+    targetId: "company-civicnet-domo",
+    targetLabel: "CivicNet Domo",
+    objective: "steal",
+    rewardMoney: 400,
+    brief:
+      "Domo's civic portals leave the cookies on the counter. Nibble the packets before lunch.",
+  },
+  {
+    id: "daily.02",
+    targetId: "company-heliora-ethica",
+    targetLabel: "Heliora Ethica Labs",
+    objective: "steal_then_scam",
+    rewardMoney: 600,
+    brief:
+      "Amaran's polite labs keep polite books. Be impolite. Steal, then Scam the same desk.",
+  },
+  {
+    id: "daily.03",
+    targetId: "company-coralreach",
+    targetLabel: "Coralreach Fisheries",
+    objective: "steal",
+    rewardMoney: 350,
+    brief:
+      "Island fisheries, walls made of hope and wet rope. Scoop the data; don't drown in heat.",
+  },
+  {
+    id: "daily.04",
+    targetId: "company-hillcroft-foods",
+    targetLabel: "Hillcroft Niche Foods",
+    objective: "steal",
+    rewardMoney: 500,
+    brief:
+      "A soft desk roughly your height in the data pool. Borrow their packets. They won't like you. I might.",
+  },
+  {
+    id: "daily.05",
+    targetId: "company-frontier-korr",
+    targetLabel: "Frontier Korr Security",
+    objective: "steal",
+    rewardMoney: 550,
+    brief:
+      "Border contractor, loud boots, soft firewall. Steal first. Scam if their wallet looks lonely.",
+  },
+] as const;
+
+export function gamberoDailyObjectiveLabel(
+  objective: GamberoDailyObjective,
+): string {
+  if (objective === "steal_then_scam") return "Steal data, then Scam";
+  return "Steal data";
+}
+
+export interface GamberoDailyJobView {
+  id: string;
+  gameDay: string;
+  templateId: string;
+  targetId: string;
+  targetLabel: string;
+  objective: GamberoDailyObjective;
+  objectiveLabel: string;
+  rewardMoney: number;
+  status: "offered" | "completed";
+  stealDone: boolean;
+  scamDone: boolean;
+  offeredAt: string;
   completedAt: string | null;
 }
 

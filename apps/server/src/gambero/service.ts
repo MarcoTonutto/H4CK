@@ -10,9 +10,9 @@ import {
   type HackJobView,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
-import { notifyChatMessage } from "../notifications/service.js";
-import { sendToAccount } from "../realtime/hub.js";
+import { deliverGamberoBody } from "./chat.js";
 import { gamberoMessage } from "./copy.js";
+import { ensureDailyJob, onDailyHackFinished } from "./daily.js";
 
 interface ProgressRow {
   account_id: string;
@@ -143,49 +143,6 @@ async function setProgress(
   return rows[0]!;
 }
 
-async function findOrCreateDm(playerId: string): Promise<string> {
-  const { rows: existing } = await pool.query<{ id: string }>(
-    `SELECT c.id
-     FROM chat_conversations c
-     JOIN chat_participants p1 ON p1.conversation_id = c.id AND p1.account_id = $1
-     JOIN chat_participants p2 ON p2.conversation_id = c.id AND p2.account_id = $2
-     LIMIT 1`,
-    [playerId, GAMBERO_ACCOUNT_ID],
-  );
-  if (existing[0]) return existing[0].id;
-
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const { rows } = await client.query<{ id: string }>(
-      `INSERT INTO chat_conversations DEFAULT VALUES RETURNING id`,
-    );
-    const conversationId = rows[0]!.id;
-    await client.query(
-      `INSERT INTO chat_participants (conversation_id, account_id)
-       VALUES ($1, $2), ($1, $3)`,
-      [conversationId, playerId, GAMBERO_ACCOUNT_ID],
-    );
-    await client.query("COMMIT");
-    return conversationId;
-  } catch (err) {
-    await client.query("ROLLBACK");
-    // Race: another writer may have created the DM
-    const again = await pool.query<{ id: string }>(
-      `SELECT c.id
-       FROM chat_conversations c
-       JOIN chat_participants p1 ON p1.conversation_id = c.id AND p1.account_id = $1
-       JOIN chat_participants p2 ON p2.conversation_id = c.id AND p2.account_id = $2
-       LIMIT 1`,
-      [playerId, GAMBERO_ACCOUNT_ID],
-    );
-    if (again.rows[0]) return again.rows[0].id;
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 async function deliverMessage(
   playerId: string,
   key: GamberoMessageKey,
@@ -196,43 +153,7 @@ async function deliverMessage(
   const sent = asMessageKeys(progress.messages_sent);
   if (sent.includes(key)) return false;
 
-  const body = gamberoMessage(key, vars);
-  const conversationId = await findOrCreateDm(playerId);
-
-  const { rows } = await pool.query<{
-    id: string;
-    conversation_id: string;
-    sender_id: string;
-    body: string;
-    created_at: Date;
-  }>(
-    `INSERT INTO chat_messages (conversation_id, sender_id, body)
-     VALUES ($1, $2, $3)
-     RETURNING id, conversation_id, sender_id, body, created_at`,
-    [conversationId, GAMBERO_ACCOUNT_ID, body],
-  );
-  const row = rows[0]!;
-  const message = {
-    id: row.id,
-    conversationId: row.conversation_id,
-    senderId: row.sender_id,
-    senderNick: GAMBERO_NICK,
-    body: row.body,
-    createdAt: row.created_at.toISOString(),
-  };
-
-  sendToAccount(playerId, { type: "chat.message", message });
-  try {
-    await notifyChatMessage(playerId, {
-      conversationId,
-      senderNick: GAMBERO_NICK,
-      body,
-      messageId: message.id,
-    });
-  } catch {
-    /* notification must not block onboarding */
-  }
-
+  await deliverGamberoBody(playerId, gamberoMessage(key, vars));
   await setProgress(playerId, { messagesSent: [...sent, key] });
   return true;
 }
@@ -325,6 +246,7 @@ export async function ensureOnboardingStarted(
 
   await deliverMessage(accountId, "onb.work.01");
   await catchUpProgress(accountId);
+  await ensureDailyJob(accountId);
   const latest = await getProgress(accountId);
   return latest ? toStatus(latest) : null;
 }
@@ -451,6 +373,7 @@ export async function onPlayerNickReady(accountId: string): Promise<void> {
 export async function onJobTaken(accountId: string): Promise<void> {
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
+  await ensureDailyJob(accountId);
 }
 
 export async function onAppInstalled(
@@ -460,6 +383,7 @@ export async function onAppInstalled(
   if (appId !== "h4ck") return;
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
+  await ensureDailyJob(accountId);
 }
 
 export async function onHackFinished(
@@ -469,14 +393,19 @@ export async function onHackFinished(
   if (job.status !== "succeeded") return;
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
+  await onDailyHackFinished(accountId, job);
 }
 
 export async function onServerPurchased(accountId: string): Promise<void> {
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
+  await ensureDailyJob(accountId);
 }
 
 export async function onBackupCreated(accountId: string): Promise<void> {
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
+  await ensureDailyJob(accountId);
 }
+
+export { ensureDailyJob, getActiveDailyJob, getActiveDailyTargetId } from "./daily.js";

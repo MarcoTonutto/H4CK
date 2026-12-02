@@ -44,6 +44,8 @@ function migrationFile(name: string): string {
  * 012 adds player_companies + company_employees (Entrepeniour).
  * 013 adds company cash, seats, salaries, company_cash_ledger.
  * 014 replaces Portalia/Nordwick with 23 nation state targets (Sec = 250×temp power).
+ * 015 adds P2P company employment (hire/apply/leave unique job).
+ * 016 adds Gambero post-onboarding daily jobs (1/day, NPC-only).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -147,6 +149,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "015_company_employment",
     resolveSql: () => migrationFile("015_company_employment.sql"),
+  },
+  {
+    id: "016_gambero_daily",
+    resolveSql: () => migrationFile("016_gambero_daily.sql"),
   },
 ];
 

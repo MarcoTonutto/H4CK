@@ -51,8 +51,10 @@ import {
   notifyPoliceLock,
 } from "../notifications/service.js";
 import {
+  ensureDailyJob,
   getActiveMissionTargetId,
   hookOnboardingSafe,
+  getActiveDailyJob,
   onHackFinished,
 } from "../gambero/service.js";
 import { isNewbieProtected, playDaysSince } from "./newbie.js";
@@ -505,6 +507,15 @@ export async function getH4ckStatus(
       policeLockCapMs: POLICE_LOCK_CAP_MS,
     },
     gamberoMissionTargetId: await getActiveMissionTargetId(accountId),
+    ...(await (async () => {
+      await ensureDailyJob(accountId);
+      const daily = await getActiveDailyJob(accountId);
+      return {
+        gamberoDailyTargetId: daily?.targetId ?? null,
+        gamberoDailyTargetLabel: daily?.targetLabel ?? null,
+        gamberoDailyObjectiveLabel: daily?.objectiveLabel ?? null,
+      };
+    })()),
     gameDayUtc: clock.gameDayUtc,
     playDays,
     ...(config.devCheats ? { devCheats: true as const } : {}),
@@ -626,11 +637,14 @@ export async function startHack(
   );
 
   const activeMission = await getActiveMissionTargetId(accountId);
+  const activeDaily = await getActiveDailyJob(accountId);
   const missionId =
     opts.missionId ??
     (activeMission && target.resolvedId === activeMission
       ? `gambero-onb-mission`
-      : null);
+      : activeDaily && target.resolvedId === activeDaily.targetId
+        ? `gambero-daily-${activeDaily.gameDay}`
+        : null);
 
   const client = await pool.connect();
   try {
