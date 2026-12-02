@@ -7,6 +7,7 @@ import {
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
+import { ServerRackViz } from "./ServerRackViz";
 import styles from "./ServerHub.module.css";
 
 interface Props {
@@ -128,60 +129,20 @@ export function ServerHubApp({ onClose }: Props) {
 
         {data ? (
           <>
-            <div className={styles.rack} aria-label="Server rack">
-              <div className={styles.rackRail} aria-hidden="true" />
-              <div className={styles.bay}>
-                <div className={styles.bayLabel}>BAY-01 · PRIMARY</div>
-                <div
-                  className={styles.unit}
-                  data-online={data.hasServer ? "true" : "false"}
-                >
-                  <div className={styles.leds} aria-hidden="true">
-                    <span
-                      className={styles.led}
-                      data-on={data.hasServer ? "true" : "false"}
-                    />
-                    <span
-                      className={styles.led}
-                      data-on={data.hasServer ? "true" : "false"}
-                    />
-                    <span
-                      className={styles.ledPulse}
-                      data-on={data.hasServer ? "true" : "false"}
-                    />
-                  </div>
-                  <div className={styles.unitBody}>
-                    <p className={styles.unitTitle}>
-                      {data.hasServer ? "NODE ONLINE" : "EMPTY SLOT"}
-                    </p>
-                    <p className={styles.unitMeta}>
-                      {data.hasServer
-                        ? `CPU ${formatStat(data.stats.power)} · BW ${formatStat(data.stats.speed)} · FW ${formatStat(data.stats.security)} · ~${data.approxEasyHackHours}h peer Steal`
-                        : `No server · stats 1 · Disk ${data.memory.cap} · ~${data.approxEasyHackHours}h peer Steal`}
-                    </p>
-                  </div>
-                  <div className={styles.vents} aria-hidden="true" />
-                </div>
-
-                <div className={styles.unit} data-kind="storage">
-                  <div className={styles.leds} aria-hidden="true">
-                    <span
-                      className={styles.led}
-                      data-on={data.backupCount > 0 ? "true" : "false"}
-                    />
-                    <span className={styles.led} data-on="false" />
-                  </div>
-                  <div className={styles.unitBody}>
-                    <p className={styles.unitTitle}>BACKUP BAY</p>
-                    <p className={styles.unitMeta}>
-                      {data.lastBackupAt
-                        ? `Snapshots: ${data.backupCount} · last ${new Date(data.lastBackupAt).toISOString().slice(0, 19)}Z`
-                        : "No snapshot yet"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-              <div className={styles.rackRail} aria-hidden="true" />
+            <div className={styles.rackWrap} aria-label="Server rack">
+              <ServerRackViz
+                hasServer={data.hasServer}
+                levels={data.levels}
+                backupCount={data.backupCount}
+              />
+              <p className={styles.unitMeta}>
+                {data.hasServer
+                  ? `CPU ${formatStat(data.stats.power)} · BW ${formatStat(data.stats.speed)} · FW ${formatStat(data.stats.security)} · ~${data.approxEasyHackHours}h peer Steal`
+                  : `No server · stats 1 · Disk ${data.memory.cap} · ~${data.approxEasyHackHours}h peer Steal`}
+                {data.lastBackupAt
+                  ? ` · Snapshots ${data.backupCount} · last ${new Date(data.lastBackupAt).toISOString().slice(0, 19)}Z`
+                  : ""}
+              </p>
             </div>
 
             <section className={styles.meter} aria-label="Disk usage">

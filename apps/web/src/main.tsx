@@ -12,15 +12,26 @@ if (!root) {
 void preloadAppIcons();
 
 async function boot() {
-  const smokeHackViz =
-    import.meta.env.DEV &&
-    new URLSearchParams(window.location.search).get("smoke") === "hack-viz";
+  const smoke =
+    import.meta.env.DEV
+      ? new URLSearchParams(window.location.search).get("smoke")
+      : null;
 
-  if (smokeHackViz) {
+  if (smoke === "hack-viz") {
     const { HackJobVizSmoke } = await import("./apps/HackJobVizSmoke");
     createRoot(root!).render(
       <StrictMode>
         <HackJobVizSmoke />
+      </StrictMode>,
+    );
+    return;
+  }
+
+  if (smoke === "serverhub-viz") {
+    const { ServerRackVizSmoke } = await import("./apps/ServerRackVizSmoke");
+    createRoot(root!).render(
+      <StrictMode>
+        <ServerRackVizSmoke />
       </StrictMode>,
     );
     return;
