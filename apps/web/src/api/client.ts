@@ -3,6 +3,7 @@ import type {
   BankSummaryResponse,
   ChatConversationSummary,
   ChatMessage,
+  CompanyApplicationView,
   ConversationsResponse,
   EntrepeniourStatusResponse,
   FoundCompanyRequest,
@@ -466,6 +467,58 @@ export function openCompanySeat(body: {
   return request("/api/entrepeniour/seats", {
     method: "POST",
     body: JSON.stringify(body),
+  });
+}
+
+export function hireCompanyEmployee(body: {
+  nick: string;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/hire", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fireCompanyEmployee(body: {
+  accountId: string;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/fire", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function applyToCompany(body: {
+  companyId: string;
+}): Promise<{ application: CompanyApplicationView }> {
+  return request("/api/entrepeniour/apply", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function acceptCompanyApplication(body: {
+  applicationId: string;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/applications/accept", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function rejectCompanyApplication(body: {
+  applicationId: string;
+}): Promise<{ ok: boolean }> {
+  return request("/api/entrepeniour/applications/reject", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function leaveCompany(): Promise<{ ok: boolean }> {
+  return request("/api/entrepeniour/leave", {
+    method: "POST",
+    body: JSON.stringify({}),
   });
 }
 

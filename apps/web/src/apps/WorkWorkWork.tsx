@@ -201,6 +201,12 @@ export function WorkWorkWorkApp({ onClose }: Props) {
           <p className={styles.loading}>No public vacancies listed.</p>
         ) : null}
 
+        <p className={styles.companyNote}>
+          Looking for a job at a <b>player-founded company</b>? Those vacancies
+          live in <b>Entrepeniour</b> (Store unlock). NPC listings above are the
+          public service only.
+        </p>
+
         <p className={styles.footer}>
           Last updated: never · Counter visitors: 00048291 ·{" "}
           <a className={styles.link} href="#top">

@@ -14,10 +14,16 @@ import {
   type WorldNationId,
 } from "@h4ck/shared";
 import {
+  acceptCompanyApplication,
+  applyToCompany,
   fetchEntrepeniour,
+  fireCompanyEmployee,
   foundCompany,
+  hireCompanyEmployee,
   investInCompany,
+  leaveCompany,
   openCompanySeat,
+  rejectCompanyApplication,
   setCompanyEmployeeSalary,
 } from "../api/client";
 import { CashflowChart } from "../components/CashflowChart";
@@ -102,6 +108,7 @@ export function EntrepeniourApp({ onClose }: Props) {
   const [salaryDrafts, setSalaryDrafts] = useState<Record<string, string>>({});
   const [investAmount, setInvestAmount] = useState("1000");
   const [seatNationId, setSeatNationId] = useState<WorldNationId | "">("");
+  const [hireNick, setHireNick] = useState("");
 
   const reload = useCallback(async () => {
     const status = await fetchEntrepeniour();
@@ -226,6 +233,92 @@ export function EntrepeniourApp({ onClose }: Props) {
     }
   }
 
+  async function onHire() {
+    if (busy || !data?.canManage || !hireNick.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await hireCompanyEmployee({ nick: hireNick.trim() });
+      setHireNick("");
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not hire");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onFire(accountId: string) {
+    if (busy || !data?.canManage) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await fireCompanyEmployee({ accountId });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not fire");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onApply(companyId: string) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await applyToCompany({ companyId });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not apply");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onAcceptApplication(applicationId: string) {
+    if (busy || !data?.canManage) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await acceptCompanyApplication({ applicationId });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not accept");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRejectApplication(applicationId: string) {
+    if (busy || !data?.canManage) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await rejectCompanyApplication({ applicationId });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reject");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onLeave() {
+    if (busy || !data?.canLeave) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await leaveCompany();
+      setPage("overview");
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not leave");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function goHome() {
     setBrand(randomEntrepeniourSpelling(brand));
     onClose();
@@ -278,12 +371,14 @@ export function EntrepeniourApp({ onClose }: Props) {
             company={company}
             data={data}
             canManage={canManage}
+            canLeave={data.canLeave}
             page={page}
             onPage={setPage}
             busy={busy}
             salaryDrafts={salaryDrafts}
             investAmount={investAmount}
             seatNationId={seatNationId}
+            hireNick={hireNick}
             availableSeatNations={availableSeatNations}
             onSalaryDraft={(accountId, value) =>
               setSalaryDrafts((prev) => ({ ...prev, [accountId]: value }))
@@ -293,12 +388,74 @@ export function EntrepeniourApp({ onClose }: Props) {
             onInvest={() => void onInvest()}
             onSeatNation={setSeatNationId}
             onOpenSeat={() => void onOpenSeat()}
+            onHireNick={setHireNick}
+            onHire={() => void onHire()}
+            onFire={(accountId) => void onFire(accountId)}
+            onAcceptApplication={(id) => void onAcceptApplication(id)}
+            onRejectApplication={(id) => void onRejectApplication(id)}
+            onLeave={() => void onLeave()}
           />
         ) : null}
 
         {data?.installed && !company ? (
           <section className={styles.found}>
-            <p className={styles.kicker}>Found a company</p>
+            <p className={styles.kicker}>Join a player company</p>
+            <p className={styles.blurb}>
+              Apply to a company with open headcount, or found your own below.
+              Company pay settles from company cash at 00:00 UTC.
+            </p>
+            {data.myApplications.length > 0 ? (
+              <ul className={styles.applyList}>
+                {data.myApplications.map((app) => (
+                  <li key={app.id}>
+                    <span>
+                      Pending at <b>{app.companyName}</b>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {data.openCompanies.length === 0 ? (
+              <p className={styles.note}>
+                No open slots right now. Found a company or check back later.
+              </p>
+            ) : (
+              <ul className={styles.applyList}>
+                {data.openCompanies.map((c) => {
+                  const pendingHere = data.myApplications.some(
+                    (a) => a.companyId === c.id,
+                  );
+                  return (
+                    <li key={c.id}>
+                      <div className={styles.applyMeta}>
+                        <span className={styles.salaryName}>{c.name}</span>
+                        <span>
+                          {c.sectorName} · {c.hqNationName}
+                        </span>
+                        <span>
+                          {c.employeeCount}/{c.employeeCap} seats · boss{" "}
+                          {c.ownerNick ?? "unknown"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.smallBtn}
+                        disabled={
+                          busy || pendingHere || data.myApplications.length > 0
+                        }
+                        onClick={() => void onApply(c.id)}
+                      >
+                        {pendingHere ? "Applied" : "Apply"}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <p className={styles.kicker} style={{ marginTop: 22 }}>
+              Found a company
+            </p>
             <p className={styles.blurb}>
               {data.foundingCostNow > 0 ? (
                 <>
@@ -438,12 +595,14 @@ function CompanyDashboard({
   company,
   data,
   canManage,
+  canLeave,
   page,
   onPage,
   busy,
   salaryDrafts,
   investAmount,
   seatNationId,
+  hireNick,
   availableSeatNations,
   onSalaryDraft,
   onSaveSalary,
@@ -451,16 +610,24 @@ function CompanyDashboard({
   onInvest,
   onSeatNation,
   onOpenSeat,
+  onHireNick,
+  onHire,
+  onFire,
+  onAcceptApplication,
+  onRejectApplication,
+  onLeave,
 }: {
   company: PlayerCompanyView;
   data: EntrepeniourStatusResponse;
   canManage: boolean;
+  canLeave: boolean;
   page: CompanyPage;
   onPage: (page: CompanyPage) => void;
   busy: boolean;
   salaryDrafts: Record<string, string>;
   investAmount: string;
   seatNationId: WorldNationId | "";
+  hireNick: string;
   availableSeatNations: EntrepeniourStatusResponse["nations"];
   onSalaryDraft: (accountId: string, value: string) => void;
   onSaveSalary: (accountId: string) => void;
@@ -468,6 +635,12 @@ function CompanyDashboard({
   onInvest: () => void;
   onSeatNation: (id: WorldNationId | "") => void;
   onOpenSeat: () => void;
+  onHireNick: (value: string) => void;
+  onHire: () => void;
+  onFire: (accountId: string) => void;
+  onAcceptApplication: (applicationId: string) => void;
+  onRejectApplication: (applicationId: string) => void;
+  onLeave: () => void;
 }) {
   const finance = company.finance;
   const branchSeats = company.seats.filter((s) => !s.isHq);
@@ -483,8 +656,19 @@ function CompanyDashboard({
         <h2 className={styles.companyName}>{company.name}</h2>
         {!canManage ? (
           <p className={styles.roBanner} role="status">
-            Read-only. Only the owner can edit salaries, invest, or open seats.
+            Employee view. You can leave anytime; only the owner hires, fires,
+            edits pay, invests, or opens seats.
           </p>
+        ) : null}
+        {canLeave ? (
+          <button
+            type="button"
+            className={styles.dangerBtn}
+            disabled={busy}
+            onClick={onLeave}
+          >
+            <BusyLabel busy={busy} idle="Leave company" pending="Leaving…" />
+          </button>
         ) : null}
       </div>
 
@@ -585,7 +769,84 @@ function CompanyDashboard({
 
       {page === "employees" ? (
         <section className={styles.panel} role="tabpanel">
-          <p className={styles.kicker}>Employee salaries</p>
+          <p className={styles.kicker}>Headcount</p>
+          <p className={styles.panelHint}>
+            {company.employeeCount}/{company.employeeCap} employees (HQ{" "}
+            {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per extra
+            seat). Daily pay settles from company cash at midnight UTC.
+          </p>
+
+          {canManage ? (
+            <>
+              <p className={styles.kicker}>Hire by nick</p>
+              <p className={styles.panelHint}>
+                Target must have UserFaces nick and Entrepeniour installed. One
+                company job per player.
+              </p>
+              <div className={styles.investRow}>
+                <input
+                  className={styles.salaryInput}
+                  value={hireNick}
+                  maxLength={24}
+                  placeholder="Player nick"
+                  onChange={(e) => onHireNick(e.target.value)}
+                  aria-label="Nick to hire"
+                  disabled={
+                    busy || company.employeeCount >= company.employeeCap
+                  }
+                />
+                <button
+                  type="button"
+                  className={styles.smallBtn}
+                  disabled={
+                    busy ||
+                    !hireNick.trim() ||
+                    company.employeeCount >= company.employeeCap
+                  }
+                  onClick={onHire}
+                >
+                  Hire
+                </button>
+              </div>
+
+              {data.incomingApplications.length > 0 ? (
+                <>
+                  <p className={styles.kicker} style={{ marginTop: 18 }}>
+                    Applications
+                  </p>
+                  <ul className={styles.applyList}>
+                    {data.incomingApplications.map((app) => (
+                      <li key={app.id}>
+                        <span className={styles.salaryName}>
+                          {app.applicantNick ?? "Unknown"}
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.smallBtn}
+                          disabled={busy}
+                          onClick={() => onAcceptApplication(app.id)}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.dangerBtn}
+                          disabled={busy}
+                          onClick={() => onRejectApplication(app.id)}
+                        >
+                          Reject
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </>
+          ) : null}
+
+          <p className={styles.kicker} style={{ marginTop: 18 }}>
+            Employee salaries
+          </p>
           <p className={styles.panelHint}>
             {canManage ? (
               <>
@@ -621,6 +882,16 @@ function CompanyDashboard({
                     >
                       Save
                     </button>
+                    {!e.isFounder ? (
+                      <button
+                        type="button"
+                        className={styles.dangerBtn}
+                        disabled={busy}
+                        onClick={() => onFire(e.accountId)}
+                      >
+                        Fire
+                      </button>
+                    ) : null}
                   </>
                 ) : (
                   <span className={styles.roValue}>

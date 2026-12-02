@@ -313,6 +313,36 @@ export interface CompanyEmployeeView {
   absenceDays: number;
 }
 
+/** Compact listing for apply-to-join when the viewer has no company yet. */
+export interface OpenCompanyListing {
+  id: string;
+  name: string;
+  hqNationId: WorldNationId;
+  hqNationName: string;
+  sectorId: IndustrySectorId;
+  sectorName: string;
+  ownerNick: string | null;
+  employeeCount: number;
+  employeeCap: number;
+  openSlots: number;
+}
+
+export type CompanyApplicationStatus =
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "cancelled";
+
+export interface CompanyApplicationView {
+  id: string;
+  companyId: string;
+  companyName: string;
+  applicantAccountId: string;
+  applicantNick: string | null;
+  status: CompanyApplicationStatus;
+  createdAt: string;
+}
+
 export interface EntrepeniourStatusResponse {
   installed: boolean;
   money: number;
@@ -326,9 +356,17 @@ export interface EntrepeniourStatusResponse {
   company: PlayerCompanyView | null;
   /**
    * True when the viewer is the company owner/founder.
-   * Only the boss may edit salaries, invest, or open seats; others are read-only.
+   * Only the boss may edit salaries, invest, hire/fire, or open seats; others are read-only.
    */
   canManage: boolean;
+  /** True when viewer is a non-founder employee of `company` (may Leave). */
+  canLeave: boolean;
+  /** Pending applications into the viewer's company (owner only). */
+  incomingApplications: CompanyApplicationView[];
+  /** Viewer's own pending applications (when not yet employed). */
+  myApplications: CompanyApplicationView[];
+  /** Companies with open headcount slots (apply target list). */
+  openCompanies: OpenCompanyListing[];
   gameDayUtc: string;
   canFound: boolean;
   /** Wallet cost to open an extra seat (Accountant discount may apply). */
@@ -357,4 +395,20 @@ export interface InvestCompanyRequest {
 
 export interface OpenSeatRequest {
   nationId: WorldNationId;
+}
+
+export interface HireEmployeeRequest {
+  nick: string;
+}
+
+export interface FireEmployeeRequest {
+  accountId: string;
+}
+
+export interface ApplyToCompanyRequest {
+  companyId: string;
+}
+
+export interface ApplicationActionRequest {
+  applicationId: string;
 }

@@ -27,12 +27,14 @@ import {
   seatDailyGrossIncome,
   seatDailyManagementTotal,
   sumEmployeeProductivity,
+  type CompanyApplicationView,
   type CompanyCashLedgerEntry,
   type CompanyCashLedgerKind,
   type CompanyFinanceView,
   type CompanySeatView,
   type EntrepeniourStatusResponse,
   type IndustrySectorId,
+  type OpenCompanyListing,
   type PlayerCompanyView,
   type WorldNationId,
 } from "@h4ck/shared";
@@ -373,6 +375,188 @@ async function loadCompanyForViewer(
   };
 }
 
+async function loadIncomingApplications(
+  companyId: string,
+): Promise<CompanyApplicationView[]> {
+  const { rows } = await pool.query<{
+    id: string;
+    company_id: string;
+    company_name: string;
+    applicant_account_id: string;
+    applicant_nick: string | null;
+    status: string;
+    created_at: Date;
+  }>(
+    `SELECT a.id, a.company_id, c.name AS company_name,
+            a.applicant_account_id, p.nick AS applicant_nick,
+            a.status, a.created_at
+     FROM company_job_applications a
+     JOIN player_companies c ON c.id = a.company_id
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.applicant_account_id
+     WHERE a.company_id = $1 AND a.status = 'pending'
+     ORDER BY a.created_at ASC`,
+    [companyId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    companyId: r.company_id,
+    companyName: r.company_name,
+    applicantAccountId: r.applicant_account_id,
+    applicantNick: r.applicant_nick,
+    status: "pending" as const,
+    createdAt: r.created_at.toISOString(),
+  }));
+}
+
+async function loadMyApplications(
+  accountId: string,
+): Promise<CompanyApplicationView[]> {
+  const { rows } = await pool.query<{
+    id: string;
+    company_id: string;
+    company_name: string;
+    applicant_account_id: string;
+    applicant_nick: string | null;
+    status: string;
+    created_at: Date;
+  }>(
+    `SELECT a.id, a.company_id, c.name AS company_name,
+            a.applicant_account_id, p.nick AS applicant_nick,
+            a.status, a.created_at
+     FROM company_job_applications a
+     JOIN player_companies c ON c.id = a.company_id
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.applicant_account_id
+     WHERE a.applicant_account_id = $1 AND a.status = 'pending'
+     ORDER BY a.created_at ASC`,
+    [accountId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    companyId: r.company_id,
+    companyName: r.company_name,
+    applicantAccountId: r.applicant_account_id,
+    applicantNick: r.applicant_nick,
+    status: "pending" as const,
+    createdAt: r.created_at.toISOString(),
+  }));
+}
+
+async function loadOpenCompanyListings(
+  excludeAccountId: string,
+): Promise<OpenCompanyListing[]> {
+  const { rows } = await pool.query<{
+    id: string;
+    name: string;
+    hq_nation_id: string;
+    sector_id: string;
+    owner_nick: string | null;
+    employee_count: string;
+    seat_count: string;
+  }>(
+    `SELECT c.id, c.name, c.hq_nation_id, c.sector_id,
+            uf.nick AS owner_nick,
+            (SELECT COUNT(*)::text FROM company_employees e
+              WHERE e.company_id = c.id) AS employee_count,
+            (SELECT COUNT(*)::text FROM company_seats s
+              WHERE s.company_id = c.id) AS seat_count
+     FROM player_companies c
+     LEFT JOIN userfaces_profiles uf ON uf.account_id = c.owner_account_id
+     WHERE c.owner_account_id <> $1
+     ORDER BY c.founded_at DESC
+     LIMIT 80`,
+    [excludeAccountId],
+  );
+
+  const listings: OpenCompanyListing[] = [];
+  for (const row of rows) {
+    if (!isWorldNationId(row.hq_nation_id)) continue;
+    if (!isIndustrySectorId(row.sector_id)) continue;
+    const seatCount = Math.max(1, Number(row.seat_count) || 1);
+    const employeeCount = Number(row.employee_count) || 0;
+    const employeeCap = employeeCapForSeatCount(seatCount);
+    const openSlots = employeeCap - employeeCount;
+    if (openSlots <= 0) continue;
+    listings.push({
+      id: row.id,
+      name: row.name,
+      hqNationId: row.hq_nation_id,
+      hqNationName: WORLD_NATIONS[row.hq_nation_id].name,
+      sectorId: row.sector_id,
+      sectorName: INDUSTRY_SECTORS[row.sector_id].name,
+      ownerNick: row.owner_nick,
+      employeeCount,
+      employeeCap,
+      openSlots,
+    });
+  }
+  return listings;
+}
+
+async function cancelPendingApplicationsForAccount(
+  client: PoolClient,
+  accountId: string,
+): Promise<void> {
+  await client.query(
+    `UPDATE company_job_applications
+     SET status = 'cancelled', updated_at = now()
+     WHERE applicant_account_id = $1 AND status = 'pending'`,
+    [accountId],
+  );
+}
+
+/**
+ * Insert an employee if headcount cap allows. Caller holds company row lock.
+ */
+async function insertEmployeeIfCapAllows(
+  client: PoolClient,
+  opts: {
+    companyId: string;
+    accountId: string;
+    gameDay: string;
+    dailySalary?: number;
+  },
+): Promise<void> {
+  const { rows: seatRows } = await client.query<{ n: string }>(
+    `SELECT COUNT(*)::text AS n FROM company_seats WHERE company_id = $1`,
+    [opts.companyId],
+  );
+  const seatCount = Math.max(1, Number(seatRows[0]?.n ?? 1));
+  const cap = employeeCapForSeatCount(seatCount);
+
+  const { rows: countRows } = await client.query<{ n: string }>(
+    `SELECT COUNT(*)::text AS n FROM company_employees WHERE company_id = $1`,
+    [opts.companyId],
+  );
+  const employeeCount = Number(countRows[0]?.n ?? 0);
+  if (employeeCount >= cap) {
+    throw Object.assign(
+      new Error(`Headcount full (${employeeCount}/${cap})`),
+      { statusCode: 409 },
+    );
+  }
+
+  const { rows: already } = await client.query(
+    `SELECT 1 FROM company_employees WHERE account_id = $1`,
+    [opts.accountId],
+  );
+  if (already.length > 0) {
+    throw Object.assign(
+      new Error("That player already works at a company"),
+      { statusCode: 409 },
+    );
+  }
+
+  const salary = opts.dailySalary ?? DEFAULT_EMPLOYEE_DAILY_SALARY;
+  await client.query(
+    `INSERT INTO company_employees
+       (company_id, account_id, productivity, last_prod_game_day, is_founder,
+        daily_salary, absence_days)
+     VALUES ($1, $2, 1, $3::date, FALSE, $4, 0)`,
+    [opts.companyId, opts.accountId, opts.gameDay, salary],
+  );
+  await cancelPendingApplicationsForAccount(client, opts.accountId);
+}
+
 export async function getEntrepeniourStatus(
   accountId: string,
 ): Promise<EntrepeniourStatusResponse> {
@@ -393,6 +577,21 @@ export async function getEntrepeniourStatus(
   const canManage = membership?.canManage ?? false;
   const clock = getGlobalClock();
 
+  let canLeave = false;
+  if (company && !canManage) {
+    const self = company.employees.find((e) => e.accountId === accountId);
+    canLeave = Boolean(self && !self.isFounder);
+  }
+
+  const incomingApplications =
+    installed && canManage && company
+      ? await loadIncomingApplications(company.id)
+      : [];
+  const myApplications =
+    installed && !company ? await loadMyApplications(accountId) : [];
+  const openCompanies =
+    installed && !company ? await loadOpenCompanyListings(accountId) : [];
+
   return {
     installed,
     money,
@@ -404,6 +603,10 @@ export async function getEntrepeniourStatus(
     nations: WORLD_NATION_LIST,
     company,
     canManage,
+    canLeave,
+    incomingApplications,
+    myApplications,
+    openCompanies,
     gameDayUtc: clock.gameDayUtc,
     canFound: installed && !company && money >= foundingCostNow,
     seatOpenCost: SEAT_OPEN_COST,
@@ -413,9 +616,9 @@ export async function getEntrepeniourStatus(
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     note: company
       ? canManage
-        ? "Your company desk: overview, employees, cashflow, invest, seats. Income = floor(1000 × prod^1.6 × nationMod) per seat."
-        : "Company desk (read-only). Only the owner can edit salaries, invest, or open seats."
-      : "Found one company (nation + sector). Incorporation is free. The 1,000,000 sink is the Store unlock.",
+        ? "Your company desk: hire/fire, salaries, cashflow, invest, seats. Income = floor(1000 × prod^1.6 × nationMod) per seat."
+        : "Employee desk (read-only). You can leave; only the owner hires, fires, edits pay, invests, or opens seats."
+      : "Found a company or apply to join one with open slots. Incorporation is free. The 1,000,000 sink is the Store unlock.",
   };
 }
 
@@ -521,6 +724,17 @@ export async function foundCompany(
       [company.id, nationId],
     );
 
+    const { rows: alreadyEmployed } = await client.query(
+      `SELECT 1 FROM company_employees WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    if (alreadyEmployed.length > 0) {
+      throw Object.assign(
+        new Error("Leave your current company before founding one"),
+        { statusCode: 409 },
+      );
+    }
+
     await client.query(
       `INSERT INTO company_employees
          (company_id, account_id, productivity, last_prod_game_day, is_founder,
@@ -528,6 +742,7 @@ export async function foundCompany(
        VALUES ($1, $2, 1, $3::date, TRUE, $4, 0)`,
       [company.id, accountId, today, DEFAULT_EMPLOYEE_DAILY_SALARY],
     );
+    await cancelPendingApplicationsForAccount(client, accountId);
 
     await client.query("COMMIT");
   } catch (err) {
@@ -544,6 +759,417 @@ export async function foundCompany(
     });
   }
   return view;
+}
+
+/**
+ * Boss hires a player by UserFaces nick. Immediate join; respects headcount cap.
+ */
+export async function hireEmployeeByNick(
+  ownerAccountId: string,
+  nickRaw: string,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  const nick = nickRaw.trim();
+  if (nick.length < 2 || nick.length > 24) {
+    throw Object.assign(new Error("Invalid nick"), { statusCode: 400 });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<{ id: string }>(
+      `SELECT id FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(
+        new Error("Only the company owner can hire"),
+        { statusCode: 403 },
+      );
+    }
+
+    const { rows: profiles } = await client.query<{ account_id: string }>(
+      `SELECT account_id FROM userfaces_profiles
+       WHERE nick_lower = lower($1)`,
+      [nick],
+    );
+    const hiree = profiles[0];
+    if (!hiree) {
+      throw Object.assign(new Error("No player with that nick"), {
+        statusCode: 404,
+      });
+    }
+    if (hiree.account_id === ownerAccountId) {
+      throw Object.assign(new Error("You already work here"), {
+        statusCode: 400,
+      });
+    }
+
+    if (!(await isAppInstalled(hiree.account_id, "entrepeniour"))) {
+      throw Object.assign(
+        new Error("That player has not installed Entrepeniour"),
+        { statusCode: 400 },
+      );
+    }
+
+    await insertEmployeeIfCapAllows(client, {
+      companyId: company.id,
+      accountId: hiree.account_id,
+      gameDay: getGlobalClock().gameDayUtc,
+    });
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  return view;
+}
+
+/** Boss removes a non-founder employee. */
+export async function fireEmployee(
+  ownerAccountId: string,
+  employeeAccountId: string,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<{ id: string }>(
+      `SELECT id FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(
+        new Error("Only the company owner can fire employees"),
+        { statusCode: 403 },
+      );
+    }
+
+    const { rows: emp } = await client.query<{ is_founder: boolean }>(
+      `SELECT is_founder FROM company_employees
+       WHERE company_id = $1 AND account_id = $2 FOR UPDATE`,
+      [company.id, employeeAccountId],
+    );
+    const row = emp[0];
+    if (!row) {
+      throw Object.assign(new Error("Employee not found"), { statusCode: 404 });
+    }
+    if (row.is_founder) {
+      throw Object.assign(new Error("Cannot fire the founder"), {
+        statusCode: 400,
+      });
+    }
+
+    await client.query(
+      `DELETE FROM company_employees
+       WHERE company_id = $1 AND account_id = $2`,
+      [company.id, employeeAccountId],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  return view;
+}
+
+/** Unemployed Entrepeniour user applies to a company with open slots. */
+export async function applyToCompany(
+  applicantAccountId: string,
+  companyId: string,
+): Promise<{ application: CompanyApplicationView }> {
+  await assertAccountNotPoliceLocked(applicantAccountId);
+
+  if (!(await isAppInstalled(applicantAccountId, "entrepeniour"))) {
+    throw Object.assign(new Error("Entrepeniour is not installed"), {
+      statusCode: 403,
+    });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const { rows: employed } = await client.query(
+      `SELECT 1 FROM company_employees WHERE account_id = $1`,
+      [applicantAccountId],
+    );
+    if (employed.length > 0) {
+      throw Object.assign(
+        new Error("Leave your current company before applying"),
+        { statusCode: 409 },
+      );
+    }
+
+    const { rows: companies } = await client.query<{
+      id: string;
+      name: string;
+      owner_account_id: string;
+    }>(
+      `SELECT id, name, owner_account_id FROM player_companies
+       WHERE id = $1 FOR UPDATE`,
+      [companyId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(new Error("Company not found"), { statusCode: 404 });
+    }
+    if (company.owner_account_id === applicantAccountId) {
+      throw Object.assign(new Error("You already own this company"), {
+        statusCode: 400,
+      });
+    }
+
+    const { rows: seatRows } = await client.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM company_seats WHERE company_id = $1`,
+      [company.id],
+    );
+    const seatCount = Math.max(1, Number(seatRows[0]?.n ?? 1));
+    const cap = employeeCapForSeatCount(seatCount);
+    const { rows: countRows } = await client.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM company_employees WHERE company_id = $1`,
+      [company.id],
+    );
+    const employeeCount = Number(countRows[0]?.n ?? 0);
+    if (employeeCount >= cap) {
+      throw Object.assign(
+        new Error(`Headcount full (${employeeCount}/${cap})`),
+        { statusCode: 409 },
+      );
+    }
+
+    const { rows: pending } = await client.query(
+      `SELECT 1 FROM company_job_applications
+       WHERE applicant_account_id = $1 AND status = 'pending'`,
+      [applicantAccountId],
+    );
+    if (pending.length > 0) {
+      throw Object.assign(
+        new Error("You already have a pending application"),
+        { statusCode: 409 },
+      );
+    }
+
+    const { rows: created } = await client.query<{
+      id: string;
+      created_at: Date;
+    }>(
+      `INSERT INTO company_job_applications
+         (company_id, applicant_account_id, status)
+       VALUES ($1, $2, 'pending')
+       RETURNING id, created_at`,
+      [company.id, applicantAccountId],
+    );
+    const app = created[0]!;
+
+    const { rows: nickRows } = await client.query<{ nick: string | null }>(
+      `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+      [applicantAccountId],
+    );
+
+    await client.query("COMMIT");
+    return {
+      application: {
+        id: app.id,
+        companyId: company.id,
+        companyName: company.name,
+        applicantAccountId,
+        applicantNick: nickRows[0]?.nick ?? null,
+        status: "pending",
+        createdAt: app.created_at.toISOString(),
+      },
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** Boss accepts a pending application → hire. */
+export async function acceptApplication(
+  ownerAccountId: string,
+  applicationId: string,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<{ id: string }>(
+      `SELECT id FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(
+        new Error("Only the company owner can accept applications"),
+        { statusCode: 403 },
+      );
+    }
+
+    const { rows: apps } = await client.query<{
+      id: string;
+      company_id: string;
+      applicant_account_id: string;
+      status: string;
+    }>(
+      `SELECT id, company_id, applicant_account_id, status
+       FROM company_job_applications
+       WHERE id = $1 FOR UPDATE`,
+      [applicationId],
+    );
+    const application = apps[0];
+    if (!application || application.company_id !== company.id) {
+      throw Object.assign(new Error("Application not found"), {
+        statusCode: 404,
+      });
+    }
+    if (application.status !== "pending") {
+      throw Object.assign(new Error("Application is no longer pending"), {
+        statusCode: 409,
+      });
+    }
+
+    await insertEmployeeIfCapAllows(client, {
+      companyId: company.id,
+      accountId: application.applicant_account_id,
+      gameDay: getGlobalClock().gameDayUtc,
+    });
+
+    await client.query(
+      `UPDATE company_job_applications
+       SET status = 'accepted', updated_at = now()
+       WHERE id = $1`,
+      [applicationId],
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  return view;
+}
+
+/** Boss rejects a pending application. */
+export async function rejectApplication(
+  ownerAccountId: string,
+  applicationId: string,
+): Promise<{ ok: true }> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<{ id: string }>(
+      `SELECT id FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(
+        new Error("Only the company owner can reject applications"),
+        { statusCode: 403 },
+      );
+    }
+
+    const { rows: updated } = await client.query(
+      `UPDATE company_job_applications
+       SET status = 'rejected', updated_at = now()
+       WHERE id = $1 AND company_id = $2 AND status = 'pending'
+       RETURNING id`,
+      [applicationId, company.id],
+    );
+    if (updated.length === 0) {
+      throw Object.assign(new Error("Application not found"), {
+        statusCode: 404,
+      });
+    }
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** Non-founder employee leaves their company. */
+export async function leaveCompany(
+  accountId: string,
+): Promise<{ ok: true }> {
+  await assertAccountNotPoliceLocked(accountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{
+      company_id: string;
+      is_founder: boolean;
+    }>(
+      `SELECT company_id, is_founder FROM company_employees
+       WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    const row = rows[0];
+    if (!row) {
+      throw Object.assign(new Error("You are not employed at a company"), {
+        statusCode: 404,
+      });
+    }
+    if (row.is_founder) {
+      throw Object.assign(
+        new Error("Founders cannot leave; the company stays with you"),
+        { statusCode: 400 },
+      );
+    }
+
+    await client.query(
+      `DELETE FROM company_employees
+       WHERE company_id = $1 AND account_id = $2`,
+      [row.company_id, accountId],
+    );
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function setEmployeeSalary(
