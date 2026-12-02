@@ -67,7 +67,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets · newbie shield (&lt;50 data / 30 play days) · no Disinformation
 12. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login)
 13. **BigBlackMarket** — unlock **100000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
-14. **Police / heat** — fail bumps heat (~**10** → full); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification
+14. **Police / heat** — fail heat is a **continuous gradient** by target (player ~**5–30%** vs data-level, company **20–50%** avg-employee proxy, state **50–100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
 15. **OS shell** status bar: `[game clock] … [fake wifi][heat battery]`; no game-name brand; wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket, Work, MoneyBank; home shows installed apps only
 16. This README
 
@@ -95,11 +95,11 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 ### Verify police / heat (manual)
 
-1. Fail Steal/Scam jobs (H4CK DEV panel **Force fail (heat)** while a job runs, or natural roll) — status-bar **HEAT** and H4CK meter rise (~**+10%** each).
+1. Fail Steal/Scam jobs (H4CK DEV panel **Force fail (heat)** while a job runs, or natural roll) — status-bar **HEAT** rises by a **target-scaled** amount (NPC ~**+10%**; harder company/state targets more).
 2. Buy **Backup** in ServerHub — packets show **backed up**; new steals stay **at risk**.
 3. Force heat near full (`tracking ≈ 0.95`) then fail once → OS **police_lock** notification; unprotected data gone; lock countdown; only **UserFaces** opens; heat ≈ **50%**.
 4. Lock length = **30 min + 1 min per 10 confiscated data** (cap **3h**).
-5. Smoke: `npm run test:smoke` (includes `police`).
+5. Smoke: `npm run test:smoke` (includes `police` gradient endpoints).
 
 ### Design choices (simple defaults)
 
