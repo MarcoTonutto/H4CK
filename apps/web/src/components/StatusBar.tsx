@@ -148,63 +148,67 @@ export function StatusBar({
     if (!user) setMenuOpen(false);
   }, [user]);
 
+  const accountMenu = user ? (
+    <div className={styles.account} ref={wrapRef}>
+      <button
+        type="button"
+        className={styles.avatar}
+        aria-label="Account menu"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-controls={menuId}
+        onClick={() => setMenuOpen((open) => !open)}
+      >
+        <span aria-hidden="true">{avatarInitials(user.email)}</span>
+      </button>
+      {menuOpen ? (
+        <div
+          id={menuId}
+          className={styles.menu}
+          role="menu"
+          aria-label="Account"
+        >
+          <p className={styles.menuEmail}>{user.email}</p>
+          <p className={styles.menuVersion} aria-label="App version">
+            v{APP_VERSION}
+          </p>
+          <button
+            type="button"
+            className={styles.menuLogout}
+            role="menuitem"
+            disabled={logoutBusy}
+            aria-busy={logoutBusy}
+            onClick={() => {
+              if (logoutBusy) return;
+              setMenuOpen(false);
+              onLogout?.();
+            }}
+          >
+            <BusyLabel
+              busy={logoutBusy}
+              idle="Log out"
+              pending="Signing out…"
+            />
+          </button>
+        </div>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <header className={styles.bar} role="banner">
-      <div
-        className={styles.clock}
-        title={clockSynced ? "Game clock" : "Syncing game clock…"}
-        aria-live="polite"
-      >
-        {clockLabel}
+      <div className={styles.leading}>
+        {accountMenu}
+        <div
+          className={styles.clock}
+          title={clockSynced ? "Game clock" : "Syncing game clock…"}
+          aria-live="polite"
+        >
+          {clockLabel}
+        </div>
       </div>
       <div className={styles.trailing}>
         {user ? trailingStart : null}
-        {user ? (
-          <div className={styles.account} ref={wrapRef}>
-            <button
-              type="button"
-              className={styles.avatar}
-              aria-label="Account menu"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-controls={menuId}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              <span aria-hidden="true">{avatarInitials(user.email)}</span>
-            </button>
-            {menuOpen ? (
-              <div
-                id={menuId}
-                className={styles.menu}
-                role="menu"
-                aria-label="Account"
-              >
-                <p className={styles.menuEmail}>{user.email}</p>
-                <p className={styles.menuVersion} aria-label="App version">
-                  v{APP_VERSION}
-                </p>
-                <button
-                  type="button"
-                  className={styles.menuLogout}
-                  role="menuitem"
-                  disabled={logoutBusy}
-                  aria-busy={logoutBusy}
-                  onClick={() => {
-                    if (logoutBusy) return;
-                    setMenuOpen(false);
-                    onLogout?.();
-                  }}
-                >
-                  <BusyLabel
-                    busy={logoutBusy}
-                    idle="Log out"
-                    pending="Signing out…"
-                  />
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
         <FakeWifiIcon />
         {user && tracking != null ? (
           <HeatBattery tracking={tracking} policeLocked={policeLocked} />

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { OsNotification, OsNotificationKind } from "@h4ck/shared";
 import { resolveLoadPhase } from "../lib/loadState";
 import { BusyLabel, LoadingBlock } from "./Loading";
@@ -98,6 +99,7 @@ export function NotificationBell({
   markAllBusy = false,
 }: BellProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
   const trayId = useId();
   const listPhase = resolveLoadPhase({
     loading,
@@ -111,9 +113,14 @@ export function NotificationBell({
       if (open) onToggle();
     }
     function onPointerDown(event: MouseEvent | PointerEvent) {
-      if (!wrapRef.current?.contains(event.target as Node)) {
-        close();
+      const target = event.target as Node;
+      if (
+        wrapRef.current?.contains(target) ||
+        trayRef.current?.contains(target)
+      ) {
+        return;
       }
+      close();
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") close();
@@ -128,6 +135,71 @@ export function NotificationBell({
 
   const badge =
     unreadCount > 99 ? "99+" : unreadCount > 0 ? String(unreadCount) : null;
+
+  const tray =
+    open && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={trayRef}
+            id={trayId}
+            className={styles.tray}
+            role="dialog"
+            aria-label="Notification log"
+          >
+            <div className={styles.trayHead}>
+              <p className={styles.trayTitle}>Notifications</p>
+              <button
+                type="button"
+                className={styles.markAll}
+                onClick={onMarkAllRead}
+                disabled={unreadCount === 0 || markAllBusy}
+                aria-busy={markAllBusy}
+              >
+                <BusyLabel
+                  busy={markAllBusy}
+                  idle="Mark all read"
+                  pending="Marking…"
+                />
+              </button>
+            </div>
+            <div className={styles.list}>
+              {listPhase === "loading" || listPhase === "idle" ? (
+                <LoadingBlock label="Loading…" size={16} />
+              ) : null}
+              {listPhase === "empty" ? (
+                <p className={styles.empty}>No notifications yet.</p>
+              ) : null}
+              {listPhase === "ready"
+                ? items.map((n) => {
+                    const sender = senderNickFrom(n);
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}${sender ? ` ${styles.rowWithAvatar}` : ""}`}
+                        onClick={() => onSelect(n)}
+                      >
+                        {sender ? <SenderAvatar nick={sender} /> : null}
+                        <span className={styles.rowCopy}>
+                          <span className={styles.rowTitle}>
+                            {kindLabel(n.kind)} · {n.title}
+                          </span>
+                          {n.body ? (
+                            <span className={styles.rowBody}>{n.body}</span>
+                          ) : null}
+                          <span className={styles.rowMeta}>
+                            {formatWhen(n.createdAt)}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })
+                : null}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
 
   return (
     <div className={styles.bellWrap} ref={wrapRef}>
@@ -147,65 +219,7 @@ export function NotificationBell({
         <IconBell className={styles.bellIcon} />
         {badge ? <span className={styles.badge}>{badge}</span> : null}
       </button>
-      {open ? (
-        <div
-          id={trayId}
-          className={styles.tray}
-          role="dialog"
-          aria-label="Notification log"
-        >
-          <div className={styles.trayHead}>
-            <p className={styles.trayTitle}>Notifications</p>
-            <button
-              type="button"
-              className={styles.markAll}
-              onClick={onMarkAllRead}
-              disabled={unreadCount === 0 || markAllBusy}
-              aria-busy={markAllBusy}
-            >
-              <BusyLabel
-                busy={markAllBusy}
-                idle="Mark all read"
-                pending="Marking…"
-              />
-            </button>
-          </div>
-          <div className={styles.list}>
-            {listPhase === "loading" || listPhase === "idle" ? (
-              <LoadingBlock label="Loading…" size={16} />
-            ) : null}
-            {listPhase === "empty" ? (
-              <p className={styles.empty}>No notifications yet.</p>
-            ) : null}
-            {listPhase === "ready"
-              ? items.map((n) => {
-                  const sender = senderNickFrom(n);
-                  return (
-                    <button
-                      key={n.id}
-                      type="button"
-                      className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}${sender ? ` ${styles.rowWithAvatar}` : ""}`}
-                      onClick={() => onSelect(n)}
-                    >
-                      {sender ? <SenderAvatar nick={sender} /> : null}
-                      <span className={styles.rowCopy}>
-                        <span className={styles.rowTitle}>
-                          {kindLabel(n.kind)} · {n.title}
-                        </span>
-                        {n.body ? (
-                          <span className={styles.rowBody}>{n.body}</span>
-                        ) : null}
-                        <span className={styles.rowMeta}>
-                          {formatWhen(n.createdAt)}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })
-              : null}
-          </div>
-        </div>
-      ) : null}
+      {tray}
     </div>
   );
 }
