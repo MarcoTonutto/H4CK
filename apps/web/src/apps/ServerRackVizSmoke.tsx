@@ -53,12 +53,16 @@ export function ServerRackVizSmoke() {
         </section>
         <section className={styles.axes}>
           <h2 className={styles.axesTitle}>Mid density</h2>
-          <p className={styles.axesLead}>Disk 2 · CPU 3 · BW 2 · FW 2</p>
+          <p className={styles.axesLead}>
+            Disk 2 · CPU 3 · Bandwidth 2 · Firewall 2
+          </p>
           <ServerRackViz hasServer levels={MID} backupCount={1} />
         </section>
         <section className={styles.axes}>
           <h2 className={styles.axesTitle}>Hot rack</h2>
-          <p className={styles.axesLead}>Disk 4 · CPU 6 · BW 5 · FW 6</p>
+          <p className={styles.axesLead}>
+            Disk 4 · CPU 6 · Bandwidth 5 · Firewall 6
+          </p>
           <ServerRackViz hasServer levels={HOT} backupCount={3} />
         </section>
       </main>
