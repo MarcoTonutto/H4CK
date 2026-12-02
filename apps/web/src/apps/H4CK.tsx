@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type {
   H4ckStatusResponse,
   HackTarget,
+  HackTargetCategory,
   HackType,
   TargetKind,
 } from "@h4ck/shared";
 import {
   fetchH4ck,
   forceCompleteHack,
+  searchH4ckTargets,
   sellPacketNpc,
   startHack,
 } from "../api/client";
@@ -21,6 +23,30 @@ interface Props {
 }
 
 type WizardStep = "type" | "target" | "confirm";
+
+const TARGET_CATEGORIES: Array<{
+  id: HackTargetCategory;
+  label: string;
+}> = [
+  { id: "person", label: "Person" },
+  { id: "company", label: "Company" },
+  { id: "nation", label: "Nation" },
+];
+
+function kindUiLabel(kind: TargetKind): string {
+  switch (kind) {
+    case "player":
+      return "player";
+    case "npc":
+      return "npc";
+    case "company":
+      return "company";
+    case "state":
+      return "nation";
+    default:
+      return kind;
+  }
+}
 
 function formatHours(hours: number): string {
   if (hours >= 1) return `~${hours}h`;
@@ -64,11 +90,24 @@ export function H4CKApp({ onClose }: Props) {
   const [step, setStep] = useState<WizardStep>("type");
   const [hackType, setHackType] = useState<HackType>("steal_data");
   const [target, setTarget] = useState<HackTarget | null>(null);
+  const [targetCategory, setTargetCategory] =
+    useState<HackTargetCategory>("person");
+  const [targetQuery, setTargetQuery] = useState("");
+  const [targetResults, setTargetResults] = useState<HackTarget[]>([]);
+  const [targetSearchBusy, setTargetSearchBusy] = useState(false);
+  const [targetSearchSettled, setTargetSearchSettled] = useState(false);
   const [tick, setTick] = useState(0);
 
   const reload = useCallback(async () => {
     const status = await fetchH4ck();
     setData(status);
+  }, []);
+
+  const resetTargetPicker = useCallback(() => {
+    setTarget(null);
+    setTargetQuery("");
+    setTargetResults([]);
+    setTargetSearchSettled(false);
   }, []);
 
   useEffect(() => {
@@ -104,13 +143,57 @@ export function H4CKApp({ onClose }: Props) {
     };
   }, [data?.activeJob, reload]);
 
-  const filteredTargets = useMemo(() => {
-    if (!data) return [];
-    return data.targets.filter((t) => {
-      if (hackType === "scam") return t.hasUsableIntel && !t.protected;
-      return true;
-    });
-  }, [data, hackType]);
+  // Live target search / nation list for step 2.
+  useEffect(() => {
+    if (step !== "target" || data?.activeJob) return;
+
+    const needsQuery =
+      targetCategory === "person" || targetCategory === "company";
+    const q = targetQuery.trim();
+    if (needsQuery && q.length < 1) {
+      setTargetResults([]);
+      setTargetSearchSettled(true);
+      setTargetSearchBusy(false);
+      return;
+    }
+
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      setTargetSearchBusy(true);
+      void searchH4ckTargets({
+        kind: targetCategory,
+        q: needsQuery ? q : q || undefined,
+        usableOnly: hackType === "scam",
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setTargetResults(res.results);
+          setTargetSearchSettled(true);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(
+            err instanceof Error ? err.message : "Target search failed",
+          );
+          setTargetResults([]);
+          setTargetSearchSettled(true);
+        })
+        .finally(() => {
+          if (!cancelled) setTargetSearchBusy(false);
+        });
+    }, needsQuery ? 180 : 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [
+    step,
+    data?.activeJob,
+    targetCategory,
+    targetQuery,
+    hackType,
+  ]);
 
   async function onStart() {
     if (!target || busy) return;
@@ -123,7 +206,7 @@ export function H4CKApp({ onClose }: Props) {
         targetKind: target.kind as TargetKind,
       });
       setStep("type");
-      setTarget(null);
+      resetTargetPicker();
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start hack");
@@ -339,7 +422,7 @@ export function H4CKApp({ onClose }: Props) {
                   disabled={Boolean(data?.memory.blocks.stealData)}
                   onClick={() => {
                     setHackType("steal_data");
-                    setTarget(null);
+                    resetTargetPicker();
                     setStep("target");
                   }}
                 >
@@ -354,7 +437,7 @@ export function H4CKApp({ onClose }: Props) {
                   data-selected={hackType === "scam"}
                   onClick={() => {
                     setHackType("scam");
-                    setTarget(null);
+                    resetTargetPicker();
                     setStep("target");
                   }}
                 >
@@ -368,20 +451,89 @@ export function H4CKApp({ onClose }: Props) {
             ) : null}
 
             {step === "target" ? (
-              <div className={styles.targetList}>
-                {filteredTargets.length === 0 ? (
-                  <p className={styles.empty}>
-                    {hackType === "scam"
-                      ? "No targets with usable intel. Steal data first."
-                      : "No targets available."}
-                  </p>
+              <div className={styles.targetPicker}>
+                <label className={styles.fieldLabel} htmlFor="h4ck-target-kind">
+                  Target kind
+                </label>
+                <select
+                  id="h4ck-target-kind"
+                  className={styles.kindSelect}
+                  value={targetCategory}
+                  onChange={(e) => {
+                    const next = e.target.value as HackTargetCategory;
+                    setTargetCategory(next);
+                    setTarget(null);
+                    setTargetQuery("");
+                    setTargetResults([]);
+                    setTargetSearchSettled(false);
+                  }}
+                >
+                  {TARGET_CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+
+                {targetCategory === "person" ||
+                targetCategory === "company" ? (
+                  <>
+                    <label
+                      className={styles.fieldLabel}
+                      htmlFor="h4ck-target-search"
+                    >
+                      Search {targetCategory}
+                    </label>
+                    <input
+                      id="h4ck-target-search"
+                      className={styles.searchInput}
+                      type="search"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={
+                        targetCategory === "person"
+                          ? "Type a nick or NPC name…"
+                          : "Type a company name…"
+                      }
+                      value={targetQuery}
+                      onChange={(e) => {
+                        setTargetQuery(e.target.value);
+                        setTargetSearchSettled(false);
+                      }}
+                    />
+                  </>
                 ) : (
-                  filteredTargets.map((t) => (
+                  <p className={styles.searchHint}>
+                    Nations ranked by power (strongest first).
+                  </p>
+                )}
+
+                <div className={styles.targetList} aria-live="polite">
+                  {targetSearchBusy && !targetSearchSettled ? (
+                    <Skeleton lines={3} tone="row" />
+                  ) : null}
+                  {targetSearchSettled && targetResults.length === 0 ? (
+                    <p className={styles.empty}>
+                      {hackType === "scam"
+                        ? targetCategory === "nation" ||
+                          targetQuery.trim().length > 0
+                          ? "No targets with usable intel. Steal data first."
+                          : "Type to search targets with usable intel."
+                        : targetCategory === "nation"
+                          ? "No nations available."
+                          : targetQuery.trim().length < 1
+                            ? "Type to search targets."
+                            : "No matching targets."}
+                    </p>
+                  ) : null}
+                  {targetResults.map((t) => (
                     <button
                       key={`${t.kind}:${t.id}`}
                       type="button"
                       className={styles.targetRow}
-                      data-selected={target?.id === t.id}
+                      data-selected={
+                        target?.id === t.id && target?.kind === t.kind
+                      }
                       disabled={Boolean(t.protected)}
                       onClick={() => {
                         setTarget(t);
@@ -389,7 +541,10 @@ export function H4CKApp({ onClose }: Props) {
                       }}
                     >
                       <span className={styles.targetLabel}>{t.label}</span>
-                      <span className={styles.targetMeta}>{t.kind}</span>
+                      <span className={styles.targetMeta}>
+                        {kindUiLabel(t.kind)}
+                        {t.power != null ? ` · power ${t.power}` : ""}
+                      </span>
                       {t.protected ? (
                         <span className={styles.badge}>Protected</span>
                       ) : null}
@@ -399,8 +554,8 @@ export function H4CKApp({ onClose }: Props) {
                         </span>
                       ) : null}
                     </button>
-                  ))
-                )}
+                  ))}
+                </div>
               </div>
             ) : null}
 
@@ -411,7 +566,9 @@ export function H4CKApp({ onClose }: Props) {
                   <strong className={styles.mono}>
                     {hackType === "steal_data" ? "STEAL_DATA" : "SCAM"}
                   </strong>{" "}
-                  on <strong>{target.label}</strong> ({target.kind}).
+                  on <strong>{target.label}</strong> (
+                  {kindUiLabel(target.kind)}
+                  ).
                 </p>
                 <p className={styles.note}>
                   {(() => {

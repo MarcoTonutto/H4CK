@@ -859,6 +859,11 @@ export interface HackTarget {
   label: string;
   /** Present for seeded world targets */
   difficulty?: number;
+  /**
+   * Geopolitics temp power for nation/state targets
+   * (`alleati×5 + amici + aziende`). Used for nation list sort / UI meta.
+   */
+  power?: number;
   /** Player-facing newbie shield */
   protected?: boolean;
   protectionReason?: string | null;
@@ -869,6 +874,15 @@ export interface HackTarget {
     steal_data: HackTargetEstimate;
     scam: HackTargetEstimate;
   };
+}
+
+/** UI / search category for H4CK target picker (maps onto TargetKind). */
+export type HackTargetCategory = "person" | "company" | "nation";
+
+export interface H4ckTargetSearchResponse {
+  category: HackTargetCategory;
+  query: string;
+  results: HackTarget[];
 }
 
 export interface DataPacketView {

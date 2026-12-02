@@ -6,6 +6,7 @@ import { attemptStartAi } from "../economy/hooks.js";
 import {
   forceCompleteJob,
   getH4ckStatus,
+  searchTargetsFor,
   sellPacketToNpc,
   startHack,
 } from "../h4ck/service.js";
@@ -44,6 +45,15 @@ const startAiSchema = z.object({
   agentId: z.string().min(1).optional(),
 });
 
+const targetSearchSchema = z.object({
+  kind: z.enum(["person", "company", "nation"]),
+  q: z.string().max(80).optional(),
+  usableOnly: z
+    .union([z.literal("1"), z.literal("true"), z.literal("0"), z.literal("false")])
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(40).optional(),
+});
+
 export async function h4ckRoutes(app: FastifyInstance) {
   app.get("/api/h4ck", async (request, reply) => {
     const user = await requireUser(request, reply);
@@ -54,6 +64,34 @@ export async function h4ckRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not load H4CK"));
+    }
+  });
+
+  /** Kind-scoped target picker: person/company search, nation list by power. */
+  app.get("/api/h4ck/targets", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = targetSearchSchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "kind must be person | company | nation",
+      });
+    }
+
+    try {
+      const usableOnly =
+        parsed.data.usableOnly === "1" || parsed.data.usableOnly === "true";
+      return await searchTargetsFor(user.id, {
+        category: parsed.data.kind,
+        q: parsed.data.q,
+        usableOnly,
+        limit: parsed.data.limit,
+      });
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not search targets"));
     }
   });
 

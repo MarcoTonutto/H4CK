@@ -10,7 +10,9 @@ import type {
   GlobalClock,
   GlobalNews23StatusResponse,
   H4ckStatusResponse,
+  H4ckTargetSearchResponse,
   HackJobView,
+  HackTargetCategory,
   LoginRequest,
   MarketStatusResponse,
   MeResponse,
@@ -254,6 +256,21 @@ export function stealDataHook(targetId?: string): Promise<{
 
 export function fetchH4ck(): Promise<H4ckStatusResponse> {
   return request<H4ckStatusResponse>("/api/h4ck");
+}
+
+export function searchH4ckTargets(opts: {
+  kind: HackTargetCategory;
+  q?: string;
+  usableOnly?: boolean;
+  limit?: number;
+}): Promise<H4ckTargetSearchResponse> {
+  const params = new URLSearchParams({ kind: opts.kind });
+  if (opts.q != null && opts.q !== "") params.set("q", opts.q);
+  if (opts.usableOnly) params.set("usableOnly", "1");
+  if (opts.limit != null) params.set("limit", String(opts.limit));
+  return request<H4ckTargetSearchResponse>(
+    `/api/h4ck/targets?${params.toString()}`,
+  );
 }
 
 export function startHack(

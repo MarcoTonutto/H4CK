@@ -91,17 +91,25 @@ export async function resolvePlayerCompanyTarget(
 
 export async function listPlayerCompanyTargets(opts: {
   excludeOwnerAccountId?: string;
+  /** Case-insensitive name substring filter */
+  q?: string;
   limit?: number;
   client?: PoolClient;
 }): Promise<PlayerCompanyTargetRow[]> {
   const limit = Math.max(1, Math.min(200, opts.limit ?? 100));
   const params: unknown[] = [];
-  let ownerClause = "";
+  const where: string[] = [];
   if (opts.excludeOwnerAccountId) {
     params.push(opts.excludeOwnerAccountId);
-    ownerClause = `WHERE c.owner_account_id <> $${params.length}::uuid`;
+    where.push(`c.owner_account_id <> $${params.length}::uuid`);
+  }
+  const q = opts.q?.trim() ?? "";
+  if (q) {
+    params.push(q);
+    where.push(`c.name ILIKE '%' || $${params.length} || '%'`);
   }
   params.push(limit);
+  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 
   const rows = await runQuery<{
     id: string;
@@ -120,7 +128,7 @@ export async function listPlayerCompanyTargets(opts: {
             COUNT(e.account_id)::text AS employee_count
      FROM player_companies c
      LEFT JOIN company_employees e ON e.company_id = c.id
-     ${ownerClause}
+     ${whereSql}
      GROUP BY c.id, c.name, c.owner_account_id, c.cash
      ORDER BY lower(c.name), c.id
      LIMIT $${params.length}`,
