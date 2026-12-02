@@ -37,8 +37,8 @@ export interface MeResponse {
 
 /** App ids on the OS home screen (MVP core + preinstalled + paid) */
 export const OS_APP_IDS = [
-  "userfaces",
   "store",
+  "userfaces",
   "moneybank",
   "workworkwork",
   "h4ck",

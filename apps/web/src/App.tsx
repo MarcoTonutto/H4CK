@@ -23,7 +23,7 @@ import { UserFacesApp } from "./apps/UserFaces";
 import { H4CKApp } from "./apps/H4CK";
 import styles from "./App.module.css";
 
-const DEFAULT_HOME: OsAppId[] = ["userfaces", "store"];
+const DEFAULT_HOME: OsAppId[] = ["store", "userfaces"];
 
 export function App() {
   const { display, synced } = useGlobalClock();

@@ -30,8 +30,8 @@ export async function ensurePreinstalledApps(accountId: string): Promise<void> {
 }
 
 const HOME_ORDER: OsAppId[] = [
-  "userfaces",
   "store",
+  "userfaces",
   "moneybank",
   "workworkwork",
   "h4ck",
