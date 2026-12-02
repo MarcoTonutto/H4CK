@@ -28,6 +28,7 @@ import { UserFacesApp } from "./apps/UserFaces";
 import { H4CKApp } from "./apps/H4CK";
 import { EntrepeniourApp } from "./apps/Entrepeniour";
 import { GlobalNews23App } from "./apps/GlobalNews23";
+import { AiAgentsApp } from "./apps/AiAgents";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: OsAppId[] = ["store", "userfaces"];
@@ -207,6 +208,9 @@ export function App() {
     }
     if (openApp === "globalnews23") {
       return <GlobalNews23App onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "aiagents") {
+      return <AiAgentsApp onClose={() => setOpenApp(null)} />;
     }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }

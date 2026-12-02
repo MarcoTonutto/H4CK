@@ -1,0 +1,721 @@
+/**
+ * AI Agents — paid Store app; buy up to 10 bots; prepaid parallel steal/scam runs.
+ * Server-authoritative: 1 manual hack + 1 job per active agent.
+ */
+import {
+  AI_AGENT_HEAT_SCALE,
+  AI_AGENT_RUN_COST_DAY1,
+  AI_AGENT_RUN_COST_DAY30,
+  AI_AGENT_RUN_DAYS_MAX,
+  AI_AGENT_RUN_DAYS_MIN,
+  AI_AGENTS_MAX,
+  AI_AGENTS_PRICE,
+  COMPANY_SECURITY_BANDS,
+  NPC_SECURITY_BANDS,
+  aiAgentPurchaseCost,
+  aiAgentRunCost,
+  securityBandForCompany,
+  securityBandForNpc,
+  securityBandsForAiRisk,
+  type AiAgentAction,
+  type AiAgentRiskBand,
+  type AiAgentView,
+  type AiAgentsStatusResponse,
+  type HackJobView,
+  type HackType,
+  type SecurityBandId,
+  type TargetKind,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { getGlobalClock } from "../clock.js";
+import { pool, query } from "../db/pool.js";
+import { startHack } from "../h4ck/service.js";
+import { findUsablePacketOnSubject } from "../h4ck/packets.js";
+import { applyMoneyDelta } from "./ledger.js";
+import { getMemoryStatus } from "./memory.js";
+import { assertAccountNotPoliceLocked } from "./police.js";
+import { isAppInstalled } from "./store.js";
+
+interface AiAgentRow {
+  id: string;
+  account_id: string;
+  slot_index: number;
+  status: "idle" | "active";
+  action: AiAgentAction | null;
+  risk_band: AiAgentRiskBand | null;
+  duration_days: number | null;
+  prepaid_cost: string | null;
+  run_started_at: Date | null;
+  run_ends_at: Date | null;
+  pending_scam_target_kind: TargetKind | null;
+  pending_scam_target_id: string | null;
+  pending_scam_target_label: string | null;
+  stop_reason: string | null;
+}
+
+interface WorldPickRow {
+  id: string;
+  kind: "npc" | "company" | "state";
+  label: string;
+  sec_rating: number;
+}
+
+async function requireAiAgentsInstalled(accountId: string): Promise<void> {
+  const installed = await isAppInstalled(accountId, "aiagents");
+  if (!installed) {
+    throw Object.assign(
+      new Error("AI Agents is not installed. Buy it from Store"),
+      { statusCode: 403, code: "APP_NOT_INSTALLED" },
+    );
+  }
+}
+
+function agentToView(
+  row: AiAgentRow,
+  activeJob: HackJobView | null,
+): AiAgentView {
+  return {
+    id: row.id,
+    slotIndex: row.slot_index,
+    status: row.status,
+    action: row.action,
+    riskBand: row.risk_band,
+    durationDays: row.duration_days,
+    prepaidCost: row.prepaid_cost != null ? Number(row.prepaid_cost) : null,
+    runStartedAt: row.run_started_at
+      ? row.run_started_at.toISOString()
+      : null,
+    runEndsAt: row.run_ends_at ? row.run_ends_at.toISOString() : null,
+    stopReason: row.stop_reason,
+    activeJob,
+    pendingScamTargetLabel: row.pending_scam_target_label,
+  };
+}
+
+async function listAgentJobs(
+  accountId: string,
+): Promise<Map<string, HackJobView>> {
+  const { rows } = await query<{
+    id: string;
+    hack_type: HackType;
+    target_kind: TargetKind;
+    target_id: string;
+    target_label: string;
+    status: HackJobView["status"];
+    started_at: Date;
+    ends_at: Date;
+    completed_at: Date | null;
+    success_chance: number;
+    result_json: Record<string, unknown> | null;
+    mission_id: string | null;
+    agent_id: string;
+    heat_scale: number;
+  }>(
+    `SELECT id, hack_type, target_kind, target_id, target_label, status,
+            started_at, ends_at, completed_at, success_chance, result_json,
+            mission_id, agent_id, heat_scale
+     FROM hack_jobs
+     WHERE attacker_id = $1
+       AND status = 'running'
+       AND agent_id IS NOT NULL`,
+    [accountId],
+  );
+  const map = new Map<string, HackJobView>();
+  for (const row of rows) {
+    map.set(row.agent_id, {
+      id: row.id,
+      hackType: row.hack_type,
+      targetKind: row.target_kind,
+      targetId: row.target_id,
+      targetLabel: row.target_label,
+      status: row.status,
+      startedAt: row.started_at.toISOString(),
+      endsAt: row.ends_at.toISOString(),
+      completedAt: row.completed_at ? row.completed_at.toISOString() : null,
+      successChance: row.success_chance,
+      result: row.result_json,
+      missionId: row.mission_id,
+      agentId: row.agent_id,
+      heatScale: row.heat_scale,
+    });
+  }
+  return map;
+}
+
+export async function getAiAgentsStatus(
+  accountId: string,
+): Promise<AiAgentsStatusResponse> {
+  const installed = await isAppInstalled(accountId, "aiagents");
+  const clock = getGlobalClock();
+  const memory = await getMemoryStatus(accountId);
+  const { rows: moneyRows } = await query<{
+    money: string;
+    police_lock_until: Date | null;
+  }>(
+    `SELECT money::text, police_lock_until FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const money = Number(moneyRows[0]?.money ?? 0);
+  const lockUntil = moneyRows[0]?.police_lock_until ?? null;
+  const policeLocked = Boolean(lockUntil && lockUntil.getTime() > Date.now());
+
+  const purchaseCosts = Array.from({ length: AI_AGENTS_MAX }, (_, i) =>
+    aiAgentPurchaseCost(i + 1),
+  );
+
+  if (!installed) {
+    return {
+      installed: false,
+      money,
+      memory,
+      agents: [],
+      ownedCount: 0,
+      maxAgents: AI_AGENTS_MAX,
+      nextAgentCost: null,
+      constants: {
+        maxAgents: AI_AGENTS_MAX,
+        heatScale: AI_AGENT_HEAT_SCALE,
+        runDaysMin: AI_AGENT_RUN_DAYS_MIN,
+        runDaysMax: AI_AGENT_RUN_DAYS_MAX,
+        runCostDay1: AI_AGENT_RUN_COST_DAY1,
+        runCostDay30: AI_AGENT_RUN_COST_DAY30,
+        purchaseCosts,
+      },
+      gameDayUtc: clock.gameDayUtc,
+      policeLocked,
+    };
+  }
+
+  const { rows } = await query<AiAgentRow>(
+    `SELECT * FROM ai_agents WHERE account_id = $1 ORDER BY slot_index`,
+    [accountId],
+  );
+  const jobs = await listAgentJobs(accountId);
+  const ownedCount = rows.length;
+  const nextAgentCost =
+    ownedCount >= AI_AGENTS_MAX
+      ? null
+      : aiAgentPurchaseCost(ownedCount + 1);
+
+  return {
+    installed: true,
+    money,
+    memory,
+    agents: rows.map((row) => agentToView(row, jobs.get(row.id) ?? null)),
+    ownedCount,
+    maxAgents: AI_AGENTS_MAX,
+    nextAgentCost,
+    constants: {
+      maxAgents: AI_AGENTS_MAX,
+      heatScale: AI_AGENT_HEAT_SCALE,
+      runDaysMin: AI_AGENT_RUN_DAYS_MIN,
+      runDaysMax: AI_AGENT_RUN_DAYS_MAX,
+      runCostDay1: AI_AGENT_RUN_COST_DAY1,
+      runCostDay30: AI_AGENT_RUN_COST_DAY30,
+      purchaseCosts,
+    },
+    gameDayUtc: clock.gameDayUtc,
+    policeLocked,
+  };
+}
+
+export async function buyAiAgent(accountId: string): Promise<{
+  ok: true;
+  paid: number;
+  balanceAfter: number;
+  agent: AiAgentView;
+}> {
+  await requireAiAgentsInstalled(accountId);
+  await assertAccountNotPoliceLocked(accountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: ownedRows } = await client.query<{ id: string }>(
+      `SELECT id FROM ai_agents WHERE account_id = $1 ORDER BY slot_index FOR UPDATE`,
+      [accountId],
+    );
+    const owned = ownedRows.length;
+    if (owned >= AI_AGENTS_MAX) {
+      throw Object.assign(new Error("Agent roster is full (10 max)"), {
+        statusCode: 400,
+        code: "AGENT_CAP",
+      });
+    }
+    const slotIndex = owned + 1;
+    const cost = aiAgentPurchaseCost(slotIndex);
+    const { balanceAfter } = await applyMoneyDelta(
+      client,
+      accountId,
+      -cost,
+      "ai_agent_buy",
+      `Buy AI agent #${slotIndex}`,
+    );
+    const { rows } = await client.query<AiAgentRow>(
+      `INSERT INTO ai_agents (account_id, slot_index, status)
+       VALUES ($1, $2, 'idle')
+       RETURNING *`,
+      [accountId, slotIndex],
+    );
+    await client.query("COMMIT");
+    return {
+      ok: true,
+      paid: cost,
+      balanceAfter,
+      agent: agentToView(rows[0]!, null),
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function lockAgent(
+  client: PoolClient,
+  accountId: string,
+  agentId: string,
+): Promise<AiAgentRow> {
+  const { rows } = await client.query<AiAgentRow>(
+    `SELECT * FROM ai_agents
+     WHERE id = $1 AND account_id = $2
+     FOR UPDATE`,
+    [agentId, accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Agent not found"), { statusCode: 404 });
+  }
+  return row;
+}
+
+function clearRunFieldsSql(): string {
+  return `status = 'idle',
+    action = NULL,
+    risk_band = NULL,
+    duration_days = NULL,
+    prepaid_cost = NULL,
+    run_started_at = NULL,
+    run_ends_at = NULL,
+    pending_scam_target_kind = NULL,
+    pending_scam_target_id = NULL,
+    pending_scam_target_label = NULL`;
+}
+
+export async function activateAiAgent(
+  accountId: string,
+  opts: {
+    agentId: string;
+    action: AiAgentAction;
+    riskBand: AiAgentRiskBand;
+    durationDays: number;
+  },
+): Promise<{ ok: true; paid: number; balanceAfter: number; agent: AiAgentView }> {
+  await requireAiAgentsInstalled(accountId);
+  await assertAccountNotPoliceLocked(accountId);
+
+  const durationDays = Math.floor(opts.durationDays);
+  const prepaid = aiAgentRunCost(durationDays);
+
+  const mem = await getMemoryStatus(accountId);
+  if (mem.full && opts.action === "steal") {
+    throw Object.assign(
+      new Error("Disk is full. Free space before activating steal runs"),
+      { statusCode: 409, code: "MEMORY_FULL" },
+    );
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const agent = await lockAgent(client, accountId, opts.agentId);
+    if (agent.status === "active") {
+      throw Object.assign(new Error("Agent is already on a run"), {
+        statusCode: 409,
+        code: "AGENT_ACTIVE",
+      });
+    }
+
+    const { balanceAfter } = await applyMoneyDelta(
+      client,
+      accountId,
+      -prepaid,
+      "ai_agent_run",
+      `AI agent #${agent.slot_index} run · ${durationDays}d · ${opts.action}/${opts.riskBand}`,
+    );
+
+    const now = new Date();
+    const ends = new Date(now.getTime() + durationDays * 86_400_000);
+
+    const { rows } = await client.query<AiAgentRow>(
+      `UPDATE ai_agents
+       SET status = 'active',
+           action = $2,
+           risk_band = $3,
+           duration_days = $4,
+           prepaid_cost = $5,
+           run_started_at = $6,
+           run_ends_at = $7,
+           stop_reason = NULL,
+           pending_scam_target_kind = NULL,
+           pending_scam_target_id = NULL,
+           pending_scam_target_label = NULL
+       WHERE id = $1
+       RETURNING *`,
+      [
+        agent.id,
+        opts.action,
+        opts.riskBand,
+        durationDays,
+        prepaid,
+        now.toISOString(),
+        ends.toISOString(),
+      ],
+    );
+
+    await client.query("COMMIT");
+
+    // Kick first job outside the money txn
+    try {
+      await dispatchAgentJob(accountId, rows[0]!);
+    } catch {
+      /* tick will retry */
+    }
+
+    const jobs = await listAgentJobs(accountId);
+    return {
+      ok: true,
+      paid: prepaid,
+      balanceAfter,
+      agent: agentToView(rows[0]!, jobs.get(rows[0]!.id) ?? null),
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function stopAiAgent(
+  accountId: string,
+  agentId: string,
+): Promise<{ ok: true; agent: AiAgentView }> {
+  await requireAiAgentsInstalled(accountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const agent = await lockAgent(client, accountId, agentId);
+    if (agent.status !== "active") {
+      await client.query("COMMIT");
+      return { ok: true, agent: agentToView(agent, null) };
+    }
+    // Cancel running agent job if any
+    await client.query(
+      `UPDATE hack_jobs
+       SET status = 'failed',
+           completed_at = now(),
+           result_json = jsonb_build_object('ok', false, 'reason', 'agent_stopped')
+       WHERE agent_id = $1 AND status = 'running'`,
+      [agentId],
+    );
+    const { rows } = await client.query<AiAgentRow>(
+      `UPDATE ai_agents
+       SET ${clearRunFieldsSql()},
+           stop_reason = 'manual_stop'
+       WHERE id = $1
+       RETURNING *`,
+      [agentId],
+    );
+    await client.query("COMMIT");
+    return { ok: true, agent: agentToView(rows[0]!, null) };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+function bandMatches(
+  kind: "npc" | "company",
+  sec: number,
+  bands: SecurityBandId[],
+): boolean {
+  const band =
+    kind === "npc" ? securityBandForNpc(sec) : securityBandForCompany(sec);
+  return bands.includes(band);
+}
+
+async function pickWorldTarget(
+  risk: AiAgentRiskBand,
+  preferKind?: "npc" | "company",
+): Promise<WorldPickRow | null> {
+  const bands = securityBandsForAiRisk(risk);
+  const { rows } = await query<WorldPickRow>(
+    `SELECT id, kind, label, sec_rating
+     FROM world_targets
+     WHERE kind IN ('npc', 'company')`,
+  );
+
+  const inBand = rows.filter((row) => {
+    if (row.kind !== "npc" && row.kind !== "company") return false;
+    if (preferKind && row.kind !== preferKind) return false;
+    return bandMatches(row.kind, row.sec_rating, bands);
+  });
+
+  if (inBand.length > 0) {
+    return inBand[Math.floor(Math.random() * inBand.length)]!;
+  }
+
+  // Fallback: any NPC
+  const npcs = rows.filter((r) => r.kind === "npc");
+  if (npcs.length === 0) return null;
+  return npcs[Math.floor(Math.random() * npcs.length)]!;
+}
+
+/** Softest NPCs for steal-easy when scam has no intel. */
+async function pickEasyNpc(): Promise<WorldPickRow | null> {
+  const bands = securityBandsForAiRisk("easy");
+  const { rows } = await query<WorldPickRow>(
+    `SELECT id, kind, label, sec_rating
+     FROM world_targets
+     WHERE kind = 'npc'`,
+  );
+  const soft = rows.filter((r) => bandMatches("npc", r.sec_rating, bands));
+  const poolRows = soft.length > 0 ? soft : rows;
+  if (poolRows.length === 0) return null;
+  return poolRows[Math.floor(Math.random() * poolRows.length)]!;
+}
+
+async function hasRunningJob(agentId: string): Promise<boolean> {
+  const { rows } = await query<{ id: string }>(
+    `SELECT id FROM hack_jobs
+     WHERE agent_id = $1 AND status = 'running'
+     LIMIT 1`,
+    [agentId],
+  );
+  return rows.length > 0;
+}
+
+async function markAgentIdle(
+  agentId: string,
+  reason: string,
+): Promise<void> {
+  await pool.query(
+    `UPDATE ai_agents
+     SET ${clearRunFieldsSql()},
+         stop_reason = $2
+     WHERE id = $1 AND status = 'active'`,
+    [agentId, reason],
+  );
+}
+
+async function setPendingScam(
+  agentId: string,
+  target: WorldPickRow,
+): Promise<void> {
+  await pool.query(
+    `UPDATE ai_agents
+     SET pending_scam_target_kind = $2,
+         pending_scam_target_id = $3,
+         pending_scam_target_label = $4
+     WHERE id = $1`,
+    [agentId, target.kind, target.id, target.label],
+  );
+}
+
+/**
+ * Start the next job for an active agent (steal/scam + risk band targeting).
+ */
+export async function dispatchAgentJob(
+  accountId: string,
+  agent: AiAgentRow,
+): Promise<HackJobView | null> {
+  if (agent.status !== "active" || !agent.action || !agent.risk_band) {
+    return null;
+  }
+  if (agent.run_ends_at && agent.run_ends_at.getTime() <= Date.now()) {
+    await markAgentIdle(agent.id, "run_complete");
+    return null;
+  }
+  if (await hasRunningJob(agent.id)) {
+    return null;
+  }
+
+  const mem = await getMemoryStatus(accountId);
+  let action = agent.action;
+  let risk = agent.risk_band;
+  let target: WorldPickRow | null = null;
+
+  // Pending scam after steal-easy
+  if (
+    agent.pending_scam_target_id &&
+    agent.pending_scam_target_kind
+  ) {
+    const intel = await findUsablePacketOnSubject(
+      accountId,
+      agent.pending_scam_target_kind,
+      agent.pending_scam_target_id,
+    );
+    if (intel) {
+      try {
+        return await startHack(accountId, {
+          hackType: "scam",
+          targetId: agent.pending_scam_target_id,
+          targetKind: agent.pending_scam_target_kind,
+          packetId: intel.id,
+          agentId: agent.id,
+          heatScale: AI_AGENT_HEAT_SCALE,
+        });
+      } catch (err) {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? String((err as { code: string }).code)
+            : "";
+        if (code === "MEMORY_FULL") {
+          await markAgentIdle(agent.id, "disk_full");
+          return null;
+        }
+        // Fall through to normal pick
+      }
+    }
+  }
+
+  if (action === "scam") {
+    target = await pickWorldTarget(risk);
+    if (!target) {
+      await markAgentIdle(agent.id, "no_targets");
+      return null;
+    }
+    const intel = await findUsablePacketOnSubject(
+      accountId,
+      target.kind,
+      target.id,
+    );
+    if (!intel) {
+      // Spec: scam without data → steal easy, then scam that target
+      const easy = await pickEasyNpc();
+      if (!easy) {
+        await markAgentIdle(agent.id, "no_targets");
+        return null;
+      }
+      if (mem.full) {
+        await markAgentIdle(agent.id, "disk_full");
+        return null;
+      }
+      await setPendingScam(agent.id, easy);
+      try {
+        return await startHack(accountId, {
+          hackType: "steal_data",
+          targetId: easy.id,
+          targetKind: easy.kind,
+          agentId: agent.id,
+          heatScale: AI_AGENT_HEAT_SCALE,
+        });
+      } catch (err) {
+        const code =
+          err && typeof err === "object" && "code" in err
+            ? String((err as { code: string }).code)
+            : "";
+        if (code === "MEMORY_FULL") {
+          await markAgentIdle(agent.id, "disk_full");
+        }
+        return null;
+      }
+    }
+    try {
+      return await startHack(accountId, {
+        hackType: "scam",
+        targetId: target.id,
+        targetKind: target.kind,
+        packetId: intel.id,
+        agentId: agent.id,
+        heatScale: AI_AGENT_HEAT_SCALE,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  // steal
+  if (mem.full) {
+    await markAgentIdle(agent.id, "disk_full");
+    return null;
+  }
+  target = await pickWorldTarget(risk);
+  if (!target) {
+    await markAgentIdle(agent.id, "no_targets");
+    return null;
+  }
+  try {
+    return await startHack(accountId, {
+      hackType: "steal_data",
+      targetId: target.id,
+      targetKind: target.kind,
+      agentId: agent.id,
+      heatScale: AI_AGENT_HEAT_SCALE,
+    });
+  } catch (err) {
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code: string }).code)
+        : "";
+    if (code === "MEMORY_FULL") {
+      await markAgentIdle(agent.id, "disk_full");
+    }
+    return null;
+  }
+}
+
+/**
+ * Expire finished runs and keep active agents fed with jobs.
+ * Called from the hack tick after due jobs complete.
+ */
+export async function tickAiAgents(): Promise<{
+  expired: number;
+  dispatched: number;
+}> {
+  const now = new Date();
+  const { rowCount: expired } = await pool.query(
+    `UPDATE ai_agents
+     SET ${clearRunFieldsSql()},
+         stop_reason = 'run_complete'
+     WHERE status = 'active'
+       AND run_ends_at IS NOT NULL
+       AND run_ends_at <= $1`,
+    [now.toISOString()],
+  );
+
+  const { rows: active } = await query<AiAgentRow>(
+    `SELECT * FROM ai_agents WHERE status = 'active' ORDER BY slot_index`,
+  );
+
+  let dispatched = 0;
+  for (const agent of active) {
+    try {
+      const job = await dispatchAgentJob(agent.account_id, agent);
+      if (job) dispatched += 1;
+    } catch {
+      /* keep ticking other agents */
+    }
+  }
+
+  return { expired: expired ?? 0, dispatched };
+}
+
+/** Expose catalog price for smokes / docs. */
+export const AI_AGENTS_UNLOCK_PRICE = AI_AGENTS_PRICE;
+
+/** Sec band edges used by risk picker (for smoke). */
+export function riskBandSecRanges(risk: AiAgentRiskBand): {
+  npc: { minSec: number; maxSec: number }[];
+  company: { minSec: number; maxSec: number }[];
+} {
+  const bands = securityBandsForAiRisk(risk);
+  return {
+    npc: bands.map((b) => NPC_SECURITY_BANDS[b]),
+    company: bands.map((b) => COMPANY_SECURITY_BANDS[b]),
+  };
+}

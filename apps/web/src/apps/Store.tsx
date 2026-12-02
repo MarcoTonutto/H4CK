@@ -62,6 +62,15 @@ const FEATURED: FeaturedSlide[] = [
     artLabel: "SH",
   },
   {
+    id: "aiagents",
+    eyebrow: "MID-GAME",
+    title: "AI Agents",
+    copy: "Hire bots for parallel steal and scam runs. Heat at half strength.",
+    theme: "mint",
+    appId: "aiagents",
+    artLabel: "AI",
+  },
+  {
     id: "bbm",
     eyebrow: "EDITORS' CHOICE",
     title: "BigBlackMarket",

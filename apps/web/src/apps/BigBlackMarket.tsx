@@ -257,7 +257,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
           <section className={styles.panel}>
             <p className={styles.note}>{data.note}</p>
             <p className={styles.meta}>
-              Unlock from Store for {formatMoney(100_000)}. Late-game sink on
+              Unlock from Store for {formatMoney(500_000)}. Late-game sink on
               purpose.
             </p>
           </section>

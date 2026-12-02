@@ -154,6 +154,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "016_gambero_daily",
     resolveSql: () => migrationFile("016_gambero_daily.sql"),
   },
+  {
+    id: "017_ai_agents",
+    resolveSql: () => migrationFile("017_ai_agents.sql"),
+  },
 ];
 
 async function migrate() {

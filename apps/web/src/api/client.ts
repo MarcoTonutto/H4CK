@@ -1,4 +1,7 @@
 import type {
+  ActivateAiAgentRequest,
+  AiAgentView,
+  AiAgentsStatusResponse,
   AuthResponse,
   BankSummaryResponse,
   ChatConversationSummary,
@@ -309,6 +312,50 @@ export function startAiHook(agentId?: string): Promise<{
     method: "POST",
     body: JSON.stringify({ agentId }),
   });
+}
+
+export function fetchAiAgents(): Promise<AiAgentsStatusResponse> {
+  return request<AiAgentsStatusResponse>("/api/ai-agents");
+}
+
+export function buyAiAgent(): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  agent: AiAgentView;
+}> {
+  return request("/api/ai-agents/buy", { method: "POST" });
+}
+
+export function activateAiAgent(
+  body: ActivateAiAgentRequest,
+): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  agent: AiAgentView;
+}> {
+  return request("/api/ai-agents/activate", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function stopAiAgent(
+  agentId: string,
+): Promise<{ ok: boolean; agent: AiAgentView }> {
+  return request("/api/ai-agents/stop", {
+    method: "POST",
+    body: JSON.stringify({ agentId }),
+  });
+}
+
+export function quoteAiAgentRun(
+  durationDays: number,
+): Promise<{ durationDays: number; cost: number }> {
+  return request(
+    `/api/ai-agents/quote?durationDays=${encodeURIComponent(String(durationDays))}`,
+  );
 }
 
 /** @deprecated Prefer buyMarketListing */
