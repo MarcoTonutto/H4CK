@@ -2,18 +2,24 @@ import { useEffect, useState } from "react";
 import type { GlobalClock } from "@h4ck/shared";
 import { fetchClock } from "../api/client";
 
-function formatClock(date: Date): string {
+/**
+ * Format the shared game clock as HH:MM with no timezone label.
+ * Digits come from the server epoch fields (UTC components of the game timeline),
+ * but the UI treats this as pure in-world time — not a real-world zone or DST clock.
+ */
+function formatGameClock(date: Date): string {
   const hh = String(date.getUTCHours()).padStart(2, "0");
   const mm = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${hh}:${mm} UTC`;
+  return `${hh}:${mm}`;
 }
 
 /**
- * Syncs with server clock, then ticks locally using the offset.
- * Display always uses the game clock (UTC), never the device wall clock alone.
+ * Syncs with authoritative `GET /api/clock`, then ticks locally with the offset.
+ * Status-bar display is fictional game time (no "UTC" / zone labels).
+ * Game-day boundaries still use the server midnight (00:00 on the shared timeline).
  */
 export function useGlobalClock() {
-  const [display, setDisplay] = useState<string>("--:-- UTC");
+  const [display, setDisplay] = useState<string>("--:--");
   const [synced, setSynced] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +36,7 @@ export function useGlobalClock() {
         offsetMs = clock.epochMs - Date.now();
         setSynced(true);
         setError(null);
-        setDisplay(formatClock(new Date(Date.now() + offsetMs)));
+        setDisplay(formatGameClock(new Date(Date.now() + offsetMs)));
       } catch (err) {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : "Clock sync failed");
@@ -40,7 +46,7 @@ export function useGlobalClock() {
     void sync();
     refreshId = window.setInterval(() => void sync(), 60_000);
     tickId = window.setInterval(() => {
-      setDisplay(formatClock(new Date(Date.now() + offsetMs)));
+      setDisplay(formatGameClock(new Date(Date.now() + offsetMs)));
     }, 1_000);
 
     return () => {
