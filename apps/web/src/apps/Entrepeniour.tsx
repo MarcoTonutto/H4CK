@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   randomEntrepeniourSpelling,
+  type EconomyLean,
   type EntrepeniourStatusResponse,
   type IndustrySectorId,
   type WorldNationId,
@@ -18,6 +19,22 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+/** Map economy lean (−1…+1) to a spectrum color — no text labels. */
+function leanColor(lean: EconomyLean): string {
+  switch (lean) {
+    case -1:
+      return "#1a5f9c";
+    case -0.5:
+      return "#4a8bb8";
+    case 0:
+      return "#7a8490";
+    case 0.5:
+      return "#c47a3a";
+    case 1:
+      return "#a33d2a";
+  }
+}
+
 export function EntrepeniourApp({ onClose }: Props) {
   const [brand, setBrand] = useState(() => randomEntrepeniourSpelling());
   const [data, setData] = useState<EntrepeniourStatusResponse | null>(null);
@@ -28,7 +45,6 @@ export function EntrepeniourApp({ onClose }: Props) {
   const [name, setName] = useState("");
   const [nationId, setNationId] = useState<WorldNationId | "">("");
   const [sectorId, setSectorId] = useState<IndustrySectorId | "">("");
-  const [sideFilter, setSideFilter] = useState<"all" | "right" | "left">("all");
 
   const reload = useCallback(async () => {
     const status = await fetchEntrepeniour();
@@ -51,12 +67,6 @@ export function EntrepeniourApp({ onClose }: Props) {
       cancelled = true;
     };
   }, [reload]);
-
-  const sectors = useMemo(() => {
-    const list = data?.sectors ?? [];
-    if (sideFilter === "all") return list;
-    return list.filter((s) => s.side === sideFilter);
-  }, [data?.sectors, sideFilter]);
 
   async function onFound() {
     if (busy || !nationId || !sectorId || !name.trim()) return;
@@ -89,6 +99,7 @@ export function EntrepeniourApp({ onClose }: Props) {
   });
 
   const company = data?.company ?? null;
+  const sectors = data?.sectors ?? [];
 
   return (
     <div className={styles.shell} data-app="entrepeniour" role="dialog" aria-modal="true">
@@ -126,12 +137,7 @@ export function EntrepeniourApp({ onClose }: Props) {
               </div>
               <div>
                 <dt>Sector</dt>
-                <dd>
-                  {company.sectorName}{" "}
-                  <span className={styles.side} data-side={company.sectorSide}>
-                    {company.sectorSide}
-                  </span>
-                </dd>
+                <dd>{company.sectorName}</dd>
               </div>
               <div>
                 <dt>Productivity</dt>
@@ -192,36 +198,37 @@ export function EntrepeniourApp({ onClose }: Props) {
               />
             </label>
 
-            <label className={styles.field}>
-              <span>HQ nation</span>
-              <select
-                value={nationId}
-                onChange={(e) =>
-                  setNationId(e.target.value as WorldNationId | "")
-                }
+            <fieldset className={styles.nationField}>
+              <legend>HQ nation</legend>
+              <div
+                className={styles.nationList}
+                role="listbox"
+                aria-label="HQ nation"
               >
-                <option value="">Select nation…</option>
-                {data.nations.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name} · {n.size} · {n.axes.economy}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className={styles.sideRow} role="group" aria-label="Sector side">
-              {(["all", "right", "left"] as const).map((side) => (
-                <button
-                  key={side}
-                  type="button"
-                  className={styles.sideBtn}
-                  data-active={sideFilter === side ? "true" : "false"}
-                  onClick={() => setSideFilter(side)}
-                >
-                  {side === "all" ? "All sectors" : side}
-                </button>
-              ))}
-            </div>
+                {data.nations.map((n) => {
+                  const selected = nationId === n.id;
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={styles.nationOption}
+                      data-active={selected ? "true" : "false"}
+                      onClick={() => setNationId(n.id)}
+                    >
+                      <span
+                        className={styles.leanSwatch}
+                        style={{ background: leanColor(n.economyLean) }}
+                        aria-hidden="true"
+                      />
+                      <span className={styles.nationName}>{n.name}</span>
+                      <span className={styles.nationMeta}>{n.size}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
 
             <label className={styles.field}>
               <span>Industry sector</span>
@@ -234,7 +241,7 @@ export function EntrepeniourApp({ onClose }: Props) {
                 <option value="">Select sector…</option>
                 {sectors.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.side})
+                    {s.name}
                   </option>
                 ))}
               </select>
