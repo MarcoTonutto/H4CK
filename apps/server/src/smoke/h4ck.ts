@@ -9,7 +9,10 @@ import {
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_MIN_TAKE,
   computeScamTake,
+  hackDurationMinutes,
+  hackSuccessChance,
   npcSalePrice,
+  npcTargetSecurity,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -163,6 +166,30 @@ async function main() {
     });
     assert(job.status === "running", "steal job running");
     assert(job.hackType === "steal_data", "type steal");
+
+    const cafeSec = npcTargetSecurity(0.15);
+    const expectedChance = hackSuccessChance(1, cafeSec); // no server → P=1
+    assert(
+      Math.abs(job.successChance - expectedChance) < 0.002,
+      `success uses Power formula (got ${job.successChance}, want ~${expectedChance})`,
+    );
+    const expectedMin = hackDurationMinutes({
+      hackType: "steal_data",
+      secTarget: cafeSec,
+      speed: 1,
+      targetKind: "npc",
+    });
+    const durationMin =
+      (new Date(job.endsAt).getTime() - new Date(job.startedAt).getTime()) /
+      60_000;
+    assert(
+      Math.abs(durationMin - expectedMin) < 0.5,
+      `duration uses Speed formula (~${expectedMin}m, got ${durationMin})`,
+    );
+
+    const statusAxes = await getH4ckStatus(attackerId);
+    assert(statusAxes.stats.power === 1, "H4CK status power 1 without server");
+    assert(statusAxes.levels.memoryLevel === 0, "memory level 0");
 
     const done = await forceCompleteJob(attackerId, "succeeded");
     assert(done.status === "succeeded", "steal succeeded");

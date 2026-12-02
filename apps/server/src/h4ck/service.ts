@@ -13,8 +13,12 @@ import {
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
   approxHackHours,
+  axisStat,
   computeScamTake,
+  hackDurationMinutes,
+  hackSuccessChance,
   npcSalePrice,
+  serverAxesStats,
   type H4ckStatusResponse,
   type HackJobView,
   type HackTarget,
@@ -59,12 +63,17 @@ import {
   markPacketSold,
   packetToView,
 } from "./packets.js";
+import { resolveTargetSecurity } from "./targetSecurity.js";
 
 interface PlayerHackRow {
   money: string;
   memory_cap: number;
   memory_used: number;
   has_server: boolean;
+  memory_level: number;
+  power_level: number;
+  speed_level: number;
+  security_level: number;
   tracking: number;
   tracking_updated_at: Date;
   active_job_id: string | null;
@@ -131,8 +140,10 @@ async function lockPlayer(
   accountId: string,
 ): Promise<PlayerHackRow> {
   const { rows } = await client.query<PlayerHackRow>(
-    `SELECT money::text, memory_cap, memory_used, has_server, tracking,
-            tracking_updated_at, active_job_id, police_lock_until, a.created_at
+    `SELECT money::text, memory_cap, memory_used, has_server,
+            memory_level, power_level, speed_level, security_level,
+            tracking, tracking_updated_at, active_job_id, police_lock_until,
+            a.created_at
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
      WHERE ps.account_id = $1
@@ -164,24 +175,33 @@ async function getRunningJob(
   return rows[0] ?? null;
 }
 
-function hackDurationMs(
-  hasServer: boolean,
-  activeJobId: string | null,
-): number {
-  let hours = approxHackHours(hasServer);
-  if (activeJobId === "software_engineer") {
-    hours *= SOFTWARE_ENGINEER_TIME_FACTOR;
+function hackDurationMs(opts: {
+  hackType: HackType;
+  secTarget: number;
+  speed: number;
+  targetKind: TargetKind;
+  activeJobId: string | null;
+}): number {
+  let minutes = hackDurationMinutes({
+    hackType: opts.hackType,
+    secTarget: opts.secTarget,
+    speed: opts.speed,
+    targetKind: opts.targetKind,
+  });
+  if (opts.activeJobId === "software_engineer") {
+    minutes *= SOFTWARE_ENGINEER_TIME_FACTOR;
   }
-  return Math.max(1_000, Math.round(hours * 3_600_000));
+  return Math.max(1_000, Math.round(minutes * 60_000));
 }
 
 function successChance(
-  difficultyOrSecurity: number,
+  power: number,
+  secTarget: number,
   activeJobId: string | null,
 ): number {
-  let chance = Math.max(0.05, Math.min(0.95, 1 - difficultyOrSecurity));
+  let chance = hackSuccessChance(power, secTarget);
   if (activeJobId === "network_technician") {
-    chance = Math.min(0.98, chance + NETWORK_TECH_SUCCESS_BONUS);
+    chance = Math.min(1, chance + NETWORK_TECH_SUCCESS_BONUS);
   }
   return Math.round(chance * 1000) / 1000;
 }
@@ -202,6 +222,8 @@ async function resolvePlayerTarget(targetId: string): Promise<{
   label: string;
   money: number;
   memoryUsed: number;
+  hasServer: boolean;
+  securityLevel: number;
   security: number;
   createdAt: Date;
 } | null> {
@@ -211,11 +233,12 @@ async function resolvePlayerTarget(targetId: string): Promise<{
     nick: string | null;
     money: string;
     memory_used: number;
-    tracking: number;
+    has_server: boolean;
+    security_level: number;
     created_at: Date;
   }>(
-    `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used, ps.tracking,
-            a.created_at
+    `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used,
+            ps.has_server, ps.security_level, a.created_at
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
      LEFT JOIN userfaces_profiles uf ON uf.account_id = ps.account_id
@@ -230,8 +253,9 @@ async function resolvePlayerTarget(targetId: string): Promise<{
     label: row.nick ?? `player:${row.account_id.slice(0, 8)}`,
     money: Number(row.money),
     memoryUsed: row.memory_used,
-    // Soft proxy until full hardening: tracking/security blend
-    security: Math.min(0.9, 0.15 + row.tracking * 0.5),
+    hasServer: row.has_server,
+    securityLevel: row.security_level,
+    security: axisStat(row.has_server, row.security_level),
     createdAt: row.created_at,
   };
 }
@@ -314,6 +338,7 @@ export async function getH4ckStatus(
     tracking = await applyTrackingDecay(decayClient, accountId, nowMs);
     const { rows } = await decayClient.query<PlayerHackRow>(
       `SELECT ps.money::text, ps.memory_cap, ps.memory_used, ps.has_server,
+              ps.memory_level, ps.power_level, ps.speed_level, ps.security_level,
               ps.tracking, ps.tracking_updated_at, ps.active_job_id,
               ps.police_lock_until, a.created_at
        FROM player_state ps
@@ -346,6 +371,13 @@ export async function getH4ckStatus(
 
   const playDays = playDaysSince(row.created_at, new Date(clock.nowUtc));
   const scamPct = row.has_server ? SCAM_PCT_FIRST_SERVER : SCAM_PCT_NO_SERVER;
+  const levels = {
+    memoryLevel: row.memory_level,
+    powerLevel: row.power_level,
+    speedLevel: row.speed_level,
+    securityLevel: row.security_level,
+  };
+  const stats = serverAxesStats(row.has_server, levels);
 
   return {
     installed: true,
@@ -356,7 +388,13 @@ export async function getH4ckStatus(
       ? policeLockUntil.toISOString()
       : null,
     hasServer: row.has_server,
-    approxEasyHackHours: approxHackHours(row.has_server),
+    levels,
+    stats,
+    approxEasyHackHours: approxHackHours({
+      hasServer: row.has_server,
+      speedLevel: levels.speedLevel,
+      securityLevel: levels.securityLevel,
+    }),
     activeJob: running[0] ? jobToView(running[0]) : null,
     packets: await listPackets(accountId),
     targets: await listTargetsFor(accountId),
@@ -390,7 +428,7 @@ async function assertTargetAttackable(
   targetId: string,
 ): Promise<{
   label: string;
-  difficultyOrSecurity: number;
+  secTarget: number;
   dataStock: number;
   money: number;
   resolvedId: string;
@@ -420,7 +458,7 @@ async function assertTargetAttackable(
     }
     return {
       label: player.label,
-      difficultyOrSecurity: player.security,
+      secTarget: player.security,
       dataStock: Math.max(1, Math.min(10, Math.ceil(player.memoryUsed / 10) || 3)),
       money: player.money,
       resolvedId: player.accountId,
@@ -431,10 +469,13 @@ async function assertTargetAttackable(
   if (!world || world.kind !== targetKind) {
     throw Object.assign(new Error("Target not found"), { statusCode: 404 });
   }
+  const secTarget = await resolveTargetSecurity({
+    targetKind,
+    targetId: world.id,
+  });
   return {
     label: world.label,
-    difficultyOrSecurity:
-      targetKind === "npc" ? world.difficulty : world.security,
+    secTarget,
     dataStock: world.data_stock,
     money: Number(world.money),
     resolvedId: world.id,
@@ -534,12 +575,17 @@ export async function startHack(
       throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
     }
 
-    const durationMs = hackDurationMs(player.has_server, player.active_job_id);
+    const speed = axisStat(player.has_server, player.speed_level);
+    const power = axisStat(player.has_server, player.power_level);
+    const durationMs = hackDurationMs({
+      hackType: opts.hackType,
+      secTarget: target.secTarget,
+      speed,
+      targetKind: opts.targetKind,
+      activeJobId: player.active_job_id,
+    });
     const endsAt = new Date(Date.now() + durationMs);
-    const chance = successChance(
-      target.difficultyOrSecurity,
-      player.active_job_id,
-    );
+    const chance = successChance(power, target.secTarget, player.active_job_id);
 
     const { rows } = await client.query<HackJobRow>(
       `INSERT INTO hack_jobs (

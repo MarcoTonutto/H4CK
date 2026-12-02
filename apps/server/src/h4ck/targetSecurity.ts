@@ -1,0 +1,91 @@
+/**
+ * Resolve absolute target Sec for hack duration + success formulas.
+ * Heat gradient stays on separate level proxies (unchanged).
+ */
+import {
+  companyLevelFromDataStock,
+  companyTargetSecurity,
+  npcTargetSecurity,
+  playerTargetSecurity,
+  stateTargetSecurity,
+  type TargetKind,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { query } from "../db/pool.js";
+import { stateLevelProxy } from "../economy/heatTarget.js";
+
+/**
+ * Alpha state power for Sec = 250×power.
+ * Scales the heat geopolitics proxy down so mid-states are hard but finite.
+ */
+export function statePowerForSecurity(
+  difficulty: number,
+  dataStock: number,
+): number {
+  return Math.max(1, Math.round(stateLevelProxy(difficulty, dataStock) / 20));
+}
+
+export async function resolveTargetSecurity(opts: {
+  targetKind: TargetKind;
+  targetId: string;
+  /** Preloaded player victim fields when known */
+  playerHasServer?: boolean;
+  playerSecurityLevel?: number;
+  client?: PoolClient;
+}): Promise<number> {
+  if (opts.targetKind === "player") {
+    if (
+      opts.playerHasServer != null &&
+      opts.playerSecurityLevel != null
+    ) {
+      return playerTargetSecurity(
+        opts.playerHasServer,
+        opts.playerSecurityLevel,
+      );
+    }
+    const sql = `SELECT has_server, security_level FROM player_state
+                 WHERE account_id::text = $1 LIMIT 1`;
+    const { rows } = opts.client
+      ? await opts.client.query<{
+          has_server: boolean;
+          security_level: number;
+        }>(sql, [opts.targetId])
+      : await query<{ has_server: boolean; security_level: number }>(sql, [
+          opts.targetId,
+        ]);
+    const row = rows[0];
+    return playerTargetSecurity(
+      Boolean(row?.has_server),
+      Number(row?.security_level ?? 0),
+    );
+  }
+
+  const sql = `SELECT kind, difficulty, data_stock FROM world_targets WHERE id = $1`;
+  const { rows } = opts.client
+    ? await opts.client.query<{
+        kind: string;
+        difficulty: number;
+        data_stock: number;
+      }>(sql, [opts.targetId])
+    : await query<{
+        kind: string;
+        difficulty: number;
+        data_stock: number;
+      }>(sql, [opts.targetId]);
+  const world = rows[0];
+  if (!world) return 1;
+
+  if (opts.targetKind === "npc") {
+    return npcTargetSecurity(Number(world.difficulty));
+  }
+  if (opts.targetKind === "company") {
+    const prod = companyLevelFromDataStock(Number(world.data_stock));
+    return companyTargetSecurity(prod);
+  }
+  // state
+  const power = statePowerForSecurity(
+    Number(world.difficulty),
+    Number(world.data_stock),
+  );
+  return stateTargetSecurity(power);
+}

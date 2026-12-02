@@ -55,13 +55,13 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 ## What’s in this slice
 
 1. **Monorepo** workspaces: `apps/web`, `apps/server`, `packages/shared`
-2. **Postgres** schema + migrations `001`–`008` + **Redis** client ready
+2. **Postgres** schema + migrations `001`–`010` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only — no UTC/timezone label
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
 6. **MoneyBank** — balance + ledger movements; **DEV** floor **1_000_000** when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
 7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK, ServerHub); **UserFaces** preinstalled; **BigBlackMarket** paid gate **100000**
-8. **ServerHub** — no server → cap **100**, ~**8h** placeholder; first server **1000** → cap **1000**, times ÷~**3**; **Backup** **10000** snapshot
+8. **ServerHub** — **4 axes**: Memory (cap ×10 / cost ×11; first server **1000** → cap **1000**), Power / Speed / Security (base **10** ×**1.2**/level, cost **2000** ×**2.3**). No server → stats **1**, cap **100**. **Backup** **10000**
 9. **Memory full** blocks Steal data / new Backup / buy data / Start AI
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
 11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets · newbie shield (&lt;50 data / 30 play days) · no Disinformation
@@ -103,7 +103,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 ### Design choices (simple defaults)
 
-- Hack duration uses ServerHub constants (~8h / ÷~3 with first server); SE job ×0.97; Network Tech +2% success.
+- Hack duration: `max(floor, 120×Sec/V)` (Scam ×2.5 on raw); floors player/NPC **15m**, company/state **120m**. Success: `1/(1+(Sec/(2.3×P))^1.3)` + Network Tech **+2%**; SE job ×**0.97** on time.
 - Scam %: 5% no server / 10% first server; floor **500** (or entire balance if &lt;500).
 - Steal qty = world `data_stock` (NPC) or a small derived amount (player); never reduces victim stock.
 - `usable_for_scam_sale` ready for future crawler **change**; Gambero fills `gamberoMissionTargetId` during the onboarding mission step.
@@ -129,7 +129,8 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/store` | Catalog + install state + money/memory |
 | `POST` | `/api/store/install` | `{ appId }` — free core or BigBlackMarket 100000 |
 | `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |
-| `POST` | `/api/serverhub/buy-server` | First server 1000 |
+| `POST` | `/api/serverhub/buy-server` | Memory L0→1 (first server 1000) |
+| `POST` | `/api/serverhub/upgrade` | `{ axis: memory\|power\|speed\|security }` |
 | `POST` | `/api/serverhub/backup` | Snapshot 10000; blocked if memory full |
 | `GET` | `/api/memory` | Cap / used / full + blocked actions |
 | `GET` | `/api/h4ck` | Status: packets, targets, active job, memory |

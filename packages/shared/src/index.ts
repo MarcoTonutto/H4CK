@@ -158,18 +158,58 @@ export const STORE_CATALOG_LIST: StoreListing[] = STORE_CATALOG_IDS.map(
   (id) => STORE_CATALOG[id],
 );
 
-/** ServerHub economy constants (MVP — no upgrades past the first server) */
+/** ServerHub economy — four axes (Memory / Power / Speed / Security) */
 export const MEMORY_CAP_NO_SERVER = 100;
 export const MEMORY_CAP_FIRST_SERVER = 1000;
+export const MEMORY_CAP_PER_LEVEL = 10;
+export const MEMORY_COST_MULT = 11;
 export const FIRST_SERVER_COST = 1000;
 export const BACKUP_COST = 10_000;
-/** Easy-hack duration placeholder without a server (~8 hours) */
+
+/** Power / Speed / Security with a server: base × growth^level */
+export const SERVER_AXIS_BASE = 10;
+export const SERVER_AXIS_GROWTH = 1.2;
+/** First P/V/S upgrade cost, then × mult each level */
+export const AXIS_UPGRADE_BASE_COST = 2000;
+export const AXIS_UPGRADE_COST_MULT = 2.3;
+/** Without a server, all combat axes are 1 */
+export const NO_SERVER_AXIS_STAT = 1;
+
+/** Steal duration: minutes = max(floor, 120 × Sec / V) */
+export const HACK_TIME_SEC_PER_SPEED = 120;
+export const HACK_TIME_FLOOR_PLAYER_MIN = 15;
+export const HACK_TIME_FLOOR_HARD_MIN = 120;
+/** Scam duration multiplier on raw steal minutes (before floor) */
+export const SCAM_TIME_MULT = 2.5;
+
+/** Success: p = 1 / (1 + (Sec / (k × P))^exp) */
+export const HACK_SUCCESS_SEC_DIVISOR = 2.3;
+export const HACK_SUCCESS_EXPONENT = 1.3;
+
+/** @deprecated Legacy 8h / ÷3 placeholders — prefer {@link stealMinutes} */
 export const HACK_TIME_NO_SERVER_HOURS = 8;
-/** Time divisor after first server (≈ ÷3) */
+/** @deprecated */
 export const HACK_TIME_SERVER_DIVISOR = 3;
+/** @deprecated */
 export const HACK_TIME_WITH_SERVER_HOURS =
   Math.round((HACK_TIME_NO_SERVER_HOURS / HACK_TIME_SERVER_DIVISOR) * 100) /
   100;
+
+export type ServerAxisId = "memory" | "power" | "speed" | "security";
+
+export interface ServerAxesLevels {
+  memoryLevel: number;
+  powerLevel: number;
+  speedLevel: number;
+  securityLevel: number;
+}
+
+export interface ServerAxesStats {
+  power: number;
+  speed: number;
+  security: number;
+  memoryCap: number;
+}
 
 /** Accountant job: −3% on in-game purchases */
 export const ACCOUNTANT_PURCHASE_DISCOUNT = 0.03;
@@ -186,8 +226,165 @@ export function isMemoryFull(used: number, cap: number): boolean {
   return used >= cap;
 }
 
-export function approxHackHours(hasServer: boolean): number {
-  return hasServer ? HACK_TIME_WITH_SERVER_HOURS : HACK_TIME_NO_SERVER_HOURS;
+/**
+ * Memory cap from level: 0 → 100; 1 → 1000; each further level ×10.
+ */
+export function memoryCapForLevel(memoryLevel: number): number {
+  const level = Math.max(0, Math.floor(memoryLevel));
+  if (level <= 0) return MEMORY_CAP_NO_SERVER;
+  return Math.floor(
+    MEMORY_CAP_FIRST_SERVER * Math.pow(MEMORY_CAP_PER_LEVEL, level - 1),
+  );
+}
+
+/**
+ * Cost to raise memory from `currentLevel` → currentLevel+1.
+ * Level 0→1 = first server (1000); then ×11 each step.
+ */
+export function memoryUpgradeCost(currentLevel: number): number {
+  const level = Math.max(0, Math.floor(currentLevel));
+  return Math.floor(FIRST_SERVER_COST * Math.pow(MEMORY_COST_MULT, level));
+}
+
+/**
+ * Cost to raise Power/Speed/Security from `currentLevel` → +1.
+ * First upgrade 2000, then ×2.3.
+ */
+export function axisUpgradeCost(currentLevel: number): number {
+  const level = Math.max(0, Math.floor(currentLevel));
+  return Math.floor(
+    AXIS_UPGRADE_BASE_COST * Math.pow(AXIS_UPGRADE_COST_MULT, level),
+  );
+}
+
+/**
+ * Effective Power / Speed / Security.
+ * No server → 1; with server → 10 × 1.2^level.
+ */
+export function axisStat(hasServer: boolean, level: number): number {
+  if (!hasServer) return NO_SERVER_AXIS_STAT;
+  const lvl = Math.max(0, Math.floor(level));
+  return SERVER_AXIS_BASE * Math.pow(SERVER_AXIS_GROWTH, lvl);
+}
+
+export function serverAxesStats(
+  hasServer: boolean,
+  levels: ServerAxesLevels,
+): ServerAxesStats {
+  return {
+    power: axisStat(hasServer, levels.powerLevel),
+    speed: axisStat(hasServer, levels.speedLevel),
+    security: axisStat(hasServer, levels.securityLevel),
+    memoryCap: memoryCapForLevel(hasServer ? Math.max(1, levels.memoryLevel) : 0),
+  };
+}
+
+/** Player target Sec: 1 without server, else axial security (10×1.2^lvl). */
+export function playerTargetSecurity(
+  hasServer: boolean,
+  securityLevel: number,
+): number {
+  return axisStat(hasServer, securityLevel);
+}
+
+/** Company Sec = 100 + employee production (alpha: data_stock proxy). */
+export function companyTargetSecurity(employeeProd: number): number {
+  return 100 + Math.max(0, employeeProd);
+}
+
+/** State Sec = 250 × state power (alpha: geopolitics proxy). */
+export function stateTargetSecurity(statePower: number): number {
+  return 250 * Math.max(1, statePower);
+}
+
+/**
+ * Soft NPC Sec from legacy 0–1 difficulty (alpha seeds).
+ * Cafe ~3, mid ~5–6 — doable without a server, unlike companies.
+ */
+export function npcTargetSecurity(difficulty: number): number {
+  const d = Math.min(1, Math.max(0, difficulty));
+  return Math.max(1, Math.round(d * 20));
+}
+
+export function hackTimeFloorMinutes(targetKind: TargetKind): number {
+  if (targetKind === "company" || targetKind === "state") {
+    return HACK_TIME_FLOOR_HARD_MIN;
+  }
+  return HACK_TIME_FLOOR_PLAYER_MIN;
+}
+
+/**
+ * Raw steal minutes before floor: 120 × Sec / V.
+ */
+export function stealRawMinutes(secTarget: number, speed: number): number {
+  const v = Math.max(NO_SERVER_AXIS_STAT, speed);
+  const sec = Math.max(0, secTarget);
+  return (HACK_TIME_SEC_PER_SPEED * sec) / v;
+}
+
+/**
+ * Steal duration in minutes: max(floor, 120×Sec/V).
+ */
+export function stealMinutes(
+  secTarget: number,
+  speed: number,
+  floorMinutes: number,
+): number {
+  return Math.max(floorMinutes, stealRawMinutes(secTarget, speed));
+}
+
+/**
+ * Scam duration: max(floor, steal_raw × 2.5).
+ */
+export function scamMinutes(
+  secTarget: number,
+  speed: number,
+  floorMinutes: number,
+): number {
+  return Math.max(
+    floorMinutes,
+    stealRawMinutes(secTarget, speed) * SCAM_TIME_MULT,
+  );
+}
+
+export function hackDurationMinutes(opts: {
+  hackType: HackType;
+  secTarget: number;
+  speed: number;
+  targetKind: TargetKind;
+}): number {
+  const floor = hackTimeFloorMinutes(opts.targetKind);
+  if (opts.hackType === "scam") {
+    return scamMinutes(opts.secTarget, opts.speed, floor);
+  }
+  return stealMinutes(opts.secTarget, opts.speed, floor);
+}
+
+/**
+ * Base success chance from Power vs target Sec (no job perk).
+ * Peer (Sec≈P) ≈ 74–80%; asymptotes 0 / 1.
+ */
+export function hackSuccessChance(power: number, secTarget: number): number {
+  const p = Math.max(NO_SERVER_AXIS_STAT, power);
+  const sec = Math.max(0, secTarget);
+  const ratio = sec / (HACK_SUCCESS_SEC_DIVISOR * p);
+  const chance = 1 / (1 + Math.pow(ratio, HACK_SUCCESS_EXPONENT));
+  return Math.min(1, Math.max(0, chance));
+}
+
+/**
+ * Approx easy Steal hours vs a soft peer Sec (= own security).
+ * Replaces the old fixed 8h / ÷3 placeholders for UI.
+ */
+export function approxHackHours(opts: {
+  hasServer: boolean;
+  speedLevel?: number;
+  securityLevel?: number;
+}): number {
+  const speed = axisStat(opts.hasServer, opts.speedLevel ?? 0);
+  const sec = playerTargetSecurity(opts.hasServer, opts.securityLevel ?? 0);
+  const minutes = stealMinutes(sec, speed, HACK_TIME_FLOOR_PLAYER_MIN);
+  return Math.round((minutes / 60) * 100) / 100;
 }
 
 /** WorkWorkWork job catalog (alpha numbers — playtest later) */
@@ -262,6 +459,7 @@ export type LedgerKind =
   | "salary_partial"
   | "store_install"
   | "server_purchase"
+  | "server_upgrade"
   | "backup"
   | "scam_loot"
   | "scam_loss"
@@ -388,15 +586,32 @@ export interface InstallAppRequest {
   appId: StoreCatalogId;
 }
 
+export interface ServerAxisTrackView {
+  id: ServerAxisId;
+  label: string;
+  level: number;
+  /** Effective stat (cap for memory; P/V/S value for combat axes) */
+  value: number;
+  /** Next upgrade list price (null when first server not bought and axis ≠ memory) */
+  nextCost: number | null;
+  nextCostNow: number | null;
+  /** Short EN blurb */
+  blurb: string;
+}
+
 export interface ServerHubStatusResponse {
   hasServer: boolean;
   money: number;
   memory: MemoryStatus;
+  levels: ServerAxesLevels;
+  stats: ServerAxesStats;
+  axes: ServerAxisTrackView[];
   firstServerCost: number;
   firstServerCostNow: number;
   backupCost: number;
   backupCostNow: number;
   accountantDiscount: boolean;
+  /** Approx Steal hours vs peer Sec (= own security) */
   approxEasyHackHours: number;
   lastBackupAt: string | null;
   backupCount: number;
@@ -542,6 +757,9 @@ export interface H4ckStatusResponse {
   /** ISO lock end when police raid is active */
   policeLockUntil: string | null;
   hasServer: boolean;
+  levels: ServerAxesLevels;
+  stats: ServerAxesStats;
+  /** Approx Steal hours vs peer Sec (= own security) */
   approxEasyHackHours: number;
   activeJob: HackJobView | null;
   packets: DataPacketView[];

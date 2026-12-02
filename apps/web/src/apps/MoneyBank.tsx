@@ -23,6 +23,7 @@ function kindLabel(kind: string): string {
   if (kind === "salary_partial") return "Absence salary";
   if (kind === "store_install") return "Store install";
   if (kind === "server_purchase") return "Server";
+  if (kind === "server_upgrade") return "Server upgrade";
   if (kind === "backup") return "Backup";
   if (kind === "scam_loot") return "Scam loot";
   if (kind === "scam_loss") return "Scam loss";

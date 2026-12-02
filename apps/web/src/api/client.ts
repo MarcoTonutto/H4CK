@@ -158,8 +158,26 @@ export function buyServer(): Promise<{
   paid: number;
   balanceAfter: number;
   memoryCap: number;
+  axis: string;
+  levelAfter: number;
 }> {
   return request("/api/serverhub/buy-server", { method: "POST" });
+}
+
+export function upgradeServerAxis(
+  axis: "memory" | "power" | "speed" | "security",
+): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  memoryCap: number;
+  axis: string;
+  levelAfter: number;
+}> {
+  return request("/api/serverhub/upgrade", {
+    method: "POST",
+    body: JSON.stringify({ axis }),
+  });
 }
 
 export function createBackup(): Promise<{
