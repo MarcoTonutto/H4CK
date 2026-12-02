@@ -1,0 +1,556 @@
+/**
+ * Seed geopolitics — 23 states from docs/stati-mondo.md (exact names).
+ * Nation sector affinity is derived from economy lean + preferred industries.
+ */
+
+import {
+  INDUSTRY_SECTORS,
+  type IndustrySectorId,
+  isIndustrySectorId,
+} from "./sectors.js";
+
+export const WORLD_NATION_IDS = [
+  "golia",
+  "braka",
+  "domo",
+  "goro",
+  "tuscaria",
+  "homiria_nord",
+  "homiria_sud",
+  "amaran",
+  "lowe",
+  "soveriti",
+  "malla",
+  "parateni",
+  "berendir",
+  "samassa",
+  "unidas",
+  "domoria",
+  "boloenta",
+  "weren",
+  "jota",
+  "zaniry",
+  "amyriad",
+  "lasty",
+  "porran",
+] as const;
+
+export type WorldNationId = (typeof WORLD_NATION_IDS)[number];
+
+export type NationSize = "small" | "medium" | "large";
+export type HackDifficulty = "easy" | "medium" | "hard";
+
+/**
+ * Economy lean on −1…+1 (left → right).
+ * Derived from stati-mondo inclinazione economia — no invented poles.
+ */
+export type EconomyLean = -1 | -0.5 | 0 | 0.5 | 1;
+
+export interface WorldNation {
+  id: WorldNationId;
+  /** Exact seed name from stati-mondo.md */
+  name: string;
+  size: NationSize;
+  hackDifficulty: HackDifficulty;
+  /** −1 left … +1 right */
+  economyLean: EconomyLean;
+  /** Short EN labels for GlobalNews23 */
+  axes: {
+    economy: string;
+    power: string;
+    foreign: string;
+  };
+  bloc: string;
+  /** Preferred industry sectors from seed industries */
+  preferredSectors: IndustrySectorId[];
+  /** Ally / friend nation ids (undirected seed graph, listed both ways where needed) */
+  friends: WorldNationId[];
+  rivals: WorldNationId[];
+}
+
+export const WORLD_NATIONS: Record<WorldNationId, WorldNation> = {
+  golia: {
+    id: "golia",
+    name: "Golia",
+    size: "large",
+    hackDifficulty: "hard",
+    economyLean: 1,
+    axes: {
+      economy: "right",
+      power: "authoritarian",
+      foreign: "isolationist",
+    },
+    bloc: "Asse Goro–Tuscaria",
+    preferredSectors: ["fossil_energy", "defense", "mining", "automotive"],
+    friends: ["goro", "tuscaria", "braka", "weren", "homiria_nord"],
+    rivals: ["domoria", "berendir"],
+  },
+  braka: {
+    id: "braka",
+    name: "Braka",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: 1,
+    axes: {
+      economy: "right",
+      power: "authoritarian",
+      foreign: "isolationist",
+    },
+    bloc: "Asse Goro–Tuscaria",
+    preferredSectors: ["defense", "mining", "automotive"],
+    friends: ["golia", "homiria_nord", "porran", "tuscaria"],
+    rivals: ["homiria_sud"],
+  },
+  domo: {
+    id: "domo",
+    name: "Domo",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: -1,
+    axes: {
+      economy: "left",
+      power: "liberal",
+      foreign: "isolationist",
+    },
+    bloc: "Cerchio Parateno",
+    preferredSectors: ["software", "telecom", "recycling", "media"],
+    friends: ["parateni", "malla", "amaran", "lasty"],
+    rivals: [],
+  },
+  goro: {
+    id: "goro",
+    name: "Unione degli stati del Goro",
+    size: "large",
+    hackDifficulty: "hard",
+    economyLean: 1,
+    axes: {
+      economy: "right",
+      power: "authoritarian",
+      foreign: "internationalist",
+    },
+    bloc: "Asse Goro–Tuscaria",
+    preferredSectors: ["fossil_energy", "defense", "mining", "automotive"],
+    friends: ["tuscaria", "golia", "homiria_nord", "weren", "braka"],
+    rivals: ["berendir"],
+  },
+  tuscaria: {
+    id: "tuscaria",
+    name: "Alleanza del Tuscaria",
+    size: "large",
+    hackDifficulty: "hard",
+    economyLean: 1,
+    axes: {
+      economy: "right",
+      power: "semi-authoritarian",
+      foreign: "internationalist",
+    },
+    bloc: "Asse Goro–Tuscaria",
+    preferredSectors: ["mining", "defense", "automotive", "fossil_energy"],
+    friends: ["goro", "golia", "braka", "porran"],
+    rivals: ["samassa", "unidas"],
+  },
+  homiria_nord: {
+    id: "homiria_nord",
+    name: "Homiria del nord",
+    size: "large",
+    hackDifficulty: "hard",
+    economyLean: 1,
+    axes: {
+      economy: "right",
+      power: "authoritarian",
+      foreign: "isolationist",
+    },
+    bloc: "Asse Goro–Tuscaria",
+    preferredSectors: ["mining", "fossil_energy", "defense", "automotive"],
+    friends: ["goro", "golia", "braka", "zaniry"],
+    rivals: ["homiria_sud", "berendir"],
+  },
+  homiria_sud: {
+    id: "homiria_sud",
+    name: "Homiria del sud",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: -0.5,
+    axes: {
+      economy: "center-left",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Patto di Berendir (orbit)",
+    preferredSectors: [
+      "logistics",
+      "media",
+      "consumer_electronics",
+      "food_processing",
+    ],
+    friends: ["berendir", "lowe", "amaran", "amyriad"],
+    rivals: ["homiria_nord", "braka"],
+  },
+  amaran: {
+    id: "amaran",
+    name: "Amaran",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: -1,
+    axes: {
+      economy: "left",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Cerchio Parateno",
+    preferredSectors: [
+      "pharma_generics",
+      "renewable_energy",
+      "media",
+      "software",
+    ],
+    friends: ["parateni", "domo", "homiria_sud", "amyriad", "lowe"],
+    rivals: ["golia", "homiria_nord"],
+  },
+  lowe: {
+    id: "lowe",
+    name: "Lowe",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: -0.5,
+    axes: {
+      economy: "center-left",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Patto di Berendir (orbit)",
+    preferredSectors: [
+      "renewable_energy",
+      "pharma_generics",
+      "software",
+      "banking",
+    ],
+    friends: ["amyriad", "unidas", "homiria_sud", "berendir", "amaran"],
+    rivals: ["weren", "goro"],
+  },
+  soveriti: {
+    id: "soveriti",
+    name: "Soveriti",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: 0.5,
+    axes: {
+      economy: "center-right",
+      power: "soft-authoritarian",
+      foreign: "isolationist",
+    },
+    bloc: "Non-aligned",
+    preferredSectors: ["agribusiness", "food_processing", "media", "tobacco"],
+    friends: ["malla"],
+    rivals: [],
+  },
+  malla: {
+    id: "malla",
+    name: "Regno del Malla",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: 0,
+    axes: {
+      economy: "center",
+      power: "semi-liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Cerchio Parateno",
+    preferredSectors: [
+      "real_estate",
+      "media",
+      "insurance",
+      "private_healthcare",
+    ],
+    friends: ["parateni", "domo", "soveriti", "jota", "unidas"],
+    rivals: [],
+  },
+  parateni: {
+    id: "parateni",
+    name: "Unione dei regni Parateni",
+    size: "large",
+    hackDifficulty: "hard",
+    economyLean: -0.5,
+    axes: {
+      economy: "center-left",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Cerchio Parateno",
+    preferredSectors: [
+      "agribusiness",
+      "renewable_energy",
+      "food_processing",
+      "logistics",
+    ],
+    friends: ["malla", "domo", "amaran", "lasty"],
+    rivals: ["domoria"],
+  },
+  berendir: {
+    id: "berendir",
+    name: "Stati uniti del Berendir",
+    size: "large",
+    hackDifficulty: "hard",
+    economyLean: 0.5,
+    axes: {
+      economy: "center-right",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Patto di Berendir",
+    preferredSectors: ["software", "banking", "media", "telecom"],
+    friends: ["unidas", "samassa", "lowe", "amyriad", "homiria_sud"],
+    rivals: ["goro", "tuscaria"],
+  },
+  samassa: {
+    id: "samassa",
+    name: "Samassa",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: 0,
+    axes: {
+      economy: "center",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Patto di Berendir",
+    preferredSectors: ["logistics", "insurance", "banking", "telecom"],
+    friends: ["berendir", "unidas", "boloenta"],
+    rivals: ["weren"],
+  },
+  unidas: {
+    id: "unidas",
+    name: "Unidas",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: 0,
+    axes: {
+      economy: "center",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Patto di Berendir",
+    preferredSectors: [
+      "real_estate",
+      "media",
+      "banking",
+      "private_healthcare",
+    ],
+    friends: ["berendir", "samassa", "lowe", "homiria_sud"],
+    rivals: ["boloenta", "golia"],
+  },
+  domoria: {
+    id: "domoria",
+    name: "Domoria",
+    size: "large",
+    hackDifficulty: "hard",
+    economyLean: 0,
+    axes: {
+      economy: "center",
+      power: "mixed",
+      foreign: "non-aligned",
+    },
+    bloc: "Non-aligned",
+    preferredSectors: [
+      "mining",
+      "fossil_energy",
+      "renewable_energy",
+      "automotive",
+    ],
+    friends: ["boloenta"],
+    rivals: ["golia", "parateni"],
+  },
+  boloenta: {
+    id: "boloenta",
+    name: "Boloenta",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: 0,
+    axes: {
+      economy: "center",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Swing (Patto ↔ Cerchio)",
+    preferredSectors: ["banking", "logistics", "insurance", "telecom"],
+    friends: ["samassa", "domoria"],
+    rivals: ["unidas"],
+  },
+  weren: {
+    id: "weren",
+    name: "Weren",
+    size: "medium",
+    hackDifficulty: "medium",
+    economyLean: 0.5,
+    axes: {
+      economy: "center-right",
+      power: "soft-authoritarian",
+      foreign: "internationalist",
+    },
+    bloc: "Asse Goro–Tuscaria",
+    preferredSectors: ["fossil_energy", "mining", "insurance", "automotive"],
+    friends: ["goro", "golia", "boloenta", "homiria_nord"],
+    rivals: ["samassa", "lowe"],
+  },
+  jota: {
+    id: "jota",
+    name: "Jota",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: 0,
+    axes: {
+      economy: "center",
+      power: "liberal",
+      foreign: "isolationist",
+    },
+    bloc: "Non-aligned",
+    preferredSectors: [
+      "food_processing",
+      "logistics",
+      "media",
+      "recycling",
+    ],
+    friends: ["malla"],
+    rivals: [],
+  },
+  zaniry: {
+    id: "zaniry",
+    name: "Zaniry",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: -1,
+    axes: {
+      economy: "left",
+      power: "authoritarian",
+      foreign: "isolationist",
+    },
+    bloc: "Non-aligned",
+    preferredSectors: ["mining", "media", "recycling", "food_processing"],
+    friends: ["homiria_nord"],
+    rivals: ["berendir", "unidas"],
+  },
+  amyriad: {
+    id: "amyriad",
+    name: "Amyriad",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: -1,
+    axes: {
+      economy: "left",
+      power: "liberal",
+      foreign: "internationalist",
+    },
+    bloc: "Patto di Berendir (orbit)",
+    preferredSectors: [
+      "media",
+      "software",
+      "adult_entertainment",
+      "telecom",
+    ],
+    friends: ["lowe", "amaran", "berendir", "homiria_sud"],
+    rivals: ["homiria_nord", "golia"],
+  },
+  lasty: {
+    id: "lasty",
+    name: "Lasty",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: -0.5,
+    axes: {
+      economy: "center-left",
+      power: "liberal",
+      foreign: "isolationist",
+    },
+    bloc: "Cerchio Parateno",
+    preferredSectors: [
+      "food_processing",
+      "agribusiness",
+      "recycling",
+      "media",
+    ],
+    friends: ["parateni", "domo"],
+    rivals: [],
+  },
+  porran: {
+    id: "porran",
+    name: "Porran",
+    size: "small",
+    hackDifficulty: "easy",
+    economyLean: 1,
+    axes: {
+      economy: "right",
+      power: "authoritarian",
+      foreign: "isolationist",
+    },
+    bloc: "Asse Goro–Tuscaria",
+    preferredSectors: ["mining", "defense", "tobacco", "automotive"],
+    friends: ["tuscaria", "braka"],
+    rivals: ["homiria_sud", "amaran"],
+  },
+};
+
+export const WORLD_NATION_LIST: WorldNation[] = WORLD_NATION_IDS.map(
+  (id) => WORLD_NATIONS[id],
+);
+
+export function isWorldNationId(value: string): value is WorldNationId {
+  return (WORLD_NATION_IDS as readonly string[]).includes(value);
+}
+
+/**
+ * Sector preference 0–1 from economy lean + preferred industries.
+ * Right sectors score higher on right-leaning nations (and vice versa).
+ */
+export function nationSectorAffinity(
+  nationId: WorldNationId,
+  sectorId: IndustrySectorId,
+): number {
+  const nation = WORLD_NATIONS[nationId];
+  const sector = INDUSTRY_SECTORS[sectorId];
+  const polarity = sector.side === "right" ? 1 : -1;
+  let score = 0.5 + 0.28 * nation.economyLean * polarity;
+  if (nation.preferredSectors.includes(sectorId)) {
+    score += 0.22;
+  }
+  return Math.min(1, Math.max(0.12, Math.round(score * 1000) / 1000));
+}
+
+/** HQ founding multiplier (alpha lock). */
+export const HQ_NATION_MULT = 1.5;
+
+/**
+ * nationMod = affinity × (HQ ? 1.5 : 1).
+ * Alpha single-nation companies always use the HQ branch.
+ */
+export function nationModForSector(
+  nationId: WorldNationId,
+  sectorId: IndustrySectorId,
+  isHqNation: boolean,
+): number {
+  const affinity = nationSectorAffinity(nationId, sectorId);
+  return affinity * (isHqNation ? HQ_NATION_MULT : 1);
+}
+
+export function topSectorsForNation(
+  nationId: WorldNationId,
+  limit = 5,
+): Array<{ sectorId: IndustrySectorId; name: string; affinity: number }> {
+  const ranked = Object.keys(INDUSTRY_SECTORS)
+    .map((id) => {
+      const sectorId = id as IndustrySectorId;
+      return {
+        sectorId,
+        name: INDUSTRY_SECTORS[sectorId].name,
+        affinity: nationSectorAffinity(nationId, sectorId),
+      };
+    })
+    .sort((a, b) => b.affinity - a.affinity || a.name.localeCompare(b.name));
+  return ranked.slice(0, Math.max(1, limit));
+}
+
+export function assertSectorId(value: string): IndustrySectorId {
+  if (!isIndustrySectorId(value)) {
+    throw new Error(`Unknown sector: ${value}`);
+  }
+  return value;
+}

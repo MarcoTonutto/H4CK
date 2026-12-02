@@ -10,6 +10,7 @@ import { getGlobalClock } from "../clock.js";
 import { notifySalary } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
+import { tickEmployeeProductivityOnLogin } from "./entrepeniour.js";
 
 interface PendingSalaryNotice {
   accountId: string;
@@ -248,6 +249,11 @@ export async function markAttendanceAndPay(
     client.release();
   }
   await flushSalaryNotices(notices);
+  try {
+    await tickEmployeeProductivityOnLogin(accountId, now);
+  } catch {
+    /* company tables may be absent before migration 012 */
+  }
 }
 
 /**

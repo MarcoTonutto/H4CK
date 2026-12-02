@@ -6,9 +6,9 @@ Do **not** invent gameplay for Casyno / Amarket / Lover here.
 | File | Display name | Notes |
 | --- | --- | --- |
 | `borsa.png` | Borsa | Future |
-| `entrepeniour.png` | Entrepeniour | Intentional spelling |
+| `entrepeniour.png` | Entrepeniour | Shipped to `/icons/apps/` (intentional spelling) |
 | `ai-agents.png` | AI Agents | Future (crawler) |
-| `globalnews24.png` | GlobalNews24 | Future |
+| `globalnews24.png` | GlobalNews23 | Source asset; shipped as `globalnews23.png` |
 | `note.png` | Note | Future |
 | `email.png` | Email | Future |
 | `casyno.png` | Casyno | Intentional spelling; no app yet |

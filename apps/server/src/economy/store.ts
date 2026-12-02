@@ -37,6 +37,8 @@ const HOME_ORDER: OsAppId[] = [
   "h4ck",
   "serverhub",
   "bigblackmarket",
+  "entrepeniour",
+  "globalnews23",
 ];
 
 export async function listInstalledAppIds(

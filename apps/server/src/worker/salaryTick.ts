@@ -1,3 +1,4 @@
+import { runMidnightEmployeeProductivity } from "../economy/entrepeniour.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 
 const TICK_MS = 60_000;
@@ -19,6 +20,15 @@ export function startSalaryTick(log: {
       })
       .catch((err) => {
         log.error({ err }, "Salary midnight settlement failed");
+      });
+    void runMidnightEmployeeProductivity()
+      .then((result) => {
+        if (result.settledDay) {
+          log.info(result, "Employee productivity midnight settlement ran");
+        }
+      })
+      .catch((err) => {
+        log.error({ err }, "Employee productivity midnight settlement failed");
       });
   };
 

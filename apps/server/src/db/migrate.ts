@@ -41,6 +41,7 @@ function migrationFile(name: string): string {
  * 009 adds tracking_updated_at for police heat decay.
  * 010 adds ServerHub four-axis levels (memory/power/speed/security).
  * 011 adds world_targets.sec_rating + pyramid NPC/company seeds.
+ * 012 adds player_companies + company_employees (Entrepeniour).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -128,6 +129,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "011_security_bands",
     resolveSql: () => migrationFile("011_security_bands.sql"),
+  },
+  {
+    id: "012_entrepeniour_globalnews23",
+    resolveSql: () => migrationFile("012_entrepeniour_globalnews23.sql"),
   },
 ];
 

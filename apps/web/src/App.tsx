@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AuthUserPublic, OsAppId, OsNotification } from "@h4ck/shared";
+import {
+  randomEntrepeniourSpelling,
+  type AuthUserPublic,
+  type OsAppId,
+  type OsNotification,
+} from "@h4ck/shared";
 import { fetchMe, fetchStore, logout } from "./api/client";
 import { useGlobalClock } from "./hooks/useGlobalClock";
 import { useOsNotifications } from "./hooks/useOsNotifications";
@@ -21,6 +26,8 @@ import { ServerHubApp } from "./apps/ServerHub";
 import { BigBlackMarketApp } from "./apps/BigBlackMarket";
 import { UserFacesApp } from "./apps/UserFaces";
 import { H4CKApp } from "./apps/H4CK";
+import { EntrepeniourApp } from "./apps/Entrepeniour";
+import { GlobalNews23App } from "./apps/GlobalNews23";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: OsAppId[] = ["store", "userfaces"];
@@ -32,10 +39,18 @@ export function App() {
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [openApp, setOpenApp] = useState<OsAppId | null>(null);
   const [homeApps, setHomeApps] = useState<OsAppId[]>(DEFAULT_HOME);
+  const [entreHomeName, setEntreHomeName] = useState(() =>
+    randomEntrepeniourSpelling(),
+  );
   const [ufDeepLink, setUfDeepLink] = useState<{
     conversationId?: string;
     peerNick?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (openApp !== null) return;
+    setEntreHomeName((prev) => randomEntrepeniourSpelling(prev));
+  }, [openApp]);
 
   const notifications = useOsNotifications(Boolean(user));
   const osStatus = useOsStatus(Boolean(user));
@@ -186,6 +201,12 @@ export function App() {
     if (openApp === "h4ck") {
       return <H4CKApp onClose={() => setOpenApp(null)} />;
     }
+    if (openApp === "entrepeniour") {
+      return <EntrepeniourApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "globalnews23") {
+      return <GlobalNews23App onClose={() => setOpenApp(null)} />;
+    }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }
 
@@ -250,6 +271,7 @@ export function App() {
               <HomeGrid
                 appIds={homeApps}
                 policeLocked={osStatus.policeLocked}
+                nameOverrides={{ entrepeniour: entreHomeName }}
                 onOpenApp={(id) => {
                   if (osStatus.policeLocked && id !== "userfaces") return;
                   setUfDeepLink(null);

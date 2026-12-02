@@ -70,6 +70,24 @@ const FEATURED: FeaturedSlide[] = [
     appId: "bigblackmarket",
     artLabel: "BM",
   },
+  {
+    id: "entre",
+    eyebrow: "NEW",
+    title: "Entrepeniour",
+    copy: "Found a company — nation HQ, industry sector, productivity loop.",
+    theme: "ember",
+    appId: "entrepeniour",
+    artLabel: "EP",
+  },
+  {
+    id: "news",
+    eyebrow: "WORLD DESK",
+    title: "GlobalNews23",
+    copy: "Read-only geopolitics. Nations, affinities, friends — no map yet.",
+    theme: "violet",
+    appId: "globalnews23",
+    artLabel: "GN",
+  },
 ];
 
 function formatMoney(value: number): string {
