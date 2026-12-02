@@ -60,8 +60,8 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only — no UTC/timezone label
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
 6. **MoneyBank** — balance + ledger movements; **DEV** floor **1_000_000** when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
-7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK, ServerHub, Entrepeniour, GlobalNews23); **UserFaces** preinstalled; **BigBlackMarket** paid gate **100000**
-8. **ServerHub** — **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level, cost **2000** ×**2.3**). API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
+7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK); **UserFaces** preinstalled; paid unlocks: **ServerHub** **500**, **GlobalNews23** **1000**, **Entrepeniour** **1_000_000**, **BigBlackMarket** **100000**
+8. **ServerHub** — Store unlock **500**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level, cost **2000** ×**2.3**). API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
 9. **Disk full** blocks Steal data / new Backup / buy data / Start AI
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
 11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · NPC sale **200×qty** · free targets with **security-band pyramid** (more soft NPC/companies, fewer elite) · newbie shield (&lt;50 data / 30 play days) · no Disinformation
@@ -69,8 +69,8 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 13. **BigBlackMarket** — unlock **100000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
 14. **Police / heat** — fail heat is a **continuous gradient** by target (player ~**5–30%** vs data-level, company **20–50%** avg-employee proxy, state **50–100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
 15. **OS shell** status bar: `[game clock] … [fake wifi][heat battery]`; no game-name brand; wires UserFaces, Store, ServerHub, H4CK, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23; home shows installed apps only
-16. **Entrepeniour** — found one company (cost **1_000_000**); pick nation + one of **20** bipolar sectors; productivity = avg employee prod × nation affinity × **HQ 1.5**; employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
-17. **GlobalNews23** — read-only geopolitics desk (23 nations, affinities, friends/rivals); no map / no disinformation (beta)
+16. **Entrepeniour** — Store unlock **1_000_000**; founding a company is **free**; pick nation + one of **20** bipolar sectors; productivity = avg employee prod × nation affinity × **HQ 1.5**; employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
+17. **GlobalNews23** — Store unlock **1000**; read-only geopolitics desk (23 nations, affinities, friends/rivals); no map / no disinformation (beta)
 18. This README
 
 Next slices follow architecture §10 (hardening leftovers → …).
@@ -129,7 +129,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/bank` | Balance + recent ledger (DEV: auto floor top-up) |
 | `POST` | `/api/bank/dev/top-up` | DEV-only refill to floor; **404** in production |
 | `GET` | `/api/store` | Catalog + install state + money/memory |
-| `POST` | `/api/store/install` | `{ appId }` — free core or BigBlackMarket 100000 |
+| `POST` | `/api/store/install` | `{ appId }` — free core or paid unlocks (ServerHub 500, GlobalNews23 1000, Entrepeniour 1M, BigBlackMarket 100000) |
 | `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |
 | `POST` | `/api/serverhub/buy-server` | Disk (memory) L0→1 (first server 1000) |
 | `POST` | `/api/serverhub/upgrade` | `{ axis: memory\|power\|speed\|security }` |

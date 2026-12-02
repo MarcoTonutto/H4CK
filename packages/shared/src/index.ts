@@ -131,6 +131,15 @@ export interface StoreListing {
 }
 
 export const BIG_BLACK_MARKET_PRICE = 100_000;
+/** Store unlock — ServerHub */
+export const SERVERHUB_PRICE = 500;
+/** Store unlock — GlobalNews23 */
+export const GLOBALNEWS23_PRICE = 1_000;
+/**
+ * Store unlock — Entrepeniour (1M). Founding a company is free;
+ * this is the app unlock cost only.
+ */
+export const ENTREPENIOUR_PRICE = 1_000_000;
 
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
@@ -158,8 +167,8 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     id: "serverhub",
     name: "ServerHub",
     blurb: "First server, Disk upgrades, and Backup snapshots.",
-    price: 0,
-    free: true,
+    price: SERVERHUB_PRICE,
+    free: false,
   },
   bigblackmarket: {
     id: "bigblackmarket",
@@ -172,15 +181,15 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     id: "entrepeniour",
     name: "Entrepeniour",
     blurb: "Found a company — pick a nation and industry sector.",
-    price: 0,
-    free: true,
+    price: ENTREPENIOUR_PRICE,
+    free: false,
   },
   globalnews23: {
     id: "globalnews23",
     name: "GlobalNews23",
     blurb: "Read-only geopolitics desk. Nations, affinities, friends.",
-    price: 0,
-    free: true,
+    price: GLOBALNEWS23_PRICE,
+    free: false,
   },
 };
 

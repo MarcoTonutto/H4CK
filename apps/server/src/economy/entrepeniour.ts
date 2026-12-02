@@ -151,7 +151,7 @@ export async function getEntrepeniourStatus(
     canFound: installed && !company && money >= foundingCostNow,
     note: company
       ? "HQ productivity uses nation affinity × 1.5. Login raises employee prod."
-      : "Found one company (nation + sector). Cost 1,000,000.",
+      : "Found one company (nation + sector). Incorporation is free — the 1,000,000 sink is the Store unlock.",
   };
 }
 
@@ -225,17 +225,20 @@ export async function foundCompany(
 
     const accountantDiscount = state.active_job_id === "accountant";
     const price = purchasePrice(COMPANY_FOUNDING_COST, accountantDiscount);
-    if (Number(state.money) < price) {
-      throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
+    if (price > 0) {
+      if (Number(state.money) < price) {
+        throw Object.assign(new Error("Insufficient funds"), {
+          statusCode: 400,
+        });
+      }
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -price,
+        "company_found",
+        `Founded ${name} in ${WORLD_NATIONS[nationId].name}`,
+      );
     }
-
-    await applyMoneyDelta(
-      client,
-      accountId,
-      -price,
-      "company_found",
-      `Founded ${name} in ${WORLD_NATIONS[nationId].name}`,
-    );
 
     const today = getGlobalClock().gameDayUtc;
     const { rows: created } = await client.query<CompanyRow>(

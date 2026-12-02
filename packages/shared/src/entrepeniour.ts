@@ -9,8 +9,11 @@ import {
   nationModForSector,
 } from "./world.js";
 
-/** Founding cost in in-game money */
-export const COMPANY_FOUNDING_COST = 1_000_000;
+/**
+ * Founding a company is free. The 1M sink is the Store unlock
+ * (`ENTREPENIOUR_PRICE`), not incorporation.
+ */
+export const COMPANY_FOUNDING_COST = 0;
 
 export const EMPLOYEE_PROD_MIN = 1;
 export const EMPLOYEE_PROD_BASE_CAP = 100;
