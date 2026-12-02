@@ -181,12 +181,12 @@ async function main() {
   );
   assert(cashflow.length >= 1, "cashflow chart series should not be empty");
   assert(
-    cashflow.every((d) => d.inflow >= 0 && d.outflow >= 0),
+    cashflow.every((d) => d.income >= 0 && d.expenses >= 0),
     "cashflow buckets must be non-negative",
   );
   assert(
-    cashflow.reduce((sum, d) => sum + d.inflow, 0) >= 130,
-    "cashflow inflows should include salary full + partial",
+    cashflow.reduce((sum, d) => sum + d.income, 0) >= 130,
+    "cashflow income should include salary full + partial",
   );
 
   // DEV cheats gate (pure) — production hard-off even with DEV_CHEATS=1

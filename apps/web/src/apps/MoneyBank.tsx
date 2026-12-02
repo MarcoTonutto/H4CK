@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   aggregateCashflowByDay,
   type BankSummaryResponse,
-  type CashflowDay,
   type LedgerEntry,
 } from "@h4ck/shared";
 import { fetchBank, topUpDevBank } from "../api/client";
+import { CashflowChart } from "../components/CashflowChart";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./MoneyBank.module.css";
@@ -36,51 +36,6 @@ function kindLabel(kind: string): string {
   if (kind === "company_salary") return "Company salary";
   if (kind === "dev_cheat") return "DEV top-up";
   return kind;
-}
-
-function shortDayLabel(dayUtc: string): string {
-  const [, month, day] = dayUtc.split("-");
-  return `${month}/${day}`;
-}
-
-function CashflowChart({ days }: { days: CashflowDay[] }) {
-  const maxValue = Math.max(
-    1,
-    ...days.map((d) => Math.max(d.inflow, d.outflow)),
-  );
-
-  return (
-    <div
-      className={styles.chartPlot}
-      role="img"
-      aria-label="Cash flow chart"
-    >
-      <div className={styles.chartBars} aria-hidden="true">
-        {days.map((day) => {
-          const inPct = day.inflow > 0 ? Math.max(4, (day.inflow / maxValue) * 100) : 0;
-          const outPct =
-            day.outflow > 0 ? Math.max(4, (day.outflow / maxValue) * 100) : 0;
-          return (
-            <div key={day.dayUtc} className={styles.dayCol}>
-              <div className={styles.dayBars}>
-                <span
-                  className={`${styles.bar} ${styles.barIn}`}
-                  style={{ height: `${inPct}%` }}
-                  title={`${day.dayUtc} inflow +${formatMoney(day.inflow)}`}
-                />
-                <span
-                  className={`${styles.bar} ${styles.barOut}`}
-                  style={{ height: `${outPct}%` }}
-                  title={`${day.dayUtc} outflow −${formatMoney(day.outflow)}`}
-                />
-              </div>
-              <span className={styles.chartTick}>{shortDayLabel(day.dayUtc)}</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 export function MoneyBankApp({ onClose }: Props) {
@@ -128,17 +83,6 @@ export function MoneyBankApp({ onClose }: Props) {
     () => aggregateCashflowByDay(data?.ledger ?? ([] as LedgerEntry[])),
     [data?.ledger],
   );
-
-  const totals = useMemo(() => {
-    return cashflowDays.reduce(
-      (acc, day) => {
-        acc.inflow += day.inflow;
-        acc.outflow += day.outflow;
-        return acc;
-      },
-      { inflow: 0, outflow: 0 },
-    );
-  }, [cashflowDays]);
 
   const phase = resolveLoadPhase({
     loading,
@@ -208,10 +152,10 @@ export function MoneyBankApp({ onClose }: Props) {
           </section>
         ) : null}
 
-        <section className={styles.chartSection} aria-label="Cash flow over time">
+        <section className={styles.chartSection} aria-label="Income and expenses over time">
           <div className={styles.chartHeader}>
-            <h2 className={styles.sectionTitle}>Cash flow</h2>
-            <p className={styles.chartHint}>Inflows and outflows by day (UTC)</p>
+            <h2 className={styles.sectionTitle}>Income &amp; expenses</h2>
+            <p className={styles.chartHint}>Daily totals from your ledger (UTC)</p>
           </div>
 
           {chartPhase === "loading" || chartPhase === "idle" ? (
@@ -223,23 +167,7 @@ export function MoneyBankApp({ onClose }: Props) {
           ) : null}
 
           {chartPhase === "ready" ? (
-            <>
-              <div className={styles.legend} aria-hidden="true">
-                <span className={styles.legendItem}>
-                  <span className={`${styles.swatch} ${styles.swatchIn}`} />
-                  Inflows
-                </span>
-                <span className={styles.legendItem}>
-                  <span className={`${styles.swatch} ${styles.swatchOut}`} />
-                  Outflows
-                </span>
-              </div>
-              <CashflowChart days={cashflowDays} />
-              <p className={styles.chartTotals}>
-                Shown period: +{formatMoney(totals.inflow)} in · −
-                {formatMoney(totals.outflow)} out
-              </p>
-            </>
+            <CashflowChart days={cashflowDays} />
           ) : null}
         </section>
 

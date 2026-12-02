@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  aggregateCashflowByDay,
   MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
@@ -19,6 +20,7 @@ import {
   openCompanySeat,
   setCompanyEmployeeSalary,
 } from "../api/client";
+import { CashflowChart } from "../components/CashflowChart";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Entrepeniour.module.css";
@@ -469,6 +471,10 @@ function CompanyDashboard({
 }) {
   const finance = company.finance;
   const branchSeats = company.seats.filter((s) => !s.isHq);
+  const cashflowDays = useMemo(
+    () => aggregateCashflowByDay(finance.recentLedger),
+    [finance.recentLedger],
+  );
 
   return (
     <div className={styles.dashboard}>
@@ -531,7 +537,7 @@ function CompanyDashboard({
             <div>
               <dt>Daily net</dt>
               <dd data-net={finance.dailyNet >= 0 ? "pos" : "neg"}>
-                {finance.dailyNet >= 0 ? "+" : "−"}
+                {finance.dailyNet >= 0 ? "+" : "-"}
                 {formatMoney(Math.abs(finance.dailyNet))}
               </dd>
             </div>
@@ -653,20 +659,39 @@ function CompanyDashboard({
             </div>
             <div>
               <dt>Salaries</dt>
-              <dd>−{formatMoney(finance.dailySalaries)}</dd>
+              <dd>-{formatMoney(finance.dailySalaries)}</dd>
             </div>
             <div>
               <dt>Seat management</dt>
-              <dd>−{formatMoney(finance.dailySeatManagement)}</dd>
+              <dd>-{formatMoney(finance.dailySeatManagement)}</dd>
             </div>
             <div>
               <dt>Net / day</dt>
               <dd data-net={finance.dailyNet >= 0 ? "pos" : "neg"}>
-                {finance.dailyNet >= 0 ? "+" : "−"}
+                {finance.dailyNet >= 0 ? "+" : "-"}
                 {formatMoney(Math.abs(finance.dailyNet))}
               </dd>
             </div>
           </dl>
+
+          <div className={styles.chartBlock} aria-label="Earnings vs spending over time">
+            <p className={styles.chartHint}>
+              Earnings vs spending by day from company ledger
+            </p>
+            {cashflowDays.length > 0 ? (
+              <CashflowChart
+                days={cashflowDays}
+                incomeLabel="Earnings"
+                expensesLabel="Spending"
+                ariaLabel="Company earnings and spending over time"
+              />
+            ) : (
+              <p className={styles.panelHint}>
+                No ledger history to chart yet. Settles at midnight.
+              </p>
+            )}
+          </div>
+
           {finance.recentLedger.length > 0 ? (
             <ul className={styles.ledgerList}>
               {finance.recentLedger.slice(0, 12).map((row) => (
@@ -676,7 +701,7 @@ function CompanyDashboard({
                     className={styles.ledgerAmt}
                     data-sign={row.amount >= 0 ? "in" : "out"}
                   >
-                    {row.amount >= 0 ? "+" : "−"}
+                    {row.amount >= 0 ? "+" : "-"}
                     {formatMoney(Math.abs(row.amount))}
                   </span>
                 </li>

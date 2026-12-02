@@ -604,34 +604,44 @@ export interface LedgerEntry {
   createdAt: string;
 }
 
-/** One UTC calendar day of aggregated ledger inflows / outflows */
+/** One UTC calendar day of aggregated ledger income / expenses */
 export interface CashflowDay {
   /** YYYY-MM-DD in UTC */
   dayUtc: string;
   /** Sum of positive ledger amounts that day */
-  inflow: number;
+  income: number;
   /** Absolute sum of negative ledger amounts that day */
-  outflow: number;
+  expenses: number;
 }
 
 /**
- * Aggregate ledger rows into daily inflow/outflow buckets (UTC dates).
- * Input order does not matter; output is chronological (oldest → newest).
+ * Aggregate ledger rows into daily income/expense buckets (UTC dates).
+ * Prefers `gameDay` when present (company cash ledger); otherwise uses
+ * `createdAt` date. Input order does not matter; output is chronological
+ * (oldest to newest).
  */
 export function aggregateCashflowByDay(
-  ledger: ReadonlyArray<Pick<LedgerEntry, "amount" | "createdAt">>,
+  ledger: ReadonlyArray<{
+    amount: number;
+    createdAt: string;
+    gameDay?: string | null;
+  }>,
 ): CashflowDay[] {
   const byDay = new Map<string, CashflowDay>();
   for (const entry of ledger) {
-    const dayUtc = entry.createdAt.slice(0, 10);
+    const fromGame =
+      entry.gameDay && /^\d{4}-\d{2}-\d{2}$/.test(entry.gameDay)
+        ? entry.gameDay
+        : null;
+    const dayUtc = fromGame ?? entry.createdAt.slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dayUtc)) continue;
     let bucket = byDay.get(dayUtc);
     if (!bucket) {
-      bucket = { dayUtc, inflow: 0, outflow: 0 };
+      bucket = { dayUtc, income: 0, expenses: 0 };
       byDay.set(dayUtc, bucket);
     }
-    if (entry.amount > 0) bucket.inflow += entry.amount;
-    else if (entry.amount < 0) bucket.outflow += Math.abs(entry.amount);
+    if (entry.amount > 0) bucket.income += entry.amount;
+    else if (entry.amount < 0) bucket.expenses += Math.abs(entry.amount);
   }
   return [...byDay.values()].sort((a, b) =>
     a.dayUtc < b.dayUtc ? -1 : a.dayUtc > b.dayUtc ? 1 : 0,
