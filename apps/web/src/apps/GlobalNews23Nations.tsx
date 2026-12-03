@@ -94,6 +94,15 @@ export function GlobalNews23Nations({ nations, note }: Props) {
     startDist: number;
     startZoom: number;
   } | null>(null);
+  /** Single-finger touch tap fallback when PointerEvents aren't synthesized. */
+  const touchTapRef = useRef<{
+    x: number;
+    y: number;
+    nationId: string | null;
+    moved: boolean;
+  } | null>(null);
+  /** True once pointerdown ran for the current gesture (skip touch-end select). */
+  const hadPointerRef = useRef(false);
   const listRef = useRef<HTMLUListElement | null>(null);
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
@@ -166,6 +175,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
+    hadPointerRef.current = true;
     const target = e.target as Element;
     const nationEl = target.closest("[data-nation-poly]");
     const nationId = nationEl?.getAttribute("data-nation-poly") ?? null;
@@ -201,20 +211,42 @@ export function GlobalNews23Nations({ nations, note }: Props) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragRef.current = null;
-    // Tap (no drag) on a nation → select. Works for mouse + touch.
+    // Tap (no drag) on a nation → select. Works for mouse + touch PointerEvents.
     if (!drag.moved && drag.nationId) {
       selectNation(drag.nationId);
     }
+    // Mouse has no touchend — clear so a later touch-only tap can fall back.
+    if (e.pointerType === "mouse") {
+      hadPointerRef.current = false;
+    }
+  };
+
+  const nationIdAtClientPoint = (x: number, y: number): string | null => {
+    const el = document.elementFromPoint(x, y);
+    const nationEl = el?.closest?.("[data-nation-poly]");
+    return nationEl?.getAttribute("data-nation-poly") ?? null;
   };
 
   const onTouchStart = (e: ReactTouchEvent<SVGSVGElement>) => {
     if (e.touches.length === 2) {
       dragRef.current = null;
+      touchTapRef.current = null;
       const [a, b] = [e.touches[0], e.touches[1]];
       if (!a || !b) return;
       pinchRef.current = {
         startDist: pinchDistance(a, b),
         startZoom: zoomRef.current,
+      };
+      return;
+    }
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      if (!t) return;
+      touchTapRef.current = {
+        x: t.clientX,
+        y: t.clientY,
+        nationId: nationIdAtClientPoint(t.clientX, t.clientY),
+        moved: false,
       };
     }
   };
@@ -227,12 +259,40 @@ export function GlobalNews23Nations({ nations, note }: Props) {
       const dist = pinchDistance(a, b);
       const ratio = dist / Math.max(1, pinchRef.current.startDist);
       setZoom(clampZoom(pinchRef.current.startZoom * ratio));
+      return;
+    }
+    const tap = touchTapRef.current;
+    if (tap && e.touches.length === 1) {
+      const t = e.touches[0];
+      if (!t) return;
+      if (Math.hypot(t.clientX - tap.x, t.clientY - tap.y) >= 8) {
+        tap.moved = true;
+      }
     }
   };
 
   const onTouchEnd = (e: ReactTouchEvent<SVGSVGElement>) => {
     if (e.touches.length < 2) {
       pinchRef.current = null;
+    }
+    // Touch-only engines (no PointerEvents) still need a stationary single-finger tap.
+    const tap = touchTapRef.current;
+    if (
+      e.touches.length === 0 &&
+      tap &&
+      !tap.moved &&
+      !hadPointerRef.current
+    ) {
+      const changed = e.changedTouches[0];
+      const atLift = changed
+        ? nationIdAtClientPoint(changed.clientX, changed.clientY)
+        : null;
+      const id = atLift ?? tap.nationId;
+      if (id) selectNation(id);
+    }
+    if (e.touches.length === 0) {
+      touchTapRef.current = null;
+      hadPointerRef.current = false;
     }
   };
 
