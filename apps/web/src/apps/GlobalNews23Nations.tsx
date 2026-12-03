@@ -340,11 +340,24 @@ export function GlobalNews23Nations({ nations, note }: Props) {
       </p>
       <div className={styles.detailCols}>
         <div>
-          <p className={styles.colTitle}>Top sectors</p>
+          <p className={styles.colTitle}>
+            {selected.products?.length ? "Products" : "Top sectors"}
+          </p>
           <ol>
-            {selected.topSectors.map((s) => (
+            {(selected.products?.length
+              ? selected.products.slice(0, 8).map((s) => ({
+                  sectorId: s.sectorId,
+                  name: s.name,
+                  pct: s.preferencePct,
+                }))
+              : selected.topSectors.map((s) => ({
+                  sectorId: s.sectorId,
+                  name: s.name,
+                  pct: s.affinity * 100,
+                }))
+            ).map((s) => (
               <li key={s.sectorId}>
-                {s.name} <span>{(s.affinity * 100).toFixed(0)}%</span>
+                {s.name} <span>{s.pct.toFixed(1)}%</span>
               </li>
             ))}
           </ol>

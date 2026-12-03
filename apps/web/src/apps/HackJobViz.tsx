@@ -36,10 +36,48 @@ const SCAM_TICKS = [
 
 /**
  * Decorative loop visuals while a hack job runs.
- * Steal = matrix/exfil console; Scam = spoof waveform + ledger.
+ * Steal = matrix/exfil; Scam = spoof waveform; Disinfo = spinning globe.
  * Pure CSS/SVG — no heavy deps; pauses under prefers-reduced-motion.
  */
 export function HackJobViz({ hackType }: Props) {
+  if (hackType === "disinfo") {
+    return (
+      <div
+        className={`${styles.viz} ${styles.disinfo}`}
+        aria-hidden="true"
+        data-hack-viz="disinfo"
+      >
+        <div className={styles.globeStage}>
+          <div className={styles.globeHalo} />
+          <div className={styles.globeSphere}>
+            <div className={styles.globeGrid} />
+            <div className={styles.globeMeridian} />
+            <div className={styles.globeEquator} />
+            <span className={styles.globePulse} />
+            <span className={`${styles.globePulse} ${styles.globePulseLate}`} />
+          </div>
+          <div className={styles.globeBeam} />
+          <div className={styles.globeBeamAlt} />
+        </div>
+        <div className={styles.globeLog}>
+          <span style={{ animationDelay: "0s" }}>{"> lock nation vector"}</span>
+          <span style={{ animationDelay: "0.45s" }}>
+            {"> seed narrative packets"}
+          </span>
+          <span style={{ animationDelay: "0.9s" }}>
+            {"> preference field · push"}
+          </span>
+          <span style={{ animationDelay: "1.35s" }}>
+            {"> public desk · sync"}
+          </span>
+          <span style={{ animationDelay: "1.8s" }}>
+            {"> friendship graph · recompute"}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (hackType === "scam") {
     return (
       <div

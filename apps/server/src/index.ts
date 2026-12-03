@@ -23,6 +23,7 @@ import { entrepeniourRoutes } from "./routes/entrepeniour.js";
 import { globalNews23Routes } from "./routes/globalnews23.js";
 import { aiAgentsRoutes } from "./routes/aiAgents.js";
 import { bitchRoutes } from "./routes/bitch.js";
+import { ensureNationPrefsSeeded } from "./economy/nationPrefs.js";
 import { ensureGamberoSeeded } from "./gambero/service.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
 import { startHackTick } from "./worker/hackTick.js";
@@ -84,6 +85,13 @@ async function main() {
     app.log.info("Gambero system NPC ready");
   } catch (err) {
     app.log.warn({ err }, "Gambero seed skipped — run migrations");
+  }
+
+  try {
+    await ensureNationPrefsSeeded();
+    app.log.info("Nation product preferences seeded");
+  } catch (err) {
+    app.log.warn({ err }, "Nation prefs seed skipped — run migrations");
   }
 
   const salaryTimer = startSalaryTick(app.log);

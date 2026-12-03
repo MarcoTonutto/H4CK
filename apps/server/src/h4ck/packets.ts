@@ -134,4 +134,22 @@ export async function findUsablePacketOnSubject(
   return rows[0] ?? null;
 }
 
+/** Sum of held (in-memory) data qty on a subject — used by Disinfo shift. */
+export async function sumHeldDataQtyOnSubject(
+  accountId: string,
+  subjectKind: TargetKind,
+  subjectId: string,
+): Promise<number> {
+  const { rows } = await query<{ qty: string }>(
+    `SELECT COALESCE(SUM(qty), 0)::text AS qty
+     FROM data_packets
+     WHERE owner_account_id = $1
+       AND subject_kind = $2
+       AND subject_id = $3
+       AND still_occupies_memory = TRUE`,
+    [accountId, subjectKind, subjectId],
+  );
+  return Math.max(0, Math.floor(Number(rows[0]?.qty ?? 0)));
+}
+
 export { NPC_DATA_SALE_PRICE_PER_UNIT };

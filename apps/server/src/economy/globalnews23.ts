@@ -1,17 +1,28 @@
 import {
   WORLD_NATION_LIST,
   WORLD_NATIONS,
-  topSectorsForNation,
   type GlobalNews23StatusResponse,
   type GlobalNewsHeadline,
   type GlobalNewsNationCard,
   type WorldNationId,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
+import {
+  deriveLiveFriends,
+  ensureNationPrefsSeeded,
+  listNationProductPrefs,
+  topLiveSectorsForNation,
+} from "./nationPrefs.js";
 import { isAppInstalled } from "./store.js";
 
-function nationCard(id: WorldNationId): GlobalNewsNationCard {
+async function nationCard(
+  id: WorldNationId,
+  friendsMap: Map<WorldNationId, WorldNationId[]>,
+): Promise<GlobalNewsNationCard> {
   const n = WORLD_NATIONS[id];
+  const products = await listNationProductPrefs(id);
+  const topSectors = await topLiveSectorsForNation(id, 5);
+  const friendIds = friendsMap.get(id) ?? [];
   return {
     id: n.id,
     name: n.name,
@@ -19,11 +30,13 @@ function nationCard(id: WorldNationId): GlobalNewsNationCard {
     hackDifficulty: n.hackDifficulty,
     bloc: n.bloc,
     axes: n.axes,
-    topSectors: topSectorsForNation(n.id, 5),
-    friends: n.friends.map((fid) => ({
+    topSectors,
+    products,
+    friends: friendIds.map((fid) => ({
       id: fid,
       name: WORLD_NATIONS[fid].name,
     })),
+    // Seed rivals stay narrative (not derived from prefs in MVP).
     rivals: n.rivals.map((rid) => ({
       id: rid,
       name: WORLD_NATIONS[rid].name,
@@ -31,7 +44,9 @@ function nationCard(id: WorldNationId): GlobalNewsNationCard {
   };
 }
 
-function buildHeadlines(): GlobalNewsHeadline[] {
+async function buildHeadlines(
+  cards: GlobalNewsNationCard[],
+): Promise<GlobalNewsHeadline[]> {
   const headlines: GlobalNewsHeadline[] = [];
 
   const blocs = new Map<string, WorldNationId[]>();
@@ -54,46 +69,49 @@ function buildHeadlines(): GlobalNewsHeadline[] {
     });
   }
 
-  for (const n of WORLD_NATION_LIST) {
-    const top = topSectorsForNation(n.id, 1)[0];
+  for (const card of cards) {
+    const top = card.topSectors[0];
     if (!top) continue;
+    const pref =
+      card.products?.find((p) => p.sectorId === top.sectorId)?.preferencePct ??
+      top.affinity * 100;
     headlines.push({
-      id: `affinity-${n.id}`,
+      id: `affinity-${card.id}`,
       kind: "affinity",
-      title: `${n.name} leans ${top.name}`,
-      body: `Sector affinity ${(top.affinity * 100).toFixed(0)}%. Economy axis “${n.axes.economy}”, power “${n.axes.power}”.`,
-      nationIds: [n.id],
+      title: `${card.name} leans ${top.name}`,
+      body: `Public preference ${pref.toFixed(1)}%. Economy axis “${card.axes.economy}”, power “${card.axes.power}”.`,
+      nationIds: [card.id],
     });
   }
 
   const seenFriend = new Set<string>();
-  for (const n of WORLD_NATION_LIST) {
-    for (const fid of n.friends) {
-      const key = [n.id, fid].sort().join(":");
+  for (const card of cards) {
+    for (const f of card.friends) {
+      const key = [card.id, f.id].sort().join(":");
       if (seenFriend.has(key)) continue;
       seenFriend.add(key);
       headlines.push({
         id: `friend-${key}`,
         kind: "friendship",
-        title: `${n.name} ↔ ${WORLD_NATIONS[fid].name}`,
-        body: `Friendly channel open. Desk lists both under cooperative traffic.`,
-        nationIds: [n.id, fid],
+        title: `${card.name} ↔ ${f.name}`,
+        body: `Friendly channel from preference similarity (top-4 L1 match).`,
+        nationIds: [card.id, f.id],
       });
     }
   }
 
   const seenRival = new Set<string>();
-  for (const n of WORLD_NATION_LIST) {
-    for (const rid of n.rivals) {
-      const key = [n.id, rid].sort().join(":");
+  for (const card of cards) {
+    for (const r of card.rivals) {
+      const key = [card.id, r.id].sort().join(":");
       if (seenRival.has(key)) continue;
       seenRival.add(key);
       headlines.push({
         id: `rival-${key}`,
         kind: "rivalry",
-        title: `${n.name} vs ${WORLD_NATIONS[rid].name}`,
+        title: `${card.name} vs ${r.name}`,
         body: `Cold copy only. Rivalry flagged in the seed graph. No ops desk.`,
-        nationIds: [n.id, rid],
+        nationIds: [card.id, r.id],
       });
     }
   }
@@ -101,20 +119,35 @@ function buildHeadlines(): GlobalNewsHeadline[] {
   return headlines;
 }
 
-const HEADLINES = buildHeadlines();
-const NATION_CARDS = WORLD_NATION_LIST.map((n) => nationCard(n.id));
-
 export async function getGlobalNews23Status(
   accountId: string,
 ): Promise<GlobalNews23StatusResponse> {
   const installed = await isAppInstalled(accountId, "globalnews23");
   const clock = getGlobalClock();
+  if (!installed) {
+    return {
+      installed: false,
+      brand: "GlobalNews23",
+      nations: [],
+      headlines: [],
+      gameDayUtc: clock.gameDayUtc,
+      note: "Install GlobalNews23 to read live nation product preferences.",
+    };
+  }
+
+  await ensureNationPrefsSeeded();
+  const friendsMap = await deriveLiveFriends();
+  const nations = await Promise.all(
+    WORLD_NATION_LIST.map((n) => nationCard(n.id, friendsMap)),
+  );
+  const headlines = await buildHeadlines(nations);
+
   return {
-    installed,
+    installed: true,
     brand: "GlobalNews23",
-    nations: installed ? NATION_CARDS : [],
-    headlines: installed ? HEADLINES : [],
+    nations,
+    headlines,
     gameDayUtc: clock.gameDayUtc,
-    note: "Read-only alpha desk. Map and disinformation land in beta.",
+    note: "Live product preferences. Disinfo shifts are public. Friends = top-4 preference similarity.",
   };
 }

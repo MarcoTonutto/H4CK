@@ -13,21 +13,27 @@ import {
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
   approxHackHours,
+  assertSectorId,
   axisStat,
   computeScamTake,
+  disinfoStrengthMult,
   hackDurationMinutes,
   hackSuccessChance,
+  isIndustrySectorId,
   nationIdFromStateTargetId,
   npcSalePrice,
   serverAxesStats,
   statePowerFromSeed,
+  type DisinfoDirection,
   type H4ckStatusResponse,
   type H4ckTargetSearchResponse,
   type HackJobView,
   type HackTarget,
   type HackTargetCategory,
   type HackType,
+  type IndustrySectorId,
   type TargetKind,
+  WORLD_NATION_LIST,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
@@ -43,6 +49,9 @@ import {
   memoryStatusFromRow,
   type MemoryRow,
 } from "../economy/memory.js";
+import {
+  applyDisinfoPreferenceShift,
+} from "../economy/nationPrefs.js";
 import {
   assertPoliceLockInactive,
   bumpTrackingOnFail,
@@ -69,6 +78,7 @@ import {
   listPackets,
   markPacketSold,
   packetToView,
+  sumHeldDataQtyOnSubject,
 } from "./packets.js";
 import {
   listPlayerCompanyTargets,
@@ -119,6 +129,8 @@ interface HackJobRow {
   mission_id: string | null;
   agent_id: string | null;
   heat_scale: number;
+  disinfo_sector_id: string | null;
+  disinfo_direction: DisinfoDirection | null;
 }
 
 function jobToView(row: HackJobRow): HackJobView {
@@ -137,7 +149,32 @@ function jobToView(row: HackJobRow): HackJobView {
     missionId: row.mission_id,
     agentId: row.agent_id,
     heatScale: row.heat_scale ?? 1,
+    disinfoSectorId: row.disinfo_sector_id ?? null,
+    disinfoDirection: row.disinfo_direction ?? null,
   };
+}
+
+function nationPowerBoundsFromSeed(): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const n of WORLD_NATION_LIST) {
+    const p = statePowerFromSeed(n.id);
+    if (p < min) min = p;
+    if (p > max) max = p;
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return { min: 1, max: 1 };
+  }
+  return { min, max };
+}
+
+/** Effective Sec for disinfo success: base Sec × soft strength mult (≤1.5). */
+function disinfoEffectiveSec(targetId: string, baseSec: number): number {
+  const nationId = nationIdFromStateTargetId(targetId);
+  if (!nationId) return baseSec;
+  const { min, max } = nationPowerBoundsFromSeed();
+  const mult = disinfoStrengthMult(statePowerFromSeed(nationId), min, max);
+  return baseSec * mult;
 }
 
 async function requireH4ckInstalled(accountId: string): Promise<void> {
@@ -300,6 +337,7 @@ function estimateForTarget(
   attacker: AttackerPreview,
   targetKind: TargetKind,
   secTarget: number,
+  targetId?: string,
 ): HackTarget["estimates"] {
   const stealMs = hackDurationMs({
     hackType: "steal_data",
@@ -320,10 +358,29 @@ function estimateForTarget(
     secTarget,
     attacker.activeJobId,
   );
-  return {
+  const estimates: NonNullable<HackTarget["estimates"]> = {
     steal_data: { successChance: chance, durationMs: stealMs },
     scam: { successChance: chance, durationMs: scamMs },
   };
+  if (targetKind === "state" && targetId) {
+    const disinfoSec = disinfoEffectiveSec(targetId, secTarget);
+    const disinfoMs = hackDurationMs({
+      hackType: "disinfo",
+      secTarget,
+      speed: attacker.speed,
+      targetKind,
+      activeJobId: attacker.activeJobId,
+    });
+    estimates.disinfo = {
+      successChance: successChance(
+        attacker.power,
+        disinfoSec,
+        attacker.activeJobId,
+      ),
+      durationMs: disinfoMs,
+    };
+  }
+  return estimates;
 }
 
 export async function listTargetsFor(
@@ -360,7 +417,7 @@ export async function listTargetsFor(
         targetKind: t.kind,
         targetId: t.id,
       });
-      base.estimates = estimateForTarget(attacker, t.kind, secTarget);
+      base.estimates = estimateForTarget(attacker, t.kind, secTarget, t.id);
     }
     targets.push(base);
   }
@@ -650,7 +707,12 @@ export async function searchTargetsFor(
         targetKind: "state",
         targetId: t.id,
       });
-      base.estimates = estimateForTarget(attacker, "state", secTarget);
+      base.estimates = estimateForTarget(
+        attacker,
+        "state",
+        secTarget,
+        t.id,
+      );
       pushIfAllowed(base);
     }
   }
@@ -875,6 +937,10 @@ export async function startHack(
     targetId: string;
     targetKind: TargetKind;
     packetId?: string;
+    /** Disinfo: industry sector id */
+    sectorId?: string;
+    /** Disinfo: preference push direction */
+    direction?: DisinfoDirection;
     /** Optional Gambero mission hook */
     missionId?: string | null;
     /** When set, job occupies this agent's parallel slot */
@@ -937,6 +1003,8 @@ export async function startHack(
     }
 
     let packetId: string | null = null;
+    let disinfoSectorId: IndustrySectorId | null = null;
+    let disinfoDirection: DisinfoDirection | null = null;
 
     if (opts.hackType === "steal_data") {
       assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
@@ -983,6 +1051,32 @@ export async function startHack(
         }
         packetId = packet.id;
       }
+    } else if (opts.hackType === "disinfo") {
+      if (opts.targetKind !== "state") {
+        throw Object.assign(new Error("Disinfo only works on nations"), {
+          statusCode: 400,
+          code: "DISINFO_NATION_ONLY",
+        });
+      }
+      if (!nationIdFromStateTargetId(target.resolvedId)) {
+        throw Object.assign(new Error("Unknown nation target"), {
+          statusCode: 400,
+        });
+      }
+      if (!opts.sectorId || !isIndustrySectorId(opts.sectorId)) {
+        throw Object.assign(new Error("Disinfo needs a product sector"), {
+          statusCode: 400,
+          code: "DISINFO_SECTOR_REQUIRED",
+        });
+      }
+      if (opts.direction !== "up" && opts.direction !== "down") {
+        throw Object.assign(
+          new Error("Disinfo needs direction up or down"),
+          { statusCode: 400, code: "DISINFO_DIRECTION_REQUIRED" },
+        );
+      }
+      disinfoSectorId = assertSectorId(opts.sectorId);
+      disinfoDirection = opts.direction;
     } else {
       throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
     }
@@ -997,14 +1091,18 @@ export async function startHack(
       activeJobId: player.active_job_id,
     });
     const endsAt = new Date(Date.now() + durationMs);
-    const chance = successChance(power, target.secTarget, player.active_job_id);
+    const chanceSec =
+      opts.hackType === "disinfo"
+        ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
+        : target.secTarget;
+    const chance = successChance(power, chanceSec, player.active_job_id);
 
     const { rows } = await client.query<HackJobRow>(
       `INSERT INTO hack_jobs (
          attacker_id, hack_type, target_kind, target_id, target_label,
          status, packet_id, ends_at, success_chance, mission_id,
-         agent_id, heat_scale
-       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11)
+         agent_id, heat_scale, disinfo_sector_id, disinfo_direction
+       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING *`,
       [
         accountId,
@@ -1018,6 +1116,8 @@ export async function startHack(
         missionId,
         agentId,
         heatScale,
+        disinfoSectorId,
+        disinfoDirection,
       ],
     );
 
@@ -1029,6 +1129,48 @@ export async function startHack(
   } finally {
     client.release();
   }
+}
+
+async function applyDisinfoSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+): Promise<Record<string, unknown>> {
+  const nationId = nationIdFromStateTargetId(job.target_id);
+  if (!nationId) {
+    return { ok: false, reason: "Unknown nation", shiftPct: 0 };
+  }
+  if (
+    !job.disinfo_sector_id ||
+    !isIndustrySectorId(job.disinfo_sector_id) ||
+    (job.disinfo_direction !== "up" && job.disinfo_direction !== "down")
+  ) {
+    return { ok: false, reason: "Disinfo payload missing", shiftPct: 0 };
+  }
+  const sectorId = assertSectorId(job.disinfo_sector_id);
+  const direction = job.disinfo_direction;
+  // Only state-subject packets on this nation count (not company/player loot).
+  const dataQty = await sumHeldDataQtyOnSubject(
+    job.attacker_id,
+    "state",
+    job.target_id,
+  );
+  const shifted = await applyDisinfoPreferenceShift(client, {
+    nationId,
+    sectorId,
+    direction,
+    dataQty,
+  });
+  return {
+    ok: true,
+    nationId,
+    sectorId,
+    direction,
+    dataQty: shifted.dataQty,
+    shiftPct: shifted.shiftPct,
+    preferenceBefore: shifted.before,
+    preferenceAfter: shifted.after,
+    packetsConsumed: false,
+  };
 }
 
 async function applyStealSuccess(
@@ -1259,7 +1401,10 @@ async function finishJob(
                  run_ends_at = NULL,
                  pending_scam_target_kind = NULL,
                  pending_scam_target_id = NULL,
-                 pending_scam_target_label = NULL
+                 pending_scam_target_label = NULL,
+                 disinfo_nation_id = NULL,
+                 disinfo_sector_id = NULL,
+                 disinfo_direction = NULL
              WHERE id = $1 AND status = 'active'`,
             [job.agent_id],
           );
@@ -1270,6 +1415,8 @@ async function finishJob(
         );
         return { view: jobToView(rows[0]!), policeRaid: null };
       }
+    } else if (job.hack_type === "disinfo") {
+      result = await applyDisinfoSuccess(client, job);
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
       if (job.agent_id && result.ok) {
@@ -1325,7 +1472,10 @@ async function finishJob(
              run_ends_at = NULL,
              pending_scam_target_kind = NULL,
              pending_scam_target_id = NULL,
-             pending_scam_target_label = NULL
+             pending_scam_target_label = NULL,
+             disinfo_nation_id = NULL,
+             disinfo_sector_id = NULL,
+             disinfo_direction = NULL
          WHERE account_id = $1 AND status = 'active'`,
         [job.attacker_id],
       );

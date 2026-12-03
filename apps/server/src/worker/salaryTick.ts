@@ -2,6 +2,7 @@ import {
   runMidnightCompanyFinance,
   runMidnightEmployeeProductivity,
 } from "../economy/entrepeniour.js";
+import { runMidnightNationPrefDrift } from "../economy/nationPrefs.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 
 const TICK_MS = 60_000;
@@ -9,6 +10,7 @@ const TICK_MS = 60_000;
 /**
  * Lightweight in-process tick: every minute, attempt midnight salary settlement.
  * Idempotent via world_state watermark — safe if the process restarts.
+ * Pref drift runs before company finance so same-day income sees drifted prefs.
  */
 export function startSalaryTick(log: {
   info: (obj: unknown, msg?: string) => void;
@@ -33,9 +35,18 @@ export function startSalaryTick(log: {
       .catch((err) => {
         log.error({ err }, "Employee productivity midnight settlement failed");
       });
-    void runMidnightCompanyFinance()
+    void runMidnightNationPrefDrift()
       .then((result) => {
         if (result.settledDay) {
+          log.info(result, "Nation preference drift midnight ran");
+        }
+      })
+      .catch((err) => {
+        log.error({ err }, "Nation preference drift midnight failed");
+      })
+      .then(() => runMidnightCompanyFinance())
+      .then((result) => {
+        if (result?.settledDay) {
           log.info(result, "Company finance midnight settlement ran");
         }
       })

@@ -7,10 +7,15 @@ import {
 } from "react";
 import {
   aiAgentRunCost,
+  INDUSTRY_SECTOR_LIST,
+  WORLD_NATION_LIST,
   type AiAgentAction,
   type AiAgentRiskBand,
   type AiAgentView,
   type AiAgentsStatusResponse,
+  type DisinfoDirection,
+  type IndustrySectorId,
+  type WorldNationId,
 } from "@h4ck/shared";
 import {
   activateAiAgent,
@@ -246,7 +251,7 @@ function StopConfirmModal({
   );
 }
 
-type AgentVizMode = "idle" | "steal" | "scam";
+type AgentVizMode = "idle" | "steal" | "scam" | "disinfo";
 
 function agentVizMode(agent: AiAgentView): AgentVizMode {
   if (agent.status !== "active" || !agent.action) return "idle";
@@ -705,6 +710,9 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
     const graphSize = { w: size.w, h: Math.max(48, size.h - 22) };
     if (mode === "steal") return buildStealGraph(agent.slotIndex, loot, graphSize);
     if (mode === "scam") return buildScamGraph(agent.slotIndex, loot, graphSize);
+    if (mode === "disinfo") {
+      return { nodes: [] as GraphNode[], edges: [] as GraphEdge[], packets: [] as GraphPacket[] };
+    }
     return buildIdleGraph(agent.slotIndex, graphSize);
   }, [agent.slotIndex, loot, mode, size.h, size.w]);
 
@@ -713,13 +721,38 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
       ? `A${agent.slotIndex} · STANDBY`
       : mode === "steal"
         ? `A${agent.slotIndex} · EXFIL · loot ${loot}`
-        : `A${agent.slotIndex} · BAIT · loot ${loot}`;
+        : mode === "scam"
+          ? `A${agent.slotIndex} · BAIT · loot ${loot}`
+          : `A${agent.slotIndex} · GLOBE · hits ${loot}`;
 
   const victimR = 3.4;
   const baitR = 7;
   const packetR = mode === "scam" ? 2.6 : 2.2;
   const square = 6;
   const baitNode = graph.nodes.find((n) => n.role === "bait");
+
+  if (mode === "disinfo") {
+    return (
+      <div
+        ref={laneRef}
+        className={`${styles.lane} ${styles.laneDisinfo}`}
+        aria-hidden="true"
+        data-agent={agent.slotIndex}
+        data-mode="disinfo"
+        data-loot={loot}
+      >
+        <div className={styles.laneGrid} />
+        <div className={styles.laneGlobeWrap}>
+          <div className={styles.laneGlobe}>
+            <span className={styles.laneGlobeRing} />
+            <span className={`${styles.laneGlobeRing} ${styles.laneGlobeRingLate}`} />
+          </div>
+          <div className={styles.laneGlobeBeam} />
+        </div>
+        <p className={styles.laneLabel}>{label}</p>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -867,14 +900,23 @@ function ActivateForm({
   busy: boolean;
   onActivate: (opts: {
     action: AiAgentAction;
-    riskBand: AiAgentRiskBand;
+    riskBand?: AiAgentRiskBand;
     durationDays: number;
+    nationId?: WorldNationId;
+    sectorId?: IndustrySectorId;
+    direction?: DisinfoDirection;
   }) => void;
 }) {
   const [action, setAction] = useState<AiAgentAction>("steal");
   const [riskBand, setRiskBand] = useState<AiAgentRiskBand>("easy");
   const [durationDays, setDurationDays] = useState(3);
+  const [nationId, setNationId] = useState<WorldNationId | "">("");
+  const [sectorId, setSectorId] = useState<IndustrySectorId | "">("");
+  const [direction, setDirection] = useState<DisinfoDirection>("up");
   const cost = aiAgentRunCost(durationDays);
+  const disinfoReady =
+    action !== "disinfo" ||
+    (Boolean(nationId) && Boolean(sectorId) && Boolean(direction));
 
   return (
     <div className={styles.formGrid}>
@@ -888,21 +930,77 @@ function ActivateForm({
         >
           <option value="steal">Steal data</option>
           <option value="scam">Scam</option>
+          <option value="disinfo">Disinfo</option>
         </select>
       </div>
-      <div className={styles.field}>
-        <label htmlFor={`risk-${agent.id}`}>Risk band</label>
-        <select
-          id={`risk-${agent.id}`}
-          value={riskBand}
-          disabled={busy}
-          onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
-        >
-          <option value="easy">Easy</option>
-          <option value="mid">Mid</option>
-          <option value="hard">Hard</option>
-        </select>
-      </div>
+      {action === "disinfo" ? (
+        <>
+          <div className={styles.field}>
+            <label htmlFor={`nation-${agent.id}`}>Nation</label>
+            <select
+              id={`nation-${agent.id}`}
+              value={nationId}
+              disabled={busy}
+              onChange={(e) =>
+                setNationId(e.target.value as WorldNationId | "")
+              }
+            >
+              <option value="">Select…</option>
+              {WORLD_NATION_LIST.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={styles.field} style={{ gridColumn: "1 / -1" }}>
+            <label htmlFor={`sector-${agent.id}`}>Product</label>
+            <select
+              id={`sector-${agent.id}`}
+              value={sectorId}
+              disabled={busy}
+              onChange={(e) =>
+                setSectorId(e.target.value as IndustrySectorId | "")
+              }
+            >
+              <option value="">Select…</option>
+              {INDUSTRY_SECTOR_LIST.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={styles.field}>
+            <label htmlFor={`dir-${agent.id}`}>Direction</label>
+            <select
+              id={`dir-${agent.id}`}
+              value={direction}
+              disabled={busy}
+              onChange={(e) =>
+                setDirection(e.target.value as DisinfoDirection)
+              }
+            >
+              <option value="up">Push up</option>
+              <option value="down">Push down</option>
+            </select>
+          </div>
+        </>
+      ) : (
+        <div className={styles.field}>
+          <label htmlFor={`risk-${agent.id}`}>Risk band</label>
+          <select
+            id={`risk-${agent.id}`}
+            value={riskBand}
+            disabled={busy}
+            onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
+          >
+            <option value="easy">Easy</option>
+            <option value="mid">Mid</option>
+            <option value="hard">Hard</option>
+          </select>
+        </div>
+      )}
       <div className={styles.field} style={{ gridColumn: "1 / -1" }}>
         <label htmlFor={`days-${agent.id}`}>
           Duration ·{" "}
@@ -923,8 +1021,20 @@ function ActivateForm({
       <button
         type="button"
         className={styles.btn}
-        disabled={busy}
-        onClick={() => onActivate({ action, riskBand, durationDays })}
+        disabled={busy || !disinfoReady}
+        onClick={() =>
+          onActivate(
+            action === "disinfo"
+              ? {
+                  action,
+                  durationDays,
+                  nationId: nationId as WorldNationId,
+                  sectorId: sectorId as IndustrySectorId,
+                  direction,
+                }
+              : { action, riskBand, durationDays },
+          )
+        }
       >
         <BusyLabel busy={busy} idle="Activate run" pending="Starting…" />
       </button>
@@ -990,8 +1100,11 @@ export function AiAgentsApp({ onClose }: Props) {
     agentId: string,
     opts: {
       action: AiAgentAction;
-      riskBand: AiAgentRiskBand;
+      riskBand?: AiAgentRiskBand;
       durationDays: number;
+      nationId?: WorldNationId;
+      sectorId?: IndustrySectorId;
+      direction?: DisinfoDirection;
     },
   ) {
     if (busy) return;

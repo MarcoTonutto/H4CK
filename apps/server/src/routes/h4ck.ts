@@ -30,11 +30,13 @@ function errorPayload(err: unknown, fallback: string) {
 }
 
 const startSchema = z.object({
-  hackType: z.enum(["steal_data", "scam"]),
+  hackType: z.enum(["steal_data", "scam", "disinfo"]),
   targetId: z.string().min(1),
   targetKind: z.enum(["npc", "player", "company", "state"]),
   packetId: z.string().uuid().optional(),
   missionId: z.string().min(1).optional(),
+  sectorId: z.string().min(1).optional(),
+  direction: z.enum(["up", "down"]).optional(),
 });
 
 const sellSchema = z.object({

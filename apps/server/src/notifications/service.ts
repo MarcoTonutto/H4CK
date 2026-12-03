@@ -182,7 +182,12 @@ export async function notifyHackComplete(
     result: Record<string, unknown> | null;
   },
 ): Promise<OsNotification> {
-  const verb = opts.hackType === "scam" ? "Scam" : "Steal data";
+  const verb =
+    opts.hackType === "scam"
+      ? "Scam"
+      : opts.hackType === "disinfo"
+        ? "Disinfo"
+        : "Steal data";
   let title = `${verb} finished`;
   let body = `vs ${opts.targetLabel}`;
 
@@ -195,6 +200,21 @@ export async function notifyHackComplete(
       typeof opts.result?.amount === "number"
     ) {
       body = `Took ${opts.result.amount} from ${opts.targetLabel}`;
+    } else if (opts.hackType === "disinfo") {
+      const shift =
+        typeof opts.result?.shiftPct === "number"
+          ? Number(opts.result.shiftPct).toFixed(3)
+          : null;
+      const dir =
+        opts.result?.direction === "down"
+          ? "down"
+          : opts.result?.direction === "up"
+            ? "up"
+            : null;
+      body =
+        shift && dir
+          ? `Shifted ${opts.targetLabel} ${dir} by ${shift}%`
+          : `Preference push landed on ${opts.targetLabel}`;
     } else {
       body = `Success vs ${opts.targetLabel}`;
     }

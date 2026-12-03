@@ -1,10 +1,18 @@
 /**
- * GlobalNews23 — read-only geopolitics feed (alpha).
- * No map, no disinformation (beta).
+ * GlobalNews23 — geopolitics desk + live product preferences (Disinfo MVP).
  */
 
 import type { IndustrySectorId } from "./sectors.js";
 import type { WorldNationId } from "./world.js";
+
+export interface GlobalNewsProductPref {
+  sectorId: IndustrySectorId;
+  name: string;
+  /** Public preference 0–100%. */
+  preferencePct: number;
+  /** Affinity 0–1 (= preferencePct / 100). */
+  affinity: number;
+}
 
 export interface GlobalNewsNationCard {
   id: WorldNationId;
@@ -22,6 +30,8 @@ export interface GlobalNewsNationCard {
     name: string;
     affinity: number;
   }>;
+  /** Full public product preference table (all 20 sectors). */
+  products?: GlobalNewsProductPref[];
   friends: Array<{ id: WorldNationId; name: string }>;
   rivals: Array<{ id: WorldNationId; name: string }>;
 }

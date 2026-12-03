@@ -20,8 +20,6 @@ import {
   employeeCapForSeatCount,
   isIndustrySectorId,
   isWorldNationId,
-  nationModForSector,
-  nationSectorAffinity,
   purchasePrice,
   seatDailyGrossIncome,
   seatDailyManagementTotal,
@@ -44,6 +42,7 @@ import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { createNotification } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
+import { getLiveAffinity, getLiveNationMod } from "./nationPrefs.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
 
@@ -134,20 +133,27 @@ export async function applyCompanyCashDelta(
   return { balanceAfter };
 }
 
-function seatViews(
+async function seatViews(
   seats: SeatRow[],
   sectorId: IndustrySectorId,
   sumProd: number,
-): CompanySeatView[] {
-  return seats.map((s) => {
+  client?: PoolClient,
+): Promise<CompanySeatView[]> {
+  const out: CompanySeatView[] = [];
+  for (const s of seats) {
     if (!isWorldNationId(s.nation_id)) {
       throw Object.assign(new Error("Seat nation seed missing"), {
         statusCode: 500,
       });
     }
     const nationId = s.nation_id;
-    const nationMod = nationModForSector(nationId, sectorId, s.is_hq);
-    return {
+    const nationMod = await getLiveNationMod(
+      nationId,
+      sectorId,
+      s.is_hq,
+      client,
+    );
+    out.push({
       id: s.id,
       nationId,
       nationName: WORLD_NATIONS[nationId].name,
@@ -156,8 +162,9 @@ function seatViews(
       dailyIncome: seatDailyGrossIncome(sumProd, nationMod),
       dailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
       openedAt: s.opened_at.toISOString(),
-    };
-  });
+    });
+  }
+  return out;
 }
 
 function financeFromParts(
@@ -196,12 +203,13 @@ function financeFromParts(
   };
 }
 
-function viewFromRows(
+async function viewFromRows(
   company: CompanyRow,
   employees: EmployeeRow[],
   seats: SeatRow[],
   ledger: CompanyLedgerRow[],
-): PlayerCompanyView {
+  client?: PoolClient,
+): Promise<PlayerCompanyView> {
   if (!isWorldNationId(company.hq_nation_id)) {
     throw Object.assign(new Error("Company nation seed missing"), {
       statusCode: 500,
@@ -218,11 +226,11 @@ function viewFromRows(
   const sector = INDUSTRY_SECTORS[sectorId];
   const prods = employees.map((e) => e.productivity);
   const sumProd = sumEmployeeProductivity(prods);
-  const affinity = nationSectorAffinity(nationId, sectorId);
-  const nationMod = nationModForSector(nationId, sectorId, true);
+  const affinity = await getLiveAffinity(nationId, sectorId, client);
+  const nationMod = await getLiveNationMod(nationId, sectorId, true, client);
   const cash = Number(company.cash);
   const seatCount = Math.max(1, seats.length);
-  const seatList = seatViews(seats, sectorId, sumProd);
+  const seatList = await seatViews(seats, sectorId, sumProd, client);
   const seatMods = seatList.map((s) => s.nationMod);
   return {
     id: company.id,
@@ -328,10 +336,10 @@ async function materializeCompanyView(
       [company.id, company.hq_nation_id, company.founded_at],
     );
     const refreshed = await loadSeats(pool, company.id);
-    return viewFromRows(company, employees, refreshed, ledger);
+    return await viewFromRows(company, employees, refreshed, ledger);
   }
 
-  return viewFromRows(company, employees, seats, ledger);
+  return await viewFromRows(company, employees, seats, ledger);
 }
 
 async function loadCompanyForOwner(
@@ -503,18 +511,27 @@ async function attachSeatIncomes(
     seatsByCompany.set(row.company_id, list);
   }
 
-  return listings.map((listing) => {
+  const out: CompanyBoardListing[] = [];
+  for (const listing of listings) {
     const seats = seatsByCompany.get(listing.id) ?? [
       { nationId: listing.hqNationId, isHq: true },
     ];
-    const mods = seats.map((s) =>
-      nationModForSector(s.nationId as WorldNationId, listing.sectorId, s.isHq),
-    );
-    return {
+    const mods: number[] = [];
+    for (const s of seats) {
+      mods.push(
+        await getLiveNationMod(
+          s.nationId as WorldNationId,
+          listing.sectorId,
+          s.isHq,
+        ),
+      );
+    }
+    out.push({
       ...listing,
       dailyIncome: companyDailyGrossIncomeFromSeats(listing.productivity, mods),
-    };
-  });
+    });
+  }
+  return out;
 }
 
 async function loadCompanyBoardListings(opts: {
@@ -1837,10 +1854,16 @@ async function settleCompanyFinanceDay(
     const sumProd = sumEmployeeProductivity(
       employees.map((e) => e.productivity),
     );
-    const seatMods = seatRows.map((s) => {
-      if (!isWorldNationId(s.nation_id)) return 0;
-      return nationModForSector(s.nation_id, sectorId, s.is_hq);
-    });
+    const seatMods: number[] = [];
+    for (const s of seatRows) {
+      if (!isWorldNationId(s.nation_id)) {
+        seatMods.push(0);
+        continue;
+      }
+      seatMods.push(
+        await getLiveNationMod(s.nation_id, sectorId, s.is_hq, client),
+      );
+    }
     const income = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
     let cash = Number(company.cash);
 
