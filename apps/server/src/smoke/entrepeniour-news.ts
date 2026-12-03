@@ -32,6 +32,8 @@ import {
   fireEmployee,
   foundCompany,
   getEntrepeniourStatus,
+  getWorkCompanyBoard,
+  getWorkEmployerDesk,
   hireEmployeeByNick,
   investInCompany,
   leaveCompany,
@@ -315,10 +317,19 @@ async function main() {
     assert(hired.employeeCount === 2, "headcount 2 after hire");
 
     const empStatus = await getEntrepeniourStatus(empId);
-    assert(empStatus.company?.id === ownerCompanyId, "employee sees employer");
+    assert(empStatus.company === null, "Entre hides employee company desk");
     assert(empStatus.canManage === false, "employee cannot manage");
-    assert(empStatus.canLeave === true, "employee can leave");
+    assert(empStatus.canLeave === false, "leave is via WorkWorkWork");
+    assert(empStatus.employedElsewhere === true, "employedElsewhere flag");
+    assert(empStatus.employerName != null, "employer name for Entre note");
     assert(empStatus.canFound === false, "employed viewer cannot found");
+    assert(empStatus.openCompanies.length === 0, "Entre has no join list");
+
+    const desk = await getWorkEmployerDesk(empId);
+    assert(desk.employed === true, "WWW employee desk active");
+    assert(desk.canLeave === true, "WWW can leave");
+    assert(desk.company?.id === ownerCompanyId, "WWW shows employer");
+    assert(desk.company?.finance != null, "WWW shows company finance");
 
     let salaryBlocked = false;
     try {
@@ -354,13 +365,34 @@ async function main() {
     const afterLeave = await getEntrepeniourStatus(empId);
     assert(afterLeave.company === null, "left company clears membership");
     assert(afterLeave.canLeave === false, "canLeave false when unemployed");
+    assert(afterLeave.employedElsewhere === false, "no longer employedElsewhere");
+    const board = await getWorkCompanyBoard(empId, "");
     assert(
-      afterLeave.openCompanies.some((c) => c.id === ownerCompanyId),
-      "former employer listed with open slots",
+      board.bestCompanies.some((c) => c.id === ownerCompanyId) ||
+        board.newCompanies.some((c) => c.id === ownerCompanyId),
+      "former employer on WWW rankings",
+    );
+    const named = await getWorkCompanyBoard(
+      empId,
+      (
+        await pool.query<{ name: string }>(
+          `SELECT name FROM player_companies WHERE id = $1`,
+          [ownerCompanyId],
+        )
+      ).rows[0]!.name.slice(0, 8),
+    );
+    assert(
+      named.searchResults.some((c) => c.id === ownerCompanyId),
+      "WWW live name search finds company",
     );
 
     const applied = await applyToCompany(empId, ownerCompanyId);
     assert(applied.application.status === "pending", "application pending");
+    const pendingBoard = await getWorkCompanyBoard(empId, "");
+    assert(
+      pendingBoard.myApplications.some((a) => a.id === applied.application.id),
+      "WWW board shows pending application",
+    );
     const bossView = await getEntrepeniourStatus(accountId);
     assert(
       bossView.incomingApplications.some((a) => a.id === applied.application.id),
@@ -379,9 +411,10 @@ async function main() {
       `INSERT INTO player_state (account_id, money) VALUES ($1, 50_000)`,
       [emp2Id],
     );
+    // No Entrepeniour install — apply is via WorkWorkWork for any player.
     await pool.query(
       `INSERT INTO installed_apps (account_id, app_id, paid_price)
-       VALUES ($1, 'userfaces', 0), ($1, 'entrepeniour', 0)`,
+       VALUES ($1, 'userfaces', 0), ($1, 'workworkwork', 0)`,
       [emp2Id],
     );
     const emp2Nick = `Em2${Date.now().toString(36)}`.slice(0, 24);
@@ -392,9 +425,9 @@ async function main() {
     );
     const app2 = await applyToCompany(emp2Id, ownerCompanyId);
     await rejectApplication(accountId, app2.application.id);
-    const rejectedStatus = await getEntrepeniourStatus(emp2Id);
+    const rejectedBoard = await getWorkCompanyBoard(emp2Id, "");
     assert(
-      rejectedStatus.myApplications.length === 0,
+      rejectedBoard.myApplications.length === 0,
       "rejected app cleared from pending",
     );
 

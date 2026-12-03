@@ -11,6 +11,11 @@ import { z } from "zod";
 import { requireUser } from "../auth/session.js";
 import { getGlobalClock } from "../clock.js";
 import {
+  getPlayerCompanyWorkRole,
+  getWorkCompanyBoard,
+  getWorkEmployerDesk,
+} from "../economy/entrepeniour.js";
+import {
   getPlayerEconomy,
   isJobId,
   quitJob,
@@ -31,6 +36,10 @@ const takeSchema = z.object({
   ]),
 });
 
+const boardQuerySchema = z.object({
+  q: z.string().max(40).optional(),
+});
+
 export async function workRoutes(app: FastifyInstance) {
   app.get("/api/work", async (request, reply) => {
     const user = await requireUser(request, reply);
@@ -41,6 +50,7 @@ export async function workRoutes(app: FastifyInstance) {
     const activeJobId = isJobId(economy.active_job_id)
       ? economy.active_job_id
       : null;
+    const playerCompany = await getPlayerCompanyWorkRole(user.id);
 
     const body: WorkStatusResponse = {
       jobs: JOB_LIST,
@@ -56,8 +66,27 @@ export async function workRoutes(app: FastifyInstance) {
       gameDayUtc: clock.gameDayUtc,
       partialRate: SALARY_PARTIAL_RATE,
       absenceCapDays: SALARY_ABSENCE_CAP_DAYS,
+      playerCompany,
     };
     return body;
+  });
+
+  app.get("/api/work/companies", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = boardQuerySchema.safeParse(request.query ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid search query" });
+    }
+
+    return getWorkCompanyBoard(user.id, parsed.data.q ?? "");
+  });
+
+  app.get("/api/work/employer", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    return getWorkEmployerDesk(user.id);
   });
 
   app.post("/api/work/take", async (request, reply) => {

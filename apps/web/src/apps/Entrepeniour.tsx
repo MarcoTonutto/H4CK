@@ -15,13 +15,11 @@ import {
 } from "@h4ck/shared";
 import {
   acceptCompanyApplication,
-  applyToCompany,
   fetchEntrepeniour,
   fireCompanyEmployee,
   foundCompany,
   hireCompanyEmployee,
   investInCompany,
-  leaveCompany,
   openCompanySeat,
   rejectCompanyApplication,
   setCompanyEmployeeSalary,
@@ -262,20 +260,6 @@ export function EntrepeniourApp({ onClose }: Props) {
     }
   }
 
-  async function onApply(companyId: string) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await applyToCompany({ companyId });
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not apply");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function onAcceptApplication(applicationId: string) {
     if (busy || !data?.canManage) return;
     setBusy(true);
@@ -299,21 +283,6 @@ export function EntrepeniourApp({ onClose }: Props) {
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not reject");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onLeave() {
-    if (busy || !data?.canLeave) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await leaveCompany();
-      setPage("overview");
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not leave");
     } finally {
       setBusy(false);
     }
@@ -372,12 +341,11 @@ export function EntrepeniourApp({ onClose }: Props) {
           </p>
         ) : null}
 
-        {data?.installed && company ? (
+        {data?.installed && company && canManage ? (
           <CompanyDashboard
             company={company}
             data={data}
             canManage={canManage}
-            canLeave={data.canLeave}
             page={page}
             onPage={setPage}
             busy={busy}
@@ -399,69 +367,24 @@ export function EntrepeniourApp({ onClose }: Props) {
             onFire={(accountId) => void onFire(accountId)}
             onAcceptApplication={(id) => void onAcceptApplication(id)}
             onRejectApplication={(id) => void onRejectApplication(id)}
-            onLeave={() => void onLeave()}
           />
         ) : null}
 
-        {data?.installed && !company ? (
+        {data?.installed && data.employedElsewhere ? (
           <section className={styles.found}>
-            <p className={styles.kicker}>Join a player company</p>
+            <p className={styles.kicker}>Employee of a player company</p>
             <p className={styles.blurb}>
-              Apply to a company with open headcount, or found your own below.
-              Company pay settles from company cash at 00:00 UTC.
+              You work at <b>{data.employerName ?? "a player company"}</b>. Open{" "}
+              <b>WorkWorkWork</b> for your employee desk (charts, productivity,
+              leave). {data.brandCanonical} is only for founding and running
+              your own company.
             </p>
-            {data.myApplications.length > 0 ? (
-              <ul className={styles.applyList}>
-                {data.myApplications.map((app) => (
-                  <li key={app.id}>
-                    <span>
-                      Pending at <b>{app.companyName}</b>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {data.openCompanies.length === 0 ? (
-              <p className={styles.note}>
-                No open slots right now. Found a company or check back later.
-              </p>
-            ) : (
-              <ul className={styles.applyList}>
-                {data.openCompanies.map((c) => {
-                  const pendingHere = data.myApplications.some(
-                    (a) => a.companyId === c.id,
-                  );
-                  return (
-                    <li key={c.id}>
-                      <div className={styles.applyMeta}>
-                        <span className={styles.salaryName}>{c.name}</span>
-                        <span>
-                          {c.sectorName} · {c.hqNationName}
-                        </span>
-                        <span>
-                          {c.employeeCount}/{c.employeeCap} seats · boss{" "}
-                          {c.ownerNick ?? "unknown"}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className={styles.smallBtn}
-                        disabled={
-                          busy || pendingHere || data.myApplications.length > 0
-                        }
-                        onClick={() => void onApply(c.id)}
-                      >
-                        {pendingHere ? "Applied" : "Apply"}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+          </section>
+        ) : null}
 
-            <p className={styles.kicker} style={{ marginTop: 22 }}>
-              Found a company
-            </p>
+        {data?.installed && !company && !data.employedElsewhere ? (
+          <section className={styles.found}>
+            <p className={styles.kicker}>Found a company</p>
             <p className={styles.blurb}>
               {data.foundingCostNow > 0 ? (
                 <>
@@ -472,7 +395,8 @@ export function EntrepeniourApp({ onClose }: Props) {
                 <>Incorporation is free. </>
               )}
               Pick a product sector first, then an HQ nation. Bonuses update per
-              product. One company per account in alpha.
+              product. One company per account in alpha. To join someone
+              else&apos;s company, use WorkWorkWork.
             </p>
             <p className={styles.wallet}>
               Wallet: <b>{formatMoney(data.money)}</b>
@@ -601,7 +525,6 @@ function CompanyDashboard({
   company,
   data,
   canManage,
-  canLeave,
   page,
   onPage,
   busy,
@@ -621,12 +544,10 @@ function CompanyDashboard({
   onFire,
   onAcceptApplication,
   onRejectApplication,
-  onLeave,
 }: {
   company: PlayerCompanyView;
   data: EntrepeniourStatusResponse;
   canManage: boolean;
-  canLeave: boolean;
   page: CompanyPage;
   onPage: (page: CompanyPage) => void;
   busy: boolean;
@@ -646,7 +567,6 @@ function CompanyDashboard({
   onFire: (accountId: string) => void;
   onAcceptApplication: (applicationId: string) => void;
   onRejectApplication: (applicationId: string) => void;
-  onLeave: () => void;
 }) {
   const finance = company.finance;
   const branchSeats = company.seats.filter((s) => !s.isHq);
@@ -660,22 +580,10 @@ function CompanyDashboard({
       <div className={styles.companyHeader}>
         <p className={styles.kicker}>Your company</p>
         <h2 className={styles.companyName}>{company.name}</h2>
-        {!canManage ? (
-          <p className={styles.roBanner} role="status">
-            Employee view. You can leave anytime; only the owner hires, fires,
-            edits pay, invests, or opens seats.
-          </p>
-        ) : null}
-        {canLeave ? (
-          <button
-            type="button"
-            className={styles.dangerBtn}
-            disabled={busy}
-            onClick={onLeave}
-          >
-            <BusyLabel busy={busy} idle="Leave company" pending="Leaving…" />
-          </button>
-        ) : null}
+        <p className={styles.roBanner} role="status">
+          Boss desk. Hire, fire, edit pay, invest, and open seats here.
+          Employees use WorkWorkWork for their read-only desk.
+        </p>
       </div>
 
       <nav className={styles.tabs} role="tablist" aria-label="Company pages">
