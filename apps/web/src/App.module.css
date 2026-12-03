@@ -12,8 +12,8 @@
   position: absolute;
   inset: 0;
   z-index: 0;
-  /* Painterly polar cub swirl — cover fills stage on desktop + mobile */
-  background-color: #0a1620;
+  /* Aurora ribbons + centered bear — cover fills stage on desktop + mobile */
+  background-color: #0a1220;
   background-image: url("/os/desktop-bg.png");
   background-position: center center;
   background-repeat: no-repeat;
@@ -21,10 +21,10 @@
 }
 
 @media (max-aspect-ratio: 3/4) {
-  /* Tall phones: still fill stage; keep cub centered, crop sides */
+  /* Tall phones: fill stage; keep bear centered, crop left/right aurora */
   .wallpaper {
     background-size: cover;
-    background-position: center 42%;
+    background-position: center center;
   }
 }
 
