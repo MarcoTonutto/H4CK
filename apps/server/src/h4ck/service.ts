@@ -7,8 +7,11 @@ import {
   POLICE_LOCK_CAP_MS,
   SOFTWARE_ENGINEER_TIME_FACTOR,
   SCAM_MIN_TAKE,
+  SCAM_PACKETS_FOR_CAP,
+  SCAM_PCT_CAP,
   SCAM_PCT_FIRST_SERVER,
   SCAM_PCT_NO_SERVER,
+  SCAM_PCT_PER_PACKET,
   HEAT_FAIL_RANGES,
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
@@ -16,6 +19,9 @@ import {
   assertSectorId,
   axisStat,
   computeScamTake,
+  computeScamTakeLegacy,
+  scamPacketsConsumed,
+  scamPctFromPackets,
   disinfoStrengthMult,
   hackDurationMinutes,
   hackSuccessChance,
@@ -73,10 +79,12 @@ import {
 } from "../gambero/service.js";
 import { isNewbieProtected, playDaysSince } from "./newbie.js";
 import {
+  consumeScamPacketsLocked,
   findUsablePacketOnSubject,
   getPacketForOwner,
   insertStolenPacket,
   listPackets,
+  lockUsableScamPacketsOnSubject,
   markPacketSold,
   packetToView,
   sumHeldDataQtyOnSubject,
@@ -332,13 +340,18 @@ type AttackerPreview = {
   power: number;
   speed: number;
   activeJobId: string | null;
+  hasServer: boolean;
 };
 
 function estimateForTarget(
   attacker: AttackerPreview,
   targetKind: TargetKind,
   secTarget: number,
-  targetId?: string,
+  opts?: {
+    targetId?: string;
+    packetsHeld?: number;
+    victimBalance?: number;
+  },
 ): HackTarget["estimates"] {
   const stealMs = hackDurationMs({
     hackType: "steal_data",
@@ -359,12 +372,29 @@ function estimateForTarget(
     secTarget,
     attacker.activeJobId,
   );
+  const packetsHeld = Math.max(0, Math.floor(opts?.packetsHeld ?? 0));
+  const victimBalance = Math.max(0, Number(opts?.victimBalance ?? 0));
+  const isState = targetKind === "state";
+  const scamPct = isState
+    ? attacker.hasServer
+      ? SCAM_PCT_FIRST_SERVER
+      : SCAM_PCT_NO_SERVER
+    : scamPctFromPackets(packetsHeld);
+  const estimatedPayout = isState
+    ? computeScamTakeLegacy(victimBalance, attacker.hasServer)
+    : computeScamTake(victimBalance, packetsHeld);
   const estimates: NonNullable<HackTarget["estimates"]> = {
     steal_data: { successChance: chance, durationMs: stealMs },
-    scam: { successChance: chance, durationMs: scamMs },
+    scam: {
+      successChance: chance,
+      durationMs: scamMs,
+      packetsHeld,
+      scamPct,
+      estimatedPayout,
+    },
   };
-  if (targetKind === "state" && targetId) {
-    const disinfoSec = disinfoEffectiveSec(targetId, secTarget);
+  if (isState && opts?.targetId) {
+    const disinfoSec = disinfoEffectiveSec(opts.targetId, secTarget);
     const disinfoMs = hackDurationMs({
       hackType: "disinfo",
       secTarget,
@@ -384,6 +414,19 @@ function estimateForTarget(
   return estimates;
 }
 
+/** Usable scam qty map from in-memory packets (subjectKind:subjectId → qty). */
+function usablePacketQtyMap(
+  packets: Awaited<ReturnType<typeof listPackets>>,
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const p of packets) {
+    if (!p.usableForScamSale || !p.stillOccupiesMemory) continue;
+    const key = `${p.subjectKind}:${p.subjectId}`;
+    map.set(key, (map.get(key) ?? 0) + p.qty);
+  }
+  return map;
+}
+
 export async function listTargetsFor(
   accountId: string,
   attacker?: AttackerPreview,
@@ -401,6 +444,7 @@ export async function listTargetsFor(
       .filter((p) => p.usableForScamSale)
       .map((p) => `${p.subjectKind}:${p.subjectId}`),
   );
+  const packetQty = usablePacketQtyMap(packets);
 
   const targets: HackTarget[] = [];
   for (const t of world) {
@@ -418,7 +462,11 @@ export async function listTargetsFor(
         targetKind: t.kind,
         targetId: t.id,
       });
-      base.estimates = estimateForTarget(attacker, t.kind, secTarget, t.id);
+      base.estimates = estimateForTarget(attacker, t.kind, secTarget, {
+        targetId: t.id,
+        packetsHeld: packetQty.get(`${t.kind}:${t.id}`) ?? 0,
+        victimBalance: Number(t.money),
+      });
     }
     targets.push(base);
   }
@@ -437,7 +485,10 @@ export async function listTargetsFor(
       hasUsableIntel: usableSubjects.has(`company:${c.id}`),
     };
     if (attacker) {
-      base.estimates = estimateForTarget(attacker, "company", c.secTarget);
+      base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
+        packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
+        victimBalance: c.cash,
+      });
     }
     targets.push(base);
   }
@@ -446,11 +497,12 @@ export async function listTargetsFor(
     account_id: string;
     nick: string;
     memory_used: number;
+    money: string;
     created_at: Date;
     has_server: boolean;
     security_level: number;
   }>(
-    `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at,
+    `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
             ps.has_server, ps.security_level
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
@@ -478,7 +530,10 @@ export async function listTargetsFor(
         playerHasServer: p.has_server,
         playerSecurityLevel: p.security_level,
       });
-      base.estimates = estimateForTarget(attacker, "player", secTarget);
+      base.estimates = estimateForTarget(attacker, "player", secTarget, {
+        packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
+        victimBalance: Number(p.money),
+      });
     }
     targets.push(base);
   }
@@ -507,16 +562,8 @@ async function loadAttackerPreview(
     power: axisStat(row.has_server, row.power_level),
     speed: axisStat(row.has_server, row.speed_level),
     activeJobId: row.active_job_id,
+    hasServer: row.has_server,
   };
-}
-
-async function usableSubjectKeys(accountId: string): Promise<Set<string>> {
-  const packets = await listPackets(accountId);
-  return new Set(
-    packets
-      .filter((p) => p.usableForScamSale)
-      .map((p) => `${p.subjectKind}:${p.subjectId}`),
-  );
 }
 
 /**
@@ -540,7 +587,13 @@ export async function searchTargetsFor(
   const q = (opts.q ?? "").trim();
   const limit = Math.max(1, Math.min(40, opts.limit ?? 20));
   const attacker = await loadAttackerPreview(accountId);
-  const usableSubjects = await usableSubjectKeys(accountId);
+  const packets = await listPackets(accountId);
+  const usableSubjects = new Set(
+    packets
+      .filter((p) => p.usableForScamSale)
+      .map((p) => `${p.subjectKind}:${p.subjectId}`),
+  );
+  const packetQty = usablePacketQtyMap(packets);
   const now = new Date(getGlobalClock().nowUtc);
   const results: HackTarget[] = [];
 
@@ -576,7 +629,10 @@ export async function searchTargetsFor(
         targetKind: "npc",
         targetId: t.id,
       });
-      base.estimates = estimateForTarget(attacker, "npc", secTarget);
+      base.estimates = estimateForTarget(attacker, "npc", secTarget, {
+        packetsHeld: packetQty.get(`npc:${t.id}`) ?? 0,
+        victimBalance: Number(t.money),
+      });
       pushIfAllowed(base);
     }
 
@@ -586,11 +642,12 @@ export async function searchTargetsFor(
         account_id: string;
         nick: string;
         memory_used: number;
+        money: string;
         created_at: Date;
         has_server: boolean;
         security_level: number;
       }>(
-        `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at,
+        `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
                 ps.has_server, ps.security_level
          FROM userfaces_profiles uf
          JOIN player_state ps ON ps.account_id = uf.account_id
@@ -617,7 +674,10 @@ export async function searchTargetsFor(
           playerHasServer: p.has_server,
           playerSecurityLevel: p.security_level,
         });
-        base.estimates = estimateForTarget(attacker, "player", secTarget);
+        base.estimates = estimateForTarget(attacker, "player", secTarget, {
+          packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
+          victimBalance: Number(p.money),
+        });
         pushIfAllowed(base);
       }
     }
@@ -648,7 +708,10 @@ export async function searchTargetsFor(
         targetKind: "company",
         targetId: t.id,
       });
-      base.estimates = estimateForTarget(attacker, "company", secTarget);
+      base.estimates = estimateForTarget(attacker, "company", secTarget, {
+        packetsHeld: packetQty.get(`company:${t.id}`) ?? 0,
+        victimBalance: Number(t.money),
+      });
       pushIfAllowed(base);
     }
 
@@ -668,7 +731,10 @@ export async function searchTargetsFor(
           protectionReason: null,
           hasUsableIntel: usableSubjects.has(`company:${c.id}`),
         };
-        base.estimates = estimateForTarget(attacker, "company", c.secTarget);
+        base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
+          packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
+          victimBalance: c.cash,
+        });
         pushIfAllowed(base);
       }
     }
@@ -708,12 +774,11 @@ export async function searchTargetsFor(
         targetKind: "state",
         targetId: t.id,
       });
-      base.estimates = estimateForTarget(
-        attacker,
-        "state",
-        secTarget,
-        t.id,
-      );
+      base.estimates = estimateForTarget(attacker, "state", secTarget, {
+        targetId: t.id,
+        packetsHeld: packetQty.get(`state:${t.id}`) ?? 0,
+        victimBalance: Number(t.money),
+      });
       pushIfAllowed(base);
     }
   }
@@ -773,7 +838,6 @@ export async function getH4ckStatus(
   );
 
   const playDays = playDaysSince(row.created_at, new Date(clock.nowUtc));
-  const scamPct = row.has_server ? SCAM_PCT_FIRST_SERVER : SCAM_PCT_NO_SERVER;
   const levels = {
     memoryLevel: row.memory_level,
     powerLevel: row.power_level,
@@ -804,11 +868,16 @@ export async function getH4ckStatus(
       power: stats.power,
       speed: stats.speed,
       activeJobId: row.active_job_id,
+      hasServer: row.has_server,
     }),
     constants: {
       npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
       scamMinTake: SCAM_MIN_TAKE,
-      scamPct,
+      /** @deprecated Flat server %; packet formula is source of truth */
+      scamPct: SCAM_PCT_PER_PACKET,
+      scamPctPerPacket: SCAM_PCT_PER_PACKET,
+      scamPctCap: SCAM_PCT_CAP,
+      scamPacketsForCap: SCAM_PACKETS_FOR_CAP,
       newbieDataThreshold: NEWBIE_DATA_THRESHOLD,
       newbieProtectionDays: NEWBIE_PROTECTION_DAYS,
       trackingFailBump: TRACKING_FAIL_BUMP,
@@ -1014,21 +1083,9 @@ export async function startHack(
         assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
       }
     } else if (opts.hackType === "scam") {
-      if (!opts.packetId) {
-        // Auto-pick usable intel on this subject if present
-        const found = await findUsablePacketOnSubject(
-          accountId,
-          opts.targetKind,
-          target.resolvedId,
-        );
-        if (!found) {
-          throw Object.assign(
-            new Error("Scam needs usable intel on this target (Steal data first)"),
-            { statusCode: 400, code: "INTEL_REQUIRED" },
-          );
-        }
-        packetId = found.id;
-      } else {
+      // Packets optional: N=0 still allowed (floor payout). Nation/state
+      // keeps legacy take and does not consume packets on success.
+      if (opts.packetId) {
         const packet = await getPacketForOwner(
           client,
           accountId,
@@ -1051,6 +1108,13 @@ export async function startHack(
           );
         }
         packetId = packet.id;
+      } else {
+        const found = await findUsablePacketOnSubject(
+          accountId,
+          opts.targetKind,
+          target.resolvedId,
+        );
+        packetId = found?.id ?? null;
       }
     } else if (opts.hackType === "disinfo") {
       if (opts.targetKind !== "state") {
@@ -1223,19 +1287,22 @@ async function applyScamSuccess(
   job: HackJobRow,
   attackerHasServer: boolean,
 ): Promise<Record<string, unknown>> {
-  // Packet is NOT consumed (architecture D17).
-  if (job.packet_id) {
-    const { rows } = await client.query<{ usable_for_scam_sale: boolean }>(
-      `SELECT usable_for_scam_sale FROM data_packets WHERE id = $1`,
-      [job.packet_id],
+  const isState = job.target_kind === "state";
+
+  // Money targets: lock usable packets first so concurrent AI lanes cannot
+  // double-count / double-spend the same qty toward % and consumption.
+  let packetsHeld = 0;
+  let lockedPackets: Awaited<
+    ReturnType<typeof lockUsableScamPacketsOnSubject>
+  > = [];
+  if (!isState) {
+    lockedPackets = await lockUsableScamPacketsOnSubject(
+      client,
+      job.attacker_id,
+      job.target_kind,
+      job.target_id,
     );
-    if (!rows[0]?.usable_for_scam_sale) {
-      return {
-        ok: false,
-        reason: "Intel became unusable before Scam finished",
-        amount: 0,
-      };
-    }
+    packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
   }
 
   let take = 0;
@@ -1251,13 +1318,16 @@ async function applyScamSuccess(
       return { ok: false, reason: "Victim gone", amount: 0 };
     }
     victimBalanceBefore = Number(victim.money);
-    take = computeScamTake(victimBalanceBefore, attackerHasServer);
+    take = computeScamTake(victimBalanceBefore, packetsHeld);
     if (take <= 0) {
       return {
         ok: true,
         amount: 0,
         note: "Victim had no money",
         victimBalanceBefore,
+        packetsHeld,
+        packetsConsumed: 0,
+        packetConsumed: false,
       };
     }
     await applyMoneyDelta(
@@ -1275,7 +1345,7 @@ async function applyScamSuccess(
     const world = worldRows[0];
     if (world) {
       victimBalanceBefore = Number(world.money);
-      take = computeScamTake(victimBalanceBefore, attackerHasServer);
+      take = computeScamTake(victimBalanceBefore, packetsHeld);
       if (take > 0) {
         await client.query(
           `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
@@ -1293,7 +1363,7 @@ async function applyScamSuccess(
         return { ok: false, reason: "Target gone", amount: 0 };
       }
       victimBalanceBefore = Number(company.cash);
-      take = computeScamTake(victimBalanceBefore, attackerHasServer);
+      take = computeScamTake(victimBalanceBefore, packetsHeld);
       if (take > 0) {
         await applyCompanyCashDelta(
           client,
@@ -1304,7 +1374,7 @@ async function applyScamSuccess(
         );
       }
     }
-  } else {
+  } else if (job.target_kind === "npc") {
     const { rows } = await client.query<{ money: string }>(
       `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
       [job.target_id],
@@ -1314,13 +1384,42 @@ async function applyScamSuccess(
       return { ok: false, reason: "Target gone", amount: 0 };
     }
     victimBalanceBefore = Number(world.money);
-    take = computeScamTake(victimBalanceBefore, attackerHasServer);
+    take = computeScamTake(victimBalanceBefore, packetsHeld);
     if (take > 0) {
       await client.query(
         `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
         [job.target_id, take],
       );
     }
+  } else {
+    // Nation/state: legacy flat % (no packet patrimony formula / no consume).
+    const { rows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const world = rows[0];
+    if (!world) {
+      return { ok: false, reason: "Target gone", amount: 0 };
+    }
+    victimBalanceBefore = Number(world.money);
+    take = computeScamTakeLegacy(victimBalanceBefore, attackerHasServer);
+    if (take > 0) {
+      await client.query(
+        `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
+        [job.target_id, take],
+      );
+    }
+  }
+
+  let packetsConsumed = 0;
+  if (!isState && take > 0) {
+    const toConsume = scamPacketsConsumed(packetsHeld);
+    packetsConsumed = await consumeScamPacketsLocked(
+      client,
+      job.attacker_id,
+      lockedPackets,
+      toConsume,
+    );
   }
 
   if (take > 0) {
@@ -1338,7 +1437,14 @@ async function applyScamSuccess(
     amount: take,
     victimBalanceBefore,
     victimBalanceAfter: Math.max(0, victimBalanceBefore - take),
-    packetConsumed: false,
+    packetsHeld,
+    scamPct: isState
+      ? attackerHasServer
+        ? SCAM_PCT_FIRST_SERVER
+        : SCAM_PCT_NO_SERVER
+      : scamPctFromPackets(packetsHeld),
+    packetsConsumed,
+    packetConsumed: packetsConsumed > 0,
   };
 }
 

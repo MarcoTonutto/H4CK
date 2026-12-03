@@ -134,6 +134,117 @@ export async function findUsablePacketOnSubject(
   return rows[0] ?? null;
 }
 
+/**
+ * Sum of usable (scam/sale) in-memory qty on a subject — drives scam %.
+ * Excludes packets currently listed on BigBlackMarket.
+ */
+export async function sumUsableScamQtyOnSubject(
+  accountId: string,
+  subjectKind: TargetKind,
+  subjectId: string,
+  client?: PoolClient,
+): Promise<number> {
+  const sql = `SELECT COALESCE(SUM(dp.qty), 0)::text AS qty
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND dp.subject_kind = $2
+       AND dp.subject_id = $3
+       AND dp.usable_for_scam_sale = TRUE
+       AND dp.still_occupies_memory = TRUE
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = dp.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )`;
+  const params = [accountId, subjectKind, subjectId];
+  if (client) {
+    const { rows } = await client.query<{ qty: string }>(sql, params);
+    return Math.max(0, Math.floor(Number(rows[0]?.qty ?? 0)));
+  }
+  const { rows } = await query<{ qty: string }>(sql, params);
+  return Math.max(0, Math.floor(Number(rows[0]?.qty ?? 0)));
+}
+
+/**
+ * Lock usable packets on a subject (ordered) for atomic scam consumption.
+ * Skips active market listings.
+ */
+export async function lockUsableScamPacketsOnSubject(
+  client: PoolClient,
+  accountId: string,
+  subjectKind: TargetKind,
+  subjectId: string,
+): Promise<PacketRow[]> {
+  const { rows } = await client.query<PacketRow>(
+    `SELECT dp.*
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND dp.subject_kind = $2
+       AND dp.subject_id = $3
+       AND dp.usable_for_scam_sale = TRUE
+       AND dp.still_occupies_memory = TRUE
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = dp.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )
+     ORDER BY dp.obtained_at ASC, dp.id ASC
+     FOR UPDATE OF dp`,
+    [accountId, subjectKind, subjectId],
+  );
+  return rows;
+}
+
+/**
+ * Consume up to `consumeQty` usable packets on a subject (FIFO).
+ * Frees memory and deletes empty rows. Caller must hold packet locks.
+ * Returns qty actually removed.
+ */
+export async function consumeScamPacketsLocked(
+  client: PoolClient,
+  accountId: string,
+  packets: PacketRow[],
+  consumeQty: number,
+): Promise<number> {
+  let remaining = Math.max(0, Math.floor(consumeQty));
+  if (remaining <= 0 || packets.length === 0) return 0;
+
+  let freed = 0;
+  for (const packet of packets) {
+    if (remaining <= 0) break;
+    const take = Math.min(packet.qty, remaining);
+    if (take <= 0) continue;
+
+    if (take >= packet.qty) {
+      await client.query(`DELETE FROM data_packets WHERE id = $1`, [
+        packet.id,
+      ]);
+      freed += packet.qty;
+      remaining -= packet.qty;
+    } else {
+      await client.query(
+        `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
+        [packet.id, take],
+      );
+      freed += take;
+      remaining -= take;
+    }
+  }
+
+  if (freed > 0) {
+    await client.query(
+      `UPDATE player_state
+       SET memory_used = GREATEST(0, memory_used - $2),
+           updated_at = now()
+       WHERE account_id = $1`,
+      [accountId, freed],
+    );
+  }
+  return freed;
+}
+
 /** Sum of held (in-memory) data qty on a subject — used by Disinfo shift. */
 export async function sumHeldDataQtyOnSubject(
   accountId: string,
