@@ -15,9 +15,9 @@ const PAD_T = 14;
 const PAD_B = 28;
 
 const BANDS = [
-  { key: "people" as const, label: "People", color: "#5dade2" },
-  { key: "companies" as const, label: "Companies", color: "#e67e22" },
-  { key: "nations" as const, label: "Nations", color: "#1abc9c" },
+  { key: "people" as const, label: "People", color: "#2f6fb3" },
+  { key: "companies" as const, label: "Companies", color: "#c47a1a" },
+  { key: "nations" as const, label: "Nations", color: "#2e8b3a" },
 ];
 
 function shortDayLabel(dayUtc: string): string {
