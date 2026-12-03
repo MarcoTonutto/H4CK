@@ -109,6 +109,7 @@ async function main() {
   const agent = status.agents[0]!;
   assert(agent.status === "active", "still active");
   assert(agent.activeJob != null, "agent has running job");
+  assert(agent.runLootEvents === 0, "no loot yet at run start");
 
   // Manual job should still be allowed
   const manual = await startHack(accountId, {
@@ -121,12 +122,30 @@ async function main() {
   const h4ck = await getH4ckStatus(accountId);
   assert(h4ck.activeJob?.id === manual.id, "H4CK shows manual job only");
 
-  // Force-complete manual only
+  // Force-complete manual only (agent job still running)
   await forceCompleteJob(accountId, "succeeded");
+
+  // Synthetic succeeded loot row → runLootEvents drives per-agent viz density
+  await pool.query(
+    `INSERT INTO hack_jobs (
+       attacker_id, hack_type, target_kind, target_id, target_label,
+       status, started_at, ends_at, completed_at, success_chance,
+       result_json, agent_id, heat_scale
+     ) VALUES (
+       $1, 'steal_data', 'npc', 'npc-parking-meter', 'Parking Meter',
+       'succeeded', now() - interval '2 minutes', now() - interval '1 minute',
+       now() - interval '30 seconds', 0.9,
+       '{"ok":true,"packetId":"smoke"}'::jsonb, $2, 0.5
+     )`,
+    [accountId, bought.agent.id],
+  );
+  status = await getAiAgentsStatus(accountId);
+  assert(status.agents[0]!.runLootEvents >= 1, "runLootEvents counts steal loot");
 
   await stopAiAgent(accountId, bought.agent.id);
   status = await getAiAgentsStatus(accountId);
   assert(status.agents[0]!.status === "idle", "stopped to idle");
+  assert(status.agents[0]!.runLootEvents === 0, "loot resets when idle");
 
   // Cap check: buy up to max with huge wallet (sum of 10 slots ≈ 11.11T)
   await fund(accountId, 20_000_000_000_000);

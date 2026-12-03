@@ -73,6 +73,7 @@ async function requireAiAgentsInstalled(accountId: string): Promise<void> {
 function agentToView(
   row: AiAgentRow,
   activeJob: HackJobView | null,
+  runLootEvents = 0,
 ): AiAgentView {
   return {
     id: row.id,
@@ -89,7 +90,41 @@ function agentToView(
     stopReason: row.stop_reason,
     activeJob,
     pendingScamTargetLabel: row.pending_scam_target_label,
+    runLootEvents: Math.max(0, Math.floor(runLootEvents)),
   };
+}
+
+/**
+ * Count successful loot events (data / money) per agent for its current run.
+ * Idle agents → 0. Used by the per-agent working viz density.
+ */
+async function listRunLootEvents(
+  agents: AiAgentRow[],
+): Promise<Map<string, number>> {
+  const active = agents.filter(
+    (a) => a.status === "active" && a.run_started_at != null,
+  );
+  const map = new Map<string, number>();
+  for (const a of agents) map.set(a.id, 0);
+  if (active.length === 0) return map;
+
+  const { rows } = await query<{ agent_id: string; loot: string }>(
+    `SELECT hj.agent_id::text AS agent_id, COUNT(*)::text AS loot
+     FROM hack_jobs hj
+     INNER JOIN ai_agents aa ON aa.id = hj.agent_id
+     WHERE hj.agent_id = ANY($1::uuid[])
+       AND hj.status = 'succeeded'
+       AND COALESCE((hj.result_json->>'ok')::boolean, FALSE) = TRUE
+       AND aa.status = 'active'
+       AND aa.run_started_at IS NOT NULL
+       AND hj.completed_at >= aa.run_started_at
+     GROUP BY hj.agent_id`,
+    [active.map((a) => a.id)],
+  );
+  for (const row of rows) {
+    map.set(row.agent_id, Number(row.loot) || 0);
+  }
+  return map;
 }
 
 async function listAgentJobs(
@@ -191,6 +226,7 @@ export async function getAiAgentsStatus(
     [accountId],
   );
   const jobs = await listAgentJobs(accountId);
+  const lootByAgent = await listRunLootEvents(rows);
   const ownedCount = rows.length;
   const nextAgentCost =
     ownedCount >= AI_AGENTS_MAX
@@ -201,7 +237,13 @@ export async function getAiAgentsStatus(
     installed: true,
     money,
     memory,
-    agents: rows.map((row) => agentToView(row, jobs.get(row.id) ?? null)),
+    agents: rows.map((row) =>
+      agentToView(
+        row,
+        jobs.get(row.id) ?? null,
+        lootByAgent.get(row.id) ?? 0,
+      ),
+    ),
     ownedCount,
     maxAgents: AI_AGENTS_MAX,
     nextAgentCost,
@@ -388,7 +430,7 @@ export async function activateAiAgent(
       ok: true,
       paid: prepaid,
       balanceAfter,
-      agent: agentToView(rows[0]!, jobs.get(rows[0]!.id) ?? null),
+      agent: agentToView(rows[0]!, jobs.get(rows[0]!.id) ?? null, 0),
     };
   } catch (err) {
     await client.query("ROLLBACK");

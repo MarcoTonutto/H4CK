@@ -1046,6 +1046,11 @@ export interface AiAgentView {
   activeJob: HackJobView | null;
   /** Scam follow-up after steal-easy when no intel existed */
   pendingScamTargetLabel: string | null;
+  /**
+   * Successful loot events (data packets or scam money) during the current run.
+   * Drives per-agent working-viz density. Zero when idle.
+   */
+  runLootEvents: number;
 }
 
 export interface AiAgentsStatusResponse {
