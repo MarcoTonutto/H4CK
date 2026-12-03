@@ -712,10 +712,10 @@ export type LedgerKind =
   | "dev_cheat";
 
 /**
- * DEV-only MoneyBank floor (never applied when NODE_ENV=production).
- * Enough for BigBlackMarket unlock + server/backup buffer.
+ * DEV-only MoneyBank grant per click (never auto-applied; NODE_ENV=production
+ * hard-off). Enough for BigBlackMarket unlock + server/backup buffer.
  */
-export const DEV_MONEY_FLOOR = 1_000_000;
+export const DEV_MONEY_GRANT = 1_000_000;
 
 export interface LedgerEntry {
   id: string;
@@ -802,8 +802,8 @@ export interface BankSummaryResponse {
    * (NODE_ENV=development or DEV_CHEATS=1; never in production).
    */
   devCheats?: boolean;
-  /** Target balance when DEV cheats top-up / floor (only if devCheats). */
-  devMoneyFloor?: number;
+  /** Amount credited per explicit DEV grant click (only if devCheats). */
+  devMoneyGrant?: number;
 }
 
 export interface MemoryStatus {
