@@ -76,9 +76,10 @@ function baseAgent(
  * Live lanes densify on loot successes; fail outcomes stream without density.
  */
 export function AiAgentsVizSmoke() {
-  const [lootSteal, setLootSteal] = useState(4);
-  const [lootScam, setLootScam] = useState(6);
-  const [lootBusy, setLootBusy] = useState(1);
+  // Start at 0 so sparse idle/start graphs are visible before densifying.
+  const [lootSteal, setLootSteal] = useState(0);
+  const [lootScam, setLootScam] = useState(0);
+  const [lootBusy, setLootBusy] = useState(0);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [tick, setTick] = useState(0);
 
@@ -164,7 +165,7 @@ export function AiAgentsVizSmoke() {
         <div className={styles.brandBlock}>
           <p className={styles.brand}>AI Agents</p>
           <p className={styles.tagline}>
-            Smoke · node-link lanes · loot densifies on success
+            Smoke · sparse start · loot grows nodes+casts · bait vs mesh
           </p>
         </div>
         <div className={styles.wallet}>
@@ -179,7 +180,7 @@ export function AiAgentsVizSmoke() {
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>Live run log</h2>
           <p className={styles.panelCopy}>
-            Successes bump lane density. Failures log without densifying.
+            Successes grow node count and connections. Failures log without densifying.
           </p>
           <ul className={styles.smokeLog} aria-label="Run outcomes">
             {outcomes.length === 0 ? (
