@@ -322,7 +322,7 @@ export const NO_SERVER_AXIS_STAT = 1;
 export const HACK_TIME_SEC_PER_SPEED = 120;
 export const HACK_TIME_FLOOR_PLAYER_MIN = 15;
 export const HACK_TIME_FLOOR_HARD_MIN = 120;
-/** Scam duration multiplier on raw steal minutes (before floor) */
+/** Scam/disinfo duration multiplier on raw steal minutes (before floor) */
 export const SCAM_TIME_MULT = 2.5;
 
 /** Success: p = 1 / (1 + (Sec / (k × P))^exp) */
@@ -569,7 +569,8 @@ export function stealMinutes(
 }
 
 /**
- * Scam duration: max(floor, steal_raw × 2.5).
+ * Scam / disinfo duration: max(floor, steal_raw × 2.5).
+ * Disinfo uses the same curve as scam-on-state (floor 120m for states).
  */
 export function scamMinutes(
   secTarget: number,
@@ -589,10 +590,10 @@ export function hackDurationMinutes(opts: {
   targetKind: TargetKind;
 }): number {
   const floor = hackTimeFloorMinutes(opts.targetKind);
-  if (opts.hackType === "scam") {
+  // scam + disinfo: max(floor, steal_raw × 2.5); steal_data: max(floor, steal_raw)
+  if (opts.hackType === "scam" || opts.hackType === "disinfo") {
     return scamMinutes(opts.secTarget, opts.speed, floor);
   }
-  // steal_data and disinfo share Steal duration curve
   return stealMinutes(opts.secTarget, opts.speed, floor);
 }
 

@@ -1,10 +1,14 @@
 /**
- * Disinfo MVP smoke: prefs seed, shift formula, nation-only start, income reacts.
+ * Disinfo MVP smoke: prefs seed, shift formula, scam-like duration, nation-only start.
  */
 import "dotenv/config";
 import {
+  axisStat,
   disinfoShiftPct,
+  hackDurationMinutes,
   preferenceSimilarity,
+  statePowerFromSeed,
+  stateTargetSecurity,
   stateWorldTargetId,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -49,6 +53,23 @@ async function main() {
     "sim opposite",
   );
 
+  // Duration = scam-on-state curve (not steal): max(120m, steal_raw × 2.5)
+  const durationOpts = {
+    secTarget: 500,
+    speed: 10,
+    targetKind: "state" as const,
+  };
+  assert(
+    hackDurationMinutes({ ...durationOpts, hackType: "disinfo" }) ===
+      hackDurationMinutes({ ...durationOpts, hackType: "scam" }),
+    "disinfo duration matches scam-on-state",
+  );
+  assert(
+    hackDurationMinutes({ ...durationOpts, hackType: "disinfo" }) >
+      hackDurationMinutes({ ...durationOpts, hackType: "steal_data" }),
+    "disinfo slower than steal on same Sec/V",
+  );
+
   await ensureNationPrefsSeeded();
   const before = await getPreferencePct("golia", "defense");
   assert(before > 0 && before <= 100, "seeded pref");
@@ -89,6 +110,32 @@ async function main() {
   assert(job.hackType === "disinfo", "job type");
   assert(job.disinfoSectorId === "defense", "sector on job");
   assert(job.disinfoDirection === "up", "direction on job");
+
+  const goliaSec = stateTargetSecurity(statePowerFromSeed("golia"));
+  const speed = axisStat(true, 20);
+  const expectedMin = hackDurationMinutes({
+    hackType: "disinfo",
+    secTarget: goliaSec,
+    speed,
+    targetKind: "state",
+  });
+  const durationMin =
+    (new Date(job.endsAt).getTime() - new Date(job.startedAt).getTime()) /
+    60_000;
+  assert(
+    Math.abs(durationMin - expectedMin) < 0.5,
+    `disinfo job duration scam-like (~${expectedMin}m, got ${durationMin})`,
+  );
+  assert(
+    expectedMin ===
+      hackDurationMinutes({
+        hackType: "scam",
+        secTarget: goliaSec,
+        speed,
+        targetKind: "state",
+      }),
+    "live disinfo ETA equals scam-on-state",
+  );
 
   const done = await forceCompleteJob(accountId, "succeeded");
   assert(done.status === "succeeded", "disinfo succeeded");
