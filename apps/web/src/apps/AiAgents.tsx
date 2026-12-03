@@ -158,14 +158,14 @@ function ActiveAgentStatus({
             <IconRisk risk={agent.riskBand} />
           </span>
         ) : null}
-        <span className={styles.chip} title="Prepaid duration">
-          <span>{agent.durationDays ?? "—"}d prepaid</span>
+        <span className={styles.chip} title="Run duration">
+          <span>{agent.durationDays ?? "—"}d</span>
         </span>
         <span className={styles.chip} title="Loot this run">
           <IconLoot />
           <span>{agent.runLootEvents}</span>
         </span>
-        <span className={styles.chip} title="Time remaining on prepaid run">
+        <span className={styles.chip} title="Time remaining on this run">
           <IconClock />
           <span>{runLeft}</span>
         </span>
@@ -229,7 +229,7 @@ function StopConfirmModal({
           Stop Agent #{agent.slotIndex}?
         </h2>
         <p id="aa-stop-desc" className={styles.modalCopy}>
-          Prepaid time is spent. Stopping now cancels the run and you will{" "}
+          Time already paid is spent. Stopping now cancels the run and you will{" "}
           <strong>not be refunded</strong>.
         </p>
         <div className={styles.modalActions}>
@@ -449,7 +449,7 @@ function ActivateForm({
         disabled={busy}
         onClick={() => onActivate({ action, riskBand, durationDays })}
       >
-        <BusyLabel busy={busy} idle="Activate prepaid run" pending="Starting…" />
+        <BusyLabel busy={busy} idle="Activate run" pending="Starting…" />
       </button>
     </div>
   );
@@ -629,9 +629,9 @@ export function AiAgentsApp({ onClose }: Props) {
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Roster</h2>
               <p className={styles.panelCopy}>
-                Own up to {data.maxAgents} agents. Idle is free. Activate a
-                prepaid run (1–30 days). One job per active agent, plus your
-                manual H4CK job. Working lane density rises on loot.
+                Own up to {data.maxAgents} agents. Idle is free. Activate a run
+                (1–30 days). One job per active agent, plus your manual H4CK
+                job. Working lane density rises on loot.
               </p>
               <div className={styles.row}>
                 <span className={styles.meta}>
