@@ -973,8 +973,19 @@ export const NPC_DATA_SALE_PRICE_PER_UNIT = 100;
 export const STEAL_QTY_MIN = 10;
 export const STEAL_QTY_MAX = 20;
 export const SCAM_MIN_TAKE = 500;
-/** ~5% without server, ~10% with first server (toward ~25% later) */
+/**
+ * Scam take fraction = min(SCAM_PCT_CAP, SCAM_PCT_PER_PACKET × N)
+ * where N = usable packets held on that target (qty sum). Cap at 100 → 50%.
+ */
+export const SCAM_PCT_PER_PACKET = 0.005;
+export const SCAM_PCT_CAP = 0.5;
+export const SCAM_PACKETS_FOR_CAP = 100;
+/**
+ * Legacy nation/state scam only (no packet patrimony formula).
+ * @deprecated Prefer packet-based computeScamTake for money targets.
+ */
 export const SCAM_PCT_NO_SERVER = 0.05;
+/** @deprecated Nation/state legacy only */
 export const SCAM_PCT_FIRST_SERVER = 0.1;
 export const NETWORK_TECH_SUCCESS_BONUS = 0.02;
 export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
@@ -992,6 +1003,12 @@ export interface HackTargetEstimate {
   successChance: number;
   /** Planned job length from attacker Speed / target Sec (ms) */
   durationMs: number;
+  /** Scam preview: usable packet qty held on this target */
+  packetsHeld?: number;
+  /** Scam preview: expected take fraction (0–SCAM_PCT_CAP) */
+  scamPct?: number;
+  /** Scam preview: estimated payout from current known balance */
+  estimatedPayout?: number;
 }
 
 export interface HackTarget {
@@ -1200,7 +1217,11 @@ export interface H4ckStatusResponse {
   constants: {
     npcSalePerUnit: number;
     scamMinTake: number;
+    /** @deprecated Flat % removed; use scamPctPerPacket / scamPctCap */
     scamPct: number;
+    scamPctPerPacket: number;
+    scamPctCap: number;
+    scamPacketsForCap: number;
     newbieDataThreshold: number;
     newbieProtectionDays: number;
     /** @deprecated Equal-peer / NPC baseline; prefer heatFailRanges */
@@ -1263,11 +1284,41 @@ export interface StartAiHookRequest {
   agentId?: string;
 }
 
+/** Expected scam take fraction from packets held on the target (capped). */
+export function scamPctFromPackets(packetQty: number): number {
+  const n = Math.max(0, Math.floor(packetQty));
+  return Math.min(SCAM_PCT_CAP, SCAM_PCT_PER_PACKET * n);
+}
+
 /**
- * Scam take from a victim balance: % of balance vs power, floor SCAM_MIN_TAKE,
- * or the entire balance when it is below the floor.
+ * How many packets a successful scam consumes: min(held, SCAM_PACKETS_FOR_CAP).
+ */
+export function scamPacketsConsumed(packetQty: number): number {
+  return Math.min(
+    SCAM_PACKETS_FOR_CAP,
+    Math.max(0, Math.floor(packetQty)),
+  );
+}
+
+/**
+ * Scam take from a victim balance: min(50%, 0.5%×N) of current money,
+ * floor SCAM_MIN_TAKE (or the entire balance when it is below the floor).
+ * N=0 → floor only (scam still allowed).
  */
 export function computeScamTake(
+  victimBalance: number,
+  packetQty: number,
+): number {
+  if (victimBalance <= 0) return 0;
+  if (victimBalance < SCAM_MIN_TAKE) return victimBalance;
+  const pct = scamPctFromPackets(packetQty);
+  return Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
+}
+
+/**
+ * Legacy nation/state scam take (flat % by attacker server). No packet formula.
+ */
+export function computeScamTakeLegacy(
   victimBalance: number,
   hasServer: boolean,
 ): number {

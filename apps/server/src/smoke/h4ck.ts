@@ -8,6 +8,9 @@ import {
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_MIN_TAKE,
+  SCAM_PACKETS_FOR_CAP,
+  SCAM_PCT_CAP,
+  SCAM_PCT_PER_PACKET,
   STEAL_QTY_MAX,
   STEAL_QTY_MIN,
   computeScamTake,
@@ -15,6 +18,8 @@ import {
   hackSuccessChance,
   npcSalePrice,
   rollStealPacketQty,
+  scamPacketsConsumed,
+  scamPctFromPackets,
   statePowerFromSeed,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -22,6 +27,10 @@ import { hashPassword } from "../auth/crypto.js";
 import { attemptStartAi, attemptStealData } from "../economy/hooks.js";
 import { setMemoryUsedForTests } from "../economy/memory.js";
 import { installStoreApp } from "../economy/store.js";
+import {
+  consumeScamPacketsLocked,
+  lockUsableScamPacketsOnSubject,
+} from "../h4ck/packets.js";
 import {
   forceCompleteJob,
   getH4ckStatus,
@@ -94,9 +103,20 @@ async function main() {
       "rng ~1 → qty max",
     );
   }
-  assert(computeScamTake(400, false) === 400, "scam takes all if <500");
-  assert(computeScamTake(10_000, false) === 500, "scam min 500 at 5%");
-  assert(computeScamTake(10_000, true) === 1000, "scam 10% with server");
+  assert(SCAM_PCT_PER_PACKET === 0.005, "0.5% per packet");
+  assert(SCAM_PCT_CAP === 0.5, "50% cap");
+  assert(SCAM_PACKETS_FOR_CAP === 100, "100 packets for cap");
+  assert(scamPctFromPackets(0) === 0, "0 packets → 0%");
+  assert(scamPctFromPackets(10) === 0.05, "10 packets → 5%");
+  assert(scamPctFromPackets(100) === 0.5, "100 packets → 50%");
+  assert(scamPctFromPackets(150) === 0.5, "150 packets still 50%");
+  assert(scamPacketsConsumed(150) === 100, "consume caps at 100");
+  assert(computeScamTake(400, 0) === 400, "scam takes all if <500");
+  assert(computeScamTake(10_000, 0) === 500, "N=0 → floor 500");
+  assert(computeScamTake(10_000, 10) === 500, "10 pkt → 5% floored to 500");
+  assert(computeScamTake(100_000, 10) === 5000, "10 pkt → 5% of 100k");
+  assert(computeScamTake(10_000, 100) === 5000, "100 pkt → 50%");
+  assert(computeScamTake(10_000, 150) === 5000, "150 pkt → still 50%");
 
   // --- Newbie shield ---
   {
@@ -236,35 +256,165 @@ async function main() {
     assert(rows[0]!.data_stock === 4, "NPC stock not consumed");
   }
 
-  // --- Scam does not consume packet; takes money (min 500) ---
+  // --- Scam consumes packets on success only; payout from N ---
   {
     await pool.query(
-      `UPDATE world_targets SET money = 8000 WHERE id = 'npc-cafe-wifi'`,
+      `UPDATE world_targets SET money = 100_000 WHERE id = 'npc-cafe-wifi'`,
     );
-    const beforeMoney = (
-      await pool.query<{ money: string }>(
-        `SELECT money::text FROM player_state WHERE account_id = $1`,
-        [attackerId],
-      )
-    ).rows[0]!.money;
+    const before = await getH4ckStatus(attackerId);
+    const cafeQty = before.packets
+      .filter((p) => p.subjectId === "npc-cafe-wifi")
+      .reduce((s, p) => s + p.qty, 0);
+    assert(cafeQty >= STEAL_QTY_MIN, "cafe steal qty present before scam");
+    const beforeMoney = before.money;
+    const beforeMem = before.memory.used;
 
-    const packetId = (await getH4ckStatus(attackerId)).packets[0]!.id;
     await startHack(attackerId, {
       hackType: "scam",
       targetId: "npc-cafe-wifi",
       targetKind: "npc",
-      packetId,
     });
     const scam = await forceCompleteJob(attackerId, "succeeded");
     assert(scam.status === "succeeded", "scam succeeded");
-    const amount = Number((scam.result as { amount?: number }).amount ?? 0);
-    assert(amount >= SCAM_MIN_TAKE, `scam take >= ${SCAM_MIN_TAKE}`);
+    const result = scam.result as {
+      amount?: number;
+      packetsConsumed?: number;
+      packetsHeld?: number;
+    };
+    const amount = Number(result.amount ?? 0);
+    assert(
+      amount === computeScamTake(100_000, cafeQty),
+      `scam take matches N=${cafeQty}`,
+    );
+    assert(result.packetsHeld === cafeQty, `held ${cafeQty} at settle`);
+    assert(
+      result.packetsConsumed === cafeQty,
+      `consumed all ${cafeQty} on success`,
+    );
 
     const after = await getH4ckStatus(attackerId);
-    assert(after.packets.length === 1, "scam did not consume packet");
     assert(
-      after.money === Number(beforeMoney) + amount,
+      !after.packets.some((p) => p.subjectId === "npc-cafe-wifi"),
+      "cafe packets removed after successful scam",
+    );
+    assert(
+      after.memory.used === beforeMem - cafeQty,
+      "memory freed by scam consume",
+    );
+    assert(
+      after.money === beforeMoney + amount,
       "attacker credited scam loot",
+    );
+  }
+
+  // --- Failed scam does not consume ---
+  {
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'npc', 'npc-parking-meter', 'Parking Meter', 10, 'steal', TRUE, TRUE)`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = memory_used + 10, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE world_targets SET money = 50_000 WHERE id = 'npc-parking-meter'`,
+    );
+
+    await startHack(attackerId, {
+      hackType: "scam",
+      targetId: "npc-parking-meter",
+      targetKind: "npc",
+    });
+    const failed = await forceCompleteJob(attackerId, "failed");
+    assert(failed.status === "failed", "scam failed");
+    const afterFail = await getH4ckStatus(attackerId);
+    const meter = afterFail.packets.find(
+      (p) => p.subjectId === "npc-parking-meter",
+    );
+    assert(meter?.qty === 10, "failed scam keeps packets");
+  }
+
+  // --- N=0 scam still allowed (floor) ---
+  {
+    // Soft NPC with no intel held → floor payout, no consume.
+    await pool.query(
+      `UPDATE world_targets SET money = 20_000 WHERE id = 'npc-library-wifi'`,
+    );
+    const beforeMoney = (await getH4ckStatus(attackerId)).money;
+    await startHack(attackerId, {
+      hackType: "scam",
+      targetId: "npc-library-wifi",
+      targetKind: "npc",
+    });
+    const zero = await forceCompleteJob(attackerId, "succeeded");
+    assert(zero.status === "succeeded", "N=0 scam allowed");
+    const amount = Number((zero.result as { amount?: number }).amount ?? 0);
+    assert(amount === SCAM_MIN_TAKE, "N=0 → floor 500");
+    assert(
+      Number(
+        (zero.result as { packetsConsumed?: number }).packetsConsumed ?? -1,
+      ) === 0,
+      "N=0 consumes nothing",
+    );
+    const after = await getH4ckStatus(attackerId);
+    assert(after.money === beforeMoney + amount, "N=0 floor credited");
+  }
+
+  // --- Concurrent consume: two lanes cannot double-spend same 100 ---
+  {
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'npc', 'npc-cafe-wifi', 'CafeWiFi', 100, 'steal', TRUE, TRUE)`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = memory_used + 100, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
+
+    const race = async (): Promise<number> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const locked = await lockUsableScamPacketsOnSubject(
+          client,
+          attackerId,
+          "npc",
+          "npc-cafe-wifi",
+        );
+        const held = locked.reduce((s, p) => s + p.qty, 0);
+        const n = scamPacketsConsumed(held);
+        const got = await consumeScamPacketsLocked(
+          client,
+          attackerId,
+          locked,
+          n,
+        );
+        await client.query("COMMIT");
+        return got;
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+    };
+
+    const [a, b] = await Promise.all([race(), race()]);
+    assert(a + b === 100, `concurrent consume totals 100 (got ${a}+${b})`);
+    assert(
+      Math.max(a, b) === 100 && Math.min(a, b) === 0,
+      "one lane takes 100, the other 0",
     );
   }
 
@@ -294,8 +444,11 @@ async function main() {
   // --- NPC sale 100×qty frees memory ---
   {
     const status = await getH4ckStatus(attackerId);
-    const packet = status.packets.find((p) => p.subjectId === "npc-cafe-wifi");
-    assert(packet, "cafe packet still held");
+    // Parking-meter intel survived the failed scam above.
+    const packet = status.packets.find(
+      (p) => p.subjectId === "npc-parking-meter",
+    );
+    assert(packet, "parking-meter packet still held for sale");
     const usedBefore = status.memory.used;
     const moneyBefore = status.money;
     const sale = await sellPacketToNpc(attackerId, packet!.id);

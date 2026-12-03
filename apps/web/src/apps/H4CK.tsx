@@ -180,7 +180,8 @@ export function H4CKApp({ onClose }: Props) {
       void searchH4ckTargets({
         kind: targetCategory,
         q: needsQuery ? q : q || undefined,
-        usableOnly: hackType === "scam",
+        // Scam allowed with 0 packets (floor payout); show all targets.
+        usableOnly: false,
       })
         .then((res) => {
           if (cancelled) return;
@@ -509,8 +510,9 @@ export function H4CKApp({ onClose }: Props) {
                 >
                   <span className={styles.typeName}>Scam</span>
                   <span className={styles.typeHint}>
-                    Needs usable intel. Takes money (min 500). Does not consume
-                    the packet.
+                    Takes % of target money from packets held on them (0.5%
+                    each, cap 50% at 100). Floor 500. Consumes packets on
+                    success.
                   </span>
                 </button>
                 <button
@@ -601,16 +603,11 @@ export function H4CKApp({ onClose }: Props) {
                   ) : null}
                   {targetSearchSettled && targetResults.length === 0 ? (
                     <p className={styles.empty}>
-                      {hackType === "scam"
-                        ? targetCategory === "nation" ||
-                          targetQuery.trim().length > 0
-                          ? "No targets with usable intel. Steal data first."
-                          : "Type to search targets with usable intel."
-                        : targetCategory === "nation"
-                          ? "No nations available."
-                          : targetQuery.trim().length < 1
-                            ? "Type to search targets."
-                            : "No matching targets."}
+                      {targetCategory === "nation"
+                        ? "No nations available."
+                        : targetQuery.trim().length < 1
+                          ? "Type to search targets."
+                          : "No matching targets."}
                     </p>
                   ) : null}
                   {targetResults.map((t) => (
@@ -635,7 +632,14 @@ export function H4CKApp({ onClose }: Props) {
                       {t.protected ? (
                         <span className={styles.badge}>Protected</span>
                       ) : null}
-                      {t.hasUsableIntel ? (
+                      {hackType === "scam" &&
+                      t.estimates?.scam?.packetsHeld != null ? (
+                        <span
+                          className={`${styles.badge} ${styles.badgeOk}`}
+                        >
+                          {t.estimates.scam.packetsHeld} pkt
+                        </span>
+                      ) : t.hasUsableIntel ? (
                         <span className={`${styles.badge} ${styles.badgeOk}`}>
                           Intel
                         </span>
@@ -716,7 +720,23 @@ export function H4CKApp({ onClose }: Props) {
                         ? target.estimates?.disinfo
                         : target.estimates?.[hackType];
                     if (est) {
-                      return `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
+                      let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
+                      if (
+                        hackType === "scam" &&
+                        est.packetsHeld != null &&
+                        est.scamPct != null &&
+                        est.estimatedPayout != null
+                      ) {
+                        line += `Packets ${est.packetsHeld} · take ~${Math.round(est.scamPct * 1000) / 10}% · est. ${est.estimatedPayout}. `;
+                        if (target.kind === "state") {
+                          line += "Nation uses legacy flat % (packets not consumed). ";
+                        } else if (est.packetsHeld === 0) {
+                          line += "No packets → floor payout; success still consumes none. ";
+                        } else {
+                          line += "Success consumes packets (up to 100). ";
+                        }
+                      }
+                      return line;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
                   })()}

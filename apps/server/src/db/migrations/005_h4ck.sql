@@ -1,5 +1,6 @@
 -- H4CK slice: persistent data packets, hack jobs, NPC seed targets.
--- Data copies have no TTL. Scam does not consume packets.
+-- Data copies have no TTL. Scam payout scales with packets held on the target
+-- and consumes up to 100 usable packets on success (see computeScamTake).
 
 CREATE TABLE IF NOT EXISTS world_targets (
   id              TEXT PRIMARY KEY,
