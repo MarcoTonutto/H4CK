@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
-import type { OsNotification, OsNotificationKind } from "@h4ck/shared";
+import type { OsNotification } from "@h4ck/shared";
 import { resolveLoadPhase } from "../lib/loadState";
+import {
+  notificationSkinLabel,
+  resolveNotificationSkin,
+  type NotificationSkinId,
+} from "../lib/notificationSkins";
 import { BusyLabel, LoadingBlock } from "./Loading";
 import styles from "./NotificationCenter.module.css";
 
@@ -25,12 +30,10 @@ function IconBell({ className }: { className?: string }) {
   );
 }
 
-function kindLabel(kind: OsNotificationKind): string {
-  if (kind === "hack_complete") return "Hack";
-  if (kind === "salary") return "Salary";
-  if (kind === "chat_message") return "Message";
-  if (kind === "police_lock") return "Police";
-  return "System";
+/** Eyebrow: app name for skinned toasts; Police stays explicit. */
+function sourceLabel(n: OsNotification, skin: NotificationSkinId): string {
+  if (n.kind === "police_lock") return "Police";
+  return notificationSkinLabel(skin);
 }
 
 function formatWhen(iso: string): string {
@@ -172,17 +175,19 @@ export function NotificationBell({
               {listPhase === "ready"
                 ? items.map((n) => {
                     const sender = senderNickFrom(n);
+                    const skin = resolveNotificationSkin(n);
                     return (
                       <button
                         key={n.id}
                         type="button"
+                        data-skin={skin}
                         className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}${sender ? ` ${styles.rowWithAvatar}` : ""}`}
                         onClick={() => onSelect(n)}
                       >
                         {sender ? <SenderAvatar nick={sender} /> : null}
                         <span className={styles.rowCopy}>
                           <span className={styles.rowTitle}>
-                            {kindLabel(n.kind)} · {n.title}
+                            {sourceLabel(n, skin)} · {n.title}
                           </span>
                           {n.body ? (
                             <span className={styles.rowBody}>{n.body}</span>
@@ -246,9 +251,10 @@ export function NotificationBanner({
 
   if (!notification) return null;
   const sender = senderNickFrom(notification);
+  const skin = resolveNotificationSkin(notification);
   return (
     <div className={styles.bannerHost} role="status" aria-live="polite">
-      <div className={styles.banner}>
+      <div className={styles.banner} data-skin={skin}>
         {sender ? <SenderAvatar nick={sender} /> : null}
         <button
           type="button"
@@ -256,7 +262,7 @@ export function NotificationBanner({
           onClick={() => onActivate(notification)}
         >
           <span className={styles.bannerKind}>
-            {kindLabel(notification.kind)}
+            {sourceLabel(notification, skin)}
           </span>
           <span className={styles.bannerTitle}>{notification.title}</span>
           {notification.body ? (
