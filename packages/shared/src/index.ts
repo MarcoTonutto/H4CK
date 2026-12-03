@@ -151,12 +151,14 @@ export interface StoreListing {
   free: boolean;
 }
 
-/** Store unlock — BigBlackMarket (late-game sink) */
-export const BIG_BLACK_MARKET_PRICE = 500_000;
+/** Store unlock — BigBlackMarket (P2P data market) */
+export const BIG_BLACK_MARKET_PRICE = 100_000;
+/** Buyer + seller each pay this fraction of list price (sink) */
+export const BIG_BLACK_MARKET_FEE_RATE = 0.02;
 /** Store unlock — AI Agents (parallel steal/scam bots) */
-export const AI_AGENTS_PRICE = 100_000;
+export const AI_AGENTS_PRICE = 15_000;
 /** Store unlock — B.I.T.C.H. (Ban Invasive Trackers & Clear History) */
-export const BITCH_PRICE = 10_000;
+export const BITCH_PRICE = 50_000;
 /** Continuous-delete daily fee while the switch stays ON */
 export const BITCH_CONTINUOUS_DELETE_FEE = 1_000;
 /** One-shot invalidate-all foreign copies */
@@ -169,22 +171,29 @@ export const SERVERHUB_PRICE = 500;
 /** Store unlock — GlobalNews23 */
 export const GLOBALNEWS23_PRICE = 1_000;
 /**
- * Store unlock — Entrepeniour (1M). Founding a company is free;
+ * Store unlock — Entrepeniour (2M). Founding a company is free;
  * this is the app unlock cost only.
  */
-export const ENTREPENIOUR_PRICE = 1_000_000;
+export const ENTREPENIOUR_PRICE = 2_000_000;
 
 /** Max owned AI agents per account */
 export const AI_AGENTS_MAX = 10;
-/** Cost of the 1st agent; nth costs base × 10^(n-1) */
-export const AI_AGENT_BASE_COST = 10_000;
+/** Cost of the 1st agent; nth costs base × radix^(n-1) */
+export const AI_AGENT_BASE_COST = 15_000;
+/** Purchase cost growth radix (15k, 75k, 375k, …) */
+export const AI_AGENT_COST_RADIX = 5;
+/**
+ * Marginal yield factor decay per extra owned agent:
+ * factor(n) = 1 / (1 + decay × (n−1)). Agent 1 = 1.0.
+ */
+export const AI_AGENT_YIELD_DECAY = 0.22;
 /** Prepaid run duration bounds (game/UTC days) */
 export const AI_AGENT_RUN_DAYS_MIN = 1;
 export const AI_AGENT_RUN_DAYS_MAX = 30;
-/** Linear prepaid run cost: day 1 */
-export const AI_AGENT_RUN_COST_DAY1 = 24_000;
-/** Linear prepaid run cost: day 30 */
-export const AI_AGENT_RUN_COST_DAY30 = 500_000;
+/** Linear prepaid run cost: day 1 (~16k/day offline) */
+export const AI_AGENT_RUN_COST_DAY1 = 16_000;
+/** Linear prepaid run cost: day 30 (= 16k × 30) */
+export const AI_AGENT_RUN_COST_DAY30 = 480_000;
 /**
  * Agent fail heat vs manual same action (~50%).
  * Applied as a multiplier on the computed heat bump.
@@ -221,12 +230,22 @@ export function aiAgentPurchaseCost(nth: number): number {
   if (n < 1 || n > AI_AGENTS_MAX) {
     throw new Error(`Agent slot must be 1..${AI_AGENTS_MAX}`);
   }
-  return AI_AGENT_BASE_COST * 10 ** (n - 1);
+  return Math.floor(AI_AGENT_BASE_COST * AI_AGENT_COST_RADIX ** (n - 1));
+}
+
+/**
+ * Yield multiplier for the nth agent (1-indexed).
+ * Agent 1 = 1; later agents decay: 1 / (1 + 0.22×(n−1)).
+ */
+export function aiAgentYieldFactor(nth: number): number {
+  const n = Math.max(1, Math.floor(nth));
+  if (AI_AGENT_YIELD_DECAY <= 0) return 1;
+  return 1 / (1 + AI_AGENT_YIELD_DECAY * (n - 1));
 }
 
 /**
  * Prepaid run cost for duration days (1–30).
- * cost(d) = round(24000 + (d-1) * (500000-24000)/29)
+ * cost(d) = round(16000 + (d-1) * (480000-16000)/29) ≈ 16k/day.
  */
 export function aiAgentRunCost(days: number): number {
   const d = Math.floor(days);
@@ -241,6 +260,24 @@ export function aiAgentRunCost(days: number): number {
     (AI_AGENT_RUN_COST_DAY30 - AI_AGENT_RUN_COST_DAY1) /
     (AI_AGENT_RUN_DAYS_MAX - 1);
   return Math.round(AI_AGENT_RUN_COST_DAY1 + (d - 1) * step);
+}
+
+/** Flat fee each side pays on a BigBlackMarket sale (floor of rate × price). */
+export function bigBlackMarketFee(price: number): number {
+  const p = Math.max(0, Math.floor(price));
+  return Math.floor(p * BIG_BLACK_MARKET_FEE_RATE);
+}
+
+/** Total debit from buyer wallet (list price + 2% fee). */
+export function bigBlackMarketBuyerTotal(price: number): number {
+  const p = Math.max(0, Math.floor(price));
+  return p + bigBlackMarketFee(p);
+}
+
+/** Credit to seller wallet (list price − 2% fee). */
+export function bigBlackMarketSellerPayout(price: number): number {
+  const p = Math.max(0, Math.floor(price));
+  return p - bigBlackMarketFee(p);
 }
 
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
@@ -289,7 +326,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   bigblackmarket: {
     id: "bigblackmarket",
     name: "BigBlackMarket",
-    blurb: "Player data marketplace. Late-game sink. Expensive on purpose.",
+    blurb: "Player data marketplace. 2% buyer + 2% seller fee on every sale.",
     price: BIG_BLACK_MARKET_PRICE,
     free: false,
   },
@@ -329,13 +366,19 @@ export const BACKUP_COST = 10_000;
 export const SERVER_AXIS_BASE = 10;
 export const SERVER_AXIS_GROWTH = 1.2;
 /** First CPU/Bandwidth/Firewall upgrade cost, then × mult each level */
-export const AXIS_UPGRADE_BASE_COST = 2000;
+export const AXIS_UPGRADE_BASE_COST = 2_200;
 /** CPU (power) + Firewall (security) cost growth per level */
-export const AXIS_UPGRADE_COST_MULT = 2.3;
+export const AXIS_UPGRADE_COST_MULT = 1.82;
 /** Bandwidth (speed) cost growth per level — cheaper than CPU/Firewall */
-export const SPEED_UPGRADE_COST_MULT = 1.8;
+export const SPEED_UPGRADE_COST_MULT = 1.5;
 /** Without a server, all combat axes are 1 */
 export const NO_SERVER_AXIS_STAT = 1;
+/**
+ * Daily ServerHub upkeep: `floor(45 × 1.2^avgCombatLevel)` where
+ * avg = (CPU + Bandwidth + Firewall levels) / 3. Charged at 00:00 UTC.
+ */
+export const SERVER_UPKEEP_BASE = 45;
+export const SERVER_UPKEEP_GROWTH = 1.2;
 
 /** Steal duration: minutes = max(floor, 120 × Sec / V) */
 export const HACK_TIME_SEC_PER_SPEED = 120;
@@ -422,7 +465,7 @@ export type CombatAxisId = "power" | "speed" | "security";
 
 /**
  * Cost to raise Power/Speed/Security from `currentLevel` → +1.
- * First upgrade 2000; then ×2.3 for CPU/Firewall, ×1.8 for Bandwidth.
+ * First upgrade 2200; then ×1.82 for CPU/Firewall, ×1.50 for Bandwidth.
  */
 export function axisUpgradeCost(
   currentLevel: number,
@@ -432,6 +475,39 @@ export function axisUpgradeCost(
   const mult =
     axis === "speed" ? SPEED_UPGRADE_COST_MULT : AXIS_UPGRADE_COST_MULT;
   return Math.floor(AXIS_UPGRADE_BASE_COST * Math.pow(mult, level));
+}
+
+/**
+ * Daily server upkeep for a player who owns a server.
+ * `floor(45 × 1.2^((power+speed+security)/3))`.
+ */
+export function serverDailyUpkeep(levels: {
+  powerLevel: number;
+  speedLevel: number;
+  securityLevel: number;
+}): number {
+  const avg =
+    (Math.max(0, levels.powerLevel) +
+      Math.max(0, levels.speedLevel) +
+      Math.max(0, levels.securityLevel)) /
+    3;
+  return Math.floor(SERVER_UPKEEP_BASE * Math.pow(SERVER_UPKEEP_GROWTH, avg));
+}
+
+/**
+ * Combat level used for Entrepeniour extract gate: min(CPU, Bandwidth).
+ * No server → 0.
+ */
+export function combatLevel(
+  hasServer: boolean,
+  powerLevel: number,
+  speedLevel: number,
+): number {
+  if (!hasServer) return 0;
+  return Math.min(
+    Math.max(0, Math.floor(powerLevel)),
+    Math.max(0, Math.floor(speedLevel)),
+  );
 }
 
 /** Cumulative spend to reach `toLevel` from 0 on one combat axis (no refunds). */
@@ -698,35 +774,35 @@ export const JOBS: Record<JobId, JobDefinition> = {
   software_engineer: {
     id: "software_engineer",
     name: "Software Engineer",
-    dailySalary: 100,
+    dailySalary: 420,
     perk: "−3% hacking times",
     perkDeferred: false,
   },
   crypto_lover: {
     id: "crypto_lover",
     name: "Crypto Lover",
-    dailySalary: 200,
+    dailySalary: 500,
     perk: "Investment fee discount (post-MVP)",
     perkDeferred: true,
   },
   influencer: {
     id: "influencer",
     name: "Influencer",
-    dailySalary: 60,
+    dailySalary: 330,
     perk: "Feed post chance (deferred until UserFaces feed)",
     perkDeferred: true,
   },
   network_technician: {
     id: "network_technician",
     name: "Network Technician",
-    dailySalary: 100,
+    dailySalary: 470,
     perk: "+2% hacking success chance",
     perkDeferred: false,
   },
   accountant: {
     id: "accountant",
     name: "Accountant",
-    dailySalary: 150,
+    dailySalary: 390,
     perk: "−3% in-game purchase prices",
     perkDeferred: false,
   },
@@ -751,12 +827,14 @@ export type LedgerKind =
   | "npc_data_sale"
   | "market_sale"
   | "market_buy"
+  | "market_fee"
   | "company_found"
   | "company_invest"
   | "company_seat_open"
   | "company_salary"
   | "ai_agent_buy"
   | "ai_agent_run"
+  | "server_upkeep"
   | "bitch_continuous_delete"
   | "bitch_change_all"
   | "dev_cheat";
@@ -978,6 +1056,8 @@ export interface MarketStatusResponse {
   memory: MemoryStatus;
   gameDayUtc: string;
   listingTtlDays: number;
+  /** Buyer + seller fee rate (e.g. 0.02 = 2% each side) */
+  feeRate: number;
   note: string;
 }
 
@@ -1005,6 +1085,8 @@ export const NPC_DATA_SALE_PRICE_PER_UNIT = 100;
 export const STEAL_QTY_MIN = 10;
 export const STEAL_QTY_MAX = 20;
 export const SCAM_MIN_TAKE = 500;
+/** Hard ceiling on scam take per successful hit (anti-inflation sink) */
+export const SCAM_SOFTCAP = 5_000;
 /**
  * Scam take fraction = min(SCAM_PCT_CAP, SCAM_PCT_PER_PACKET × N)
  * where N = usable packets held on that target (qty sum). Cap at 100 → 50%.
@@ -1165,6 +1247,8 @@ export interface AiAgentsStatusResponse {
     runDaysMax: number;
     runCostDay1: number;
     runCostDay30: number;
+    yieldDecay: number;
+    costRadix: number;
     purchaseCosts: number[];
   };
   gameDayUtc: string;
@@ -1249,6 +1333,8 @@ export interface H4ckStatusResponse {
   constants: {
     npcSalePerUnit: number;
     scamMinTake: number;
+    /** Hard ceiling on scam take per hit */
+    scamSoftcap: number;
     /** @deprecated Flat % removed; use scamPctPerPacket / scamPctCap */
     scamPct: number;
     scamPctPerPacket: number;
@@ -1334,7 +1420,8 @@ export function scamPacketsConsumed(packetQty: number): number {
 
 /**
  * Scam take from a victim balance: min(50%, 0.5%×N) of current money,
- * floor SCAM_MIN_TAKE (or the entire balance when it is below the floor).
+ * floor SCAM_MIN_TAKE (or the entire balance when it is below the floor),
+ * then softcap at SCAM_SOFTCAP.
  * N=0 → floor only (scam still allowed).
  */
 export function computeScamTake(
@@ -1344,11 +1431,13 @@ export function computeScamTake(
   if (victimBalance <= 0) return 0;
   if (victimBalance < SCAM_MIN_TAKE) return victimBalance;
   const pct = scamPctFromPackets(packetQty);
-  return Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
+  const raw = Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
+  return Math.min(raw, SCAM_SOFTCAP, victimBalance);
 }
 
 /**
  * Legacy nation/state scam take (flat % by attacker server). No packet formula.
+ * Softcap still applies.
  */
 export function computeScamTakeLegacy(
   victimBalance: number,
@@ -1357,7 +1446,30 @@ export function computeScamTakeLegacy(
   if (victimBalance <= 0) return 0;
   if (victimBalance < SCAM_MIN_TAKE) return victimBalance;
   const pct = hasServer ? SCAM_PCT_FIRST_SERVER : SCAM_PCT_NO_SERVER;
-  return Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
+  const raw = Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
+  return Math.min(raw, SCAM_SOFTCAP, victimBalance);
+}
+
+/**
+ * Scale a steal qty by AI agent yield decay. Floor at 1 when base ≥ 1.
+ */
+export function applyAiAgentYieldToQty(qty: number, agentSlot: number): number {
+  const base = Math.max(0, Math.floor(qty));
+  if (base <= 0) return 0;
+  const scaled = Math.floor(base * aiAgentYieldFactor(agentSlot));
+  return Math.max(1, scaled);
+}
+
+/**
+ * Scale a scam take by AI agent yield decay (softcap already on take).
+ */
+export function applyAiAgentYieldToTake(
+  take: number,
+  agentSlot: number,
+): number {
+  const base = Math.max(0, Math.floor(take));
+  if (base <= 0) return 0;
+  return Math.max(0, Math.floor(base * aiAgentYieldFactor(agentSlot)));
 }
 
 export function npcSalePrice(qty: number): number {

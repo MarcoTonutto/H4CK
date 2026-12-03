@@ -907,7 +907,7 @@ function CompanyDashboard({
           <p className={styles.panelHint}>
             No seat limit. Each seat costs{" "}
             {formatMoney(data.seatDailyManagementCost)}/day management and adds
-            its own income (floor(1000 × prod^1.6 × mod)). Headcount cap: HQ{" "}
+            its own income (floor(260 × prod^1.30 × mod)). Headcount cap: HQ{" "}
             {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per
             extra seat.
             {canManage ? (

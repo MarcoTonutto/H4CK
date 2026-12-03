@@ -15,6 +15,7 @@ import {
   HEAT_FAIL_RANGES,
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
+  applyAiAgentYieldToQty,
   approxHackHours,
   assertSectorId,
   axisStat,
@@ -23,6 +24,7 @@ import {
   scamPacketsConsumed,
   scamPctFromPackets,
   disinfoStrengthMult,
+  SCAM_SOFTCAP,
   STEAL_SUCCESS_CHANCE_FLOOR,
   hackDurationMinutes,
   hackSuccessChance,
@@ -887,6 +889,7 @@ export async function getH4ckStatus(
     constants: {
       npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
       scamMinTake: SCAM_MIN_TAKE,
+      scamSoftcap: SCAM_SOFTCAP,
       /** @deprecated Flat server %; packet formula is source of truth */
       scamPct: SCAM_PCT_PER_PACKET,
       scamPctPerPacket: SCAM_PCT_PER_PACKET,
@@ -1272,7 +1275,16 @@ async function applyStealSuccess(
   }
 
   // Yield is flat random [STEAL_QTY_MIN, STEAL_QTY_MAX] — not seed data_stock / band.
-  const desiredQty = rollStealPacketQty();
+  // AI Agents apply per-slot yield decay (agent 1 = full).
+  let desiredQty = rollStealPacketQty();
+  if (job.agent_id) {
+    const { rows: agentRows } = await client.query<{ slot_index: number }>(
+      `SELECT slot_index FROM ai_agents WHERE id = $1`,
+      [job.agent_id],
+    );
+    const slot = agentRows[0]?.slot_index ?? 1;
+    desiredQty = applyAiAgentYieldToQty(desiredQty, slot);
+  }
   const qty = Math.min(desiredQty, free);
 
   const packet = await insertStolenPacket(client, {
@@ -1457,6 +1469,7 @@ async function applyScamSuccess(
     victimBalanceBefore,
     victimBalanceAfter: Math.max(0, victimBalanceBefore - take),
     packetsHeld,
+    scamSoftcap: SCAM_SOFTCAP,
     scamPct: isState
       ? attackerHasServer
         ? SCAM_PCT_FIRST_SERVER

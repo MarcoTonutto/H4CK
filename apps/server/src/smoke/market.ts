@@ -5,6 +5,8 @@ import "dotenv/config";
 import {
   BIG_BLACK_MARKET_PRICE,
   MARKET_LISTING_TTL_DAYS,
+  bigBlackMarketBuyerTotal,
+  bigBlackMarketSellerPayout,
   MEMORY_CAP_FIRST_SERVER,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -86,7 +88,7 @@ async function main() {
   const sellerId = await makeAccount("A");
   const buyerId = await makeAccount("B");
 
-  // Unlock BM for both (100000)
+  // Unlock BigBlackMarket for both
   await fund(sellerId, BIG_BLACK_MARKET_PRICE);
   await fund(buyerId, BIG_BLACK_MARKET_PRICE + 5000);
   await installStoreApp(sellerId, "bigblackmarket");
@@ -157,11 +159,14 @@ async function main() {
   } finally {
     client2.release();
   }
-  await fund(buyerId, 5000);
+  const listPrice = 1500;
+  const buyerTotal = bigBlackMarketBuyerTotal(listPrice);
+  const sellerNet = bigBlackMarketSellerPayout(listPrice);
+  await fund(buyerId, buyerTotal);
 
   const bought = await buyMarketListing(buyerId, listing.id);
   assert(bought.ok === true, "buy ok");
-  assert(bought.paid === 1500, "paid listing price");
+  assert(bought.paid === buyerTotal, "paid list + 2% buyer fee");
   assert(bought.qty === 8, "qty transferred");
 
   const { rows: sellerAfter } = await pool.query<{
@@ -170,7 +175,10 @@ async function main() {
   }>(`SELECT money::text, memory_used FROM player_state WHERE account_id = $1`, [
     sellerId,
   ]);
-  assert(Number(sellerAfter[0]!.money) === 1500, "seller received price");
+  assert(
+    Number(sellerAfter[0]!.money) === sellerNet,
+    "seller received price − 2% fee",
+  );
   assert(sellerAfter[0]!.memory_used === 0, "seller memory freed");
 
   const { rows: buyerPackets } = await pool.query<{

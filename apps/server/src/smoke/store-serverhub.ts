@@ -57,31 +57,34 @@ async function main() {
   );
   assert(
     axisUpgradeCost(0, "power") === AXIS_UPGRADE_BASE_COST,
-    "power first 2000",
+    "power first 2200",
   );
   assert(
     axisUpgradeCost(0, "speed") === AXIS_UPGRADE_BASE_COST,
-    "bandwidth first 2000",
+    "bandwidth first 2200",
   );
+  assert(AXIS_UPGRADE_BASE_COST === 2_200, "axis base 2200");
+  assert(AXIS_UPGRADE_COST_MULT === 1.82, "CPU/Firewall ×1.82");
+  assert(SPEED_UPGRADE_COST_MULT === 1.5, "Bandwidth ×1.50");
   assert(
     axisUpgradeCost(1, "power") ===
       Math.floor(AXIS_UPGRADE_BASE_COST * AXIS_UPGRADE_COST_MULT),
-    "power ×2.3",
+    "power ×1.82",
   );
   assert(
     axisUpgradeCost(1, "security") ===
       Math.floor(AXIS_UPGRADE_BASE_COST * AXIS_UPGRADE_COST_MULT),
-    "firewall ×2.3",
+    "firewall ×1.82",
   );
   assert(
     axisUpgradeCost(1, "speed") ===
       Math.floor(AXIS_UPGRADE_BASE_COST * SPEED_UPGRADE_COST_MULT),
-    "bandwidth ×1.8",
+    "bandwidth ×1.50",
   );
   assert(
     axisUpgradeCost(2, "speed") ===
       Math.floor(AXIS_UPGRADE_BASE_COST * Math.pow(SPEED_UPGRADE_COST_MULT, 2)),
-    "bandwidth L2→3 ×1.8²",
+    "bandwidth L2→3 ×1.50²",
   );
   assert(
     axisUpgradeCumulativeCost(5, "speed") ===
@@ -164,7 +167,7 @@ async function main() {
     assert(
       store.catalog.find((c) => c.listing.id === "entrepeniour")?.listing
         .price === ENTREPENIOUR_PRICE,
-      "Entrepeniour unlock 1M",
+      "Entrepeniour unlock 2M",
     );
     assert(
       store.catalog.find((c) => c.listing.id === "globalnews23")?.listing
@@ -201,7 +204,7 @@ async function main() {
     );
   }
 
-  // BigBlackMarket gate: need 100000
+  // BigBlackMarket gate
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
     [accountId, BIG_BLACK_MARKET_PRICE - 1],
@@ -212,7 +215,7 @@ async function main() {
   } catch (err) {
     bmBlocked = err instanceof Error && err.message.includes("Insufficient");
   }
-  assert(bmBlocked, "BM install should fail under 100000");
+  assert(bmBlocked, "BigBlackMarket install should fail under unlock price");
 
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
@@ -268,34 +271,34 @@ async function main() {
   assert(
     hubAfter.axes.find((a) => a.id === "power")?.nextCost ===
       AXIS_UPGRADE_BASE_COST,
-    "power upgrade listed at 2000",
+    "power upgrade listed at 2200",
   );
 
   const powered = await upgradeServerAxis(accountId, "power");
-  assert(powered.paid === AXIS_UPGRADE_BASE_COST, "power cost 2000");
+  assert(powered.paid === AXIS_UPGRADE_BASE_COST, "power cost 2200");
   assert(powered.levelAfter === 1, "power L1");
   const hubPower = await getServerHubStatus(accountId);
   assert(Math.abs(hubPower.stats.power - 12) < 1e-9, "power 12 after L1");
   assert(
     hubPower.axes.find((a) => a.id === "power")?.nextCost ===
       axisUpgradeCost(1, "power"),
-    "power next cost ×2.3 from level",
+    "power next cost ×1.82 from level",
   );
 
   // Power locked path without server — already bought; try speed ok
   const sped = await upgradeServerAxis(accountId, "speed");
-  assert(sped.paid === AXIS_UPGRADE_BASE_COST, "bandwidth first still 2000");
+  assert(sped.paid === AXIS_UPGRADE_BASE_COST, "bandwidth first still 2200");
   assert(sped.levelAfter === 1, "speed L1");
   const hubSpeed = await getServerHubStatus(accountId);
   assert(
     hubSpeed.axes.find((a) => a.id === "speed")?.nextCost ===
       axisUpgradeCost(1, "speed"),
-    "bandwidth next cost ×1.8 from level (no refund / recompute)",
+    "bandwidth next cost ×1.50 from level (no refund / recompute)",
   );
   assert(
     hubSpeed.axes.find((a) => a.id === "speed")?.nextCost ===
       Math.floor(AXIS_UPGRADE_BASE_COST * SPEED_UPGRADE_COST_MULT),
-    "bandwidth L1→2 = 3600",
+    "bandwidth L1→2 = 3300",
   );
 
   // Memory full blocks steal / backup / buy

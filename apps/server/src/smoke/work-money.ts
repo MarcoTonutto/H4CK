@@ -47,14 +47,24 @@ async function main() {
   const yesterday = addGameDays(today, -1);
   const twoDaysAgo = addGameDays(today, -2);
 
-  // Take Software Engineer → full 100 today
+  const seSalary = JOBS.software_engineer.dailySalary;
+  assert(seSalary === 420, "Software Engineer daily 420");
+  assert(JOBS.influencer.dailySalary === 330, "Influencer daily 330");
+  assert(JOBS.accountant.dailySalary === 390, "Accountant daily 390");
+  assert(JOBS.crypto_lover.dailySalary === 500, "Crypto Lover daily 500");
+  assert(JOBS.network_technician.dailySalary === 470, "Network Technician daily 470");
+
+  // Take Software Engineer → full salary today
   await takeJob(accountId, "software_engineer");
   {
     const { rows } = await pool.query<{ money: string; active_job_id: string }>(
       `SELECT money::text, active_job_id FROM player_state WHERE account_id = $1`,
       [accountId],
     );
-    assert(Number(rows[0]!.money) === 100, `expected 100 after takeJob, got ${rows[0]!.money}`);
+    assert(
+      Number(rows[0]!.money) === seSalary,
+      `expected ${seSalary} after takeJob, got ${rows[0]!.money}`,
+    );
     assert(rows[0]!.active_job_id === "software_engineer", "job not set");
   }
 
@@ -65,11 +75,11 @@ async function main() {
       `SELECT money::text FROM player_state WHERE account_id = $1`,
       [accountId],
     );
-    assert(Number(rows[0]!.money) === 100, "double-pay on same day");
+    assert(Number(rows[0]!.money) === seSalary, "double-pay on same day");
   }
 
   // Simulate absence: rewind salary/login cursors to two days ago paid,
-  // then midnight-settle yesterday as absent → +30
+  // then midnight-settle yesterday as absent → +30%
   await pool.query(
     `UPDATE player_state
      SET last_salary_game_day = $2::date,
@@ -95,13 +105,11 @@ async function main() {
        FROM player_state WHERE account_id = $1`,
       [accountId],
     );
-    const partial = Math.floor(
-      JOBS.software_engineer.dailySalary * SALARY_PARTIAL_RATE,
-    );
+    const partial = Math.floor(seSalary * SALARY_PARTIAL_RATE);
     moneyAfterPartial = Number(rows[0]!.money);
     assert(
-      moneyAfterPartial === 100 + partial,
-      `expected ${100 + partial} after absence partial, got ${rows[0]!.money}`,
+      moneyAfterPartial === seSalary + partial,
+      `expected ${seSalary + partial} after absence partial, got ${rows[0]!.money}`,
     );
     assert(rows[0]!.salary_absence_days === 1, "absence streak should be 1");
     assert(rows[0]!.last_salary_game_day === yesterday, "salary day should advance");

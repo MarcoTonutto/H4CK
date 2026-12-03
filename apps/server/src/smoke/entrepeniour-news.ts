@@ -65,7 +65,7 @@ async function main() {
   p = applyEmployeeMissedDays(100, 2);
   assert(p === 90, "two misses under 100 → −5 each");
   assert(COMPANY_FOUNDING_COST === 0, "founding is free");
-  assert(ENTREPENIOUR_PRICE === 1_000_000, "Entrepeniour Store unlock 1M");
+  assert(ENTREPENIOUR_PRICE === 2_000_000, "Entrepeniour Store unlock 2M");
   assert(GLOBALNEWS23_PRICE === 1_000, "GlobalNews23 Store unlock 1000");
   assert(WORLD_NATION_IDS.length === 23, "23 nations");
   assert(INDUSTRY_SECTOR_IDS.length === 20, "20 sectors");
@@ -99,10 +99,11 @@ async function main() {
   assert(
     seatDailyGrossIncome(rawSum, hqMod) ===
       Math.floor(
-        COMPANY_INCOME_PER_PROD * Math.pow(rawSum, 1.6) * hqMod,
+        COMPANY_INCOME_PER_PROD * Math.pow(rawSum, 1.3) * hqMod,
       ),
-    "seat income = floor(1000 × seatProdSum^1.6 × seatMod)",
+    "seat income = floor(260 × seatProdSum^1.30 × seatMod)",
   );
+  assert(COMPANY_INCOME_PER_PROD === 260, "income per prod 260");
   assert(SEAT_DAILY_MANAGEMENT_COST === 10_000, "seat mgmt 10k/day");
   assert(employeeCapForSeatCount(1) === INITIAL_EMPLOYEE_CAP, "cap HQ = 10");
   assert(
@@ -131,7 +132,7 @@ async function main() {
 
   {
     const paid = await installStoreApp(accountId, "entrepeniour");
-    assert(paid.paid === ENTREPENIOUR_PRICE, "Entrepeniour unlock 1M");
+    assert(paid.paid === ENTREPENIOUR_PRICE, "Entrepeniour unlock 2M");
   }
   {
     const paid = await installStoreApp(accountId, "globalnews23");
@@ -177,7 +178,7 @@ async function main() {
   assert(
     company.finance.dailyIncome ===
       seatDailyGrossIncome(company.productivity, company.nationMod),
-    "HQ-only income = floor(1000 × prod^1.6 × HQ mod)",
+    "HQ-only income = floor(260 × prod^1.30 × HQ mod)",
   );
   assert(
     company.finance.dailySeatManagement === SEAT_DAILY_MANAGEMENT_COST,
@@ -203,13 +204,32 @@ async function main() {
     const zeroPay = await setEmployeeSalary(accountId, accountId, 0);
     assert(zeroPay.employees[0]!.dailySalary === 0, "salary 0 allowed");
     assert(zeroPay.finance.dailySalaries === 0, "zero salary in expenses");
+
+    let gated = false;
+    try {
+      await setEmployeeSalary(accountId, accountId, 250);
+    } catch (err) {
+      gated =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "FOUNDER_COMBAT_GATE";
+    }
+    assert(gated, "founder salary blocked below combat 9");
+
+    await pool.query(
+      `UPDATE player_state
+       SET has_server = TRUE, power_level = 9, speed_level = 9, security_level = 9
+       WHERE account_id = $1`,
+      [accountId],
+    );
+
     const updated = await setEmployeeSalary(accountId, accountId, 250);
-    assert(updated.employees[0]!.dailySalary === 250, "salary editable");
+    assert(updated.employees[0]!.dailySalary === 250, "salary editable at combat 9");
     assert(updated.finance.dailySalaries === 250, "salary in expenses");
     const uncapped = await setEmployeeSalary(accountId, accountId, 50_000);
     assert(
       uncapped.employees[0]!.dailySalary === 50_000,
-      "salary above former 10k cap allowed",
+      "set allows high salary; 45% net cap applies at midnight settle",
     );
     assert(uncapped.finance.dailySalaries === 50_000, "uncapped salary in expenses");
     const restored = await setEmployeeSalary(accountId, accountId, 250);
