@@ -344,8 +344,14 @@ export function EntrepeniourApp({ onClose }: Props) {
   return (
     <div className={styles.shell} data-app="entrepeniour" role="dialog" aria-modal="true">
       <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={goHome}>
-          ← Home
+        <button
+          type="button"
+          className={styles.back}
+          onClick={goHome}
+          aria-label="Back"
+          title="Back"
+        >
+          ←
         </button>
         <div className={styles.brandBlock}>
           <h1 className={styles.brand}>{brand}</h1>

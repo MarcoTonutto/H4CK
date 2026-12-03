@@ -43,14 +43,27 @@
   border-bottom: 2px solid #2a323c;
 }
 
-.back {
+.home {
   border: 1px solid #3a4552;
   background: #14191f;
-  color: #b8c4d2;
+  color: #9fd0ff;
+  width: 40px;
   min-height: 40px;
-  padding: 0 12px;
+  padding: 0;
   border-radius: 2px;
+  display: grid;
+  place-items: center;
   cursor: pointer;
+}
+
+.home:hover {
+  border-color: #5ec8ff;
+  color: #5ec8ff;
+  box-shadow: 0 0 10px rgb(94 200 255 / 18%);
+}
+
+.homeIcon {
+  display: block;
 }
 
 .brandBlock {

@@ -278,8 +278,14 @@ export function H4CKApp({ onClose }: Props) {
   return (
     <div className={styles.shell} data-app="h4ck" role="dialog" aria-modal="true">
       <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={onClose}>
-          ← Home
+        <button
+          type="button"
+          className={styles.back}
+          onClick={onClose}
+          aria-label="Back"
+          title="Back"
+        >
+          ←
         </button>
         <div className={styles.brand}>
           <p className={styles.brandName}>H4CK</p>

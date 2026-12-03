@@ -102,7 +102,12 @@ export function MoneyBankApp({ onClose }: Props) {
   return (
     <div className={styles.shell} data-app="moneybank" role="dialog" aria-modal="true">
       <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={onClose}>
+        <button
+          type="button"
+          className={styles.back}
+          onClick={onClose}
+          aria-label="Home"
+        >
           ← Home
         </button>
         <div className={styles.brandBlock}>

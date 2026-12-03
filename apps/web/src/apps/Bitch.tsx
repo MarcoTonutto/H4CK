@@ -159,8 +159,14 @@ export function BitchApp({ onClose }: Props) {
     >
       <div className={styles.chrome}>
         <header className={styles.header}>
-          <button type="button" className={styles.back} onClick={onClose}>
-            ← Home
+          <button
+            type="button"
+            className={styles.close}
+            onClick={onClose}
+            aria-label="Close"
+            title="Close"
+          >
+            ×
           </button>
           <div className={styles.brandBlock}>
             <p className={styles.brand}>B.I.T.C.H.</p>

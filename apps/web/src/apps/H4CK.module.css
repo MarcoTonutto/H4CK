@@ -39,11 +39,15 @@
   background: #0d2418;
   color: #8fd9ae;
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 1.15rem;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
+  width: 40px;
   min-height: 40px;
-  padding: 0 12px;
+  padding: 0;
+  display: grid;
+  place-items: center;
 }
 
 .brand {
