@@ -24,6 +24,8 @@ interface Props {
   onClose: () => void;
 }
 
+type WwwView = "home" | "desk";
+
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
@@ -33,6 +35,7 @@ function formatMod(mod: number): string {
 }
 
 export function WorkWorkWorkApp({ onClose }: Props) {
+  const [view, setView] = useState<WwwView>("home");
   const [data, setData] = useState<WorkStatusResponse | null>(null);
   const [board, setBoard] = useState<WorkCompanyBoardResponse | null>(null);
   const [employer, setEmployer] = useState<WorkEmployerDeskResponse | null>(
@@ -41,6 +44,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deskLoading, setDeskLoading] = useState(false);
   const [busyKind, setBusyKind] = useState<"take" | "quit" | "apply" | "leave" | null>(
     null,
   );
@@ -48,17 +52,20 @@ export function WorkWorkWorkApp({ onClose }: Props) {
   const [busyCompanyId, setBusyCompanyId] = useState<string | null>(null);
 
   const reloadCore = useCallback(async () => {
-    const [status, desk] = await Promise.all([
-      fetchWorkStatus(),
-      fetchWorkEmployerDesk(),
-    ]);
+    const status = await fetchWorkStatus();
     setData(status);
-    setEmployer(desk);
+    return status;
   }, []);
 
   const reloadBoard = useCallback(async (query: string) => {
     const next = await fetchWorkCompanyBoard(query);
     setBoard(next);
+  }, []);
+
+  const reloadDesk = useCallback(async () => {
+    const desk = await fetchWorkEmployerDesk();
+    setEmployer(desk);
+    return desk;
   }, []);
 
   useEffect(() => {
@@ -94,6 +101,42 @@ export function WorkWorkWorkApp({ onClose }: Props) {
       window.clearTimeout(handle);
     };
   }, [reloadBoard, search]);
+
+  // If employment ends while on the desk page, bounce back to listings.
+  useEffect(() => {
+    if (view !== "desk") return;
+    if (data && data.playerCompany.role !== "employee") {
+      setView("home");
+      setEmployer(null);
+    }
+  }, [data, view]);
+
+  async function openEmployeeDesk() {
+    if (busyKind) return;
+    setError(null);
+    setDeskLoading(true);
+    setView("desk");
+    try {
+      const desk = await reloadDesk();
+      if (!desk.employed || !desk.company) {
+        setView("home");
+        setEmployer(null);
+        setError("Employee desk is only available while employed.");
+      }
+    } catch (err) {
+      setView("home");
+      setError(
+        err instanceof Error ? err.message : "Could not open employee desk",
+      );
+    } finally {
+      setDeskLoading(false);
+    }
+  }
+
+  function backToHome() {
+    setView("home");
+    setError(null);
+  }
 
   async function onTake(jobId: string) {
     if (busyKind) return;
@@ -147,6 +190,8 @@ export function WorkWorkWorkApp({ onClose }: Props) {
     setError(null);
     try {
       await leaveCompany();
+      setEmployer(null);
+      setView("home");
       await Promise.all([reloadCore(), reloadBoard(search)]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not leave");
@@ -170,12 +215,56 @@ export function WorkWorkWorkApp({ onClose }: Props) {
     [employer],
   );
 
-  const showEmployeeDesk = Boolean(employer?.employed && employer.company);
+  const employedAtPlayerCompany = data?.playerCompany.role === "employee";
   const canApply =
     board &&
     !board.employedAtPlayerCompany &&
     !board.ownsCompany &&
     board.myApplications.length === 0;
+
+  if (view === "desk") {
+    return (
+      <div className={styles.shell} data-app="workworkwork" role="dialog" aria-modal="true">
+        <header className={styles.topbar}>
+          <button
+            type="button"
+            className={styles.homeLink}
+            onClick={backToHome}
+            aria-label="Back to job listings"
+          >
+            ← Job listings
+          </button>
+          <span className={styles.portalId}>Portal ID: WWW-2004-EMP</span>
+        </header>
+
+        <div className={styles.banner}>
+          <strong>EMPLOYEE DESK</strong>
+          <span> - Read-only company briefing (staff portal)</span>
+        </div>
+
+        <div className={styles.marquee}>
+          Authorized personnel only. Charts print best on continuous-feed paper.
+          Do not laminate.
+        </div>
+
+        <main className={styles.main}>
+          {error ? <p className={styles.error}>{error}</p> : null}
+
+          {deskLoading || !employer?.company ? (
+            <LoadingBlock label="Loading employee desk…" size={18} />
+          ) : (
+            <EmployeeDesk
+              desk={employer}
+              balancePoints={balancePoints}
+              busy={busyKind === "leave"}
+              disabled={busyKind !== null}
+              onLeave={() => void onLeaveCompany()}
+            />
+          )}
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.shell} data-app="workworkwork" role="dialog" aria-modal="true">
@@ -210,6 +299,30 @@ export function WorkWorkWorkApp({ onClose }: Props) {
           (max {data?.absenceCapDays ?? 30} absence days). Player-company jobs
           are separate — search and join below.
         </p>
+
+        {employedAtPlayerCompany ? (
+          <div className={styles.deskEntry}>
+            <p className={styles.deskEntryTitle}>Player-company employment</p>
+            <p>
+              You work at <b>{data?.playerCompany.companyName ?? "a company"}</b>.
+              Charts and productivity live on a separate desk page — not on this
+              listings scroll.
+            </p>
+            <button
+              type="button"
+              className={styles.deskEntryBtn}
+              disabled={busyKind !== null || deskLoading}
+              aria-busy={deskLoading}
+              onClick={() => void openEmployeeDesk()}
+            >
+              <BusyLabel
+                busy={deskLoading}
+                idle="Open employee desk"
+                pending="Opening…"
+              />
+            </button>
+          </div>
+        ) : null}
 
         {phase === "loading" || phase === "idle" ? (
           <LoadingBlock label="Loading employment status…" size={18} />
@@ -314,16 +427,6 @@ export function WorkWorkWorkApp({ onClose }: Props) {
 
         {phase === "empty" ? (
           <p className={styles.loading}>No public vacancies listed.</p>
-        ) : null}
-
-        {showEmployeeDesk && employer?.company ? (
-          <EmployeeDesk
-            desk={employer}
-            balancePoints={balancePoints}
-            busy={busyKind === "leave"}
-            disabled={busyKind !== null}
-            onLeave={() => void onLeaveCompany()}
-          />
         ) : null}
 
         <section className={styles.playerBoard} aria-label="Player companies">
@@ -481,7 +584,7 @@ function EmployeeDesk({
 
   return (
     <section className={styles.employeeDesk} aria-label="Employee desk">
-      <h2 className={styles.h2}>Your employer — {company.name}</h2>
+      <h1 className={styles.h1}>Your employer — {company.name}</h1>
       <p className={styles.boardBlurb}>{desk.note}</p>
 
       <dl className={styles.stats}>
@@ -505,7 +608,7 @@ function EmployeeDesk({
         </div>
       </dl>
 
-      <h3 className={styles.h3}>Nations of operation</h3>
+      <h2 className={styles.h2}>Nations of operation</h2>
       <ul className={styles.seatList}>
         {company.seats.map((seat) => (
           <li key={seat.id}>
@@ -517,7 +620,7 @@ function EmployeeDesk({
         ))}
       </ul>
 
-      <h3 className={styles.h3}>Employees &amp; productivity</h3>
+      <h2 className={styles.h2}>Employees &amp; productivity</h2>
       <table className={styles.table}>
         <thead>
           <tr>

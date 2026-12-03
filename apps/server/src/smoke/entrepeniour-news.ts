@@ -43,6 +43,7 @@ import {
 } from "../economy/entrepeniour.js";
 import { getGlobalNews23Status } from "../economy/globalnews23.js";
 import { installStoreApp } from "../economy/store.js";
+import { listNotifications } from "../notifications/service.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -406,6 +407,26 @@ async function main() {
     assert(
       bossView.incomingApplications.some((a) => a.id === applied.application.id),
       "boss sees incoming application",
+    );
+    const applicantNotes = await listNotifications(empId, 20);
+    assert(
+      applicantNotes.notifications.some(
+        (n) =>
+          n.kind === "system" &&
+          n.title === "Application sent" &&
+          n.href?.app === "workworkwork",
+      ),
+      "applicant gets application-sent notification",
+    );
+    const bossNotes = await listNotifications(accountId, 20);
+    assert(
+      bossNotes.notifications.some(
+        (n) =>
+          n.kind === "system" &&
+          n.title === "New job applicant" &&
+          n.href?.app === "entrepeniour",
+      ),
+      "boss gets new-applicant notification",
     );
 
     const emailEmp2 = `smoke-entre-emp2-${Date.now()}@example.com`;
