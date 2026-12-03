@@ -5,14 +5,20 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type TouchEvent as ReactTouchEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import type { GlobalNewsNationCard } from "@h4ck/shared";
 import { INDUSTRY_SECTORS } from "@h4ck/shared";
 import {
+  ATLAS_BASEMAP_SRC,
+  ATLAS_LANDMASSES,
+  ATLAS_MOUNTAINS,
+  ATLAS_RIVERS,
   ATLAS_SHAPES,
   ATLAS_VIEWBOX,
   BLOC_COLORS,
+  LAYER_FILL_OPACITY,
   NATION_GLYPHS,
   type AtlasLayer,
   blocChip,
@@ -31,6 +37,9 @@ const LAYER_LABELS: Record<AtlasLayer, string> = {
   products: "Products",
   preferences: "Preferences",
 };
+
+const MIN_ZOOM = 0.85;
+const MAX_ZOOM = 3.4;
 
 function nationById(
   nations: GlobalNewsNationCard[],
@@ -55,6 +64,15 @@ function fillForNation(
   return preferenceFill(top.affinity);
 }
 
+function pinchDistance(a: { clientX: number; clientY: number }, b: {
+  clientX: number;
+  clientY: number;
+}): number {
+  const dx = a.clientX - b.clientX;
+  const dy = a.clientY - b.clientY;
+  return Math.hypot(dx, dy);
+}
+
 export function GlobalNews23Nations({ nations, note }: Props) {
   const [layer, setLayer] = useState<AtlasLayer>("politics");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -62,14 +80,25 @@ export function GlobalNews23Nations({ nations, note }: Props) {
   const [blocFilter, setBlocFilter] = useState<string>("all");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [sheetOpen, setSheetOpen] = useState(false);
   const dragRef = useRef<{
     pointerId: number;
     ox: number;
     oy: number;
     px: number;
     py: number;
+    moved: boolean;
+    nationId: string | null;
+  } | null>(null);
+  const pinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
   } | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  zoomRef.current = zoom;
+  panRef.current = pan;
 
   const blocs = useMemo(() => {
     const set = new Set(nations.map((n) => n.bloc));
@@ -107,11 +136,27 @@ export function GlobalNews23Nations({ nations, note }: Props) {
     row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selectedId]);
 
-  const selectNation = useCallback((id: string) => {
-    setSelectedId(id);
+  // Bottom sheet is phone-only — drop it when crossing back to desktop width.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 900px)");
+    const onChange = () => {
+      if (!mq.matches) setSheetOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const clampZoom = (z: number) => Math.min(3.2, Math.max(0.85, z));
+  const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+  const selectNation = useCallback((id: string) => {
+    setSelectedId(id);
+    setSheetOpen(true);
+  }, []);
+
+  const clearSelection = useCallback(() => {
+    setSelectedId(null);
+    setSheetOpen(false);
+  }, []);
 
   const onWheel = (e: ReactWheelEvent) => {
     e.preventDefault();
@@ -122,29 +167,72 @@ export function GlobalNews23Nations({ nations, note }: Props) {
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
     const target = e.target as Element;
-    if (target.closest("[data-nation-poly]")) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    const nationEl = target.closest("[data-nation-poly]");
+    const nationId = nationEl?.getAttribute("data-nation-poly") ?? null;
+    // Do NOT setPointerCapture yet — early capture steals click from <path>.
     dragRef.current = {
       pointerId: e.pointerId,
       ox: e.clientX,
       oy: e.clientY,
       px: pan.x,
       py: pan.y,
+      moved: false,
+      nationId,
     };
   };
 
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.ox;
+    const dy = e.clientY - drag.oy;
+    if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
     setPan({
-      x: drag.px + (e.clientX - drag.ox),
-      y: drag.py + (e.clientY - drag.oy),
+      x: drag.px + dx,
+      y: drag.py + dy,
     });
   };
 
   const endDrag = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (dragRef.current?.pointerId === e.pointerId) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    // Tap (no drag) on a nation → select. Works for mouse + touch.
+    if (!drag.moved && drag.nationId) {
+      selectNation(drag.nationId);
+    }
+  };
+
+  const onTouchStart = (e: ReactTouchEvent<SVGSVGElement>) => {
+    if (e.touches.length === 2) {
       dragRef.current = null;
+      const [a, b] = [e.touches[0], e.touches[1]];
+      if (!a || !b) return;
+      pinchRef.current = {
+        startDist: pinchDistance(a, b),
+        startZoom: zoomRef.current,
+      };
+    }
+  };
+
+  const onTouchMove = (e: ReactTouchEvent<SVGSVGElement>) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      e.preventDefault();
+      const [a, b] = [e.touches[0], e.touches[1]];
+      if (!a || !b) return;
+      const dist = pinchDistance(a, b);
+      const ratio = dist / Math.max(1, pinchRef.current.startDist);
+      setZoom(clampZoom(pinchRef.current.startZoom * ratio));
+    }
+  };
+
+  const onTouchEnd = (e: ReactTouchEvent<SVGSVGElement>) => {
+    if (e.touches.length < 2) {
+      pinchRef.current = null;
     }
   };
 
@@ -155,17 +243,110 @@ export function GlobalNews23Nations({ nations, note }: Props) {
 
   const layerCaption =
     layer === "politics"
-      ? "Alliance / sympathy coloring from seed blocs."
+      ? "Political coloring overprints the geographic basemap."
       : layer === "products"
-        ? "Tint by top sector lean (right = rust, left = teal)."
+        ? "Tint by top sector lean (right = rust, left = teal) on the same landforms."
         : "Nation product-pref strength from desk seed. Player preference overlay: none yet.";
+
+  const fillOpacity = LAYER_FILL_OPACITY[layer];
+
+  const detailBody = selected ? (
+    <>
+      <header className={styles.detailHeader}>
+        <span
+          className={styles.detailGlyph}
+          style={{
+            background: BLOC_COLORS[selected.bloc] ?? "#6a6356",
+          }}
+        >
+          {NATION_GLYPHS[selected.id]}
+        </span>
+        <div>
+          <h2>{selected.name}</h2>
+          <p>
+            {selected.bloc} · {selected.size} · hack {selected.hackDifficulty}
+          </p>
+        </div>
+        <button
+          type="button"
+          className={styles.detailClose}
+          onClick={clearSelection}
+          aria-label="Clear selection"
+        >
+          ×
+        </button>
+      </header>
+      <p className={styles.detailAxes}>
+        {selected.axes.economy} · {selected.axes.power} ·{" "}
+        {selected.axes.foreign}
+      </p>
+      <div className={styles.detailCols}>
+        <div>
+          <p className={styles.colTitle}>Top sectors</p>
+          <ol>
+            {selected.topSectors.map((s) => (
+              <li key={s.sectorId}>
+                {s.name} <span>{(s.affinity * 100).toFixed(0)}%</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div>
+          <p className={styles.colTitle}>Friends</p>
+          <ul>
+            {selected.friends.length === 0 ? (
+              <li className={styles.muted}>None listed</li>
+            ) : (
+              selected.friends.map((f) => (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    className={styles.inlineLink}
+                    onClick={() => selectNation(f.id)}
+                  >
+                    {f.name}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+        <div>
+          <p className={styles.colTitle}>Rivals</p>
+          <ul>
+            {selected.rivals.length === 0 ? (
+              <li className={styles.muted}>None listed</li>
+            ) : (
+              selected.rivals.map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    className={styles.inlineLink}
+                    onClick={() => selectNation(r.id)}
+                  >
+                    {r.name}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+      </div>
+    </>
+  ) : (
+    <p className={styles.detailEmpty}>
+      Select a nation on the map or list for the desk brief.
+    </p>
+  );
 
   return (
     <section className={styles.atlas} aria-label="Nations atlas">
       <div className={styles.atlasBanner}>
-        <p className={styles.atlasBannerKicker}>Temporary invented atlas</p>
+        <p className={styles.atlasBannerKicker}>Fantasy world atlas</p>
         <p className={styles.atlasBannerBody}>
-          Game-world desk chart — not Earth. Real political map lands in beta.
+          Geographic basemap with irregular borders along landforms — not Earth.
+          Politics overprints the terrain; products and preferences share the
+          same map.
         </p>
       </div>
 
@@ -190,7 +371,9 @@ export function GlobalNews23Nations({ nations, note }: Props) {
       <div className={styles.atlasSplit}>
         <div className={styles.mapPane}>
           <div className={styles.mapChrome}>
-            <span className={styles.mapChromeTitle}>Wire atlas · zoomable</span>
+            <span className={styles.mapChromeTitle}>
+              World map · pinch / zoom
+            </span>
             <div className={styles.mapZoomBtns}>
               <button
                 type="button"
@@ -217,89 +400,99 @@ export function GlobalNews23Nations({ nations, note }: Props) {
               className={styles.mapSvg}
               viewBox={`0 0 ${ATLAS_VIEWBOX.w} ${ATLAS_VIEWBOX.h}`}
               role="img"
-              aria-label="Invented world map of 23 nations"
+              aria-label="Fantasy world map of 23 nations"
               onWheel={onWheel}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
+              onTouchStart={onTouchStart}
+              onTouchMove={onTouchMove}
+              onTouchEnd={onTouchEnd}
+              onTouchCancel={onTouchEnd}
             >
-              <defs>
-                <pattern
-                  id="gn23-sea"
-                  width="16"
-                  height="16"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <rect width="16" height="16" fill="#d7e2ea" />
-                  <path
-                    d="M0 8h16M8 0v16"
-                    stroke="#c5d3de"
-                    strokeWidth="0.6"
-                  />
-                </pattern>
-              </defs>
-              <rect
-                width={ATLAS_VIEWBOX.w}
-                height={ATLAS_VIEWBOX.h}
-                fill="url(#gn23-sea)"
-              />
               <g
                 transform={`translate(${ATLAS_VIEWBOX.w / 2 + pan.x} ${ATLAS_VIEWBOX.h / 2 + pan.y}) scale(${zoom}) translate(${-ATLAS_VIEWBOX.w / 2} ${-ATLAS_VIEWBOX.h / 2})`}
               >
-                {/* soft continent underlay */}
-                <ellipse
-                  cx="220"
-                  cy="260"
-                  rx="210"
-                  ry="200"
-                  fill="#ebe4d4"
-                  opacity="0.55"
+                {/* Geographic basemap */}
+                <image
+                  href={ATLAS_BASEMAP_SRC}
+                  x={0}
+                  y={0}
+                  width={ATLAS_VIEWBOX.w}
+                  height={ATLAS_VIEWBOX.h}
+                  preserveAspectRatio="xMidYMid meet"
+                  className={styles.basemapImage}
                 />
-                <ellipse
-                  cx="620"
-                  cy="300"
-                  rx="280"
-                  ry="230"
-                  fill="#ebe4d4"
-                  opacity="0.55"
-                />
-                {ATLAS_SHAPES.map((shape) => {
-                  const nation = nationById(nations, shape.id);
-                  if (!nation) return null;
-                  const inFilter = filteredIds.has(shape.id);
-                  const isSelected = selectedId === shape.id;
-                  const fill = fillForNation(nation, layer);
-                  return (
-                    <g key={shape.id}>
-                      <polygon
-                        data-nation-poly={shape.id}
-                        points={shape.points}
-                        className={styles.nationPoly}
-                        data-selected={isSelected ? "true" : "false"}
-                        data-dimmed={inFilter ? "false" : "true"}
-                        style={{ fill }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          selectNation(shape.id);
-                        }}
-                      >
-                        <title>
-                          {nation.name} · {blocChip(nation.bloc)}
-                        </title>
-                      </polygon>
-                      <text
-                        x={shape.cx}
-                        y={shape.cy}
-                        className={styles.nationGlyph}
-                        data-dimmed={inFilter ? "false" : "true"}
-                        pointerEvents="none"
-                      >
-                        {NATION_GLYPHS[shape.id]}
-                      </text>
-                    </g>
-                  );
-                })}
+
+                {/* Soft land silhouette if basemap is slow — tint only */}
+                <g opacity="0.12" pointerEvents="none">
+                  {ATLAS_LANDMASSES.map((d, i) => (
+                    <path key={`land-${i}`} d={d} fill="#c4b89a" />
+                  ))}
+                </g>
+
+                {/* Terrain ink: mountains + rivers */}
+                <g className={styles.terrainInk} pointerEvents="none">
+                  {ATLAS_MOUNTAINS.map((d, i) => (
+                    <path
+                      key={`mtn-${i}`}
+                      d={d}
+                      fill="none"
+                      stroke="#5a4a38"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      opacity="0.45"
+                    />
+                  ))}
+                  {ATLAS_RIVERS.map((d, i) => (
+                    <path
+                      key={`riv-${i}`}
+                      d={d}
+                      fill="none"
+                      stroke="#2a6a8a"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      opacity="0.55"
+                    />
+                  ))}
+                </g>
+
+                {/* Political / product / preference overlay on geography */}
+                <g className={styles.nationOverlay} data-layer={layer}>
+                  {ATLAS_SHAPES.map((shape) => {
+                    const nation = nationById(nations, shape.id);
+                    if (!nation) return null;
+                    const inFilter = filteredIds.has(shape.id);
+                    const isSelected = selectedId === shape.id;
+                    const fill = fillForNation(nation, layer);
+                    return (
+                      <g key={shape.id}>
+                        <path
+                          data-nation-poly={shape.id}
+                          d={shape.d}
+                          className={styles.nationPoly}
+                          data-selected={isSelected ? "true" : "false"}
+                          data-dimmed={inFilter ? "false" : "true"}
+                          style={{ fill, fillOpacity }}
+                        >
+                          <title>
+                            {nation.name} · {blocChip(nation.bloc)}
+                          </title>
+                        </path>
+                        <text
+                          x={shape.cx}
+                          y={shape.cy}
+                          className={styles.nationGlyph}
+                          data-dimmed={inFilter ? "false" : "true"}
+                          pointerEvents="none"
+                        >
+                          {NATION_GLYPHS[shape.id]}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </g>
               </g>
             </svg>
           </div>
@@ -407,103 +600,39 @@ export function GlobalNews23Nations({ nations, note }: Props) {
             ) : null}
           </ul>
 
+          {/* Desktop / wide: inline detail under list */}
           <aside
-            className={styles.detailPanel}
+            className={`${styles.detailPanel} ${styles.detailPanelInline}`}
             aria-live="polite"
             aria-label="Nation detail"
           >
-            {selected ? (
-              <>
-                <header className={styles.detailHeader}>
-                  <span
-                    className={styles.detailGlyph}
-                    style={{
-                      background: BLOC_COLORS[selected.bloc] ?? "#6a6356",
-                    }}
-                  >
-                    {NATION_GLYPHS[selected.id]}
-                  </span>
-                  <div>
-                    <h2>{selected.name}</h2>
-                    <p>
-                      {selected.bloc} · {selected.size} · hack{" "}
-                      {selected.hackDifficulty}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className={styles.detailClose}
-                    onClick={() => setSelectedId(null)}
-                    aria-label="Clear selection"
-                  >
-                    ×
-                  </button>
-                </header>
-                <p className={styles.detailAxes}>
-                  {selected.axes.economy} · {selected.axes.power} ·{" "}
-                  {selected.axes.foreign}
-                </p>
-                <div className={styles.detailCols}>
-                  <div>
-                    <p className={styles.colTitle}>Top sectors</p>
-                    <ol>
-                      {selected.topSectors.map((s) => (
-                        <li key={s.sectorId}>
-                          {s.name}{" "}
-                          <span>{(s.affinity * 100).toFixed(0)}%</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                  <div>
-                    <p className={styles.colTitle}>Friends</p>
-                    <ul>
-                      {selected.friends.length === 0 ? (
-                        <li className={styles.muted}>None listed</li>
-                      ) : (
-                        selected.friends.map((f) => (
-                          <li key={f.id}>
-                            <button
-                              type="button"
-                              className={styles.inlineLink}
-                              onClick={() => selectNation(f.id)}
-                            >
-                              {f.name}
-                            </button>
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </div>
-                  <div>
-                    <p className={styles.colTitle}>Rivals</p>
-                    <ul>
-                      {selected.rivals.length === 0 ? (
-                        <li className={styles.muted}>None listed</li>
-                      ) : (
-                        selected.rivals.map((r) => (
-                          <li key={r.id}>
-                            <button
-                              type="button"
-                              className={styles.inlineLink}
-                              onClick={() => selectNation(r.id)}
-                            >
-                              {r.name}
-                            </button>
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <p className={styles.detailEmpty}>
-                Select a nation on the map or list for the desk brief.
-              </p>
-            )}
+            {detailBody}
           </aside>
         </div>
+      </div>
+
+      {/* Mobile: bottom sheet detail */}
+      <div
+        className={styles.detailSheet}
+        data-open={sheetOpen && selected ? "true" : "false"}
+        aria-hidden={!(sheetOpen && selected)}
+      >
+        <button
+          type="button"
+          className={styles.detailSheetScrim}
+          aria-label="Dismiss nation detail"
+          tabIndex={sheetOpen && selected ? 0 : -1}
+          onClick={clearSelection}
+        />
+        <aside
+          className={styles.detailSheetPanel}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nation detail sheet"
+        >
+          <div className={styles.detailSheetHandle} aria-hidden="true" />
+          {detailBody}
+        </aside>
       </div>
 
       <p className={styles.note}>{note}</p>
