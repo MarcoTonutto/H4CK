@@ -59,7 +59,7 @@ export function GlobalNews23AtlasSmoke() {
         <main className={styles.main}>
           <GlobalNews23Nations
             nations={nations}
-            note="Read-only alpha desk. Temporary invented atlas · real political map lands in beta."
+            note="Read-only alpha desk. Fantasy world basemap · politics overlays geography."
           />
         </main>
       </div>
