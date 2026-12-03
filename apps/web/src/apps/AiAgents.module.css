@@ -659,6 +659,43 @@
   min-width: 120px;
 }
 
+/* DEV smoke log (?smoke=ai-agents-viz) */
+.smokeLog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+}
+
+.smokeLog li {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 1px solid var(--aa-line);
+  background: rgb(7 16 24 / 55%);
+}
+
+.smokeTime {
+  color: var(--aa-dim);
+}
+
+.smokeOk {
+  color: var(--aa-ok);
+  border-color: rgb(93 222 138 / 35%) !important;
+}
+
+.smokeFail {
+  color: #ffb4aa;
+  border-color: rgb(232 93 76 / 40%) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shell {
     animation: none;
