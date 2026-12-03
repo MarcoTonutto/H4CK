@@ -22,6 +22,7 @@ import {
   isIndustrySectorId,
   nationIdFromStateTargetId,
   npcSalePrice,
+  rollStealPacketQty,
   serverAxesStats,
   statePowerFromSeed,
   type DisinfoDirection,
@@ -1187,26 +1188,8 @@ async function applyStealSuccess(
     };
   }
 
-  let desiredQty = 5;
-  if (job.target_kind === "player") {
-    const player = await resolvePlayerTarget(job.target_id);
-    desiredQty = player
-      ? Math.max(1, Math.min(10, Math.ceil(player.memoryUsed / 10) || 3))
-      : 3;
-  } else if (job.target_kind === "company") {
-    const world = await resolveWorldTarget(job.target_id);
-    if (world) {
-      desiredQty = world.data_stock;
-    } else {
-      const playerCo = await resolvePlayerCompanyTarget(job.target_id, {
-        client,
-      });
-      desiredQty = playerCo?.dataStock ?? 5;
-    }
-  } else {
-    const world = await resolveWorldTarget(job.target_id);
-    desiredQty = world?.data_stock ?? 5;
-  }
+  // Yield is flat random [STEAL_QTY_MIN, STEAL_QTY_MAX] — not seed data_stock / band.
+  const desiredQty = rollStealPacketQty();
   const qty = Math.min(desiredQty, free);
 
   const packet = await insertStolenPacket(client, {

@@ -125,7 +125,8 @@ async function main() {
   // Force-complete manual only (agent job still running)
   await forceCompleteJob(accountId, "succeeded");
 
-  // Synthetic succeeded loot row → runLootEvents drives per-agent viz density
+  // Synthetic succeeded loot row → runLootEvents drives per-agent viz density.
+  // completed_at must be >= run_started_at (use now(), not now()-N).
   await pool.query(
     `INSERT INTO hack_jobs (
        attacker_id, hack_type, target_kind, target_id, target_label,
@@ -133,9 +134,9 @@ async function main() {
        result_json, agent_id, heat_scale
      ) VALUES (
        $1, 'steal_data', 'npc', 'npc-parking-meter', 'Parking Meter',
-       'succeeded', now() - interval '2 minutes', now() - interval '1 minute',
-       now() - interval '30 seconds', 0.9,
-       '{"ok":true,"packetId":"smoke"}'::jsonb, $2, 0.5
+       'succeeded', now() - interval '2 seconds', now() - interval '1 second',
+       now(), 0.9,
+       '{"ok":true,"packetId":"smoke","qty":12}'::jsonb, $2, 0.5
      )`,
     [accountId, bought.agent.id],
   );
@@ -146,7 +147,7 @@ async function main() {
     "history includes steal success",
   );
 
-  // Failed objective also lands in history (red path)
+  // Failed objective also lands in history (red path); newest after steal success
   await pool.query(
     `INSERT INTO hack_jobs (
        attacker_id, hack_type, target_kind, target_id, target_label,
@@ -154,8 +155,8 @@ async function main() {
        result_json, agent_id, heat_scale
      ) VALUES (
        $1, 'scam', 'npc', 'npc-parking-meter', 'Parking Meter',
-       'failed', now() - interval '4 minutes', now() - interval '3 minutes',
-       now() - interval '20 seconds', 0.4,
+       'failed', now() - interval '1 second', now(),
+       now() + interval '1 second', 0.4,
        '{"ok":false,"heatBump":1}'::jsonb, $2, 0.5
      )`,
     [accountId, bought.agent.id],

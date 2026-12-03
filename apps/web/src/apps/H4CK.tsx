@@ -759,7 +759,7 @@ export function H4CKApp({ onClose }: Props) {
 
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>
-            Packets · NPC sale {data?.constants.npcSalePerUnit ?? 200}×qty
+            Packets · NPC sale {data?.constants.npcSalePerUnit ?? 100}×qty
           </h2>
           {packetsPhase === "loading" || packetsPhase === "idle" ? (
             <Skeleton lines={3} tone="row" />

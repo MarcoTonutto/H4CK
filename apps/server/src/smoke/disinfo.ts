@@ -3,6 +3,7 @@
  */
 import "dotenv/config";
 import {
+  SERVERHUB_PRICE,
   axisStat,
   disinfoShiftPct,
   hackDurationMinutes,
@@ -71,12 +72,22 @@ async function main() {
   );
 
   await ensureNationPrefsSeeded();
+  // Reset so repeated smoke runs can still observe an upward shift.
+  await pool.query(
+    `UPDATE nation_sector_prefs
+     SET preference = 40, updated_at = now()
+     WHERE nation_id = 'golia' AND sector_id = 'defense'`,
+  );
   const before = await getPreferencePct("golia", "defense");
-  assert(before > 0 && before <= 100, "seeded pref");
+  assert(before > 0 && before < 100, "seeded pref room to rise");
 
   const stamp = Date.now();
   const accountId = await makeAccount(`smoke-disinfo-${stamp}@example.com`);
   await installStoreApp(accountId, "h4ck");
+  await pool.query(
+    `UPDATE player_state SET money = $2 WHERE account_id = $1`,
+    [accountId, SERVERHUB_PRICE],
+  );
   await installStoreApp(accountId, "serverhub");
   await pool.query(
     `UPDATE player_state
