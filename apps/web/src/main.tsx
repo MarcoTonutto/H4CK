@@ -37,6 +37,16 @@ async function boot() {
     return;
   }
 
+  if (smoke === "ai-agents-viz") {
+    const { AiAgentsVizSmoke } = await import("./apps/AiAgentsVizSmoke");
+    createRoot(root!).render(
+      <StrictMode>
+        <AiAgentsVizSmoke />
+      </StrictMode>,
+    );
+    return;
+  }
+
   const { App } = await import("./App");
   createRoot(root!).render(
     <StrictMode>

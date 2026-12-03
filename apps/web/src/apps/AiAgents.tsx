@@ -116,14 +116,17 @@ function IconClock() {
   );
 }
 
-function ActiveAgentStatus({
+/** Exported for DEV smoke (`?smoke=ai-agents-viz`). */
+export function ActiveAgentStatus({
   agent,
   busy,
   onRequestStop,
+  hideStop = false,
 }: {
   agent: AiAgentView;
   busy: boolean;
   onRequestStop: () => void;
+  hideStop?: boolean;
 }) {
   const now = useNowMs(true);
   const runLeft = agent.runEndsAt
@@ -188,14 +191,16 @@ function ActiveAgentStatus({
         <p className={styles.meta}>Queuing next job…</p>
       )}
 
-      <button
-        type="button"
-        className={`${styles.btn} ${styles.btnDanger}`}
-        disabled={busy}
-        onClick={onRequestStop}
-      >
-        Stop run
-      </button>
+      {hideStop ? null : (
+        <button
+          type="button"
+          className={`${styles.btn} ${styles.btnDanger}`}
+          disabled={busy}
+          onClick={onRequestStop}
+        >
+          Stop run
+        </button>
+      )}
     </>
   );
 }
@@ -282,7 +287,8 @@ function seededOffset(seed: number, salt: number): number {
  * One independent working lane per agent.
  * Steal = teal packet/exfil rain; scam = amber cash ticks; density = run loot.
  */
-function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
+/** Exported for DEV smoke (`?smoke=ai-agents-viz`). */
+export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
   const mode = agentVizMode(agent);
   const loot = agent.runLootEvents;
   const density = densityForLoot(mode, loot);
