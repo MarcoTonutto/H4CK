@@ -23,6 +23,7 @@ import {
   scamPacketsConsumed,
   scamPctFromPackets,
   disinfoStrengthMult,
+  STEAL_SUCCESS_CHANCE_FLOOR,
   hackDurationMinutes,
   hackSuccessChance,
   isIndustrySectorId,
@@ -274,10 +275,15 @@ function successChance(
   power: number,
   secTarget: number,
   activeJobId: string | null,
+  hackType?: HackType,
 ): number {
   let chance = hackSuccessChance(power, secTarget);
   if (activeJobId === "network_technician") {
     chance = Math.min(1, chance + NETWORK_TECH_SUCCESS_BONUS);
+  }
+  // Steal only: Marco floor 50%. Scam / disinfo keep the raw formula.
+  if (hackType === "steal_data") {
+    chance = Math.max(STEAL_SUCCESS_CHANCE_FLOOR, chance);
   }
   return Math.round(chance * 1000) / 1000;
 }
@@ -367,10 +373,17 @@ function estimateForTarget(
     targetKind,
     activeJobId: attacker.activeJobId,
   });
-  const chance = successChance(
+  const stealChance = successChance(
     attacker.power,
     secTarget,
     attacker.activeJobId,
+    "steal_data",
+  );
+  const scamChance = successChance(
+    attacker.power,
+    secTarget,
+    attacker.activeJobId,
+    "scam",
   );
   const packetsHeld = Math.max(0, Math.floor(opts?.packetsHeld ?? 0));
   const victimBalance = Math.max(0, Number(opts?.victimBalance ?? 0));
@@ -384,9 +397,9 @@ function estimateForTarget(
     ? computeScamTakeLegacy(victimBalance, attacker.hasServer)
     : computeScamTake(victimBalance, packetsHeld);
   const estimates: NonNullable<HackTarget["estimates"]> = {
-    steal_data: { successChance: chance, durationMs: stealMs },
+    steal_data: { successChance: stealChance, durationMs: stealMs },
     scam: {
-      successChance: chance,
+      successChance: scamChance,
       durationMs: scamMs,
       packetsHeld,
       scamPct,
@@ -407,6 +420,7 @@ function estimateForTarget(
         attacker.power,
         disinfoSec,
         attacker.activeJobId,
+        "disinfo",
       ),
       durationMs: disinfoMs,
     };
@@ -1160,7 +1174,12 @@ export async function startHack(
       opts.hackType === "disinfo"
         ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
         : target.secTarget;
-    const chance = successChance(power, chanceSec, player.active_job_id);
+    const chance = successChance(
+      power,
+      chanceSec,
+      player.active_job_id,
+      opts.hackType,
+    );
 
     const { rows } = await client.query<HackJobRow>(
       `INSERT INTO hack_jobs (
