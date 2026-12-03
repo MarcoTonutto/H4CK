@@ -16,7 +16,6 @@ import {
 } from "./components/NotificationCenter";
 import { PoliceLockOverlay } from "./components/PoliceLockOverlay";
 import { HomeGrid } from "./components/HomeGrid";
-import { Dock } from "./components/Dock";
 import { AppStub } from "./components/AppStub";
 import { AuthPanel } from "./components/AuthPanel";
 import { WorkWorkWorkApp } from "./apps/WorkWorkWork";
@@ -267,15 +266,7 @@ export function App() {
         ) : (
           <>
             {openApp ? (
-              <>
-                {renderOpenApp()}
-                <Dock
-                  onHome={() => {
-                    setOpenApp(null);
-                    setUfDeepLink(null);
-                  }}
-                />
-              </>
+              renderOpenApp()
             ) : (
               <HomeGrid
                 appIds={homeApps}

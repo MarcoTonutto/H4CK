@@ -173,8 +173,14 @@ export function GlobalNews23App({ onClose }: Props) {
       aria-modal="true"
     >
       <header className={styles.masthead}>
-        <button type="button" className={styles.back} onClick={onClose}>
-          ← Home
+        <button
+          type="button"
+          className={styles.close}
+          onClick={onClose}
+          aria-label="Close"
+          title="Close"
+        >
+          ✕
         </button>
         <div className={styles.titleBlock}>
           <p className={styles.edition}>World desk · read-only</p>

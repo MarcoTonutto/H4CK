@@ -78,7 +78,12 @@ export function WorkWorkWorkApp({ onClose }: Props) {
   return (
     <div className={styles.shell} data-app="workworkwork" role="dialog" aria-modal="true">
       <header className={styles.topbar}>
-        <button type="button" className={styles.homeLink} onClick={onClose}>
+        <button
+          type="button"
+          className={styles.homeLink}
+          onClick={onClose}
+          aria-label="Home"
+        >
           ← Home
         </button>
         <span className={styles.portalId}>Portal ID: WWW-2004-PUB</span>

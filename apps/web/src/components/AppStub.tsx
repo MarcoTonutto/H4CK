@@ -12,7 +12,12 @@ export function AppStub({ appId, onClose }: AppStubProps) {
   return (
     <div className={styles.shell} data-app={appId} role="dialog" aria-modal="true">
       <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={onClose}>
+        <button
+          type="button"
+          className={styles.back}
+          onClick={onClose}
+          aria-label="Home"
+        >
           ← Home
         </button>
         <h1 className={styles.title}>{app.name}</h1>

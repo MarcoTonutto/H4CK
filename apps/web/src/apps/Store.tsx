@@ -426,7 +426,12 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   return (
     <div className={styles.shell} data-app="store" role="dialog" aria-modal="true">
       <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={onClose}>
+        <button
+          type="button"
+          className={styles.back}
+          onClick={onClose}
+          aria-label="Home"
+        >
           ‹ Home
         </button>
         <h1 className={styles.brand}>Apps</h1>

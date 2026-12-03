@@ -32,13 +32,22 @@
   border-bottom: 4px solid #b33a2b;
 }
 
-.back {
+.close {
   border: 1px solid rgb(242 239 230 / 30%);
   background: transparent;
   color: #f2efe6;
+  width: 38px;
   min-height: 38px;
-  padding: 0 10px;
+  padding: 0;
+  display: grid;
+  place-items: center;
   cursor: pointer;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.close:hover {
+  background: rgb(242 239 230 / 10%);
 }
 
 .titleBlock {

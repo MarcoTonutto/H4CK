@@ -52,19 +52,26 @@
   z-index: 2;
 }
 
-.back {
+.home {
   border: 1px solid var(--aa-line);
   background: transparent;
-  color: var(--aa-muted);
+  color: var(--aa-accent);
+  width: 40px;
   min-height: 40px;
-  padding: 0 12px;
+  padding: 0;
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  font: inherit;
 }
 
-.back:hover {
+.home:hover {
   border-color: var(--aa-accent);
   color: var(--aa-text);
+  box-shadow: 0 0 12px rgb(46 196 182 / 22%);
+}
+
+.homeIcon {
+  display: block;
 }
 
 .brandBlock {

@@ -234,8 +234,14 @@ export function BigBlackMarketApp({ onClose }: Props) {
       aria-modal="true"
     >
       <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={onClose}>
-          ← Home
+        <button
+          type="button"
+          className={styles.back}
+          onClick={onClose}
+          aria-label="Back"
+          title="Back"
+        >
+          ←
         </button>
         <div>
           <p className={styles.brand}>BigBlackMarket</p>
