@@ -24,68 +24,153 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
-/** Density scales with active agent count (0→10). */
-function WorkingAgentsViz({ activeCount }: { activeCount: number }) {
-  const nodes = useMemo(() => {
-    const n = Math.max(0, Math.min(10, activeCount));
-    // Idle: sparse watchers; active: denser mesh
-    const count = n === 0 ? 3 : 4 + n * 2;
-    const items: { left: string; top: string; delay: string; alt: boolean }[] =
-      [];
-    for (let i = 0; i < count; i += 1) {
-      const col = (i % 8) / 7;
-      const row = Math.floor(i / 8) / Math.max(1, Math.ceil(count / 8) - 1 || 1);
+type AgentVizMode = "idle" | "steal" | "scam";
+
+function agentVizMode(agent: AiAgentView): AgentVizMode {
+  if (agent.status !== "active" || !agent.action) return "idle";
+  return agent.action;
+}
+
+/** Particle count grows with loot events on this agent's current run. */
+function densityForLoot(mode: AgentVizMode, lootEvents: number): number {
+  const loot = Math.max(0, Math.min(40, lootEvents));
+  if (mode === "idle") return 2;
+  return Math.min(28, 4 + loot * 3);
+}
+
+function seededOffset(seed: number, salt: number): number {
+  const x = Math.sin(seed * 12.9898 + salt * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/**
+ * One independent working lane per agent.
+ * Steal = teal packet/exfil rain; scam = amber cash ticks; density = run loot.
+ */
+function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
+  const mode = agentVizMode(agent);
+  const loot = agent.runLootEvents;
+  const density = densityForLoot(mode, loot);
+
+  const bits = useMemo(() => {
+    const items: {
+      left: string;
+      top: string;
+      delay: string;
+      dur: string;
+      size: string;
+      kind: "a" | "b";
+    }[] = [];
+    for (let i = 0; i < density; i += 1) {
+      const u = seededOffset(agent.slotIndex, i + 1);
+      const v = seededOffset(agent.slotIndex, i + 17);
+      const w = seededOffset(agent.slotIndex, i + 41);
       items.push({
-        left: `${8 + col * 84}%`,
-        top: `${18 + (Number.isFinite(row) ? row : 0) * 55}%`,
-        delay: `${(i % 5) * 0.18}s`,
-        alt: i % 3 === 0,
+        left: `${6 + u * 88}%`,
+        top: `${10 + v * 70}%`,
+        delay: `${w * 1.8}s`,
+        dur: `${1.1 + u * 1.4}s`,
+        size: `${5 + Math.floor(v * 7)}px`,
+        kind: i % 3 === 0 ? "b" : "a",
       });
     }
     return items;
-  }, [activeCount]);
+  }, [agent.slotIndex, density]);
 
-  const beams = useMemo(() => {
-    const n = Math.max(0, Math.min(10, activeCount));
-    return Array.from({ length: n }, (_, i) => ({
-      top: `${20 + i * 7}%`,
-      delay: `${i * 0.22}s`,
-      width: `${40 + (i % 4) * 12}%`,
-    }));
-  }, [activeCount]);
+  const streams = useMemo(() => {
+    if (mode === "idle") return [];
+    const n = Math.min(8, 1 + Math.floor(loot / 2) + (mode === "scam" ? 1 : 0));
+    return Array.from({ length: n }, (_, i) => {
+      const u = seededOffset(agent.slotIndex, i + 90);
+      return {
+        top: `${14 + ((i * 11 + u * 7) % 70)}%`,
+        delay: `${i * 0.28 + u * 0.4}s`,
+        width: `${36 + (i % 4) * 14}%`,
+      };
+    });
+  }, [agent.slotIndex, loot, mode]);
+
+  const label =
+    mode === "idle"
+      ? `A${agent.slotIndex} · STANDBY`
+      : mode === "steal"
+        ? `A${agent.slotIndex} · EXFIL · loot ${loot}`
+        : `A${agent.slotIndex} · LURE · loot ${loot}`;
 
   return (
-    <div className={styles.viz} aria-hidden="true" data-active={activeCount}>
-      <div className={styles.vizGrid} />
-      {beams.map((b, i) => (
+    <div
+      className={`${styles.lane} ${
+        mode === "steal"
+          ? styles.laneSteal
+          : mode === "scam"
+            ? styles.laneScam
+            : styles.laneIdle
+      }`}
+      aria-hidden="true"
+      data-agent={agent.slotIndex}
+      data-mode={mode}
+      data-loot={loot}
+    >
+      <div className={styles.laneGrid} />
+      {streams.map((s, i) => (
         <div
-          key={`beam-${i}`}
-          className={styles.beam}
+          key={`stream-${agent.id}-${i}`}
+          className={styles.laneStream}
           style={{
-            top: b.top,
-            width: b.width,
-            left: "0",
-            animationDelay: b.delay,
+            top: s.top,
+            width: s.width,
+            animationDelay: s.delay,
           }}
         />
       ))}
-      {nodes.map((node, i) => (
+      {bits.map((bit, i) => (
         <div
-          key={`node-${i}`}
-          className={`${styles.node} ${node.alt ? styles.nodeAlt : ""}`}
+          key={`bit-${agent.id}-${i}`}
+          className={`${styles.laneBit} ${
+            bit.kind === "b" ? styles.laneBitAlt : ""
+          }`}
           style={{
-            left: node.left,
-            top: node.top,
-            animationDelay: node.delay,
+            left: bit.left,
+            top: bit.top,
+            width: bit.size,
+            height: bit.size,
+            animationDelay: bit.delay,
+            animationDuration: bit.dur,
           }}
         />
       ))}
-      <p className={styles.vizLabel}>
-        {activeCount === 0
-          ? "STANDBY · no active bots"
-          : `MESH · ${activeCount} agent${activeCount === 1 ? "" : "s"} working`}
-      </p>
+      {mode === "scam" ? <div className={styles.laneWave} /> : null}
+      {mode === "steal" ? <div className={styles.laneScan} /> : null}
+      <p className={styles.laneLabel}>{label}</p>
     </div>
+  );
+}
+
+/** Ops floor: separate animation per owned agent (not one shared mesh). */
+function AgentsOpsBoard({ agents }: { agents: AiAgentView[] }) {
+  if (agents.length === 0) {
+    return (
+      <div className={styles.opsEmpty} aria-hidden="true">
+        <p className={styles.opsEmptyLabel}>OPS · no agents hired</p>
+      </div>
+    );
+  }
+
+  const active = agents.filter((a) => a.status === "active").length;
+  return (
+    <section className={styles.opsBoard} aria-label="Agent working lanes">
+      <div className={styles.opsHead}>
+        <span className={styles.opsTitle}>Working lanes</span>
+        <span className={styles.opsMeta}>
+          {active}/{agents.length} active · density rises on loot
+        </span>
+      </div>
+      <div className={styles.opsGrid}>
+        {agents.map((agent) => (
+          <AgentWorkingLane key={agent.id} agent={agent} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -198,7 +283,7 @@ export function AiAgentsApp({ onClose }: Props) {
     if (!data?.agents.some((a) => a.status === "active")) return;
     const t = window.setInterval(() => {
       void reload().catch(() => undefined);
-    }, 8_000);
+    }, 5_000);
     return () => window.clearInterval(t);
   }, [data, reload]);
 
@@ -258,9 +343,6 @@ export function AiAgentsApp({ onClose }: Props) {
     isEmpty: false,
   });
 
-  const activeCount =
-    data?.agents.filter((a) => a.status === "active").length ?? 0;
-
   return (
     <div
       className={styles.shell}
@@ -313,7 +395,7 @@ export function AiAgentsApp({ onClose }: Props) {
 
         {phase === "loading" || phase === "idle" ? (
           <>
-            <LoadingBlock label="Booting agent mesh…" size={18} />
+            <LoadingBlock label="Booting agent lanes…" size={18} />
             <Skeleton lines={4} tone="row" />
           </>
         ) : null}
@@ -330,7 +412,7 @@ export function AiAgentsApp({ onClose }: Props) {
 
         {data?.installed ? (
           <>
-            <WorkingAgentsViz activeCount={activeCount} />
+            <AgentsOpsBoard agents={data.agents} />
 
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Roster</h2>
@@ -394,7 +476,8 @@ export function AiAgentsApp({ onClose }: Props) {
                       <>
                         <p className={styles.meta}>
                           {agent.action}/{agent.riskBand} ·{" "}
-                          {agent.durationDays}d prepaid · ends{" "}
+                          {agent.durationDays}d prepaid · loot{" "}
+                          {agent.runLootEvents} · ends{" "}
                           {agent.runEndsAt
                             ? new Date(agent.runEndsAt).toISOString().slice(0, 16)
                             : "—"}
