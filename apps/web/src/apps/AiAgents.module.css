@@ -130,75 +130,17 @@
   font-size: 0.85rem;
 }
 
-/* —— Per-agent ops board (separate lane per bot) —— */
-.opsBoard {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.opsHead {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 12px;
-  align-items: baseline;
-}
-
-.opsTitle {
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.opsMeta {
-  font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 0.68rem;
-  color: var(--aa-muted);
-  letter-spacing: 0.03em;
-}
-
-.opsGrid {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 1fr;
-}
-
-@media (min-width: 640px) {
-  .opsGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 960px) {
-  .opsGrid {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  }
-}
-
-.opsEmpty {
-  position: relative;
-  height: 72px;
-  border: 1px dashed var(--aa-line);
-  background: rgb(7 16 24 / 45%);
-  display: flex;
-  align-items: flex-end;
-  padding: 10px;
-}
-
-.opsEmptyLabel {
-  margin: 0;
-  font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 0.7rem;
-  color: var(--aa-dim);
-  letter-spacing: 0.04em;
-}
-
+/* —— Per-agent working lane (top of each agent card) —— */
 .lane {
   position: relative;
-  height: 96px;
+  height: 88px;
   border: 1px solid var(--aa-line);
   overflow: hidden;
   isolation: isolate;
+  margin: -12px -12px 4px;
+  border-left: none;
+  border-right: none;
+  border-top: none;
 }
 
 .laneIdle {
@@ -511,6 +453,17 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow: hidden;
+}
+
+.buyFooter {
+  display: flex;
+  justify-content: stretch;
+  padding-top: 4px;
+}
+
+.buyFooter .btn {
+  width: 100%;
 }
 
 .agentHead {

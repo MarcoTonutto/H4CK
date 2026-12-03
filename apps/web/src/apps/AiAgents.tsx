@@ -146,34 +146,6 @@ function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
   );
 }
 
-/** Ops floor: separate animation per owned agent (not one shared mesh). */
-function AgentsOpsBoard({ agents }: { agents: AiAgentView[] }) {
-  if (agents.length === 0) {
-    return (
-      <div className={styles.opsEmpty} aria-hidden="true">
-        <p className={styles.opsEmptyLabel}>OPS · no agents hired</p>
-      </div>
-    );
-  }
-
-  const active = agents.filter((a) => a.status === "active").length;
-  return (
-    <section className={styles.opsBoard} aria-label="Agent working lanes">
-      <div className={styles.opsHead}>
-        <span className={styles.opsTitle}>Working lanes</span>
-        <span className={styles.opsMeta}>
-          {active}/{agents.length} active · density rises on loot
-        </span>
-      </div>
-      <div className={styles.opsGrid}>
-        {agents.map((agent) => (
-          <AgentWorkingLane key={agent.id} agent={agent} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function ActivateForm({
   agent,
   busy,
@@ -412,35 +384,17 @@ export function AiAgentsApp({ onClose }: Props) {
 
         {data?.installed ? (
           <>
-            <AgentsOpsBoard agents={data.agents} />
-
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Roster</h2>
               <p className={styles.panelCopy}>
                 Own up to {data.maxAgents} agents. Idle is free. Activate a
                 prepaid run (1–30 days). One job per active agent, plus your
-                manual H4CK job.
+                manual H4CK job. Working lane density rises on loot.
               </p>
               <div className={styles.row}>
                 <span className={styles.meta}>
                   {data.ownedCount}/{data.maxAgents} owned
                 </span>
-                {data.nextAgentCost != null ? (
-                  <button
-                    type="button"
-                    className={styles.btn}
-                    disabled={Boolean(busy) || data.policeLocked}
-                    onClick={() => void onBuy()}
-                  >
-                    <BusyLabel
-                      busy={busy === "buy"}
-                      idle={`Buy agent · ${formatMoney(data.nextAgentCost)}`}
-                      pending="Buying…"
-                    />
-                  </button>
-                ) : (
-                  <span className={styles.meta}>Roster full</span>
-                )}
               </div>
               {data.memory.full ? (
                 <p className={styles.panelCopy}>
@@ -453,12 +407,14 @@ export function AiAgentsApp({ onClose }: Props) {
               {data.agents.length === 0 ? (
                 <div className={styles.panel}>
                   <p className={styles.panelCopy}>
-                    No agents yet. Buy your first bot to start parallel ops.
+                    No agents yet. Buy your first bot below to start parallel
+                    ops.
                   </p>
                 </div>
               ) : (
                 data.agents.map((agent) => (
                   <article key={agent.id} className={styles.agentCard}>
+                    <AgentWorkingLane agent={agent} />
                     <div className={styles.agentHead}>
                       <h3 className={styles.agentName}>
                         Agent #{agent.slotIndex}
@@ -532,6 +488,25 @@ export function AiAgentsApp({ onClose }: Props) {
                   </article>
                 ))
               )}
+
+              <div className={styles.buyFooter}>
+                {data.nextAgentCost != null ? (
+                  <button
+                    type="button"
+                    className={styles.btn}
+                    disabled={Boolean(busy) || data.policeLocked}
+                    onClick={() => void onBuy()}
+                  >
+                    <BusyLabel
+                      busy={busy === "buy"}
+                      idle={`Buy agent · ${formatMoney(data.nextAgentCost)}`}
+                      pending="Buying…"
+                    />
+                  </button>
+                ) : (
+                  <span className={styles.meta}>Roster full · {data.maxAgents}/{data.maxAgents}</span>
+                )}
+              </div>
             </section>
           </>
         ) : null}
