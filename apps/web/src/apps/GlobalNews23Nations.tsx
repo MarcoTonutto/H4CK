@@ -22,7 +22,6 @@ import {
   NATION_GLYPHS,
   type AtlasLayer,
   blocChip,
-  preferenceFill,
   productFill,
 } from "./globalNews23Atlas";
 import styles from "./GlobalNews23.module.css";
@@ -35,7 +34,6 @@ interface Props {
 const LAYER_LABELS: Record<AtlasLayer, string> = {
   politics: "Politics",
   products: "Products",
-  preferences: "Preferences",
 };
 
 const MIN_ZOOM = 0.85;
@@ -57,11 +55,8 @@ function fillForNation(
   }
   const top = nation.topSectors[0];
   if (!top) return "#9a9284";
-  if (layer === "products") {
-    const side = INDUSTRY_SECTORS[top.sectorId]?.side ?? "left";
-    return productFill(side, top.affinity);
-  }
-  return preferenceFill(top.affinity);
+  const side = INDUSTRY_SECTORS[top.sectorId]?.side ?? "left";
+  return productFill(side, top.affinity);
 }
 
 function pinchDistance(a: { clientX: number; clientY: number }, b: {
@@ -409,7 +404,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
         <p className={styles.atlasBannerBody}>
           Satellite-style basemap with packed nation borders along coasts and
           terrain — inventing continents, not Earth. Politics overprints the
-          landforms; products and preferences share the same map.
+          landforms; products share the same map.
         </p>
       </div>
 
@@ -521,7 +516,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
                   ))}
                 </g>
 
-                {/* Political / product / preference overlay on geography */}
+                {/* Political / product overlay on geography */}
                 <g className={styles.nationOverlay} data-layer={layer}>
                   {ATLAS_SHAPES.map((shape) => {
                     const nation = nationById(nations, shape.id);
@@ -580,12 +575,6 @@ export function GlobalNews23Nations({ nations, note }: Props) {
                   Left-lean sectors
                 </span>
               </>
-            ) : null}
-            {layer === "preferences" ? (
-              <span className={styles.legendItem}>
-                <i style={{ background: preferenceFill(0.9) }} />
-                Stronger desk prefs
-              </span>
             ) : null}
           </div>
         </div>
