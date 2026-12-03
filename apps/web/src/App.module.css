@@ -12,23 +12,20 @@
   position: absolute;
   inset: 0;
   z-index: 0;
-  background:
-    radial-gradient(1200px 600px at 20% -10%, #1a3a5c 0%, transparent 55%),
-    radial-gradient(900px 500px at 90% 20%, #0f2f28 0%, transparent 50%),
-    linear-gradient(165deg, #0b1220 0%, #0a1624 45%, #081018 100%);
+  /* Painterly polar cub swirl — cover fills stage on desktop + mobile */
+  background-color: #0a1620;
+  background-image: url("/os/desktop-bg.png");
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-size: cover;
 }
 
-.wallpaper::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0.35;
-  background-image:
-    linear-gradient(rgb(255 255 255 / 3%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 3%) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: linear-gradient(to bottom, black, transparent 85%);
-  pointer-events: none;
+@media (max-aspect-ratio: 3/4) {
+  /* Tall phones: still fill stage; keep cub centered, crop sides */
+  .wallpaper {
+    background-size: cover;
+    background-position: center 42%;
+  }
 }
 
 .stage {
