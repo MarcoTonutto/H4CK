@@ -8,7 +8,6 @@ import {
   INDUSTRY_SECTOR_LIST,
   INDUSTRY_SECTORS,
   INITIAL_EMPLOYEE_CAP,
-  MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   SEAT_DAILY_MANAGEMENT_COST,
@@ -980,74 +979,6 @@ export async function foundCompany(
   return view;
 }
 
-/**
- * Boss hires a player by UserFaces nick. Immediate join; respects headcount cap.
- */
-export async function hireEmployeeByNick(
-  ownerAccountId: string,
-  nickRaw: string,
-): Promise<PlayerCompanyView> {
-  await assertAccountNotPoliceLocked(ownerAccountId);
-
-  const nick = nickRaw.trim();
-  if (nick.length < 2 || nick.length > 24) {
-    throw Object.assign(new Error("Invalid nick"), { statusCode: 400 });
-  }
-
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const { rows: companies } = await client.query<{ id: string }>(
-      `SELECT id FROM player_companies
-       WHERE owner_account_id = $1 FOR UPDATE`,
-      [ownerAccountId],
-    );
-    const company = companies[0];
-    if (!company) {
-      throw Object.assign(
-        new Error("Only the company owner can hire"),
-        { statusCode: 403 },
-      );
-    }
-
-    const { rows: profiles } = await client.query<{ account_id: string }>(
-      `SELECT account_id FROM userfaces_profiles
-       WHERE nick_lower = lower($1)`,
-      [nick],
-    );
-    const hiree = profiles[0];
-    if (!hiree) {
-      throw Object.assign(new Error("No player with that nick"), {
-        statusCode: 404,
-      });
-    }
-    if (hiree.account_id === ownerAccountId) {
-      throw Object.assign(new Error("You already work here"), {
-        statusCode: 400,
-      });
-    }
-
-    await insertEmployeeIfCapAllows(client, {
-      companyId: company.id,
-      accountId: hiree.account_id,
-      gameDay: getGlobalClock().gameDayUtc,
-    });
-
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-
-  const view = await loadCompanyForOwner(ownerAccountId);
-  if (!view) {
-    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
-  }
-  return view;
-}
-
 /** Boss removes a non-founder employee. */
 export async function fireEmployee(
   ownerAccountId: string,
@@ -1385,14 +1316,10 @@ export async function setEmployeeSalary(
 ): Promise<PlayerCompanyView> {
   await assertAccountNotPoliceLocked(ownerAccountId);
 
-  if (
-    !Number.isInteger(dailySalary) ||
-    dailySalary < MIN_EMPLOYEE_DAILY_SALARY ||
-    dailySalary > MAX_EMPLOYEE_DAILY_SALARY
-  ) {
+  if (!Number.isInteger(dailySalary) || dailySalary < MIN_EMPLOYEE_DAILY_SALARY) {
     throw Object.assign(
       new Error(
-        `Daily salary must be an integer ${MIN_EMPLOYEE_DAILY_SALARY}–${MAX_EMPLOYEE_DAILY_SALARY}`,
+        `Daily salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
       ),
       { statusCode: 400 },
     );

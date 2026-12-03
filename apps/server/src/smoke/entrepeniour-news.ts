@@ -34,7 +34,6 @@ import {
   getEntrepeniourStatus,
   getWorkCompanyBoard,
   getWorkEmployerDesk,
-  hireEmployeeByNick,
   investInCompany,
   leaveCompany,
   openCompanySeat,
@@ -205,6 +204,14 @@ async function main() {
     const updated = await setEmployeeSalary(accountId, accountId, 250);
     assert(updated.employees[0]!.dailySalary === 250, "salary editable");
     assert(updated.finance.dailySalaries === 250, "salary in expenses");
+    const uncapped = await setEmployeeSalary(accountId, accountId, 50_000);
+    assert(
+      uncapped.employees[0]!.dailySalary === 50_000,
+      "salary above former 10k cap allowed",
+    );
+    assert(uncapped.finance.dailySalaries === 50_000, "uncapped salary in expenses");
+    const restored = await setEmployeeSalary(accountId, accountId, 250);
+    assert(restored.employees[0]!.dailySalary === 250, "salary restored after uncapped");
   }
 
   {
@@ -309,12 +316,14 @@ async function main() {
       [empId, empNick],
     );
 
-    const hired = await hireEmployeeByNick(accountId, empNick);
+    const firstApp = await applyToCompany(empId, ownerCompanyId);
+    assert(firstApp.application.status === "pending", "first application pending");
+    const hired = await acceptApplication(accountId, firstApp.application.id);
     assert(
       hired.employees.some((e) => e.accountId === empId),
-      "hire by nick adds employee",
+      "accept application adds employee",
     );
-    assert(hired.employeeCount === 2, "headcount 2 after hire");
+    assert(hired.employeeCount === 2, "headcount 2 after accept");
 
     const empStatus = await getEntrepeniourStatus(empId);
     assert(empStatus.company === null, "Entre hides employee company desk");

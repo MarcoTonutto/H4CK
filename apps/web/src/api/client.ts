@@ -584,15 +584,6 @@ export function openCompanySeat(body: {
   });
 }
 
-export function hireCompanyEmployee(body: {
-  nick: string;
-}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
-  return request("/api/entrepeniour/hire", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
-
 export function fireCompanyEmployee(body: {
   accountId: string;
 }): Promise<{ ok: boolean; company: PlayerCompanyView }> {

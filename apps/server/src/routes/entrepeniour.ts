@@ -2,7 +2,6 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   INDUSTRY_SECTOR_IDS,
-  MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   WORLD_NATION_IDS,
@@ -14,7 +13,6 @@ import {
   fireEmployee,
   foundCompany,
   getEntrepeniourStatus,
-  hireEmployeeByNick,
   investInCompany,
   leaveCompany,
   openCompanySeat,
@@ -28,13 +26,10 @@ const foundSchema = z.object({
   sectorId: z.enum(INDUSTRY_SECTOR_IDS as unknown as [string, ...string[]]),
 });
 
+/** No game max: boss may set any non-negative integer salary. */
 const salarySchema = z.object({
   accountId: z.string().uuid(),
-  dailySalary: z
-    .number()
-    .int()
-    .min(MIN_EMPLOYEE_DAILY_SALARY)
-    .max(MAX_EMPLOYEE_DAILY_SALARY),
+  dailySalary: z.number().int().min(MIN_EMPLOYEE_DAILY_SALARY),
 });
 
 const investSchema = z.object({
@@ -43,10 +38,6 @@ const investSchema = z.object({
 
 const openSeatSchema = z.object({
   nationId: z.enum(WORLD_NATION_IDS as unknown as [string, ...string[]]),
-});
-
-const hireSchema = z.object({
-  nick: z.string().trim().min(2).max(24),
 });
 
 const fireSchema = z.object({
@@ -155,25 +146,6 @@ export async function entrepeniourRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send({ error: errorMessage(err, "Could not open seat") });
-    }
-  });
-
-  app.post("/api/entrepeniour/hire", async (request, reply) => {
-    const user = await requireUser(request, reply);
-    if (!user) return;
-
-    const parsed = hireSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.status(400).send({ error: "Invalid hire payload" });
-    }
-
-    try {
-      const company = await hireEmployeeByNick(user.id, parsed.data.nick);
-      return { ok: true, company };
-    } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send({ error: errorMessage(err, "Could not hire") });
     }
   });
 
