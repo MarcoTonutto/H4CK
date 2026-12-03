@@ -28,14 +28,16 @@ import {
   seatDailyManagementTotal,
   sumEmployeeProductivity,
   type CompanyApplicationView,
+  type CompanyBoardListing,
   type CompanyCashLedgerEntry,
   type CompanyCashLedgerKind,
   type CompanyFinanceView,
   type CompanySeatView,
   type EntrepeniourStatusResponse,
   type IndustrySectorId,
-  type OpenCompanyListing,
   type PlayerCompanyView,
+  type WorkCompanyBoardResponse,
+  type WorkEmployerDeskResponse,
   type WorldNationId,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
@@ -441,55 +443,134 @@ async function loadMyApplications(
   }));
 }
 
-async function loadOpenCompanyListings(
-  excludeAccountId: string,
-): Promise<OpenCompanyListing[]> {
+interface BoardCompanyRow {
+  id: string;
+  name: string;
+  hq_nation_id: string;
+  sector_id: string;
+  owner_nick: string | null;
+  employee_count: string;
+  seat_count: string;
+  productivity: string;
+  founded_at: Date;
+}
+
+function boardListingFromRow(row: BoardCompanyRow): CompanyBoardListing | null {
+  if (!isWorldNationId(row.hq_nation_id)) return null;
+  if (!isIndustrySectorId(row.sector_id)) return null;
+  const seatCount = Math.max(1, Number(row.seat_count) || 1);
+  const employeeCount = Number(row.employee_count) || 0;
+  const employeeCap = employeeCapForSeatCount(seatCount);
+  const openSlots = Math.max(0, employeeCap - employeeCount);
+  const productivity = Number(row.productivity) || 0;
+  return {
+    id: row.id,
+    name: row.name,
+    hqNationId: row.hq_nation_id,
+    hqNationName: WORLD_NATIONS[row.hq_nation_id].name,
+    sectorId: row.sector_id,
+    sectorName: INDUSTRY_SECTORS[row.sector_id].name,
+    ownerNick: row.owner_nick,
+    employeeCount,
+    employeeCap,
+    openSlots,
+    productivity,
+    dailyIncome: 0,
+    foundedAt: row.founded_at.toISOString(),
+  };
+}
+
+async function attachSeatIncomes(
+  listings: CompanyBoardListing[],
+): Promise<CompanyBoardListing[]> {
+  if (listings.length === 0) return listings;
+  const ids = listings.map((l) => l.id);
   const { rows } = await pool.query<{
-    id: string;
-    name: string;
-    hq_nation_id: string;
-    sector_id: string;
-    owner_nick: string | null;
-    employee_count: string;
-    seat_count: string;
+    company_id: string;
+    nation_id: string;
+    is_hq: boolean;
   }>(
-    `SELECT c.id, c.name, c.hq_nation_id, c.sector_id,
+    `SELECT company_id, nation_id, is_hq
+     FROM company_seats
+     WHERE company_id = ANY($1::uuid[])`,
+    [ids],
+  );
+  const seatsByCompany = new Map<string, { nationId: string; isHq: boolean }[]>();
+  for (const row of rows) {
+    if (!isWorldNationId(row.nation_id)) continue;
+    const list = seatsByCompany.get(row.company_id) ?? [];
+    list.push({ nationId: row.nation_id, isHq: row.is_hq });
+    seatsByCompany.set(row.company_id, list);
+  }
+
+  return listings.map((listing) => {
+    const seats = seatsByCompany.get(listing.id) ?? [
+      { nationId: listing.hqNationId, isHq: true },
+    ];
+    const mods = seats.map((s) =>
+      nationModForSector(s.nationId as WorldNationId, listing.sectorId, s.isHq),
+    );
+    return {
+      ...listing,
+      dailyIncome: companyDailyGrossIncomeFromSeats(listing.productivity, mods),
+    };
+  });
+}
+
+async function loadCompanyBoardListings(opts: {
+  excludeOwnerId?: string;
+  nameQuery?: string;
+  openSlotsOnly?: boolean;
+  order: "new" | "best";
+  limit: number;
+}): Promise<CompanyBoardListing[]> {
+  const params: unknown[] = [];
+  const where: string[] = [];
+
+  if (opts.excludeOwnerId) {
+    params.push(opts.excludeOwnerId);
+    where.push(`c.owner_account_id <> $${params.length}`);
+  }
+  if (opts.nameQuery && opts.nameQuery.trim().length > 0) {
+    params.push(`%${opts.nameQuery.trim().toLowerCase()}%`);
+    where.push(`lower(c.name) LIKE $${params.length}`);
+  }
+
+  const orderSql =
+    opts.order === "best"
+      ? `ORDER BY productivity DESC, c.founded_at DESC`
+      : `ORDER BY c.founded_at DESC`;
+
+  params.push(Math.max(1, Math.min(100, opts.limit)));
+  const limitParam = `$${params.length}`;
+  const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+
+  const { rows } = await pool.query<BoardCompanyRow>(
+    `SELECT c.id, c.name, c.hq_nation_id, c.sector_id, c.founded_at,
             uf.nick AS owner_nick,
             (SELECT COUNT(*)::text FROM company_employees e
               WHERE e.company_id = c.id) AS employee_count,
             (SELECT COUNT(*)::text FROM company_seats s
-              WHERE s.company_id = c.id) AS seat_count
+              WHERE s.company_id = c.id) AS seat_count,
+            (SELECT COALESCE(SUM(e.productivity), 0)::text
+              FROM company_employees e
+              WHERE e.company_id = c.id) AS productivity
      FROM player_companies c
      LEFT JOIN userfaces_profiles uf ON uf.account_id = c.owner_account_id
-     WHERE c.owner_account_id <> $1
-     ORDER BY c.founded_at DESC
-     LIMIT 80`,
-    [excludeAccountId],
+     ${whereSql}
+     ${orderSql}
+     LIMIT ${limitParam}`,
+    params,
   );
 
-  const listings: OpenCompanyListing[] = [];
+  const listings: CompanyBoardListing[] = [];
   for (const row of rows) {
-    if (!isWorldNationId(row.hq_nation_id)) continue;
-    if (!isIndustrySectorId(row.sector_id)) continue;
-    const seatCount = Math.max(1, Number(row.seat_count) || 1);
-    const employeeCount = Number(row.employee_count) || 0;
-    const employeeCap = employeeCapForSeatCount(seatCount);
-    const openSlots = employeeCap - employeeCount;
-    if (openSlots <= 0) continue;
-    listings.push({
-      id: row.id,
-      name: row.name,
-      hqNationId: row.hq_nation_id,
-      hqNationName: WORLD_NATIONS[row.hq_nation_id].name,
-      sectorId: row.sector_id,
-      sectorName: INDUSTRY_SECTORS[row.sector_id].name,
-      ownerNick: row.owner_nick,
-      employeeCount,
-      employeeCap,
-      openSlots,
-    });
+    const listing = boardListingFromRow(row);
+    if (!listing) continue;
+    if (opts.openSlotsOnly && listing.openSlots <= 0) continue;
+    listings.push(listing);
   }
-  return listings;
+  return attachSeatIncomes(listings);
 }
 
 async function cancelPendingApplicationsForAccount(
@@ -573,24 +654,29 @@ export async function getEntrepeniourStatus(
   );
   const seatOpenCostNow = purchasePrice(SEAT_OPEN_COST, accountantDiscount);
   const membership = installed ? await loadCompanyForViewer(accountId) : null;
-  const company = membership?.company ?? null;
-  const canManage = membership?.canManage ?? false;
   const clock = getGlobalClock();
 
-  let canLeave = false;
-  if (company && !canManage) {
-    const self = company.employees.find((e) => e.accountId === accountId);
-    canLeave = Boolean(self && !self.isFounder);
+  // Boss desk only: non-founder employees use WorkWorkWork.
+  const canManage = membership?.canManage ?? false;
+  const company = canManage ? (membership?.company ?? null) : null;
+
+  let employedElsewhere = false;
+  let employerName: string | null = null;
+  if (membership && !canManage) {
+    employedElsewhere = true;
+    employerName = membership.company.name;
+  } else if (!membership) {
+    const employed = await loadEmployeeMembershipSummary(accountId);
+    if (employed && !employed.isFounder) {
+      employedElsewhere = true;
+      employerName = employed.companyName;
+    }
   }
 
   const incomingApplications =
     installed && canManage && company
       ? await loadIncomingApplications(company.id)
       : [];
-  const myApplications =
-    installed && !company ? await loadMyApplications(accountId) : [];
-  const openCompanies =
-    installed && !company ? await loadOpenCompanyListings(accountId) : [];
 
   return {
     installed,
@@ -603,23 +689,156 @@ export async function getEntrepeniourStatus(
     nations: WORLD_NATION_LIST,
     company,
     canManage,
-    canLeave,
+    canLeave: false,
     incomingApplications,
-    myApplications,
-    openCompanies,
+    myApplications: [],
+    openCompanies: [],
+    employedElsewhere,
+    employerName,
     gameDayUtc: clock.gameDayUtc,
-    canFound: installed && !company && money >= foundingCostNow,
+    canFound:
+      installed && !company && !employedElsewhere && money >= foundingCostNow,
     seatOpenCost: SEAT_OPEN_COST,
     seatOpenCostNow,
     seatDailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
     initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     note: company
-      ? canManage
-        ? "Your company desk: hire/fire, salaries, cashflow, invest, seats. Income = floor(1000 × prod^1.6 × nationMod) per seat."
-        : "Employee desk (read-only). You can leave; only the owner hires, fires, edits pay, invests, or opens seats."
-      : "Found a company or apply to join one with open slots. Incorporation is free. The 1,000,000 sink is the Store unlock.",
+      ? "Your company desk: hire/fire, salaries, cashflow, invest, seats. Income = floor(1000 × prod^1.6 × nationMod) per seat."
+      : employedElsewhere
+        ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
+        : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. The 1,000,000 sink is the Store unlock.",
   };
+}
+
+async function loadEmployeeMembershipSummary(
+  accountId: string,
+): Promise<{ companyName: string; isFounder: boolean } | null> {
+  const { rows } = await pool.query<{
+    company_name: string;
+    is_founder: boolean;
+  }>(
+    `SELECT c.name AS company_name, e.is_founder
+     FROM company_employees e
+     JOIN player_companies c ON c.id = e.company_id
+     WHERE e.account_id = $1
+     LIMIT 1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return { companyName: row.company_name, isFounder: row.is_founder };
+}
+
+/** WorkWorkWork: search + best/new rankings for player companies. */
+export async function getWorkCompanyBoard(
+  accountId: string,
+  query = "",
+): Promise<WorkCompanyBoardResponse> {
+  const clock = getGlobalClock();
+  const q = query.trim().slice(0, 40);
+  const membership = await loadEmployeeMembershipSummary(accountId);
+  const ownsCompany = Boolean(membership?.isFounder) ||
+    Boolean(await loadCompanyForOwner(accountId));
+  const employedAtPlayerCompany = membership !== null;
+
+  const [searchResults, bestCompanies, newCompanies, myApplications] =
+    await Promise.all([
+      q.length > 0
+        ? loadCompanyBoardListings({
+            nameQuery: q,
+            order: "best",
+            limit: 24,
+          })
+        : Promise.resolve([] as CompanyBoardListing[]),
+      loadCompanyBoardListings({ order: "best", limit: 8 }),
+      loadCompanyBoardListings({ order: "new", limit: 8 }),
+      employedAtPlayerCompany
+        ? Promise.resolve([] as CompanyApplicationView[])
+        : loadMyApplications(accountId),
+    ]);
+
+  return {
+    query: q,
+    searchResults,
+    bestCompanies,
+    newCompanies,
+    myApplications,
+    employedAtPlayerCompany,
+    ownsCompany,
+    gameDayUtc: clock.gameDayUtc,
+  };
+}
+
+/** WorkWorkWork: read-only employee desk + chart series. */
+export async function getWorkEmployerDesk(
+  accountId: string,
+): Promise<WorkEmployerDeskResponse> {
+  const clock = getGlobalClock();
+  const membership = await loadCompanyForViewer(accountId);
+  if (!membership || membership.canManage) {
+    return {
+      employed: false,
+      canLeave: false,
+      company: null,
+      incomeSeries: [],
+      gameDayUtc: clock.gameDayUtc,
+      note: membership?.canManage
+        ? "You own this company — manage it in Entrepeniour."
+        : "You are not employed at a player company.",
+    };
+  }
+
+  const company = membership.company;
+  const incomeSeries = company.finance.recentLedger
+    .filter((e) => e.kind === "income")
+    .map((e) => ({
+      dayUtc: e.gameDay ?? e.createdAt.slice(0, 10),
+      at: e.createdAt,
+      balance: e.amount,
+    }))
+    .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.dayUtc))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+
+  return {
+    employed: true,
+    canLeave: true,
+    company,
+    incomeSeries,
+    gameDayUtc: clock.gameDayUtc,
+    note: "Employee desk (read-only). Leave anytime; only the owner hires, fires, edits pay, invests, or opens seats in Entrepeniour.",
+  };
+}
+
+export type PlayerCompanyWorkRole = "none" | "employee" | "owner";
+
+export async function getPlayerCompanyWorkRole(
+  accountId: string,
+): Promise<{
+  role: PlayerCompanyWorkRole;
+  companyName: string | null;
+  canLeave: boolean;
+}> {
+  const owned = await loadCompanyForOwner(accountId);
+  if (owned) {
+    return { role: "owner", companyName: owned.name, canLeave: false };
+  }
+  const membership = await loadEmployeeMembershipSummary(accountId);
+  if (membership && !membership.isFounder) {
+    return {
+      role: "employee",
+      companyName: membership.companyName,
+      canLeave: true,
+    };
+  }
+  if (membership?.isFounder) {
+    return {
+      role: "owner",
+      companyName: membership.companyName,
+      canLeave: false,
+    };
+  }
+  return { role: "none", companyName: null, canLeave: false };
 }
 
 export async function foundCompany(
@@ -808,13 +1027,6 @@ export async function hireEmployeeByNick(
       });
     }
 
-    if (!(await isAppInstalled(hiree.account_id, "entrepeniour"))) {
-      throw Object.assign(
-        new Error("That player has not installed Entrepeniour"),
-        { statusCode: 400 },
-      );
-    }
-
     await insertEmployeeIfCapAllows(client, {
       companyId: company.id,
       accountId: hiree.account_id,
@@ -894,18 +1106,12 @@ export async function fireEmployee(
   return view;
 }
 
-/** Unemployed Entrepeniour user applies to a company with open slots. */
+/** Unemployed player applies to a company with open slots (via WorkWorkWork). */
 export async function applyToCompany(
   applicantAccountId: string,
   companyId: string,
 ): Promise<{ application: CompanyApplicationView }> {
   await assertAccountNotPoliceLocked(applicantAccountId);
-
-  if (!(await isAppInstalled(applicantAccountId, "entrepeniour"))) {
-    throw Object.assign(new Error("Entrepeniour is not installed"), {
-      statusCode: 403,
-    });
-  }
 
   const client = await pool.connect();
   try {

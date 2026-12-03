@@ -787,6 +787,15 @@ export interface WorkStatusResponse {
   gameDayUtc: string;
   partialRate: number;
   absenceCapDays: number;
+  /**
+   * Player-company employment summary for WorkWorkWork chrome.
+   * Full RO desk is `GET /api/work/employer`.
+   */
+  playerCompany: {
+    role: "none" | "employee" | "owner";
+    companyName: string | null;
+    canLeave: boolean;
+  };
 }
 
 export interface TakeJobRequest {

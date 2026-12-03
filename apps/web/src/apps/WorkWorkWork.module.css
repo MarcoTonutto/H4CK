@@ -185,6 +185,140 @@
   line-height: 1.4;
 }
 
+.playerBoard,
+.employeeDesk {
+  margin-top: 18px;
+  padding: 12px 10px;
+  border: 2px solid #666;
+  background: #f7f3e6;
+}
+
+.h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: #003399;
+  text-decoration: underline;
+}
+
+.h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: #003399;
+}
+
+.boardBlurb {
+  margin: 0 0 10px;
+  line-height: 1.4;
+  color: #333;
+}
+
+.searchLabel {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.search {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 2px inset #999;
+  background: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+
+.applyPending {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  list-style: square;
+  background: #ffffcc;
+  border: 1px solid #999;
+}
+
+.rankBlock {
+  margin-top: 8px;
+}
+
+.companyList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #999;
+  background: #fff;
+}
+
+.companyRow {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 8px;
+  border-bottom: 1px solid #ccc;
+}
+
+.companyRow:last-child {
+  border-bottom: none;
+}
+
+.companyName {
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+
+.companyMeta {
+  margin: 0;
+  color: #444;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.stats div {
+  background: #fff;
+  border: 1px solid #999;
+  padding: 8px;
+}
+
+.stats dt {
+  margin: 0;
+  font-size: 11px;
+  color: #555;
+}
+
+.stats dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.seatList {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  line-height: 1.4;
+}
+
+.charts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+
+.chartBlock {
+  background: #fff;
+  border: 1px solid #999;
+  padding: 8px;
+}
+
 .footer {
   margin-top: 16px;
   padding-top: 8px;
@@ -196,4 +330,15 @@
 .link {
   color: #0000ee;
   text-decoration: underline;
+}
+
+@media (min-width: 720px) {
+  .charts {
+    flex-direction: row;
+  }
+
+  .chartBlock {
+    flex: 1;
+    min-width: 0;
+  }
 }

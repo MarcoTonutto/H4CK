@@ -58,7 +58,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 2. **Postgres** schema + migrations `001`–`017` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only — no UTC/timezone label
-5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
+5. **WorkWorkWork** — 5 NPC jobs, one active public job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days); player-company **search / best+new rankings / apply**; employee RO desk + 2 oldschool charts when employed
 6. **MoneyBank** — balance + ledger movements; **DEV** click grant **+1_000_000** (no auto floor) when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
 7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK); **UserFaces** preinstalled; paid unlocks: **ServerHub** **500**, **GlobalNews23** **1000**, **AI Agents** **100000**, **BigBlackMarket** **500000**, **Entrepeniour** **1_000_000**
 8. **ServerHub** — Store unlock **500**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level, cost **2000** ×**2.3**). API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
@@ -70,7 +70,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 14. **BigBlackMarket** — unlock **500000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
 15. **Police / heat** — fail heat is a **continuous gradient** by target (player ~**5–30%** vs data-level, company **20–50%** avg-employee proxy, state **50–100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
 16. **OS shell** status bar: `[game clock] … [fake wifi][heat battery]`; no game-name brand; wires UserFaces, Store, ServerHub, H4CK, AI Agents, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23; home shows installed apps only
-17. **Entrepeniour** — Store unlock **1_000_000**; founding a company is **free**; pick nation + one of **20** bipolar sectors; productivity = **Σ** employee prod × nation affinity × **HQ 1.5**; income **per seat** then summed; seat mgmt **10_000**/day; headcount cap HQ **10** + **5**/extra seat; P2P hire/apply/leave (one company job per account); **no** salary floor (0 allowed); employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
+17. **Entrepeniour** — Store unlock **1_000_000**; **own company only** (found + boss tools); founding is **free**; pick nation + one of **20** bipolar sectors; productivity = **Σ** employee prod × nation affinity × **HQ 1.5**; income **per seat** then summed; seat mgmt **10_000**/day; headcount cap HQ **10** + **5**/extra seat; P2P hire/accept·reject/fire (join/leave/search live in WorkWorkWork); **no** salary floor (0 allowed); employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
 18. **GlobalNews23** — Store unlock **1000**; read-only geopolitics desk (23 nations, affinities, friends/rivals); no map / no disinformation (beta)
 19. This README
 
@@ -124,9 +124,11 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 | Method | Path | Notes |
 |--------|------|-------|
-| `GET` | `/api/work` | Job catalog + employment status |
-| `POST` | `/api/work/take` | `{ jobId }` — switch/take job (one active) |
-| `POST` | `/api/work/quit` | Leave current job |
+| `GET` | `/api/work` | Job catalog + NPC employment + player-company role summary |
+| `GET` | `/api/work/companies` | `?q=` live name search + best/new rankings + my applications |
+| `GET` | `/api/work/employer` | Employee RO desk (company stats + chart series) when employed |
+| `POST` | `/api/work/take` | `{ jobId }` — switch/take NPC job (one active) |
+| `POST` | `/api/work/quit` | Leave current NPC job |
 | `GET` | `/api/bank` | Balance + recent ledger (no auto DEV top-up) |
 | `POST` | `/api/bank/dev/top-up` | DEV-only grant **+1_000_000** per call; **404** in production |
 | `GET` | `/api/store` | Catalog + install state + money/memory |

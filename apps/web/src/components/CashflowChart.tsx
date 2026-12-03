@@ -17,6 +17,10 @@ interface Props {
   ariaLabel?: string;
   /** Optional end-balance line under the plot. */
   showEndBalance?: boolean;
+  /** Legend label for the series (default Balance). */
+  seriesLabel?: string;
+  /** Prefix for the end-value caption (default "End balance"). */
+  endLabel?: string;
 }
 
 const VIEW_W = 320;
@@ -34,6 +38,8 @@ export function CashflowChart({
   points,
   ariaLabel = "Account balance over time",
   showEndBalance = true,
+  seriesLabel = "Balance",
+  endLabel = "End balance",
 }: Props) {
   const gradId = useId().replace(/:/g, "");
 
@@ -95,7 +101,7 @@ export function CashflowChart({
       <div className={styles.legend} aria-hidden="true">
         <span className={styles.legendItem}>
           <span className={`${styles.swatch} ${styles.swatchLine}`} />
-          Balance
+          {seriesLabel}
         </span>
       </div>
       <div className={styles.plot} role="img" aria-label={ariaLabel}>
@@ -152,7 +158,7 @@ export function CashflowChart({
       </div>
       {showEndBalance ? (
         <p className={styles.totals}>
-          End balance: {formatMoney(geometry.endBalance)}
+          {endLabel}: {formatMoney(geometry.endBalance)}
         </p>
       ) : null}
     </div>

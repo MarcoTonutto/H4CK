@@ -328,6 +328,18 @@ export interface OpenCompanyListing {
   openSlots: number;
 }
 
+/**
+ * Richer company card for WorkWorkWork search + rankings
+ * (best by productivity, newest by foundedAt).
+ */
+export interface CompanyBoardListing extends OpenCompanyListing {
+  /** Σ employee productivity (raw). */
+  productivity: number;
+  /** Projected daily gross income (all seats). */
+  dailyIncome: number;
+  foundedAt: string;
+}
+
 export type CompanyApplicationStatus =
   | "pending"
   | "accepted"
@@ -342,6 +354,44 @@ export interface CompanyApplicationView {
   applicantNick: string | null;
   status: CompanyApplicationStatus;
   createdAt: string;
+}
+
+/** WorkWorkWork player-company board (search + rankings + applications). */
+export interface WorkCompanyBoardResponse {
+  query: string;
+  /** Live name search hits (empty query → []). */
+  searchResults: CompanyBoardListing[];
+  /** Top companies by productivity. */
+  bestCompanies: CompanyBoardListing[];
+  /** Newest companies by foundedAt. */
+  newCompanies: CompanyBoardListing[];
+  myApplications: CompanyApplicationView[];
+  /** True when the viewer already works at any player company. */
+  employedAtPlayerCompany: boolean;
+  /** True when the viewer owns a company (Entrepeniour boss). */
+  ownsCompany: boolean;
+  gameDayUtc: string;
+}
+
+/**
+ * Read-only employee desk in WorkWorkWork (non-founder employment only).
+ * Owners manage via Entrepeniour; founders are not shown this desk.
+ */
+export interface WorkEmployerDeskResponse {
+  employed: boolean;
+  canLeave: boolean;
+  company: PlayerCompanyView | null;
+  /**
+   * Daily income ledger points for the oldschool period chart
+   * (kind=income rows → balance field = amount that day).
+   */
+  incomeSeries: Array<{
+    dayUtc: string;
+    at: string;
+    balance: number;
+  }>;
+  gameDayUtc: string;
+  note: string;
 }
 
 export interface EntrepeniourStatusResponse {
@@ -366,8 +416,16 @@ export interface EntrepeniourStatusResponse {
   incomingApplications: CompanyApplicationView[];
   /** Viewer's own pending applications (when not yet employed). */
   myApplications: CompanyApplicationView[];
-  /** Companies with open headcount slots (apply target list). */
+  /**
+   * @deprecated Join/search lives in WorkWorkWork. Always [] from Entrepeniour.
+   */
   openCompanies: OpenCompanyListing[];
+  /**
+   * When the viewer is a non-founder employee, Entrepeniour is boss-only —
+   * point them at WorkWorkWork for the employee desk.
+   */
+  employedElsewhere: boolean;
+  employerName: string | null;
   gameDayUtc: string;
   canFound: boolean;
   /** Wallet cost to open an extra seat (Accountant discount may apply). */

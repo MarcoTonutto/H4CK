@@ -37,6 +37,8 @@ import type {
   UpsertProfileRequest,
   UserFacesMeResponse,
   UserFacesProfile,
+  WorkCompanyBoardResponse,
+  WorkEmployerDeskResponse,
   WorkStatusResponse,
   GamberoDailyJobView,
   GamberoOnboardingStatus,
@@ -122,6 +124,21 @@ export function logout(): Promise<{ ok: boolean }> {
 
 export function fetchWorkStatus(): Promise<WorkStatusResponse> {
   return request<WorkStatusResponse>("/api/work");
+}
+
+export function fetchWorkCompanyBoard(
+  query = "",
+): Promise<WorkCompanyBoardResponse> {
+  const q = query.trim();
+  const path =
+    q.length > 0
+      ? `/api/work/companies?q=${encodeURIComponent(q)}`
+      : "/api/work/companies";
+  return request<WorkCompanyBoardResponse>(path);
+}
+
+export function fetchWorkEmployerDesk(): Promise<WorkEmployerDeskResponse> {
+  return request<WorkEmployerDeskResponse>("/api/work/employer");
 }
 
 export function takeJob(jobId: string): Promise<{ ok: boolean }> {
