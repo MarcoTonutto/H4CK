@@ -36,6 +36,7 @@ const HOME_ORDER: OsAppId[] = [
   "workworkwork",
   "h4ck",
   "serverhub",
+  "bitch",
   "aiagents",
   "bigblackmarket",
   "entrepeniour",

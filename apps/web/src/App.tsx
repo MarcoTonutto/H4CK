@@ -29,6 +29,7 @@ import { H4CKApp } from "./apps/H4CK";
 import { EntrepeniourApp } from "./apps/Entrepeniour";
 import { GlobalNews23App } from "./apps/GlobalNews23";
 import { AiAgentsApp } from "./apps/AiAgents";
+import { BitchApp } from "./apps/Bitch";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: OsAppId[] = ["store", "userfaces"];
@@ -211,6 +212,9 @@ export function App() {
     }
     if (openApp === "aiagents") {
       return <AiAgentsApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "bitch") {
+      return <BitchApp onClose={() => setOpenApp(null)} />;
     }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }

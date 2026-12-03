@@ -62,6 +62,15 @@ const FEATURED: FeaturedSlide[] = [
     artLabel: "SH",
   },
   {
+    id: "bitch",
+    eyebrow: "PRIVACY",
+    title: "B.I.T.C.H.",
+    copy: "Ban Invasive Trackers & Clear History. Scan holders, wipe foreign copies.",
+    theme: "midnight",
+    appId: "bitch",
+    artLabel: "BT",
+  },
+  {
     id: "aiagents",
     eyebrow: "MID-GAME",
     title: "AI Agents",

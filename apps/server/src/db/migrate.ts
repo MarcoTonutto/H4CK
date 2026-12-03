@@ -46,6 +46,8 @@ function migrationFile(name: string): string {
  * 014 replaces Portalia/Nordwick with 23 nation state targets (Sec = 250×temp power).
  * 015 adds P2P company employment (hire/apply/leave unique job).
  * 016 adds Gambero post-onboarding daily jobs (1/day, NPC-only).
+ * 017 adds AI Agents bots + parallel hack job slots.
+ * 018 adds B.I.T.C.H. settings + holder snapshots.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -157,6 +159,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "017_ai_agents",
     resolveSql: () => migrationFile("017_ai_agents.sql"),
+  },
+  {
+    id: "018_bitch",
+    resolveSql: () => migrationFile("018_bitch.sql"),
   },
 ];
 
