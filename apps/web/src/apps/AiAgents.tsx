@@ -77,10 +77,16 @@ function IconRisk({ risk }: { risk: AiAgentRiskBand }) {
         fill={fill}
         d="M8 1.4 13.2 3.2v4.1c0 3.3-2.1 5.6-5.2 6.8C4.9 12.9 2.8 10.6 2.8 7.3V3.2L8 1.4Z"
       />
+    </svg>
+  );
+}
+
+function IconCrosshair() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
       <path
-        fill="#071018"
-        d="M8 4.1c-.4 0-.7.3-.7.7v2.2c0 .4.3.7.7.7s.7-.3.7-.7V4.8c0-.4-.3-.7-.7-.7Zm0 4.6a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"
-        opacity={risk === "easy" ? 0.35 : 0.85}
+        fill="currentColor"
+        d="M8 1.2a.7.7 0 0 1 .7.7v1.35a5.1 5.1 0 0 1 4.05 4.05H14.1a.7.7 0 1 1 0 1.4h-1.35a5.1 5.1 0 0 1-4.05 4.05V14.1a.7.7 0 1 1-1.4 0v-1.35A5.1 5.1 0 0 1 3.25 8.7H1.9a.7.7 0 1 1 0-1.4h1.35A5.1 5.1 0 0 1 7.3 3.25V1.9a.7.7 0 0 1 .7-.7Zm0 3.3A3.5 3.5 0 1 0 8 11.5 3.5 3.5 0 0 0 8 4.5Zm0 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Z"
       />
     </svg>
   );
@@ -141,13 +147,15 @@ function ActiveAgentStatus({
           {agent.action ? <IconMode action={agent.action} /> : null}
           <span>{agent.action ?? "—"}</span>
         </span>
-        <span
-          className={styles.chip}
-          title={`Risk: ${agent.riskBand ?? "—"}`}
-        >
-          {agent.riskBand ? <IconRisk risk={agent.riskBand} /> : null}
-          <span>{agent.riskBand ?? "—"}</span>
-        </span>
+        {agent.riskBand ? (
+          <span
+            className={`${styles.chip} ${styles.chipIcon}`}
+            title={`Risk: ${agent.riskBand}`}
+            aria-label={`Risk ${agent.riskBand}`}
+          >
+            <IconRisk risk={agent.riskBand} />
+          </span>
+        ) : null}
         <span className={styles.chip} title="Prepaid duration">
           <span>{agent.durationDays ?? "—"}d prepaid</span>
         </span>
@@ -162,8 +170,10 @@ function ActiveAgentStatus({
       </div>
 
       {agent.activeJob && jobType ? (
-        <p className={styles.objective}>
-          <span className={styles.objectiveLabel}>Objective</span>
+        <p className={styles.objective} title="Current objective">
+          <span className={styles.objectiveIcon} aria-hidden="true">
+            <IconCrosshair />
+          </span>
           <span className={styles.objectiveBody}>
             {jobType} → {agent.activeJob.targetLabel}
             <span className={styles.objectiveSep}>|</span>
@@ -175,12 +185,6 @@ function ActiveAgentStatus({
       ) : (
         <p className={styles.meta}>Queuing next job…</p>
       )}
-
-      {agent.pendingScamTargetLabel ? (
-        <p className={styles.prepNote}>
-          Prep · steal-easy → scam {agent.pendingScamTargetLabel}
-        </p>
-      ) : null}
 
       <button
         type="button"
