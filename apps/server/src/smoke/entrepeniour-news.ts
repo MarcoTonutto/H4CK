@@ -42,6 +42,7 @@ import {
   tickEmployeeProductivityOnLogin,
 } from "../economy/entrepeniour.js";
 import { getGlobalNews23Status } from "../economy/globalnews23.js";
+import { takeJob } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
 import { listNotifications } from "../notifications/service.js";
 
@@ -302,7 +303,8 @@ async function main() {
     );
     const empId = empRows[0]!.id;
     await pool.query(
-      `INSERT INTO player_state (account_id, money) VALUES ($1, $2)`,
+      `INSERT INTO player_state (account_id, money, active_job_id)
+       VALUES ($1, $2, 'software_engineer')`,
       [empId, ENTREPENIOUR_PRICE + 100_000],
     );
     await pool.query(
@@ -325,6 +327,27 @@ async function main() {
       "accept application adds employee",
     );
     assert(hired.employeeCount === 2, "headcount 2 after accept");
+    {
+      const { rows: jobRows } = await pool.query<{
+        active_job_id: string | null;
+      }>(
+        `SELECT active_job_id FROM player_state WHERE account_id = $1`,
+        [empId],
+      );
+      assert(
+        jobRows[0]?.active_job_id == null,
+        "joining player company clears public NPC job",
+      );
+    }
+    let takeBlocked = false;
+    try {
+      await takeJob(empId, "crypto_lover");
+    } catch (err) {
+      takeBlocked =
+        err instanceof Error &&
+        (err as { statusCode?: number }).statusCode === 409;
+    }
+    assert(takeBlocked, "public takeJob blocked while at player company");
 
     const empStatus = await getEntrepeniourStatus(empId);
     assert(empStatus.company === null, "Entre hides employee company desk");
@@ -376,6 +399,23 @@ async function main() {
     assert(afterLeave.company === null, "left company clears membership");
     assert(afterLeave.canLeave === false, "canLeave false when unemployed");
     assert(afterLeave.employedElsewhere === false, "no longer employedElsewhere");
+    await takeJob(empId, "crypto_lover");
+    {
+      const { rows: jobRows } = await pool.query<{
+        active_job_id: string | null;
+      }>(
+        `SELECT active_job_id FROM player_state WHERE account_id = $1`,
+        [empId],
+      );
+      assert(
+        jobRows[0]?.active_job_id === "crypto_lover",
+        "leaving player company restores public job access",
+      );
+    }
+    await pool.query(
+      `UPDATE player_state SET active_job_id = NULL WHERE account_id = $1`,
+      [empId],
+    );
     const board = await getWorkCompanyBoard(empId, "");
     assert(
       board.bestCompanies.some((c) => c.id === ownerCompanyId) ||

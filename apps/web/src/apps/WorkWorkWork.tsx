@@ -24,8 +24,6 @@ interface Props {
   onClose: () => void;
 }
 
-type WwwView = "home" | "desk";
-
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
@@ -35,7 +33,6 @@ function formatMod(mod: number): string {
 }
 
 export function WorkWorkWorkApp({ onClose }: Props) {
-  const [view, setView] = useState<WwwView>("home");
   const [data, setData] = useState<WorkStatusResponse | null>(null);
   const [board, setBoard] = useState<WorkCompanyBoardResponse | null>(null);
   const [employer, setEmployer] = useState<WorkEmployerDeskResponse | null>(
@@ -44,7 +41,6 @@ export function WorkWorkWorkApp({ onClose }: Props) {
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [deskLoading, setDeskLoading] = useState(false);
   const [busyKind, setBusyKind] = useState<"take" | "quit" | "apply" | "leave" | null>(
     null,
   );
@@ -52,20 +48,18 @@ export function WorkWorkWorkApp({ onClose }: Props) {
   const [busyCompanyId, setBusyCompanyId] = useState<string | null>(null);
 
   const reloadCore = useCallback(async () => {
-    const status = await fetchWorkStatus();
+    const [status, desk] = await Promise.all([
+      fetchWorkStatus(),
+      fetchWorkEmployerDesk(),
+    ]);
     setData(status);
+    setEmployer(desk);
     return status;
   }, []);
 
   const reloadBoard = useCallback(async (query: string) => {
     const next = await fetchWorkCompanyBoard(query);
     setBoard(next);
-  }, []);
-
-  const reloadDesk = useCallback(async () => {
-    const desk = await fetchWorkEmployerDesk();
-    setEmployer(desk);
-    return desk;
   }, []);
 
   useEffect(() => {
@@ -101,42 +95,6 @@ export function WorkWorkWorkApp({ onClose }: Props) {
       window.clearTimeout(handle);
     };
   }, [reloadBoard, search]);
-
-  // If employment ends while on the desk page, bounce back to listings.
-  useEffect(() => {
-    if (view !== "desk") return;
-    if (data && data.playerCompany.role !== "employee") {
-      setView("home");
-      setEmployer(null);
-    }
-  }, [data, view]);
-
-  async function openEmployeeDesk() {
-    if (busyKind) return;
-    setError(null);
-    setDeskLoading(true);
-    setView("desk");
-    try {
-      const desk = await reloadDesk();
-      if (!desk.employed || !desk.company) {
-        setView("home");
-        setEmployer(null);
-        setError("Employee desk is only available while employed.");
-      }
-    } catch (err) {
-      setView("home");
-      setError(
-        err instanceof Error ? err.message : "Could not open employee desk",
-      );
-    } finally {
-      setDeskLoading(false);
-    }
-  }
-
-  function backToHome() {
-    setView("home");
-    setError(null);
-  }
 
   async function onTake(jobId: string) {
     if (busyKind) return;
@@ -190,8 +148,6 @@ export function WorkWorkWorkApp({ onClose }: Props) {
     setError(null);
     try {
       await leaveCompany();
-      setEmployer(null);
-      setView("home");
       await Promise.all([reloadCore(), reloadBoard(search)]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not leave");
@@ -199,6 +155,13 @@ export function WorkWorkWorkApp({ onClose }: Props) {
       setBusyKind(null);
     }
   }
+
+  const employedAtPlayerCompany = data?.playerCompany.role === "employee";
+  const ownsPlayerCompany = data?.playerCompany.role === "owner";
+  const showGenericJobs = !employedAtPlayerCompany && !ownsPlayerCompany;
+  const showEmployeeDesk = Boolean(
+    employedAtPlayerCompany && employer?.employed && employer.company,
+  );
 
   const phase = resolveLoadPhase({
     loading,
@@ -215,56 +178,11 @@ export function WorkWorkWorkApp({ onClose }: Props) {
     [employer],
   );
 
-  const employedAtPlayerCompany = data?.playerCompany.role === "employee";
   const canApply =
     board &&
     !board.employedAtPlayerCompany &&
     !board.ownsCompany &&
     board.myApplications.length === 0;
-
-  if (view === "desk") {
-    return (
-      <div className={styles.shell} data-app="workworkwork" role="dialog" aria-modal="true">
-        <header className={styles.topbar}>
-          <button
-            type="button"
-            className={styles.homeLink}
-            onClick={backToHome}
-            aria-label="Back to job listings"
-          >
-            ← Job listings
-          </button>
-          <span className={styles.portalId}>Portal ID: WWW-2004-EMP</span>
-        </header>
-
-        <div className={styles.banner}>
-          <strong>EMPLOYEE DESK</strong>
-          <span> - Read-only company briefing (staff portal)</span>
-        </div>
-
-        <div className={styles.marquee}>
-          Authorized personnel only. Charts print best on continuous-feed paper.
-          Do not laminate.
-        </div>
-
-        <main className={styles.main}>
-          {error ? <p className={styles.error}>{error}</p> : null}
-
-          {deskLoading || !employer?.company ? (
-            <LoadingBlock label="Loading employee desk…" size={18} />
-          ) : (
-            <EmployeeDesk
-              desk={employer}
-              balancePoints={balancePoints}
-              busy={busyKind === "leave"}
-              disabled={busyKind !== null}
-              onLeave={() => void onLeaveCompany()}
-            />
-          )}
-        </main>
-      </div>
-    );
-  }
 
   return (
     <div className={styles.shell} data-app="workworkwork" role="dialog" aria-modal="true">
@@ -291,44 +209,59 @@ export function WorkWorkWorkApp({ onClose }: Props) {
       </div>
 
       <main className={styles.main}>
-        <h1 className={styles.h1}>WorkWorkWork - Job listings</h1>
+        <h1 className={styles.h1}>
+          {showEmployeeDesk
+            ? "WorkWorkWork - Employee desk"
+            : "WorkWorkWork - Job listings"}
+        </h1>
         <p className={styles.blurb}>
-          One active public job only. Full salary is credited automatically when
-          you sign in each UTC day. If you miss a day, you receive{" "}
-          {data ? Math.round(data.partialRate * 100) : 30}% at 00:00 UTC
-          (max {data?.absenceCapDays ?? 30} absence days). Player-company jobs
-          are separate — search and join below.
+          {showEmployeeDesk ? (
+            <>
+              Public NPC jobs are unavailable while you work at a player
+              company. Leave the company below to see public vacancies again.
+              Search and rankings stay available.
+            </>
+          ) : ownsPlayerCompany ? (
+            <>
+              You already run a player company, so public NPC jobs are closed
+              for this account. Boss tools stay in Entrepeniour. Search and
+              rankings remain below.
+            </>
+          ) : (
+            <>
+              One active public job only. Full salary is credited automatically
+              when you sign in each UTC day. If you miss a day, you receive{" "}
+              {data ? Math.round(data.partialRate * 100) : 30}% at 00:00 UTC
+              (max {data?.absenceCapDays ?? 30} absence days). Joining a player
+              company replaces public employment.
+            </>
+          )}
         </p>
-
-        {employedAtPlayerCompany ? (
-          <div className={styles.deskEntry}>
-            <p className={styles.deskEntryTitle}>Player-company employment</p>
-            <p>
-              You work at <b>{data?.playerCompany.companyName ?? "a company"}</b>.
-              Charts and productivity live on a separate desk page — not on this
-              listings scroll.
-            </p>
-            <button
-              type="button"
-              className={styles.deskEntryBtn}
-              disabled={busyKind !== null || deskLoading}
-              aria-busy={deskLoading}
-              onClick={() => void openEmployeeDesk()}
-            >
-              <BusyLabel
-                busy={deskLoading}
-                idle="Open employee desk"
-                pending="Opening…"
-              />
-            </button>
-          </div>
-        ) : null}
 
         {phase === "loading" || phase === "idle" ? (
           <LoadingBlock label="Loading employment status…" size={18} />
         ) : null}
 
-        {phase === "ready" || phase === "empty" ? (
+        {ownsPlayerCompany ? (
+          <p className={styles.companyNote}>
+            You own <b>{data?.playerCompany.companyName}</b>. Run boss tools in{" "}
+            <b>Entrepeniour</b>.
+          </p>
+        ) : null}
+
+        {error ? <p className={styles.error}>{error}</p> : null}
+
+        {showEmployeeDesk && employer?.company ? (
+          <EmployeeDesk
+            desk={employer}
+            balancePoints={balancePoints}
+            busy={busyKind === "leave"}
+            disabled={busyKind !== null}
+            onLeave={() => void onLeaveCompany()}
+          />
+        ) : null}
+
+        {showGenericJobs && (phase === "ready" || phase === "empty") ? (
           data?.employment.activeJob ? (
             <div className={styles.current}>
               <p className={styles.currentTitle}>Current public employment</p>
@@ -363,69 +296,62 @@ export function WorkWorkWorkApp({ onClose }: Props) {
           )
         ) : null}
 
-        {data?.playerCompany.role === "owner" ? (
-          <p className={styles.companyNote}>
-            You own <b>{data.playerCompany.companyName}</b>. Run boss tools in{" "}
-            <b>Entrepeniour</b>.
-          </p>
+        {showGenericJobs ? (
+          phase === "loading" || phase === "idle" ? (
+            <p className={styles.loading}>Loading listings…</p>
+          ) : (
+            <table className={styles.table}>
+              <caption>Available public vacancies</caption>
+              <thead>
+                <tr>
+                  <th>Position</th>
+                  <th>Pay / day</th>
+                  <th>Benefit note</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.jobs ?? []).map((job) => {
+                  const isActive = data?.employment.activeJobId === job.id;
+                  return (
+                    <tr
+                      key={job.id}
+                      className={isActive ? styles.activeRow : undefined}
+                    >
+                      <td>{job.name}</td>
+                      <td>{job.dailySalary}</td>
+                      <td>
+                        {job.perk}
+                        {job.perkDeferred ? " (not active in alpha)" : ""}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className={styles.apply}
+                          disabled={busyKind !== null || isActive}
+                          aria-busy={busyJobId === job.id}
+                          onClick={() => void onTake(job.id)}
+                        >
+                          {isActive ? (
+                            "Employed"
+                          ) : (
+                            <BusyLabel
+                              busy={busyJobId === job.id}
+                              idle="Apply"
+                              pending="Applying…"
+                            />
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )
         ) : null}
 
-        {error ? <p className={styles.error}>{error}</p> : null}
-
-        {phase === "loading" || phase === "idle" ? (
-          <p className={styles.loading}>Loading listings…</p>
-        ) : (
-          <table className={styles.table}>
-            <caption>Available public vacancies</caption>
-            <thead>
-              <tr>
-                <th>Position</th>
-                <th>Pay / day</th>
-                <th>Benefit note</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.jobs ?? []).map((job) => {
-                const isActive = data?.employment.activeJobId === job.id;
-                return (
-                  <tr
-                    key={job.id}
-                    className={isActive ? styles.activeRow : undefined}
-                  >
-                    <td>{job.name}</td>
-                    <td>{job.dailySalary}</td>
-                    <td>
-                      {job.perk}
-                      {job.perkDeferred ? " (not active in alpha)" : ""}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className={styles.apply}
-                        disabled={busyKind !== null || isActive}
-                        aria-busy={busyJobId === job.id}
-                        onClick={() => void onTake(job.id)}
-                      >
-                        {isActive ? (
-                          "Employed"
-                        ) : (
-                          <BusyLabel
-                            busy={busyJobId === job.id}
-                            idle="Apply"
-                            pending="Applying…"
-                          />
-                        )}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-
-        {phase === "empty" ? (
+        {showGenericJobs && phase === "empty" ? (
           <p className={styles.loading}>No public vacancies listed.</p>
         ) : null}
 
@@ -584,7 +510,7 @@ function EmployeeDesk({
 
   return (
     <section className={styles.employeeDesk} aria-label="Employee desk">
-      <h1 className={styles.h1}>Your employer — {company.name}</h1>
+      <h2 className={styles.h2}>Your employer — {company.name}</h2>
       <p className={styles.boardBlurb}>{desk.note}</p>
 
       <dl className={styles.stats}>
@@ -608,7 +534,7 @@ function EmployeeDesk({
         </div>
       </dl>
 
-      <h2 className={styles.h2}>Nations of operation</h2>
+      <h3 className={styles.h3}>Nations of operation</h3>
       <ul className={styles.seatList}>
         {company.seats.map((seat) => (
           <li key={seat.id}>
@@ -619,7 +545,7 @@ function EmployeeDesk({
         ))}
       </ul>
 
-      <h2 className={styles.h2}>Employees &amp; productivity</h2>
+      <h3 className={styles.h3}>Employees &amp; productivity</h3>
       <table className={styles.table}>
         <thead>
           <tr>

@@ -353,7 +353,7 @@ export function EntrepeniourApp({ onClose }: Props) {
             <p className={styles.kicker}>Employee of a player company</p>
             <p className={styles.blurb}>
               You work at <b>{data.employerName ?? "a player company"}</b>. Open{" "}
-              <b>WorkWorkWork</b> → employee desk page (charts, productivity,
+              <b>WorkWorkWork</b> for your employee desk (charts, productivity,
               leave). {data.brandCanonical} is only for founding and running
               your own company.
             </p>

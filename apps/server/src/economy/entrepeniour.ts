@@ -635,6 +635,13 @@ async function insertEmployeeIfCapAllows(
      VALUES ($1, $2, 1, $3::date, FALSE, $4, 0)`,
     [opts.companyId, opts.accountId, opts.gameDay, salary],
   );
+  // Mutual exclusivity: player-company employment drops the public NPC job.
+  await client.query(
+    `UPDATE player_state
+     SET active_job_id = NULL, updated_at = now()
+     WHERE account_id = $1 AND active_job_id IS NOT NULL`,
+    [opts.accountId],
+  );
   await cancelPendingApplicationsForAccount(client, opts.accountId);
 }
 
@@ -960,6 +967,13 @@ export async function foundCompany(
           daily_salary, absence_days)
        VALUES ($1, $2, 1, $3::date, TRUE, $4, 0)`,
       [company.id, accountId, today, DEFAULT_EMPLOYEE_DAILY_SALARY],
+    );
+    // Mutual exclusivity: founding a player company drops the public NPC job.
+    await client.query(
+      `UPDATE player_state
+       SET active_job_id = NULL, updated_at = now()
+       WHERE account_id = $1 AND active_job_id IS NOT NULL`,
+      [accountId],
     );
     await cancelPendingApplicationsForAccount(client, accountId);
 
