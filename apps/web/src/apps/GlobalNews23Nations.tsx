@@ -461,6 +461,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
             <svg
               className={styles.mapSvg}
               viewBox={`0 0 ${ATLAS_VIEWBOX.w} ${ATLAS_VIEWBOX.h}`}
+              preserveAspectRatio="xMidYMid slice"
               role="img"
               aria-label="Modern world map of 23 nations"
               onWheel={onWheel}
