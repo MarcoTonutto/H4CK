@@ -614,8 +614,7 @@ function EmployeeDesk({
           <li key={seat.id}>
             {seat.nationName}
             {seat.isHq ? " (HQ)" : ""} · mod {formatMod(seat.nationMod)} · seat
-            income {formatMoney(seat.dailyIncome)}/day · seat prod share on Σ{" "}
-            {formatMoney(company.productivity)}
+            income {formatMoney(seat.dailyIncome)}/day
           </li>
         ))}
       </ul>
