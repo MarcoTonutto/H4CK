@@ -103,6 +103,8 @@ export function GlobalNews23Nations({ nations, note }: Props) {
   } | null>(null);
   /** True once pointerdown ran for the current gesture (skip touch-end select). */
   const hadPointerRef = useRef(false);
+  /** Ignore sheet-scrim ghost clicks right after a map/list open. */
+  const scrimGuardUntilRef = useRef(0);
   const listRef = useRef<HTMLUListElement | null>(null);
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
@@ -160,12 +162,20 @@ export function GlobalNews23Nations({ nations, note }: Props) {
   const selectNation = useCallback((id: string) => {
     setSelectedId(id);
     setSheetOpen(true);
+    // Touch taps synthesize a click after pointerup; that ghost click can land
+    // on the freshly-opened sheet scrim and immediately dismiss it.
+    scrimGuardUntilRef.current = performance.now() + 400;
   }, []);
 
   const clearSelection = useCallback(() => {
     setSelectedId(null);
     setSheetOpen(false);
   }, []);
+
+  const onScrimClick = useCallback(() => {
+    if (performance.now() < scrimGuardUntilRef.current) return;
+    clearSelection();
+  }, [clearSelection]);
 
   const onWheel = (e: ReactWheelEvent) => {
     e.preventDefault();
@@ -682,7 +692,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
           className={styles.detailSheetScrim}
           aria-label="Dismiss nation detail"
           tabIndex={sheetOpen && selected ? 0 : -1}
-          onClick={clearSelection}
+          onClick={onScrimClick}
         />
         <aside
           className={styles.detailSheetPanel}
