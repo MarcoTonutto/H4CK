@@ -42,6 +42,7 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
+import { createNotification } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
@@ -1124,15 +1125,49 @@ export async function applyToCompany(
       `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
       [applicantAccountId],
     );
+    const applicantNick = nickRows[0]?.nick ?? null;
 
     await client.query("COMMIT");
+
+    // Best-effort OS notifications after the application is durable.
+    try {
+      await createNotification(applicantAccountId, {
+        kind: "system",
+        title: "Application sent",
+        body: `Your application to ${company.name} was submitted. Wait for the boss to respond.`,
+        href: { app: "workworkwork" },
+        meta: {
+          companyId: company.id,
+          applicationId: app.id,
+          role: "applicant",
+        },
+      });
+      await createNotification(company.owner_account_id, {
+        kind: "system",
+        title: "New job applicant",
+        body: applicantNick
+          ? `@${applicantNick} applied to join ${company.name}. Review applicants in Entrepeniour.`
+          : `A player applied to join ${company.name}. Review applicants in Entrepeniour.`,
+        href: { app: "entrepeniour" },
+        meta: {
+          companyId: company.id,
+          applicationId: app.id,
+          applicantAccountId,
+          applicantNick,
+          role: "boss",
+        },
+      });
+    } catch {
+      // Application already committed — do not fail the apply on notify errors.
+    }
+
     return {
       application: {
         id: app.id,
         companyId: company.id,
         companyName: company.name,
         applicantAccountId,
-        applicantNick: nickRows[0]?.nick ?? null,
+        applicantNick,
         status: "pending",
         createdAt: app.created_at.toISOString(),
       },
