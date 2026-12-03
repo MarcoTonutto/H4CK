@@ -11,6 +11,7 @@ import {
   SCAM_PACKETS_FOR_CAP,
   SCAM_PCT_CAP,
   SCAM_PCT_PER_PACKET,
+  SCAM_SOFTCAP,
   STEAL_QTY_MAX,
   STEAL_QTY_MIN,
   STEAL_SUCCESS_CHANCE_FLOOR,
@@ -114,12 +115,17 @@ async function main() {
   assert(scamPctFromPackets(100) === 0.5, "100 packets → 50%");
   assert(scamPctFromPackets(150) === 0.5, "150 packets still 50%");
   assert(scamPacketsConsumed(150) === 100, "consume caps at 100");
+  assert(SCAM_SOFTCAP === 5_000, "scam softcap 5k");
   assert(computeScamTake(400, 0) === 400, "scam takes all if <500");
   assert(computeScamTake(10_000, 0) === 500, "N=0 → floor 500");
   assert(computeScamTake(10_000, 10) === 500, "10 pkt → 5% floored to 500");
   assert(computeScamTake(100_000, 10) === 5000, "10 pkt → 5% of 100k");
   assert(computeScamTake(10_000, 100) === 5000, "100 pkt → 50%");
   assert(computeScamTake(10_000, 150) === 5000, "150 pkt → still 50%");
+  assert(
+    computeScamTake(1_000_000, 100) === SCAM_SOFTCAP,
+    "softcap clips 50% of 1M",
+  );
 
   // --- Newbie shield ---
   {

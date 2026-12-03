@@ -10,7 +10,7 @@ import {
 } from "./world.js";
 
 /**
- * Founding a company is free. The 1M sink is the Store unlock
+ * Founding a company is free. The 2M sink is the Store unlock
  * (`ENTREPENIOUR_PRICE`), not incorporation.
  */
 export const COMPANY_FOUNDING_COST = 0;
@@ -43,13 +43,20 @@ export const DEFAULT_EMPLOYEE_DAILY_SALARY = 100;
 export const MIN_EMPLOYEE_DAILY_SALARY = 0;
 
 /**
- * Gross daily income per seat (locked 2026-12-02):
- * `floor(1000 × seatProdSum^COMPANY_INCOME_PROD_EXPONENT × seatNationMod)`.
+ * Gross daily income per seat (FINAL economy, no leveling):
+ * `floor(260 × seatProdSum^1.30 × seatNationMod)`.
  * `seatProdSum` = Σ employee_prod (company-wide). Total = sum of seat incomes.
  */
-export const COMPANY_INCOME_PER_PROD = 1000;
-/** Exponent on seatProdSum before ×1000 × nationMod (locked). */
-export const COMPANY_INCOME_PROD_EXPONENT = 1.6;
+export const COMPANY_INCOME_PER_PROD = 260;
+/** Exponent on seatProdSum before ×260 × nationMod. */
+export const COMPANY_INCOME_PROD_EXPONENT = 1.3;
+/**
+ * Founder wallet extract (daily salary) requires combat ≥ this
+ * (`min(CPU, Bandwidth)` levels with a server).
+ */
+export const ENTREPENIOUR_EXTRACT_MIN_COMBAT = 9;
+/** Founder daily salary ≤ this fraction of daily net (before founder pay). */
+export const FOUNDER_SALARY_CAP_FRAC = 0.45;
 
 /** Minimum invest transfer from player wallet → company cash. */
 export const MIN_COMPANY_INVEST = 1;
@@ -172,7 +179,7 @@ export function companyProductivityForHq(
 
 /**
  * One seat's gross daily income:
- * `floor(1000 × seatProdSum^1.6 × seatNationMod)`.
+ * `floor(260 × seatProdSum^1.30 × seatNationMod)`.
  */
 export function seatDailyGrossIncome(
   seatProdSum: number,
@@ -188,8 +195,17 @@ export function seatDailyGrossIncome(
 }
 
 /**
+ * Max founder daily salary from projected net before founder pay.
+ * Net = income − seat management − non-founder salaries (floored at 0).
+ */
+export function founderSalaryCapFromNet(dailyNetBeforeFounder: number): number {
+  const net = Math.max(0, Math.floor(dailyNetBeforeFounder));
+  return Math.floor(net * FOUNDER_SALARY_CAP_FRAC);
+}
+
+/**
  * Multinational income: each seat (incl. HQ) earns with its own nationMod
- * on the same seatProdSum^1.6 curve, then incomes are summed. No seat-count cap.
+ * on the same seatProdSum^1.30 curve, then incomes are summed. No seat-count cap.
  */
 export function companyDailyGrossIncomeFromSeats(
   seatProdSum: number,

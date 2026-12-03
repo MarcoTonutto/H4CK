@@ -5,6 +5,8 @@ import {
   DEFAULT_EMPLOYEE_DAILY_SALARY,
   EMPLOYEE_CAP_PER_EXTRA_SEAT,
   ENTREPENIOUR_CANONICAL,
+  ENTREPENIOUR_EXTRACT_MIN_COMBAT,
+  FOUNDER_SALARY_CAP_FRAC,
   INDUSTRY_SECTOR_LIST,
   INDUSTRY_SECTORS,
   INITIAL_EMPLOYEE_CAP,
@@ -16,8 +18,10 @@ import {
   WORLD_NATIONS,
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
+  combatLevel,
   companyDailyGrossIncomeFromSeats,
   employeeCapForSeatCount,
+  founderSalaryCapFromNet,
   isIndustrySectorId,
   isWorldNationId,
   purchasePrice,
@@ -728,7 +732,7 @@ export async function getEntrepeniourStatus(
     initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     note: company
-      ? "Your company desk: hire/fire, salaries, cashflow, invest, seats. Income = floor(1000 × prod^1.6 × nationMod) per seat."
+      ? "Your company desk: hire/fire, salaries, cashflow, invest, seats. Income = floor(260 × prod^1.30 × nationMod) per seat. Founder salary needs combat 9+ and ≤45% of daily net."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
         : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. The 1,000,000 sink is the Store unlock.",
@@ -1407,6 +1411,50 @@ export async function setEmployeeSalary(
       );
     }
 
+    const { rows: empRows } = await client.query<{
+      account_id: string;
+      is_founder: boolean;
+      daily_salary: number;
+    }>(
+      `SELECT account_id, is_founder, daily_salary
+       FROM company_employees
+       WHERE company_id = $1
+       FOR UPDATE`,
+      [company.id],
+    );
+    const target = empRows.find((e) => e.account_id === employeeAccountId);
+    if (!target) {
+      throw Object.assign(new Error("Employee not found"), { statusCode: 404 });
+    }
+
+    // Founder wallet extract: combat gate on set; 45% net cap enforced at
+    // midnight settlement (see settleCompanyFinanceDay).
+    if (target.is_founder && dailySalary > 0) {
+      const { rows: axisRows } = await client.query<{
+        has_server: boolean;
+        power_level: number;
+        speed_level: number;
+      }>(
+        `SELECT has_server, power_level, speed_level
+         FROM player_state WHERE account_id = $1`,
+        [ownerAccountId],
+      );
+      const axis = axisRows[0];
+      const cl = combatLevel(
+        Boolean(axis?.has_server),
+        axis?.power_level ?? 0,
+        axis?.speed_level ?? 0,
+      );
+      if (cl < ENTREPENIOUR_EXTRACT_MIN_COMBAT) {
+        throw Object.assign(
+          new Error(
+            `Founder salary requires combat level ${ENTREPENIOUR_EXTRACT_MIN_COMBAT}+ (min of CPU and Bandwidth). Yours is ${cl}.`,
+          ),
+          { statusCode: 400, code: "FOUNDER_COMBAT_GATE" },
+        );
+      }
+    }
+
     const { rows: updated } = await client.query(
       `UPDATE company_employees
        SET daily_salary = $3, updated_at = now()
@@ -1879,21 +1927,57 @@ async function settleCompanyFinanceDay(
       cash = balanceAfter;
     }
 
-    const salaryTotal = employees.reduce(
+    const management = seatDailyManagementTotal(seatCount);
+    if (management > 0 && cash > 0) {
+      const charge = Math.min(cash, management);
+      if (charge > 0) {
+        const { balanceAfter } = await applyCompanyCashDelta(
+          client,
+          company.id,
+          -charge,
+          "seat_management",
+          `Seat management (${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+          gameDay,
+        );
+        cash = balanceAfter;
+      }
+    }
+
+    const { rows: ownerAxis } = await client.query<{
+      has_server: boolean;
+      power_level: number;
+      speed_level: number;
+    }>(
+      `SELECT has_server, power_level, speed_level
+       FROM player_state WHERE account_id = $1`,
+      [company.owner_account_id],
+    );
+    const ownerCombat = combatLevel(
+      Boolean(ownerAxis[0]?.has_server),
+      ownerAxis[0]?.power_level ?? 0,
+      ownerAxis[0]?.speed_level ?? 0,
+    );
+    const founderCanExtract =
+      ownerCombat >= ENTREPENIOUR_EXTRACT_MIN_COMBAT;
+
+    const nonFounders = employees.filter((e) => !e.is_founder);
+    const founders = employees.filter((e) => e.is_founder);
+    const nonFounderSalaryTotal = nonFounders.reduce(
       (sum, e) => sum + Math.max(0, e.daily_salary),
       0,
     );
-    if (salaryTotal > 0 && cash > 0) {
-      const payable = Math.min(cash, salaryTotal);
-      // Pro-rate if treasury cannot cover full payroll
-      for (const emp of employees) {
+
+    // Pay non-founder employees first (pro-rate if treasury short).
+    if (nonFounderSalaryTotal > 0 && cash > 0) {
+      const payable = Math.min(cash, nonFounderSalaryTotal);
+      for (const emp of nonFounders) {
         if (emp.daily_salary <= 0) continue;
         const share =
-          salaryTotal === payable
+          nonFounderSalaryTotal === payable
             ? emp.daily_salary
-            : Math.floor((emp.daily_salary / salaryTotal) * payable);
+            : Math.floor((emp.daily_salary / nonFounderSalaryTotal) * payable);
         if (share <= 0) continue;
-        await applyCompanyCashDelta(
+        const { balanceAfter } = await applyCompanyCashDelta(
           client,
           company.id,
           -share,
@@ -1901,6 +1985,7 @@ async function settleCompanyFinanceDay(
           `Salary → employee`,
           gameDay,
         );
+        cash = balanceAfter;
         await client.query(
           `INSERT INTO player_state (account_id) VALUES ($1)
            ON CONFLICT DO NOTHING`,
@@ -1913,23 +1998,40 @@ async function settleCompanyFinanceDay(
           "company_salary",
           `Salary from ${company.name}`,
         );
-        cash -= share;
       }
     }
 
-    const management = seatDailyManagementTotal(seatCount);
-    if (management > 0 && cash > 0) {
-      const charge = Math.min(cash, management);
-      if (charge > 0) {
-        await applyCompanyCashDelta(
-          client,
-          company.id,
-          -charge,
-          "seat_management",
-          `Seat management (${seatCount} seat${seatCount === 1 ? "" : "s"})`,
-          gameDay,
-        );
-      }
+    // Founder extract: combat gate + ≤45% of daily net before founder pay.
+    const netBeforeFounder = Math.max(
+      0,
+      income - management - nonFounderSalaryTotal,
+    );
+    const founderCap = founderSalaryCapFromNet(netBeforeFounder);
+    for (const emp of founders) {
+      if (!founderCanExtract || emp.daily_salary <= 0 || cash <= 0) continue;
+      const due = Math.min(emp.daily_salary, founderCap, cash);
+      if (due <= 0) continue;
+      const { balanceAfter } = await applyCompanyCashDelta(
+        client,
+        company.id,
+        -due,
+        "salaries",
+        `Founder salary (cap ${Math.round(FOUNDER_SALARY_CAP_FRAC * 100)}% net)`,
+        gameDay,
+      );
+      cash = balanceAfter;
+      await client.query(
+        `INSERT INTO player_state (account_id) VALUES ($1)
+         ON CONFLICT DO NOTHING`,
+        [emp.account_id],
+      );
+      await applyMoneyDelta(
+        client,
+        emp.account_id,
+        due,
+        "company_salary",
+        `Salary from ${company.name}`,
+      );
     }
 
     settled += 1;

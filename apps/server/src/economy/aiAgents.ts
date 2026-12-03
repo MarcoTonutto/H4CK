@@ -3,12 +3,14 @@
  * Server-authoritative: 1 manual hack + 1 job per active agent.
  */
 import {
+  AI_AGENT_COST_RADIX,
   AI_AGENT_HEAT_SCALE,
   AI_AGENT_HISTORY_CAP,
   AI_AGENT_RUN_COST_DAY1,
   AI_AGENT_RUN_COST_DAY30,
   AI_AGENT_RUN_DAYS_MAX,
   AI_AGENT_RUN_DAYS_MIN,
+  AI_AGENT_YIELD_DECAY,
   AI_AGENTS_MAX,
   AI_AGENTS_PRICE,
   COMPANY_SECURITY_BANDS,
@@ -337,6 +339,8 @@ export async function getAiAgentsStatus(
         runDaysMax: AI_AGENT_RUN_DAYS_MAX,
         runCostDay1: AI_AGENT_RUN_COST_DAY1,
         runCostDay30: AI_AGENT_RUN_COST_DAY30,
+        yieldDecay: AI_AGENT_YIELD_DECAY,
+        costRadix: AI_AGENT_COST_RADIX,
         purchaseCosts,
       },
       gameDayUtc: clock.gameDayUtc,
@@ -382,6 +386,8 @@ export async function getAiAgentsStatus(
       runDaysMax: AI_AGENT_RUN_DAYS_MAX,
       runCostDay1: AI_AGENT_RUN_COST_DAY1,
       runCostDay30: AI_AGENT_RUN_COST_DAY30,
+      yieldDecay: AI_AGENT_YIELD_DECAY,
+      costRadix: AI_AGENT_COST_RADIX,
       purchaseCosts,
     },
     gameDayUtc: clock.gameDayUtc,

@@ -3,7 +3,12 @@
  * Listings: free seller price, 7-day TTL, packet stays in seller memory until sold.
  */
 import {
+  BIG_BLACK_MARKET_FEE_RATE,
+  BIG_BLACK_MARKET_PRICE,
   MARKET_LISTING_TTL_DAYS,
+  bigBlackMarketBuyerTotal,
+  bigBlackMarketFee,
+  bigBlackMarketSellerPayout,
   type MarketListing,
   type MarketPacketOption,
   type MarketStatusResponse,
@@ -152,7 +157,8 @@ export async function getMarketStatus(
       memory,
       gameDayUtc: clock.gameDayUtc,
       listingTtlDays: MARKET_LISTING_TTL_DAYS,
-      note: "Install BigBlackMarket from Store (500000) to unlock P2P listings.",
+      feeRate: BIG_BLACK_MARKET_FEE_RATE,
+      note: `Install BigBlackMarket from Store (${BIG_BLACK_MARKET_PRICE}) to unlock P2P listings.`,
     };
   }
 
@@ -163,6 +169,7 @@ export async function getMarketStatus(
   const money = Number(rows[0]?.money ?? 0);
   const listings = await listActiveListings(accountId);
   const packets = await listablePacketsFor(accountId);
+  const feePct = Math.round(BIG_BLACK_MARKET_FEE_RATE * 100);
 
   return {
     installed: true,
@@ -172,7 +179,8 @@ export async function getMarketStatus(
     memory,
     gameDayUtc: clock.gameDayUtc,
     listingTtlDays: MARKET_LISTING_TTL_DAYS,
-    note: `Listings last ${MARKET_LISTING_TTL_DAYS} days. Listed data stays in your memory until sold. Free seller price.`,
+    feeRate: BIG_BLACK_MARKET_FEE_RATE,
+    note: `Listings last ${MARKET_LISTING_TTL_DAYS} days. Listed data stays in your memory until sold. Free seller price. Buyer and seller each pay a ${feePct}% fee on sale.`,
   };
 }
 
@@ -363,6 +371,9 @@ export async function buyMarketListing(
 
     const price = Number(listing.price);
     const qty = listing.data_qty;
+    const buyerTotal = bigBlackMarketBuyerTotal(price);
+    const sellerPayout = bigBlackMarketSellerPayout(price);
+    const sideFee = bigBlackMarketFee(price);
 
     // Lock buyer then seller (stable order by uuid string)
     const first =
@@ -408,22 +419,26 @@ export async function buyMarketListing(
     }
 
     let balanceAfter = 0;
-    if (price > 0) {
+    if (buyerTotal > 0) {
       const debit = await applyMoneyDelta(
         client,
         buyerId,
-        -price,
+        -buyerTotal,
         "market_buy",
-        `BM buy · ${listing.subject_label} ×${qty}`,
+        `BigBlackMarket buy · ${listing.subject_label} ×${qty}` +
+          (sideFee > 0 ? ` (+${sideFee} fee)` : ""),
       );
       balanceAfter = debit.balanceAfter;
-      await applyMoneyDelta(
-        client,
-        listing.seller_account_id,
-        price,
-        "market_sale",
-        `BM sale · ${listing.subject_label} ×${qty}`,
-      );
+      if (sellerPayout > 0) {
+        await applyMoneyDelta(
+          client,
+          listing.seller_account_id,
+          sellerPayout,
+          "market_sale",
+          `BigBlackMarket sale · ${listing.subject_label} ×${qty}` +
+            (sideFee > 0 ? ` (−${sideFee} fee)` : ""),
+        );
+      }
     } else {
       const { rows: moneyRows } = await client.query<{ money: string }>(
         `SELECT money::text FROM player_state WHERE account_id = $1`,
@@ -480,7 +495,7 @@ export async function buyMarketListing(
     await client.query("COMMIT");
     return {
       ok: true,
-      paid: price,
+      paid: buyerTotal,
       balanceAfter,
       qty,
       packetId: newPacket.id,

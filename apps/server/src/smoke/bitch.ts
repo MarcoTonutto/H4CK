@@ -75,7 +75,7 @@ async function plantForeignCopy(
 }
 
 async function main() {
-  assert(BITCH_PRICE === 10_000, "unlock 10k");
+  assert(BITCH_PRICE === 50_000, "unlock 50k");
   assert(BITCH_CONTINUOUS_DELETE_FEE === 1_000, "continuous fee 1k");
   assert(BITCH_CHANGE_ALL_COST === 100_000_000, "change-all 100M");
 

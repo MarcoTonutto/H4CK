@@ -4,6 +4,7 @@ import type {
   MarketPacketOption,
   MarketStatusResponse,
 } from "@h4ck/shared";
+import { bigBlackMarketBuyerTotal } from "@h4ck/shared";
 import {
   buyMarketListing,
   cancelMarketListing,
@@ -263,8 +264,8 @@ export function BigBlackMarketApp({ onClose }: Props) {
           <section className={styles.panel}>
             <p className={styles.note}>{data.note}</p>
             <p className={styles.meta}>
-              Unlock from Store for {formatMoney(500_000)}. Late-game sink on
-              purpose.
+              Unlock from Store for {formatMoney(100_000)}. Buyer and seller
+              each pay a 2% fee on every sale.
             </p>
           </section>
         ) : null}
@@ -345,14 +346,14 @@ export function BigBlackMarketApp({ onClose }: Props) {
                             disabled={
                               busy !== null ||
                               data.memory.full ||
-                              data.money < row.price
+                              data.money < bigBlackMarketBuyerTotal(row.price)
                             }
                             aria-busy={busy === `buy:${row.id}`}
                             onClick={() => void onBuy(row)}
                           >
                             <BusyLabel
                               busy={busy === `buy:${row.id}`}
-                              idle={`Buy · ${formatMoney(row.price)}`}
+                              idle={`Buy · ${formatMoney(bigBlackMarketBuyerTotal(row.price))}`}
                               pending="Buying…"
                             />
                           </button>
@@ -367,7 +368,9 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 <h2 className={styles.panelTitle}>List a packet</h2>
                 <p className={styles.hint}>
                   Data stays in your memory until someone buys. Announcements
-                  expire after {data.listingTtlDays} days. Free price.
+                  expire after {data.listingTtlDays} days. Free list price —
+                  buyer and seller each pay a{" "}
+                  {Math.round((data.feeRate ?? 0.02) * 100)}% fee on sale.
                 </p>
                 {listable.length === 0 ? (
                   <p className={styles.empty}>

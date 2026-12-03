@@ -8,13 +8,16 @@ import {
   memoryUpgradeCost,
   purchasePrice,
   serverAxesStats,
+  serverDailyUpkeep,
   type ServerAxisId,
   type ServerAxisTrackView,
   type ServerAxesLevels,
   type ServerHubStatusResponse,
 } from "@h4ck/shared";
+import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
+import { addGameDays } from "./salary.js";
 import { applyMoneyDelta } from "./ledger.js";
 import {
   assertMemoryNotFull,
@@ -400,4 +403,93 @@ export async function createBackup(
   } finally {
     client.release();
   }
+}
+
+const SERVER_UPKEEP_WORLD_KEY = "server_upkeep_last_settled_game_day";
+
+/**
+ * Midnight ServerHub upkeep: floor(45 × 1.2^avgCombatLevel) for each
+ * account with a server. Partial charge if wallet is short. Idempotent.
+ */
+export async function runMidnightServerUpkeep(
+  now: Date = new Date(),
+): Promise<{ settledDay: string | null; charged: number }> {
+  const clock = getGlobalClock(now);
+  const endedDay = addGameDays(clock.gameDayUtc, -1);
+
+  const client = await pool.connect();
+  let charged = 0;
+  try {
+    await client.query("BEGIN");
+    const { rows: worldRows } = await client.query<{ value: string }>(
+      `SELECT value FROM world_state WHERE key = $1 FOR UPDATE`,
+      [SERVER_UPKEEP_WORLD_KEY],
+    );
+    const lastSettled = worldRows[0]?.value ?? null;
+    if (lastSettled && lastSettled >= endedDay) {
+      await client.query("COMMIT");
+      return { settledDay: null, charged: 0 };
+    }
+
+    let cursor = lastSettled ? addGameDays(lastSettled, 1) : endedDay;
+    while (cursor <= endedDay) {
+      charged += await settleServerUpkeepDay(client, cursor);
+      cursor = addGameDays(cursor, 1);
+    }
+
+    await client.query(
+      `INSERT INTO world_state (key, value, updated_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE
+         SET value = EXCLUDED.value, updated_at = now()`,
+      [SERVER_UPKEEP_WORLD_KEY, endedDay],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return { settledDay: endedDay, charged };
+}
+
+async function settleServerUpkeepDay(
+  client: PoolClient,
+  gameDay: string,
+): Promise<number> {
+  const { rows } = await client.query<{
+    account_id: string;
+    money: string;
+    power_level: number;
+    speed_level: number;
+    security_level: number;
+  }>(
+    `SELECT account_id, money::text, power_level, speed_level, security_level
+     FROM player_state
+     WHERE has_server = TRUE
+     FOR UPDATE`,
+  );
+
+  let n = 0;
+  for (const row of rows) {
+    const due = serverDailyUpkeep({
+      powerLevel: row.power_level,
+      speedLevel: row.speed_level,
+      securityLevel: row.security_level,
+    });
+    if (due <= 0) continue;
+    const wallet = Number(row.money);
+    const charge = Math.min(wallet, due);
+    if (charge <= 0) continue;
+    await applyMoneyDelta(
+      client,
+      row.account_id,
+      -charge,
+      "server_upkeep",
+      `ServerHub upkeep ${gameDay}`,
+    );
+    n += 1;
+  }
+  return n;
 }
