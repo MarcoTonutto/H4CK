@@ -47,6 +47,16 @@ async function boot() {
     return;
   }
 
+  if (smoke === "bitch-crawler") {
+    const { BitchCrawlerVizSmoke } = await import("./apps/BitchCrawlerVizSmoke");
+    createRoot(root!).render(
+      <StrictMode>
+        <BitchCrawlerVizSmoke />
+      </StrictMode>,
+    );
+    return;
+  }
+
   const { App } = await import("./App");
   createRoot(root!).render(
     <StrictMode>
