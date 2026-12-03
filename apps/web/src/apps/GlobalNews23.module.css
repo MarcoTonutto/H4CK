@@ -262,13 +262,6 @@
   border-bottom-color: #b33a2b;
 }
 
-.layerCaption {
-  margin: 0;
-  font-size: 0.78rem;
-  color: #6a6356;
-  line-height: 1.35;
-}
-
 .atlasSplit {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.9fr);
@@ -929,14 +922,14 @@
   }
 
   .mapPane {
-    /* Map-forward: 16:9 basemap stays primary without letterbox bands */
+    /* Map-forward: taller portrait viewport on phone/tablet */
     flex: 0 0 auto;
   }
 
   .mapViewport {
-    aspect-ratio: 16 / 9;
+    aspect-ratio: 3 / 4;
     width: 100%;
-    max-height: min(48vh, 360px);
+    max-height: min(70vh, 560px);
   }
 
   .listPane {
@@ -1026,7 +1019,8 @@
   }
 
   .mapViewport {
-    max-height: min(42vh, 320px);
+    aspect-ratio: 3 / 4;
+    max-height: min(72vh, 640px);
   }
 
   .atlasBanner {

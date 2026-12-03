@@ -311,13 +311,6 @@ export function GlobalNews23Nations({ nations, note }: Props) {
     setPan({ x: 0, y: 0 });
   };
 
-  const layerCaption =
-    layer === "politics"
-      ? "Political coloring overprints the geographic basemap."
-      : layer === "products"
-        ? "Tint by top sector lean (right = rust, left = teal) on the same landforms."
-        : "Nation product-pref strength from desk seed. Player preference overlay: none yet.";
-
   const fillOpacity = LAYER_FILL_OPACITY[layer];
 
   const detailBody = selected ? (
@@ -435,7 +428,6 @@ export function GlobalNews23Nations({ nations, note }: Props) {
             </button>
           ))}
         </div>
-        <p className={styles.layerCaption}>{layerCaption}</p>
       </div>
 
       <div className={styles.atlasSplit}>
@@ -469,6 +461,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
             <svg
               className={styles.mapSvg}
               viewBox={`0 0 ${ATLAS_VIEWBOX.w} ${ATLAS_VIEWBOX.h}`}
+              preserveAspectRatio="xMidYMid slice"
               role="img"
               aria-label="Modern world map of 23 nations"
               onWheel={onWheel}
