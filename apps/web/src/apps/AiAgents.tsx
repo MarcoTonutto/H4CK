@@ -265,6 +265,7 @@ type GraphNode = {
   delay: string;
   dur: string;
   phase: "ok" | "warn" | "hot";
+  role?: "bait" | "victim" | "mesh";
 };
 
 type GraphEdge = {
@@ -276,6 +277,9 @@ type GraphEdge = {
   delay: string;
   dur: string;
   reverse?: boolean;
+  /** Optional SVG path `d` (quadratic cast arcs for scam). */
+  path?: string;
+  cast?: boolean;
 };
 
 type GraphPacket = {
@@ -287,6 +291,7 @@ type GraphPacket = {
   delay: string;
   dur: string;
   reverse?: boolean;
+  path?: string;
 };
 
 /** Caps loot so density keeps climbing early, then plateaus. */
@@ -296,9 +301,22 @@ function clampLoot(lootEvents: number): number {
 
 type LaneSize = { w: number; h: number };
 
+/** Quadratic bait→victim cast arc (bows up/down by index). */
+function castPath(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  bow: number,
+): string {
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2 + bow;
+  return `M${x1.toFixed(1)},${y1.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+}
+
 /**
- * Steal = left→right mesh pipeline (square nodes, hop packets).
- * Scam = wide elliptical hub/spoke lure (round nodes, out lure + inbound cash).
+ * Steal = sparse L→R mesh that grows nodes+edges with loot.
+ * Scam = left bait casting lure arcs to right-side victims (cash returns).
  * Idle = sparse dormant chain. Density scales with run loot events.
  * Coordinates are in CSS pixels of the measured lane SVG box (1:1, no stretch).
  */
@@ -310,13 +328,14 @@ function buildStealGraph(
   const L = clampLoot(loot);
   const w = Math.max(200, size.w);
   const h = Math.max(48, size.h);
-  const padX = 12;
+  const padX = 14;
   const padY = 10;
+  // Start sparse (3×2); loot unlocks more columns/rows — not width alone.
   const cols = Math.min(
-    14,
-    6 + Math.floor(w / 90) + Math.min(4, Math.floor(L / 3)),
+    12,
+    3 + Math.floor((L * 3) / 4) + (L >= 1 ? 1 : 0) + Math.min(2, Math.floor(L / 8)),
   );
-  const rows = Math.min(4, 3 + Math.min(1, Math.floor(L / 8)));
+  const rows = Math.min(4, 2 + Math.min(2, Math.floor(L / 6)));
   const nodes: GraphNode[] = [];
   const byKey = new Map<string, GraphNode>();
 
@@ -327,11 +346,13 @@ function buildStealGraph(
       const x =
         padX +
         (c / Math.max(1, cols - 1)) * (w - padX * 2) +
-        (u - 0.5) * 6;
+        (u - 0.5) * (L >= 4 ? 6 : 3);
       const y =
         padY +
-        (r / Math.max(1, rows - 1)) * (h - padY * 2) +
-        (v - 0.5) * 4;
+        (rows === 1
+          ? (h - padY * 2) * 0.5
+          : (r / Math.max(1, rows - 1)) * (h - padY * 2)) +
+        (v - 0.5) * (L >= 4 ? 4 : 2);
       const phase: GraphNode["phase"] =
         u < 0.16 ? "hot" : u < 0.4 ? "warn" : "ok";
       const node: GraphNode = {
@@ -341,6 +362,7 @@ function buildStealGraph(
         delay: `${(c * 0.08 + r * 0.14 + u * 0.4).toFixed(2)}s`,
         dur: `${1.2 + v * 0.9}s`,
         phase,
+        role: "mesh",
       };
       nodes.push(node);
       byKey.set(`${c},${r}`, node);
@@ -375,7 +397,8 @@ function buildStealGraph(
         dur,
       });
       e += 1;
-      if (L >= 2 && r < rows - 1 && seededOffset(slot, c * 9 + r + 70) > 0.28) {
+      // Diagonals unlock as loot grows (nodes already present).
+      if (L >= 3 && r < rows - 1 && seededOffset(slot, c * 9 + r + 70) > 0.32) {
         const d = byKey.get(`${c + 1},${r + 1}`)!;
         const dDelay = `${(e * 0.09 + 0.15).toFixed(2)}s`;
         edges.push({
@@ -387,7 +410,7 @@ function buildStealGraph(
           delay: dDelay,
           dur: "0.95s",
         });
-        if (L >= 4) {
+        if (L >= 6) {
           packets.push({
             id: `p-d-${c}-${r}`,
             x1: a.x,
@@ -402,24 +425,27 @@ function buildStealGraph(
       }
     }
   }
-  for (let c = 0; c < cols; c += 1) {
-    for (let r = 0; r < rows - 1; r += 1) {
-      if (seededOffset(slot, c * 5 + r + 90) < 0.25 && L < 1) continue;
-      const a = byKey.get(`${c},${r}`)!;
-      const b = byKey.get(`${c},${r + 1}`)!;
-      edges.push({
-        id: `e-v-${c}-${r}`,
-        x1: a.x,
-        y1: a.y,
-        x2: b.x,
-        y2: b.y,
-        delay: `${(0.2 + c * 0.06).toFixed(2)}s`,
-        dur: "1.35s",
-      });
+  // Vertical mesh only after some activity — keep early steal as a thin pipeline.
+  if (L >= 2 && rows > 1) {
+    for (let c = 0; c < cols; c += 1) {
+      for (let r = 0; r < rows - 1; r += 1) {
+        if (L < 5 && seededOffset(slot, c * 5 + r + 90) < 0.45) continue;
+        const a = byKey.get(`${c},${r}`)!;
+        const b = byKey.get(`${c},${r + 1}`)!;
+        edges.push({
+          id: `e-v-${c}-${r}`,
+          x1: a.x,
+          y1: a.y,
+          x2: b.x,
+          y2: b.y,
+          delay: `${(0.2 + c * 0.06).toFixed(2)}s`,
+          dur: "1.35s",
+        });
+      }
     }
   }
 
-  const extra = Math.min(18, 2 + L);
+  const extra = Math.min(16, L >= 1 ? 1 + Math.floor(L * 0.7) : 0);
   for (let i = 0; i < extra; i += 1) {
     const c = i % Math.max(1, cols - 1);
     const r = Math.floor(seededOffset(slot, i + 110) * rows) % rows;
@@ -439,6 +465,10 @@ function buildStealGraph(
   return { nodes, edges, packets };
 }
 
+/**
+ * Scam reads as lure: bait on the left casts curved hooks to victims on the right;
+ * amber lure packets go out, green cash packets return. Victim count grows with loot.
+ */
 function buildScamGraph(
   slot: number,
   loot: number,
@@ -447,116 +477,156 @@ function buildScamGraph(
   const L = clampLoot(loot);
   const w = Math.max(200, size.w);
   const h = Math.max(48, size.h);
-  const cx = w * 0.5;
-  const cy = h * 0.48;
-  const spokes = 6 + Math.min(10, Math.floor(L * 0.7) + Math.floor(w / 140));
-  const rings = L >= 6 ? 2 : 1;
-  const rx0 = Math.min(w * 0.46, w * (0.3 + Math.min(0.14, L * 0.012)));
-  const ry0 = Math.min(h * 0.4, 20 + Math.min(12, L));
+  const baitX = Math.max(18, w * 0.12);
+  const baitY = h * 0.48;
+  // Sparse start: bait + 2 victims. Loot grows victim marks (nodes), then cast web.
+  const victimCount = Math.min(
+    12,
+    2 + Math.floor(L / 2) + (L >= 1 ? 1 : 0) + Math.min(2, Math.floor(L / 10)),
+  );
+  const victimLeft = w * 0.42;
+  const victimRight = w - 16;
   const nodes: GraphNode[] = [
     {
-      id: "hub",
-      x: cx,
-      y: cy,
+      id: "bait",
+      x: baitX,
+      y: baitY,
       delay: "0s",
-      dur: "1.1s",
+      dur: "1.05s",
       phase: "warn",
+      role: "bait",
     },
   ];
   const edges: GraphEdge[] = [];
   const packets: GraphPacket[] = [];
+  const victims: GraphNode[] = [];
 
-  for (let ring = 0; ring < rings; ring += 1) {
-    const rx = ring === 0 ? rx0 : rx0 * 0.55;
-    const ry = ring === 0 ? ry0 : ry0 * 0.55;
-    const count =
-      ring === 0 ? spokes : Math.max(5, Math.floor(spokes * 0.55));
-    for (let i = 0; i < count; i += 1) {
-      const ang =
-        -Math.PI / 2 +
-        (i / count) * Math.PI * 2 +
-        seededOffset(slot, ring * 40 + i) * 0.1;
-      const x = cx + Math.cos(ang) * rx;
-      const y = cy + Math.sin(ang) * ry;
-      const u = seededOffset(slot, ring * 20 + i + 8);
-      const phase: GraphNode["phase"] =
-        u < 0.2 ? "hot" : u < 0.52 ? "warn" : "ok";
-      const node: GraphNode = {
-        id: `m-${ring}-${i}`,
-        x,
-        y,
-        delay: `${(i * 0.08 + ring * 0.2).toFixed(2)}s`,
-        dur: `${1.0 + u * 0.8}s`,
-        phase,
-      };
-      nodes.push(node);
+  for (let i = 0; i < victimCount; i += 1) {
+    const u = seededOffset(slot, i * 17 + 4);
+    const v = seededOffset(slot, i * 23 + 9);
+    const colBias = victimCount <= 3 ? 0.55 : i / Math.max(1, victimCount - 1);
+    const x =
+      victimLeft +
+      colBias * (victimRight - victimLeft) * 0.72 +
+      (u - 0.5) * (8 + Math.min(10, L));
+    const ySpread = victimCount === 1 ? 0 : (i / Math.max(1, victimCount - 1)) * 2 - 1;
+    const y =
+      baitY +
+      ySpread * (h * 0.34) +
+      (v - 0.5) * 4;
+    const phase: GraphNode["phase"] =
+      u < 0.18 ? "hot" : u < 0.5 ? "warn" : "ok";
+    const node: GraphNode = {
+      id: `v-${i}`,
+      x: Math.min(victimRight, Math.max(victimLeft, x)),
+      y: Math.min(h - 8, Math.max(8, y)),
+      delay: `${(i * 0.11 + u * 0.2).toFixed(2)}s`,
+      dur: `${1.05 + v * 0.7}s`,
+      phase,
+      role: "victim",
+    };
+    nodes.push(node);
+    victims.push(node);
 
-      const delay = `${(i * 0.11 + ring * 0.15).toFixed(2)}s`;
-      edges.push({
-        id: `spoke-${ring}-${i}`,
-        x1: cx,
-        y1: cy,
-        x2: x,
-        y2: y,
-        delay,
-        dur: `${0.9 + u * 0.5}s`,
-      });
-      packets.push({
-        id: `lure-${ring}-${i}`,
-        x1: cx,
-        y1: cy,
-        x2: x,
-        y2: y,
-        delay,
-        dur: `${1.0 + u * 0.45}s`,
-      });
-      packets.push({
-        id: `cash-${ring}-${i}`,
-        x1: x,
-        y1: y,
-        x2: cx,
-        y2: cy,
-        delay: `${(i * 0.11 + 0.4 + ring * 0.15).toFixed(2)}s`,
-        dur: `${1.1 + u * 0.4}s`,
-        reverse: true,
-      });
-    }
+    const bow =
+      (i % 2 === 0 ? -1 : 1) *
+      (10 + seededOffset(slot, i + 50) * 14 + Math.min(8, L * 0.4));
+    const out = castPath(baitX, baitY, node.x, node.y, bow);
+    const back = castPath(node.x, node.y, baitX, baitY, -bow * 0.65);
+    const delay = `${(i * 0.14 + 0.05).toFixed(2)}s`;
+    const dur = `${1.15 + u * 0.45}s`;
+
+    edges.push({
+      id: `cast-${i}`,
+      x1: baitX,
+      y1: baitY,
+      x2: node.x,
+      y2: node.y,
+      delay,
+      dur,
+      path: out,
+      cast: true,
+    });
+    packets.push({
+      id: `lure-${i}`,
+      x1: baitX,
+      y1: baitY,
+      x2: node.x,
+      y2: node.y,
+      delay,
+      dur,
+      path: out,
+    });
+    packets.push({
+      id: `cash-${i}`,
+      x1: node.x,
+      y1: node.y,
+      x2: baitX,
+      y2: baitY,
+      delay: `${(i * 0.14 + 0.55).toFixed(2)}s`,
+      dur: `${1.25 + v * 0.35}s`,
+      reverse: true,
+      path: back,
+    });
   }
 
-  if (L >= 2) {
-    const marks = nodes.filter((n) => n.id.startsWith("m-0-"));
-    for (let i = 0; i < marks.length; i += 1) {
-      const a = marks[i]!;
-      const b = marks[(i + 1) % marks.length]!;
+  // Mid loot: hook lines between nearby victims (recruitment), still bait-led.
+  if (L >= 4 && victims.length >= 3) {
+    const links = Math.min(victims.length - 1, 1 + Math.floor(L / 4));
+    for (let i = 0; i < links; i += 1) {
+      const a = victims[i]!;
+      const b = victims[Math.min(victims.length - 1, i + 1 + (L >= 8 ? 1 : 0))]!;
+      if (a.id === b.id) continue;
       edges.push({
-        id: `ring-${i}`,
+        id: `hook-${i}`,
         x1: a.x,
         y1: a.y,
         x2: b.x,
         y2: b.y,
-        delay: `${(0.15 + i * 0.06).toFixed(2)}s`,
-        dur: "1.55s",
+        delay: `${(0.2 + i * 0.08).toFixed(2)}s`,
+        dur: "1.6s",
       });
     }
   }
 
-  // Cross-links for denser web at higher loot
-  if (L >= 8) {
-    const marks = nodes.filter((n) => n.id.startsWith("m-0-"));
-    const step = Math.max(2, Math.floor(marks.length / 4));
-    for (let i = 0; i < marks.length; i += step) {
-      const a = marks[i]!;
-      const b = marks[(i + step) % marks.length]!;
+  // High loot: second bait "decoy" that also casts to a subset of victims.
+  if (L >= 10) {
+    const decoy: GraphNode = {
+      id: "decoy",
+      x: baitX + Math.min(36, w * 0.08),
+      y: Math.min(h - 10, baitY + h * 0.22),
+      delay: "0.2s",
+      dur: "1.2s",
+      phase: "hot",
+      role: "bait",
+    };
+    nodes.push(decoy);
+    const subset = victims.filter((_, i) => i % 2 === 1).slice(0, 3 + Math.floor((L - 10) / 5));
+    subset.forEach((vNode, i) => {
+      const bow = 8 + i * 3;
+      const out = castPath(decoy.x, decoy.y, vNode.x, vNode.y, bow);
       edges.push({
-        id: `web-${i}`,
-        x1: a.x,
-        y1: a.y,
-        x2: b.x,
-        y2: b.y,
-        delay: `${(0.3 + i * 0.05).toFixed(2)}s`,
-        dur: "1.7s",
+        id: `decoy-cast-${i}`,
+        x1: decoy.x,
+        y1: decoy.y,
+        x2: vNode.x,
+        y2: vNode.y,
+        delay: `${(0.3 + i * 0.12).toFixed(2)}s`,
+        dur: "1.3s",
+        path: out,
+        cast: true,
       });
-    }
+      packets.push({
+        id: `decoy-lure-${i}`,
+        x1: decoy.x,
+        y1: decoy.y,
+        x2: vNode.x,
+        y2: vNode.y,
+        delay: `${(0.3 + i * 0.12).toFixed(2)}s`,
+        dur: "1.2s",
+        path: out,
+      });
+    });
   }
 
   return { nodes, edges, packets };
@@ -601,7 +671,7 @@ function buildIdleGraph(
 
 /**
  * One independent working lane per agent.
- * Steal = teal L→R mesh exfil; scam = amber hub/spoke lure; density = run loot.
+ * Steal = teal L→R mesh exfil; scam = bait→victim lure casts; density = run loot.
  */
 /** Exported for DEV smoke (`?smoke=ai-agents-viz`). */
 export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
@@ -643,12 +713,13 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
       ? `A${agent.slotIndex} · STANDBY`
       : mode === "steal"
         ? `A${agent.slotIndex} · EXFIL · loot ${loot}`
-        : `A${agent.slotIndex} · LURE · loot ${loot}`;
+        : `A${agent.slotIndex} · BAIT · loot ${loot}`;
 
-  const nodeR = mode === "scam" ? 4 : 0;
-  const hubR = 6;
+  const victimR = 3.4;
+  const baitR = 7;
   const packetR = mode === "scam" ? 2.6 : 2.2;
   const square = 6;
+  const baitNode = graph.nodes.find((n) => n.role === "bait");
 
   return (
     <div
@@ -664,6 +735,7 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
       data-agent={agent.slotIndex}
       data-mode={mode}
       data-loot={loot}
+      data-nodes={graph.nodes.length}
     >
       <div className={styles.laneGrid} />
       <svg
@@ -673,20 +745,34 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
         height={Math.max(48, size.h - 22)}
         preserveAspectRatio="xMidYMid meet"
       >
-        {graph.edges.map((edge) => (
-          <line
-            key={edge.id}
-            className={styles.laneEdge}
-            x1={edge.x1}
-            y1={edge.y1}
-            x2={edge.x2}
-            y2={edge.y2}
-            style={{
-              animationDelay: edge.delay,
-              animationDuration: edge.dur,
-            }}
-          />
-        ))}
+        {graph.edges.map((edge) =>
+          edge.path ? (
+            <path
+              key={edge.id}
+              className={`${styles.laneEdge} ${
+                edge.cast ? styles.laneEdgeCast : ""
+              }`}
+              d={edge.path}
+              style={{
+                animationDelay: edge.delay,
+                animationDuration: edge.dur,
+              }}
+            />
+          ) : (
+            <line
+              key={edge.id}
+              className={styles.laneEdge}
+              x1={edge.x1}
+              y1={edge.y1}
+              x2={edge.x2}
+              y2={edge.y2}
+              style={{
+                animationDelay: edge.delay,
+                animationDuration: edge.dur,
+              }}
+            />
+          ),
+        )}
         {graph.packets.map((pkt) => (
           <circle
             key={pkt.id}
@@ -699,7 +785,10 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
               dur={pkt.dur}
               begin={pkt.delay}
               repeatCount="indefinite"
-              path={`M${pkt.x1.toFixed(1)},${pkt.y1.toFixed(1)} L${pkt.x2.toFixed(1)},${pkt.y2.toFixed(1)}`}
+              path={
+                pkt.path ??
+                `M${pkt.x1.toFixed(1)},${pkt.y1.toFixed(1)} L${pkt.x2.toFixed(1)},${pkt.y2.toFixed(1)}`
+              }
             />
             <animate
               attributeName="opacity"
@@ -721,10 +810,12 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
                   : node.phase === "warn"
                     ? styles.laneNodeWarn
                     : styles.laneNodeOk
-              } ${node.id === "hub" ? styles.laneNodeHub : ""}`}
+              } ${node.role === "bait" ? styles.laneNodeHub : ""} ${
+                node.role === "victim" ? styles.laneNodeVictim : ""
+              }`}
               cx={node.x}
               cy={node.y}
-              r={node.id === "hub" ? hubR : nodeR}
+              r={node.role === "bait" ? baitR : victimR}
               style={{
                 animationDelay: node.delay,
                 animationDuration: node.dur,
@@ -753,7 +844,15 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
         )}
       </svg>
       {mode === "steal" ? <div className={styles.laneScan} /> : null}
-      {mode === "scam" ? <div className={styles.laneRingPulse} /> : null}
+      {mode === "scam" && baitNode ? (
+        <div
+          className={styles.laneRingPulse}
+          style={{
+            left: `${(baitNode.x / Math.max(1, size.w)) * 100}%`,
+            top: `${((baitNode.y + 4) / Math.max(48, size.h - 22)) * 100}%`,
+          }}
+        />
+      ) : null}
       <p className={styles.laneLabel}>{label}</p>
     </div>
   );

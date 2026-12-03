@@ -152,17 +152,31 @@
   background:
     repeating-linear-gradient(
       90deg,
-      rgb(46 196 182 / 4%) 0 1px,
-      transparent 1px 28px
+      rgb(46 196 182 / 2.5%) 0 1px,
+      transparent 1px 36px
     ),
     linear-gradient(180deg, #061816 0%, #040e0c 100%);
+}
+
+/* Keep early steal quieter so sparse node/edge count reads clearly. */
+.laneSteal[data-loot="0"] .laneGrid,
+.laneSteal[data-loot="1"] .laneGrid,
+.laneSteal[data-loot="2"] .laneGrid {
+  opacity: 0.28;
+}
+
+.laneScam[data-loot="0"] .laneGrid,
+.laneScam[data-loot="1"] .laneGrid,
+.laneScam[data-loot="2"] .laneGrid {
+  opacity: 0.22;
 }
 
 .laneScam {
   border-color: #6a4e16;
   background:
-    radial-gradient(circle at 50% 50%, rgb(240 162 2 / 8%), transparent 55%),
-    linear-gradient(180deg, #1a1408 0%, #0e0b05 100%);
+    radial-gradient(circle at 12% 48%, rgb(240 162 2 / 16%), transparent 38%),
+    radial-gradient(ellipse at 78% 50%, rgb(93 222 138 / 5%), transparent 42%),
+    linear-gradient(90deg, #1a1408 0%, #120e06 55%, #0e0b05 100%);
 }
 
 .laneGrid {
@@ -181,9 +195,11 @@
 
 .laneScam .laneGrid {
   background-image:
-    radial-gradient(circle, rgb(240 162 2 / 14%) 1px, transparent 1.2px);
-  background-size: 12px 12px;
-  background-position: center;
+    radial-gradient(circle, rgb(240 162 2 / 12%) 1px, transparent 1.2px);
+  background-size: 14px 14px;
+  background-position: 12% 48%;
+  opacity: 0.4;
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 85%), transparent 70%);
 }
 
 .laneIdle .laneGrid {
@@ -223,6 +239,13 @@
   stroke: #c4891a;
   stroke-dasharray: 2 5;
   stroke-linecap: round;
+}
+
+.laneScam .laneEdgeCast {
+  stroke: #f0a202;
+  stroke-width: 1.35;
+  stroke-dasharray: 5 7;
+  opacity: 0.7;
 }
 
 .laneIdle .laneEdge {
@@ -275,6 +298,11 @@
 .laneNodeHub {
   stroke-width: 1.5;
   stroke: #241808;
+}
+
+.laneNodeVictim {
+  stroke-width: 1;
+  stroke: #1a1206;
 }
 
 .laneNodeOk {
@@ -491,25 +519,29 @@
 
 .laneRingPulse {
   position: absolute;
-  left: 50%;
-  top: 42%;
+  left: 12%;
+  top: 48%;
   width: 18px;
   height: 18px;
   margin: -9px 0 0 -9px;
-  border: 1px solid rgb(240 162 2 / 45%);
+  border: 1px solid rgb(240 162 2 / 55%);
   border-radius: 50%;
   pointer-events: none;
   z-index: 0;
   animation: laneRingExpand 1.8s ease-out infinite;
+  box-shadow: 0 0 0 1px rgb(232 93 76 / 12%);
 }
 
 @keyframes laneRingExpand {
   0% {
-    transform: scale(0.6);
-    opacity: 0.7;
+    transform: scale(0.55);
+    opacity: 0.75;
+  }
+  70% {
+    opacity: 0.25;
   }
   100% {
-    transform: scale(4.2);
+    transform: scale(5.5) scaleX(1.6);
     opacity: 0;
   }
 }
