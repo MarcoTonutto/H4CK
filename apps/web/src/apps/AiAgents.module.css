@@ -130,10 +130,10 @@
   font-size: 0.85rem;
 }
 
-/* —— Per-agent working lane (top of each agent card) —— */
+/* —— Per-agent working lane (node/link graph) —— */
 .lane {
   position: relative;
-  height: 88px;
+  height: 96px;
   border: 1px solid var(--aa-line);
   overflow: hidden;
   isolation: isolate;
@@ -144,168 +144,323 @@
 }
 
 .laneIdle {
-  background:
-    linear-gradient(180deg, rgb(16 34 48 / 55%), rgb(7 16 24 / 85%));
+  background: linear-gradient(180deg, rgb(12 22 32 / 90%), rgb(6 12 18 / 96%));
 }
 
 .laneSteal {
-  border-color: #1f6a5c;
+  border-color: #1a5c52;
   background:
-    radial-gradient(ellipse 80% 60% at 20% 0%, rgb(46 196 182 / 18%), transparent 55%),
-    linear-gradient(180deg, #0a2420 0%, #071412 100%);
+    repeating-linear-gradient(
+      90deg,
+      rgb(46 196 182 / 4%) 0 1px,
+      transparent 1px 28px
+    ),
+    linear-gradient(180deg, #061816 0%, #040e0c 100%);
 }
 
 .laneScam {
-  border-color: #7a5a1c;
+  border-color: #6a4e16;
   background:
-    radial-gradient(ellipse 70% 55% at 85% 10%, rgb(240 162 2 / 20%), transparent 50%),
-    linear-gradient(180deg, #241a0a 0%, #140f07 100%);
+    radial-gradient(circle at 50% 50%, rgb(240 162 2 / 8%), transparent 55%),
+    linear-gradient(180deg, #1a1408 0%, #0e0b05 100%);
 }
 
 .laneGrid {
   position: absolute;
   inset: 0;
-  opacity: 0.45;
+  opacity: 0.55;
   pointer-events: none;
 }
 
 .laneSteal .laneGrid {
   background-image:
-    linear-gradient(rgb(46 196 182 / 8%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(46 196 182 / 8%) 1px, transparent 1px);
-  background-size: 12px 12px;
+    linear-gradient(rgb(46 196 182 / 10%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(46 196 182 / 10%) 1px, transparent 1px);
+  background-size: 10px 10px;
 }
 
 .laneScam .laneGrid {
   background-image:
-    linear-gradient(rgb(240 162 2 / 9%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(240 162 2 / 9%) 1px, transparent 1px);
-  background-size: 14px 10px;
+    radial-gradient(circle, rgb(240 162 2 / 14%) 1px, transparent 1.2px);
+  background-size: 12px 12px;
+  background-position: center;
 }
 
 .laneIdle .laneGrid {
   background-image:
-    linear-gradient(rgb(127 160 180 / 6%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(127 160 180 / 6%) 1px, transparent 1px);
-  background-size: 18px 18px;
+    linear-gradient(rgb(100 130 150 / 7%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(100 130 150 / 7%) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
-.laneBit {
+.laneSvg {
   position: absolute;
-  border-radius: 1px;
-  animation: lanePulse ease-in-out infinite;
-  will-change: transform, opacity;
+  left: 0;
+  right: 0;
+  top: 4px;
+  width: 100%;
+  height: calc(100% - 22px);
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+  display: block;
 }
 
-.laneSteal .laneBit {
-  background: #2ec4b6;
-  box-shadow: 0 0 10px rgb(46 196 182 / 40%);
-  border-radius: 1px;
+.laneEdge {
+  fill: none;
+  stroke-width: 1;
+  stroke-linecap: square;
+  opacity: 0.55;
+  animation: laneEdgePulse linear infinite;
 }
 
-.laneSteal .laneBitAlt {
-  background: #7dffef;
-  box-shadow: 0 0 12px rgb(125 255 239 / 35%);
-  animation-name: laneFall;
+.laneSteal .laneEdge {
+  stroke: #2a9e90;
+  stroke-dasharray: 4 6;
 }
 
-.laneScam .laneBit {
-  background: #f0a202;
-  box-shadow: 0 0 10px rgb(240 162 2 / 40%);
-  border-radius: 50%;
+.laneScam .laneEdge {
+  stroke: #c4891a;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
 }
 
-.laneScam .laneBitAlt {
-  background: #ffe08a;
-  box-shadow: 0 0 12px rgb(255 224 138 / 35%);
-  border-radius: 2px;
-  animation-name: laneCash;
-}
-
-.laneIdle .laneBit {
-  background: var(--aa-dim);
-  opacity: 0.5;
-  box-shadow: none;
+.laneIdle .laneEdge {
+  stroke: #4a6478;
+  stroke-dasharray: 3 8;
   animation: none;
+  opacity: 0.35;
 }
 
-@keyframes lanePulse {
+@keyframes laneEdgePulse {
+  from {
+    stroke-dashoffset: 24;
+    opacity: 0.35;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0.75;
+  }
+}
+
+.lanePacket {
+  fill: #7dffef;
+}
+
+.laneSteal .lanePacket {
+  fill: #7dffef;
+}
+
+.laneScam .lanePacket {
+  fill: #ffd56a;
+}
+
+.laneScam .lanePacketReturn {
+  fill: #5dde8a;
+}
+
+.laneNode {
+  stroke-width: 1;
+  animation: laneNodeStatus ease-in-out infinite;
+}
+
+.laneNodeSquare {
+  stroke: #0a1f1c;
+}
+
+.laneNodeRound {
+  stroke: #1a1206;
+}
+
+.laneNodeHub {
+  stroke-width: 1.5;
+  stroke: #241808;
+}
+
+.laneNodeOk {
+  fill: #2ec4b6;
+}
+
+.laneSteal .laneNodeOk {
+  fill: #2ec4b6;
+}
+
+.laneSteal .laneNodeWarn {
+  fill: #3d8bfd;
+}
+
+.laneSteal .laneNodeHot {
+  fill: #e85d4c;
+}
+
+.laneScam .laneNodeOk {
+  fill: #5dde8a;
+}
+
+.laneScam .laneNodeWarn {
+  fill: #f0a202;
+}
+
+.laneScam .laneNodeHot {
+  fill: #e85d4c;
+}
+
+.laneIdle .laneNode {
+  fill: #5a7388;
+  animation: none;
+  opacity: 0.55;
+}
+
+@keyframes laneNodeStatus {
   0%,
   100% {
-    transform: scale(0.65);
-    opacity: 0.3;
+    opacity: 0.55;
   }
-  50% {
-    transform: scale(1.2);
+  35% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 0.85;
+    fill: #e85d4c;
+  }
+  75% {
     opacity: 1;
   }
 }
 
-@keyframes laneFall {
-  0% {
-    transform: translateY(-8px) scale(0.7);
-    opacity: 0.2;
-  }
-  50% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(14px) scale(1.05);
-    opacity: 0.35;
-  }
+.laneSteal .laneNodeOk {
+  animation-name: laneNodeStealOk;
 }
 
-@keyframes laneCash {
+.laneSteal .laneNodeWarn {
+  animation-name: laneNodeStealWarn;
+}
+
+.laneSteal .laneNodeHot {
+  animation-name: laneNodeStealHot;
+}
+
+@keyframes laneNodeStealOk {
   0%,
   100% {
-    transform: translateY(0) scale(0.8);
-    opacity: 0.35;
+    fill: #1a8f82;
+    opacity: 0.7;
   }
   40% {
-    transform: translateY(-6px) scale(1.15);
+    fill: #2ec4b6;
+    opacity: 1;
+  }
+  60% {
+    fill: #3d8bfd;
+    opacity: 0.95;
+  }
+}
+
+@keyframes laneNodeStealWarn {
+  0%,
+  100% {
+    fill: #2a6aa8;
+    opacity: 0.65;
+  }
+  30% {
+    fill: #e85d4c;
+    opacity: 1;
+  }
+  65% {
+    fill: #3d8bfd;
+    opacity: 1;
+  }
+}
+
+@keyframes laneNodeStealHot {
+  0%,
+  100% {
+    fill: #e85d4c;
+    opacity: 0.85;
+  }
+  45% {
+    fill: #2ec4b6;
     opacity: 1;
   }
   70% {
-    transform: translateY(4px) scale(0.95);
+    fill: #7dffef;
+    opacity: 1;
+  }
+}
+
+.laneScam .laneNodeOk {
+  animation-name: laneNodeScamOk;
+}
+
+.laneScam .laneNodeWarn {
+  animation-name: laneNodeScamWarn;
+}
+
+.laneScam .laneNodeHot {
+  animation-name: laneNodeScamHot;
+}
+
+.laneScam .laneNodeHub {
+  animation-name: laneNodeScamHub;
+}
+
+@keyframes laneNodeScamOk {
+  0%,
+  100% {
+    fill: #3a9a58;
     opacity: 0.7;
   }
-}
-
-.laneStream {
-  position: absolute;
-  left: 0;
-  height: 1px;
-  opacity: 0.75;
-  animation: laneBeam 2.2s linear infinite;
-}
-
-.laneSteal .laneStream {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(46 196 182 / 75%),
-    transparent
-  );
-}
-
-.laneScam .laneStream {
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(240 162 2 / 80%),
-    rgb(232 93 76 / 45%),
-    transparent
-  );
-  animation-duration: 1.7s;
-}
-
-@keyframes laneBeam {
-  from {
-    transform: translateX(-45%);
+  50% {
+    fill: #5dde8a;
+    opacity: 1;
   }
-  to {
-    transform: translateX(125%);
+}
+
+@keyframes laneNodeScamWarn {
+  0%,
+  100% {
+    fill: #c4891a;
+    opacity: 0.75;
+  }
+  35% {
+    fill: #e85d4c;
+    opacity: 1;
+  }
+  70% {
+    fill: #f0a202;
+    opacity: 1;
+  }
+}
+
+@keyframes laneNodeScamHot {
+  0%,
+  100% {
+    fill: #e85d4c;
+    opacity: 0.9;
+  }
+  40% {
+    fill: #f0a202;
+    opacity: 1;
+  }
+  75% {
+    fill: #5dde8a;
+    opacity: 1;
+  }
+}
+
+@keyframes laneNodeScamHub {
+  0%,
+  100% {
+    fill: #f0a202;
+    opacity: 0.85;
+  }
+  33% {
+    fill: #e85d4c;
+    opacity: 1;
+  }
+  66% {
+    fill: #ffe08a;
+    opacity: 1;
   }
 }
 
@@ -313,47 +468,49 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 0;
   background: linear-gradient(
-    180deg,
+    90deg,
     transparent 0%,
-    rgb(46 196 182 / 12%) 48%,
-    transparent 52%,
-    transparent 100%
+    rgb(46 196 182 / 10%) 46%,
+    rgb(61 139 253 / 8%) 50%,
+    transparent 54%
   );
-  background-size: 100% 220%;
-  animation: laneScanSweep 3s ease-in-out infinite;
+  background-size: 220% 100%;
+  animation: laneScanSweep 2.4s linear infinite;
 }
 
 @keyframes laneScanSweep {
   from {
-    background-position: 0 -40%;
+    background-position: 100% 0;
   }
   to {
-    background-position: 0 140%;
+    background-position: -100% 0;
   }
 }
 
-.laneWave {
+.laneRingPulse {
   position: absolute;
-  left: -10%;
-  right: -10%;
-  bottom: 22%;
-  height: 28px;
+  left: 50%;
+  top: 42%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 1px solid rgb(240 162 2 / 45%);
+  border-radius: 50%;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 40% 100% at 20% 50%, rgb(240 162 2 / 22%), transparent 70%),
-    radial-gradient(ellipse 35% 100% at 55% 50%, rgb(232 93 76 / 16%), transparent 70%),
-    radial-gradient(ellipse 40% 100% at 85% 50%, rgb(255 224 138 / 18%), transparent 70%);
-  animation: laneWaveDrift 2.8s ease-in-out infinite alternate;
-  opacity: 0.85;
+  z-index: 0;
+  animation: laneRingExpand 1.8s ease-out infinite;
 }
 
-@keyframes laneWaveDrift {
-  from {
-    transform: translateX(-4%) scaleY(0.85);
+@keyframes laneRingExpand {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.7;
   }
-  to {
-    transform: translateX(4%) scaleY(1.1);
+  100% {
+    transform: scale(4.2);
+    opacity: 0;
   }
 }
 
@@ -366,7 +523,7 @@
   font-size: 0.62rem;
   letter-spacing: 0.04em;
   color: var(--aa-muted);
-  z-index: 1;
+  z-index: 2;
 }
 
 .laneSteal .laneLabel {
@@ -700,10 +857,19 @@
   .shell {
     animation: none;
   }
-  .laneBit,
-  .laneStream,
+  .laneEdge,
+  .laneNode,
   .laneScan,
-  .laneWave {
-    animation: none;
+  .laneRingPulse {
+    animation: none !important;
+  }
+
+  .lanePacket animateMotion,
+  .lanePacket animate {
+    display: none;
+  }
+
+  .lanePacket {
+    opacity: 0.85;
   }
 }

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   aiAgentRunCost,
   type AiAgentAction,
@@ -247,65 +253,390 @@ function agentVizMode(agent: AiAgentView): AgentVizMode {
   return agent.action;
 }
 
-/** Particle count grows with loot events on this agent's current run. */
-function densityForLoot(mode: AgentVizMode, lootEvents: number): number {
-  const loot = Math.max(0, Math.min(40, lootEvents));
-  if (mode === "idle") return 2;
-  return Math.min(28, 4 + loot * 3);
-}
-
 function seededOffset(seed: number, salt: number): number {
   const x = Math.sin(seed * 12.9898 + salt * 78.233) * 43758.5453;
   return x - Math.floor(x);
 }
 
+type GraphNode = {
+  id: string;
+  x: number;
+  y: number;
+  delay: string;
+  dur: string;
+  phase: "ok" | "warn" | "hot";
+};
+
+type GraphEdge = {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  delay: string;
+  dur: string;
+  reverse?: boolean;
+};
+
+type GraphPacket = {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  delay: string;
+  dur: string;
+  reverse?: boolean;
+};
+
+/** Caps loot so density keeps climbing early, then plateaus. */
+function clampLoot(lootEvents: number): number {
+  return Math.max(0, Math.min(40, lootEvents));
+}
+
+type LaneSize = { w: number; h: number };
+
+/**
+ * Steal = left→right mesh pipeline (square nodes, hop packets).
+ * Scam = wide elliptical hub/spoke lure (round nodes, out lure + inbound cash).
+ * Idle = sparse dormant chain. Density scales with run loot events.
+ * Coordinates are in CSS pixels of the measured lane SVG box (1:1, no stretch).
+ */
+function buildStealGraph(
+  slot: number,
+  loot: number,
+  size: LaneSize,
+): { nodes: GraphNode[]; edges: GraphEdge[]; packets: GraphPacket[] } {
+  const L = clampLoot(loot);
+  const w = Math.max(200, size.w);
+  const h = Math.max(48, size.h);
+  const padX = 12;
+  const padY = 10;
+  const cols = Math.min(
+    14,
+    6 + Math.floor(w / 90) + Math.min(4, Math.floor(L / 3)),
+  );
+  const rows = Math.min(4, 3 + Math.min(1, Math.floor(L / 8)));
+  const nodes: GraphNode[] = [];
+  const byKey = new Map<string, GraphNode>();
+
+  for (let c = 0; c < cols; c += 1) {
+    for (let r = 0; r < rows; r += 1) {
+      const u = seededOffset(slot, c * 11 + r + 3);
+      const v = seededOffset(slot, c * 7 + r * 13 + 5);
+      const x =
+        padX +
+        (c / Math.max(1, cols - 1)) * (w - padX * 2) +
+        (u - 0.5) * 6;
+      const y =
+        padY +
+        (r / Math.max(1, rows - 1)) * (h - padY * 2) +
+        (v - 0.5) * 4;
+      const phase: GraphNode["phase"] =
+        u < 0.16 ? "hot" : u < 0.4 ? "warn" : "ok";
+      const node: GraphNode = {
+        id: `n-${c}-${r}`,
+        x,
+        y,
+        delay: `${(c * 0.08 + r * 0.14 + u * 0.4).toFixed(2)}s`,
+        dur: `${1.2 + v * 0.9}s`,
+        phase,
+      };
+      nodes.push(node);
+      byKey.set(`${c},${r}`, node);
+    }
+  }
+
+  const edges: GraphEdge[] = [];
+  const packets: GraphPacket[] = [];
+  let e = 0;
+  for (let c = 0; c < cols - 1; c += 1) {
+    for (let r = 0; r < rows; r += 1) {
+      const a = byKey.get(`${c},${r}`)!;
+      const b = byKey.get(`${c + 1},${r}`)!;
+      const delay = `${(e * 0.09 + seededOffset(slot, e + 20) * 0.35).toFixed(2)}s`;
+      const dur = `${0.7 + seededOffset(slot, e + 40) * 0.55}s`;
+      edges.push({
+        id: `e-h-${c}-${r}`,
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+        delay,
+        dur,
+      });
+      packets.push({
+        id: `p-h-${c}-${r}`,
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+        delay,
+        dur,
+      });
+      e += 1;
+      if (L >= 2 && r < rows - 1 && seededOffset(slot, c * 9 + r + 70) > 0.28) {
+        const d = byKey.get(`${c + 1},${r + 1}`)!;
+        const dDelay = `${(e * 0.09 + 0.15).toFixed(2)}s`;
+        edges.push({
+          id: `e-d-${c}-${r}`,
+          x1: a.x,
+          y1: a.y,
+          x2: d.x,
+          y2: d.y,
+          delay: dDelay,
+          dur: "0.95s",
+        });
+        if (L >= 4) {
+          packets.push({
+            id: `p-d-${c}-${r}`,
+            x1: a.x,
+            y1: a.y,
+            x2: d.x,
+            y2: d.y,
+            delay: dDelay,
+            dur: "0.9s",
+          });
+        }
+        e += 1;
+      }
+    }
+  }
+  for (let c = 0; c < cols; c += 1) {
+    for (let r = 0; r < rows - 1; r += 1) {
+      if (seededOffset(slot, c * 5 + r + 90) < 0.25 && L < 1) continue;
+      const a = byKey.get(`${c},${r}`)!;
+      const b = byKey.get(`${c},${r + 1}`)!;
+      edges.push({
+        id: `e-v-${c}-${r}`,
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+        delay: `${(0.2 + c * 0.06).toFixed(2)}s`,
+        dur: "1.35s",
+      });
+    }
+  }
+
+  const extra = Math.min(18, 2 + L);
+  for (let i = 0; i < extra; i += 1) {
+    const c = i % Math.max(1, cols - 1);
+    const r = Math.floor(seededOffset(slot, i + 110) * rows) % rows;
+    const a = byKey.get(`${c},${r}`)!;
+    const b = byKey.get(`${c + 1},${r}`)!;
+    packets.push({
+      id: `p-x-${i}`,
+      x1: a.x,
+      y1: a.y,
+      x2: b.x,
+      y2: b.y,
+      delay: `${(i * 0.12 + 0.05).toFixed(2)}s`,
+      dur: `${0.55 + seededOffset(slot, i + 130) * 0.5}s`,
+    });
+  }
+
+  return { nodes, edges, packets };
+}
+
+function buildScamGraph(
+  slot: number,
+  loot: number,
+  size: LaneSize,
+): { nodes: GraphNode[]; edges: GraphEdge[]; packets: GraphPacket[] } {
+  const L = clampLoot(loot);
+  const w = Math.max(200, size.w);
+  const h = Math.max(48, size.h);
+  const cx = w * 0.5;
+  const cy = h * 0.48;
+  const spokes = 6 + Math.min(10, Math.floor(L * 0.7) + Math.floor(w / 140));
+  const rings = L >= 6 ? 2 : 1;
+  const rx0 = Math.min(w * 0.46, w * (0.3 + Math.min(0.14, L * 0.012)));
+  const ry0 = Math.min(h * 0.4, 20 + Math.min(12, L));
+  const nodes: GraphNode[] = [
+    {
+      id: "hub",
+      x: cx,
+      y: cy,
+      delay: "0s",
+      dur: "1.1s",
+      phase: "warn",
+    },
+  ];
+  const edges: GraphEdge[] = [];
+  const packets: GraphPacket[] = [];
+
+  for (let ring = 0; ring < rings; ring += 1) {
+    const rx = ring === 0 ? rx0 : rx0 * 0.55;
+    const ry = ring === 0 ? ry0 : ry0 * 0.55;
+    const count =
+      ring === 0 ? spokes : Math.max(5, Math.floor(spokes * 0.55));
+    for (let i = 0; i < count; i += 1) {
+      const ang =
+        -Math.PI / 2 +
+        (i / count) * Math.PI * 2 +
+        seededOffset(slot, ring * 40 + i) * 0.1;
+      const x = cx + Math.cos(ang) * rx;
+      const y = cy + Math.sin(ang) * ry;
+      const u = seededOffset(slot, ring * 20 + i + 8);
+      const phase: GraphNode["phase"] =
+        u < 0.2 ? "hot" : u < 0.52 ? "warn" : "ok";
+      const node: GraphNode = {
+        id: `m-${ring}-${i}`,
+        x,
+        y,
+        delay: `${(i * 0.08 + ring * 0.2).toFixed(2)}s`,
+        dur: `${1.0 + u * 0.8}s`,
+        phase,
+      };
+      nodes.push(node);
+
+      const delay = `${(i * 0.11 + ring * 0.15).toFixed(2)}s`;
+      edges.push({
+        id: `spoke-${ring}-${i}`,
+        x1: cx,
+        y1: cy,
+        x2: x,
+        y2: y,
+        delay,
+        dur: `${0.9 + u * 0.5}s`,
+      });
+      packets.push({
+        id: `lure-${ring}-${i}`,
+        x1: cx,
+        y1: cy,
+        x2: x,
+        y2: y,
+        delay,
+        dur: `${1.0 + u * 0.45}s`,
+      });
+      packets.push({
+        id: `cash-${ring}-${i}`,
+        x1: x,
+        y1: y,
+        x2: cx,
+        y2: cy,
+        delay: `${(i * 0.11 + 0.4 + ring * 0.15).toFixed(2)}s`,
+        dur: `${1.1 + u * 0.4}s`,
+        reverse: true,
+      });
+    }
+  }
+
+  if (L >= 2) {
+    const marks = nodes.filter((n) => n.id.startsWith("m-0-"));
+    for (let i = 0; i < marks.length; i += 1) {
+      const a = marks[i]!;
+      const b = marks[(i + 1) % marks.length]!;
+      edges.push({
+        id: `ring-${i}`,
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+        delay: `${(0.15 + i * 0.06).toFixed(2)}s`,
+        dur: "1.55s",
+      });
+    }
+  }
+
+  // Cross-links for denser web at higher loot
+  if (L >= 8) {
+    const marks = nodes.filter((n) => n.id.startsWith("m-0-"));
+    const step = Math.max(2, Math.floor(marks.length / 4));
+    for (let i = 0; i < marks.length; i += step) {
+      const a = marks[i]!;
+      const b = marks[(i + step) % marks.length]!;
+      edges.push({
+        id: `web-${i}`,
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+        delay: `${(0.3 + i * 0.05).toFixed(2)}s`,
+        dur: "1.7s",
+      });
+    }
+  }
+
+  return { nodes, edges, packets };
+}
+
+function buildIdleGraph(
+  slot: number,
+  size: LaneSize,
+): { nodes: GraphNode[]; edges: GraphEdge[]; packets: GraphPacket[] } {
+  const w = Math.max(200, size.w);
+  const h = Math.max(48, size.h);
+  const count = 4;
+  const nodes: GraphNode[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const u = seededOffset(slot, i + 2);
+    const v = seededOffset(slot, i + 19);
+    nodes.push({
+      id: `idle-${i}`,
+      x: 24 + (i / Math.max(1, count - 1)) * (w - 48) + (u - 0.5) * 8,
+      y: h * 0.45 + (v - 0.5) * 10,
+      delay: `${(i * 0.35).toFixed(2)}s`,
+      dur: "2.4s",
+      phase: "ok",
+    });
+  }
+  const edges: GraphEdge[] = [];
+  for (let i = 0; i < nodes.length - 1; i += 1) {
+    const a = nodes[i]!;
+    const b = nodes[i + 1]!;
+    edges.push({
+      id: `idle-e-${i}`,
+      x1: a.x,
+      y1: a.y,
+      x2: b.x,
+      y2: b.y,
+      delay: `${(i * 0.4).toFixed(2)}s`,
+      dur: "2.8s",
+    });
+  }
+  return { nodes, edges, packets: [] };
+}
+
 /**
  * One independent working lane per agent.
- * Steal = teal packet/exfil rain; scam = amber cash ticks; density = run loot.
+ * Steal = teal L→R mesh exfil; scam = amber hub/spoke lure; density = run loot.
  */
 /** Exported for DEV smoke (`?smoke=ai-agents-viz`). */
 export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
   const mode = agentVizMode(agent);
   const loot = agent.runLootEvents;
-  const density = densityForLoot(mode, loot);
+  const laneRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState<LaneSize>({ w: 640, h: 72 });
 
-  const bits = useMemo(() => {
-    const items: {
-      left: string;
-      top: string;
-      delay: string;
-      dur: string;
-      size: string;
-      kind: "a" | "b";
-    }[] = [];
-    for (let i = 0; i < density; i += 1) {
-      const u = seededOffset(agent.slotIndex, i + 1);
-      const v = seededOffset(agent.slotIndex, i + 17);
-      const w = seededOffset(agent.slotIndex, i + 41);
-      items.push({
-        left: `${6 + u * 88}%`,
-        top: `${10 + v * 70}%`,
-        delay: `${w * 1.8}s`,
-        dur: `${1.1 + u * 1.4}s`,
-        size: `${5 + Math.floor(v * 7)}px`,
-        kind: i % 3 === 0 ? "b" : "a",
-      });
-    }
-    return items;
-  }, [agent.slotIndex, density]);
-
-  const streams = useMemo(() => {
-    if (mode === "idle") return [];
-    const n = Math.min(8, 1 + Math.floor(loot / 2) + (mode === "scam" ? 1 : 0));
-    return Array.from({ length: n }, (_, i) => {
-      const u = seededOffset(agent.slotIndex, i + 90);
-      return {
-        top: `${14 + ((i * 11 + u * 7) % 70)}%`,
-        delay: `${i * 0.28 + u * 0.4}s`,
-        width: `${36 + (i % 4) * 14}%`,
-      };
+  useEffect(() => {
+    const el = laneRef.current;
+    if (!el) return;
+    const apply = (w: number, h: number) => {
+      const nextW = Math.max(160, Math.round(w));
+      const nextH = Math.max(48, Math.round(h));
+      setSize((prev) =>
+        prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH },
+      );
+    };
+    apply(el.clientWidth, el.clientHeight);
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      apply(entry.contentRect.width, entry.contentRect.height);
     });
-  }, [agent.slotIndex, loot, mode]);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const graph = useMemo(() => {
+    // Reserve bottom strip for the label inside the measured box
+    const graphSize = { w: size.w, h: Math.max(48, size.h - 22) };
+    if (mode === "steal") return buildStealGraph(agent.slotIndex, loot, graphSize);
+    if (mode === "scam") return buildScamGraph(agent.slotIndex, loot, graphSize);
+    return buildIdleGraph(agent.slotIndex, graphSize);
+  }, [agent.slotIndex, loot, mode, size.h, size.w]);
 
   const label =
     mode === "idle"
@@ -314,8 +645,14 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
         ? `A${agent.slotIndex} · EXFIL · loot ${loot}`
         : `A${agent.slotIndex} · LURE · loot ${loot}`;
 
+  const nodeR = mode === "scam" ? 4 : 0;
+  const hubR = 6;
+  const packetR = mode === "scam" ? 2.6 : 2.2;
+  const square = 6;
+
   return (
     <div
+      ref={laneRef}
       className={`${styles.lane} ${
         mode === "steal"
           ? styles.laneSteal
@@ -329,35 +666,94 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
       data-loot={loot}
     >
       <div className={styles.laneGrid} />
-      {streams.map((s, i) => (
-        <div
-          key={`stream-${agent.id}-${i}`}
-          className={styles.laneStream}
-          style={{
-            top: s.top,
-            width: s.width,
-            animationDelay: s.delay,
-          }}
-        />
-      ))}
-      {bits.map((bit, i) => (
-        <div
-          key={`bit-${agent.id}-${i}`}
-          className={`${styles.laneBit} ${
-            bit.kind === "b" ? styles.laneBitAlt : ""
-          }`}
-          style={{
-            left: bit.left,
-            top: bit.top,
-            width: bit.size,
-            height: bit.size,
-            animationDelay: bit.delay,
-            animationDuration: bit.dur,
-          }}
-        />
-      ))}
-      {mode === "scam" ? <div className={styles.laneWave} /> : null}
+      <svg
+        className={styles.laneSvg}
+        viewBox={`0 0 ${size.w} ${Math.max(48, size.h - 22)}`}
+        width={size.w}
+        height={Math.max(48, size.h - 22)}
+        preserveAspectRatio="xMidYMid meet"
+      >
+        {graph.edges.map((edge) => (
+          <line
+            key={edge.id}
+            className={styles.laneEdge}
+            x1={edge.x1}
+            y1={edge.y1}
+            x2={edge.x2}
+            y2={edge.y2}
+            style={{
+              animationDelay: edge.delay,
+              animationDuration: edge.dur,
+            }}
+          />
+        ))}
+        {graph.packets.map((pkt) => (
+          <circle
+            key={pkt.id}
+            className={`${styles.lanePacket} ${
+              pkt.reverse ? styles.lanePacketReturn : ""
+            }`}
+            r={packetR}
+          >
+            <animateMotion
+              dur={pkt.dur}
+              begin={pkt.delay}
+              repeatCount="indefinite"
+              path={`M${pkt.x1.toFixed(1)},${pkt.y1.toFixed(1)} L${pkt.x2.toFixed(1)},${pkt.y2.toFixed(1)}`}
+            />
+            <animate
+              attributeName="opacity"
+              values="0;1;1;0"
+              keyTimes="0;0.08;0.9;1"
+              dur={pkt.dur}
+              begin={pkt.delay}
+              repeatCount="indefinite"
+            />
+          </circle>
+        ))}
+        {graph.nodes.map((node) =>
+          mode === "scam" ? (
+            <circle
+              key={node.id}
+              className={`${styles.laneNode} ${styles.laneNodeRound} ${
+                node.phase === "hot"
+                  ? styles.laneNodeHot
+                  : node.phase === "warn"
+                    ? styles.laneNodeWarn
+                    : styles.laneNodeOk
+              } ${node.id === "hub" ? styles.laneNodeHub : ""}`}
+              cx={node.x}
+              cy={node.y}
+              r={node.id === "hub" ? hubR : nodeR}
+              style={{
+                animationDelay: node.delay,
+                animationDuration: node.dur,
+              }}
+            />
+          ) : (
+            <rect
+              key={node.id}
+              className={`${styles.laneNode} ${styles.laneNodeSquare} ${
+                node.phase === "hot"
+                  ? styles.laneNodeHot
+                  : node.phase === "warn"
+                    ? styles.laneNodeWarn
+                    : styles.laneNodeOk
+              }`}
+              x={node.x - square / 2}
+              y={node.y - square / 2}
+              width={square}
+              height={square}
+              style={{
+                animationDelay: node.delay,
+                animationDuration: node.dur,
+              }}
+            />
+          ),
+        )}
+      </svg>
       {mode === "steal" ? <div className={styles.laneScan} /> : null}
+      {mode === "scam" ? <div className={styles.laneRingPulse} /> : null}
       <p className={styles.laneLabel}>{label}</p>
     </div>
   );

@@ -164,7 +164,7 @@ export function AiAgentsVizSmoke() {
         <div className={styles.brandBlock}>
           <p className={styles.brand}>AI Agents</p>
           <p className={styles.tagline}>
-            Smoke · working lanes · loot densifies on success
+            Smoke · node-link lanes · loot densifies on success
           </p>
         </div>
         <div className={styles.wallet}>
