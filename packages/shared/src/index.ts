@@ -48,6 +48,7 @@ export const OS_APP_IDS = [
   "workworkwork",
   "h4ck",
   "serverhub",
+  "bitch",
   "bigblackmarket",
   "aiagents",
   "entrepeniour",
@@ -91,6 +92,12 @@ export const OS_APPS: Record<
     preinstalled: false,
     system: false,
   },
+  bitch: {
+    name: "B.I.T.C.H.",
+    label: "Privacy",
+    preinstalled: false,
+    system: false,
+  },
   bigblackmarket: {
     name: "BigBlackMarket",
     label: "Market",
@@ -126,6 +133,7 @@ export const STORE_CATALOG_IDS = [
   "workworkwork",
   "h4ck",
   "serverhub",
+  "bitch",
   "aiagents",
   "bigblackmarket",
   "entrepeniour",
@@ -147,6 +155,15 @@ export interface StoreListing {
 export const BIG_BLACK_MARKET_PRICE = 500_000;
 /** Store unlock — AI Agents (parallel steal/scam bots) */
 export const AI_AGENTS_PRICE = 100_000;
+/** Store unlock — B.I.T.C.H. (Ban Invasive Trackers & Clear History) */
+export const BITCH_PRICE = 10_000;
+/** Continuous-delete daily fee while the switch stays ON */
+export const BITCH_CONTINUOUS_DELETE_FEE = 1_000;
+/** One-shot invalidate-all foreign copies */
+export const BITCH_CHANGE_ALL_COST = 100_000_000;
+/** Continuous delete removes 1–10 random foreign copies per hour */
+export const BITCH_DELETE_PER_HOUR_MIN = 1;
+export const BITCH_DELETE_PER_HOUR_MAX = 10;
 /** Store unlock — ServerHub */
 export const SERVERHUB_PRICE = 500;
 /** Store unlock — GlobalNews23 */
@@ -237,6 +254,13 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "ServerHub",
     blurb: "First server, Disk upgrades, and Backup snapshots.",
     price: SERVERHUB_PRICE,
+    free: false,
+  },
+  bitch: {
+    id: "bitch",
+    name: "B.I.T.C.H.",
+    blurb: "Ban Invasive Trackers & Clear History. Scan holders, wipe foreign copies.",
+    price: BITCH_PRICE,
     free: false,
   },
   aiagents: {
@@ -683,6 +707,8 @@ export type LedgerKind =
   | "company_salary"
   | "ai_agent_buy"
   | "ai_agent_run"
+  | "bitch_continuous_delete"
+  | "bitch_change_all"
   | "dev_cheat";
 
 /**
@@ -1058,6 +1084,42 @@ export interface ActivateAiAgentRequest {
 
 export interface StopAiAgentRequest {
   agentId: string;
+}
+
+/** Daily holder snapshot for the B.I.T.C.H. stacked-area chart */
+export interface BitchHolderSnapshot {
+  dayUtc: string;
+  people: number;
+  companies: number;
+  nations: number;
+}
+
+export interface BitchHolderCounts {
+  people: number;
+  companies: number;
+  nations: number;
+}
+
+export interface BitchStatusResponse {
+  installed: boolean;
+  money: number;
+  scanEnabled: boolean;
+  continuousDeleteEnabled: boolean;
+  /** ISO when continuous delete was last turned ON (billing anchor) */
+  continuousDeleteOnAt: string | null;
+  /** ISO of last continuous-delete fee charge */
+  lastBilledAt: string | null;
+  holders: BitchHolderCounts;
+  history: BitchHolderSnapshot[];
+  constants: {
+    unlockPrice: number;
+    continuousDeleteFee: number;
+    changeAllCost: number;
+    deletePerHourMin: number;
+    deletePerHourMax: number;
+  };
+  gameDayUtc: string;
+  policeLocked: boolean;
 }
 
 export interface H4ckStatusResponse {

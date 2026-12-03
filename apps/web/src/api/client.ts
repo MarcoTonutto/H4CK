@@ -4,6 +4,7 @@ import type {
   AiAgentsStatusResponse,
   AuthResponse,
   BankSummaryResponse,
+  BitchStatusResponse,
   ChatConversationSummary,
   ChatMessage,
   CompanyApplicationView,
@@ -348,6 +349,36 @@ export function stopAiAgent(
     method: "POST",
     body: JSON.stringify({ agentId }),
   });
+}
+
+export function fetchBitch(): Promise<BitchStatusResponse> {
+  return request<BitchStatusResponse>("/api/bitch");
+}
+
+export function setBitchScan(
+  enabled: boolean,
+): Promise<BitchStatusResponse> {
+  return request<BitchStatusResponse>("/api/bitch/scan", {
+    method: "POST",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export function setBitchContinuousDelete(
+  enabled: boolean,
+): Promise<BitchStatusResponse> {
+  return request<BitchStatusResponse>("/api/bitch/continuous-delete", {
+    method: "POST",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export function runBitchChangeAll(): Promise<{
+  invalidated: number;
+  balanceAfter: number;
+  status: BitchStatusResponse;
+}> {
+  return request("/api/bitch/change-all", { method: "POST" });
 }
 
 export function quoteAiAgentRun(

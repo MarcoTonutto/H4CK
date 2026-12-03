@@ -1,10 +1,12 @@
 import { tickAiAgents } from "../economy/aiAgents.js";
+import { tickBitch } from "../economy/bitch.js";
 import { completeAllDueHackJobs } from "../h4ck/service.js";
 
 const TICK_MS = 15_000;
 
 /**
- * Completes hack jobs whose ends_at has passed, then feeds AI agent runs.
+ * Completes hack jobs whose ends_at has passed, then feeds AI agent runs
+ * and B.I.T.C.H. scan/delete ticks.
  */
 export function startHackTick(log: {
   info: (obj: unknown, msg?: string) => void;
@@ -23,6 +25,14 @@ export function startHackTick(log: {
           }
         } catch (err) {
           log.error({ err }, "AI agents tick failed");
+        }
+        try {
+          const bitch = await tickBitch();
+          if (bitch.deleted > 0 || bitch.billed > 0) {
+            log.info(bitch, "B.I.T.C.H. tick");
+          }
+        } catch (err) {
+          log.error({ err }, "B.I.T.C.H. tick failed");
         }
       })
       .catch((err) => {

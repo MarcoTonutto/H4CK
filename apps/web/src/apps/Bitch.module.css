@@ -1,0 +1,285 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+
+.shell {
+  --b-bg0: #070d12;
+  --b-bg1: #0c1520;
+  --b-panel: #121e2a;
+  --b-line: #243646;
+  --b-text: #e8f0f6;
+  --b-muted: #8aa0b4;
+  --b-dim: #5a7188;
+  --b-accent: #5dade2;
+  --b-warn: #e67e22;
+  --b-ok: #1abc9c;
+  --b-danger: #e74c3c;
+
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse 65% 40% at 10% 0%, rgb(93 173 226 / 14%), transparent 55%),
+    radial-gradient(ellipse 50% 35% at 100% 80%, rgb(26 188 156 / 10%), transparent 50%),
+    linear-gradient(165deg, var(--b-bg1) 0%, var(--b-bg0) 100%);
+  color: var(--b-text);
+  font-family: "IBM Plex Sans", "Helvetica Neue", sans-serif;
+  animation: bitchIn 240ms ease both;
+}
+
+@keyframes bitchIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgb(7 13 18 / 92%);
+  border-bottom: 1px solid var(--b-line);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.back {
+  border: 1px solid var(--b-line);
+  background: transparent;
+  color: var(--b-muted);
+  min-height: 40px;
+  padding: 0 12px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.back:hover {
+  border-color: var(--b-accent);
+  color: var(--b-text);
+}
+
+.brandBlock {
+  flex: 1;
+  min-width: 0;
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.tagline {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: var(--b-muted);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.wallet {
+  text-align: right;
+}
+
+.walletLabel {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--b-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.walletValue {
+  font-family: "IBM Plex Mono", monospace;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.body {
+  padding: 14px 14px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.error {
+  margin: 0;
+  padding: 10px 12px;
+  background: rgb(231 76 60 / 12%);
+  border: 1px solid rgb(231 76 60 / 35%);
+  color: #f5b7b1;
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.panel {
+  background: var(--b-panel);
+  border: 1px solid var(--b-line);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.panelTitle {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.panelCopy {
+  margin: 0;
+  color: var(--b-muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.countCard {
+  background: rgb(7 13 18 / 55%);
+  border: 1px solid var(--b-line);
+  border-radius: 10px;
+  padding: 12px 10px;
+  text-align: center;
+}
+
+.countValue {
+  display: block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 1.45rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.countLabel {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--b-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.countCard[data-band="people"] .countValue {
+  color: var(--b-accent);
+}
+.countCard[data-band="companies"] .countValue {
+  color: var(--b-warn);
+}
+.countCard[data-band="nations"] .countValue {
+  color: var(--b-ok);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
+}
+
+.rowTitle {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.rowHint {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--b-muted);
+  line-height: 1.35;
+}
+
+.toggle {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--b-line);
+  background: #1a2836;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.toggle[data-on="true"] {
+  background: rgb(26 188 156 / 35%);
+  border-color: var(--b-ok);
+}
+
+.toggleKnob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #c5d5e2;
+  transition: transform 160ms ease, background 160ms ease;
+}
+
+.toggle[data-on="true"] .toggleKnob {
+  transform: translateX(20px);
+  background: var(--b-ok);
+}
+
+.toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dangerBtn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgb(231 76 60 / 45%);
+  background: rgb(231 76 60 / 14%);
+  color: #fadbd8;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dangerBtn:hover:not(:disabled) {
+  background: rgb(231 76 60 / 24%);
+}
+
+.dangerBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.alphaNote {
+  margin: 8px 0 0;
+  font-size: 0.75rem;
+  color: var(--b-dim);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+@media (max-width: 480px) {
+  .counts {
+    grid-template-columns: 1fr;
+  }
+}
