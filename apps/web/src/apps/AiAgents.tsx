@@ -49,11 +49,13 @@ function useNowMs(active: boolean, periodMs = 15_000): number {
 
 function IconMode({ action }: { action: AiAgentAction }) {
   if (action === "scam") {
+    // Fishing hook — lure/scam; avoids the old coin stack that read as "8".
     return (
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
         <path
           fill="currentColor"
-          d="M8 1.2c-2.4 0-4.2 1.2-4.2 3.1 0 1.3.8 2.3 2.2 2.9v.3c-1.7.4-2.8 1.5-2.8 3 0 2 1.9 3.3 4.8 3.3s4.8-1.3 4.8-3.3c0-1.5-1.1-2.6-2.8-3v-.3c1.4-.6 2.2-1.6 2.2-2.9C12.2 2.4 10.4 1.2 8 1.2Zm0 1.5c1.6 0 2.6.7 2.6 1.6S9.6 5.9 8 5.9 5.4 5.2 5.4 4.3 6.4 2.7 8 2.7Zm0 5.6c1.9 0 3.1.8 3.1 1.9S9.9 12.1 8 12.1s-3.1-.8-3.1-1.9S6.1 8.3 8 8.3Z"
+          fillRule="evenodd"
+          d="M8.6 1.5h1.6v1.3H11c1.3 0 2.3 1 2.3 2.3 0 .9-.5 1.7-1.3 2.1l1.5 1.5-1.1 1.1-1.8-1.8H10v4.1c0 1.8-1.5 3.2-3.3 3.2S3.4 13.9 3.4 12.1V10h1.5v2.1c0 .9.8 1.7 1.8 1.7s1.8-.8 1.8-1.7V5.4H8.6c-.2 0-.4-.1-.4-.3V2.9c0-.8.6-1.4 1.4-1.4Zm1.4 2.8V6h.7c.5 0 .9-.4.9-.9s-.4-.9-.9-.9h-.7Z"
         />
       </svg>
     );
