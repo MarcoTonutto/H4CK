@@ -157,30 +157,42 @@ export function BitchApp({ onClose }: Props) {
       role="dialog"
       aria-modal="true"
     >
-      <header className={styles.header}>
-        <button type="button" className={styles.back} onClick={onClose}>
-          ← Home
-        </button>
-        <div className={styles.brandBlock}>
-          <p className={styles.brand}>B.I.T.C.H.</p>
-          <p className={styles.tagline}>
-            Ban Invasive Trackers &amp; Clear History
-          </p>
-        </div>
-        <div className={styles.wallet}>
-          <span className={styles.walletLabel}>Funds</span>
-          <span className={styles.walletValue}>
-            {data ? formatMoney(data.money) : "—"}
+      <div className={styles.chrome}>
+        <header className={styles.header}>
+          <button type="button" className={styles.back} onClick={onClose}>
+            ← Home
+          </button>
+          <div className={styles.brandBlock}>
+            <p className={styles.brand}>B.I.T.C.H.</p>
+            <p className={styles.tagline}>
+              Ban Invasive Trackers &amp; Clear History · v1.0 Suite
+            </p>
+          </div>
+          <div className={styles.wallet}>
+            <span className={styles.walletLabel}>Funds</span>
+            <span className={styles.walletValue}>
+              {data ? formatMoney(data.money) : "—"}
+            </span>
+          </div>
+        </header>
+
+        <nav className={styles.menubar} aria-label="B.I.T.C.H. menu">
+          <span className={styles.menuItem} data-active="true">
+            Dashboard
           </span>
-        </div>
-      </header>
+          <span className={styles.menuItem}>Scan</span>
+          <span className={styles.menuItem}>Tools</span>
+          <span className={styles.menuItem}>Reports</span>
+          <span className={styles.menuItem}>Help</span>
+        </nav>
+      </div>
 
       <div className={styles.body}>
         {error ? <p className={styles.error}>{error}</p> : null}
 
         {phase === "loading" || phase === "idle" ? (
           <>
-            <LoadingBlock label="Booting tracker ban…" size={18} />
+            <LoadingBlock label="Starting B.I.T.C.H. suite…" size={18} />
             <Skeleton lines={4} tone="row" />
           </>
         ) : null}
@@ -294,6 +306,22 @@ export function BitchApp({ onClose }: Props) {
           </>
         ) : null}
       </div>
+
+      <footer className={styles.statusBar}>
+        <span className={styles.statusLeft}>
+          <span
+            className={styles.statusLed}
+            data-on={Boolean(data?.installed && data.scanEnabled)}
+            aria-hidden="true"
+          />
+          {data?.installed
+            ? data.scanEnabled
+              ? "Status: Scanning…"
+              : "Status: Idle"
+            : "Status: Not installed"}
+        </span>
+        <span>B.I.T.C.H. Privacy Suite 2010</span>
+      </footer>
     </div>
   );
 }
