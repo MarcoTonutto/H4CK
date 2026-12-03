@@ -199,6 +199,22 @@ export type AiAgentRiskBand = (typeof AI_AGENT_RISK_BANDS)[number];
 
 export type AiAgentStatus = "idle" | "active";
 
+/** Cap for per-agent objective history returned to the client. */
+export const AI_AGENT_HISTORY_CAP = 50;
+
+/** Settled objective/action entry for an AI agent (derived from hack_jobs). */
+export interface AiAgentHistoryEntry {
+  id: string;
+  action: AiAgentAction;
+  targetLabel: string;
+  /** ISO timestamp when the objective settled */
+  at: string;
+  /** True when the job succeeded with loot / shift */
+  ok: boolean;
+  /** Short English outcome line when available */
+  outcome: string | null;
+}
+
 /** Cost of the nth owned agent (1-indexed). */
 export function aiAgentPurchaseCost(nth: number): number {
   const n = Math.floor(nth);
@@ -1068,6 +1084,11 @@ export interface AiAgentView {
    * Disinfo successes also count (preference shifts).
    */
   runLootEvents: number;
+  /**
+   * Recent settled objectives for this agent (newest first), capped at
+   * AI_AGENT_HISTORY_CAP. Derived from completed hack_jobs.
+   */
+  history: AiAgentHistoryEntry[];
   /** Fixed disinfo target nation (action=disinfo) */
   disinfoNationId?: string | null;
   /** Fixed disinfo product sector (action=disinfo) */

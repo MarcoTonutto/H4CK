@@ -945,6 +945,141 @@
   min-width: 120px;
 }
 
+/* Per-agent objective history (collapsed by default) */
+.history {
+  margin: 2px 0 0;
+  border-top: 1px solid var(--aa-line);
+  padding-top: 2px;
+}
+
+.historySummary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 0;
+  color: var(--aa-dim);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.historySummary::-webkit-details-marker {
+  display: none;
+}
+
+.historySummary::before {
+  content: "▸";
+  color: var(--aa-muted);
+  font-size: 0.7rem;
+  margin-right: 2px;
+}
+
+.history[open] > .historySummary::before {
+  content: "▾";
+}
+
+.historySummaryLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.historySummaryCount {
+  color: var(--aa-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.historyEmpty {
+  margin: 4px 0 2px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: var(--aa-dim);
+}
+
+.historyList {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.historyItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--aa-line);
+  background: rgb(7 16 24 / 55%);
+}
+
+.historyIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.historyOk {
+  color: var(--aa-ok);
+  border-color: rgb(93 222 138 / 35%);
+}
+
+.historyFail {
+  color: #ffb4aa;
+  border-color: rgb(232 93 76 / 40%);
+}
+
+.historyBody {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.historyLine,
+.historyMeta {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.historyMeta {
+  color: var(--aa-dim);
+}
+
+.historyOk .historyMeta {
+  color: rgb(93 222 138 / 70%);
+}
+
+.historyFail .historyMeta {
+  color: rgb(255 180 170 / 70%);
+}
+
+.historyAction {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.historySep {
+  margin: 0 0.35em;
+  opacity: 0.7;
+}
+
+.historyTarget {
+  color: inherit;
+}
+
 /* DEV smoke log (?smoke=ai-agents-viz) */
 .smokeLog {
   list-style: none;

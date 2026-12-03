@@ -141,11 +141,39 @@ async function main() {
   );
   status = await getAiAgentsStatus(accountId);
   assert(status.agents[0]!.runLootEvents >= 1, "runLootEvents counts steal loot");
+  assert(
+    status.agents[0]!.history.some((h) => h.ok && h.action === "steal"),
+    "history includes steal success",
+  );
+
+  // Failed objective also lands in history (red path)
+  await pool.query(
+    `INSERT INTO hack_jobs (
+       attacker_id, hack_type, target_kind, target_id, target_label,
+       status, started_at, ends_at, completed_at, success_chance,
+       result_json, agent_id, heat_scale
+     ) VALUES (
+       $1, 'scam', 'npc', 'npc-parking-meter', 'Parking Meter',
+       'failed', now() - interval '4 minutes', now() - interval '3 minutes',
+       now() - interval '20 seconds', 0.4,
+       '{"ok":false,"heatBump":1}'::jsonb, $2, 0.5
+     )`,
+    [accountId, bought.agent.id],
+  );
+  status = await getAiAgentsStatus(accountId);
+  const hist = status.agents[0]!.history;
+  assert(hist.length >= 2, "history has success + fail");
+  assert(hist[0]!.ok === false && hist[0]!.action === "scam", "newest is fail scam");
+  assert(hist.every((h) => h.outcome != null), "outcomes present");
 
   await stopAiAgent(accountId, bought.agent.id);
   status = await getAiAgentsStatus(accountId);
   assert(status.agents[0]!.status === "idle", "stopped to idle");
   assert(status.agents[0]!.runLootEvents === 0, "loot resets when idle");
+  assert(
+    status.agents[0]!.history.length >= 2,
+    "history persists after stop",
+  );
 
   // Cap check: buy up to max with huge wallet (sum of 10 slots ≈ 11.11T)
   await fund(accountId, 20_000_000_000_000);
