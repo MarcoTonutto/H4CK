@@ -81,6 +81,9 @@ export async function listUnreadCatchup(
 /**
  * Persist first, then best-effort WS push.
  * Recipients with no open socket still get the row; catch-up on next connect.
+ *
+ * Set `href.app` to the originating (or destination) OS app id — the web shell
+ * skins toast/tray chrome from that id. Omit only for true system events.
  */
 export async function createNotification(
   accountId: string,
