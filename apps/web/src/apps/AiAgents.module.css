@@ -544,6 +544,121 @@
   color: var(--aa-ok);
 }
 
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--aa-line);
+  background: rgb(16 34 48 / 55%);
+  color: var(--aa-text);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+
+.chip svg {
+  flex-shrink: 0;
+  opacity: 0.95;
+}
+
+.objective {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.objectiveLabel {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--aa-dim);
+}
+
+.objectiveBody {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--aa-ok);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.objectiveSep {
+  margin: 0 0.35em;
+  color: var(--aa-dim);
+}
+
+.prepNote {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: var(--aa-accent-2);
+}
+
+.modalBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(3 8 12 / 72%);
+  backdrop-filter: blur(3px);
+}
+
+.modal {
+  width: min(100%, 360px);
+  border: 1px solid var(--aa-warn);
+  background:
+    linear-gradient(180deg, rgb(24 18 16 / 98%), rgb(10 14 18 / 98%));
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 45%);
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.modalCopy {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--aa-muted);
+  line-height: 1.45;
+}
+
+.modalCopy strong {
+  color: #ffb4aa;
+  font-weight: 700;
+}
+
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.modalActions .btn {
+  flex: 1 1 auto;
+  min-width: 120px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shell {
     animation: none;
