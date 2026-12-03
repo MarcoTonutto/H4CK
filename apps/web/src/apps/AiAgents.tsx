@@ -10,6 +10,7 @@ import {
   INDUSTRY_SECTOR_LIST,
   WORLD_NATION_LIST,
   type AiAgentAction,
+  type AiAgentHistoryEntry,
   type AiAgentRiskBand,
   type AiAgentView,
   type AiAgentsStatusResponse,
@@ -104,6 +105,101 @@ function IconClock() {
   );
 }
 
+function IconOk() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.2" fill="currentColor" opacity="0.22" />
+      <path
+        fill="currentColor"
+        d="M6.9 10.6 4.6 8.3l.9-.9 1.4 1.4 3.5-3.5.9.9-4.4 4.4Z"
+      />
+    </svg>
+  );
+}
+
+function IconFail() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.2" fill="currentColor" opacity="0.22" />
+      <path
+        fill="currentColor"
+        d="M5.4 5.4h1.3l1.3 1.9 1.3-1.9h1.3L8.7 8l1.9 2.6H9.3L8 8.7 6.7 10.6H5.4L7.3 8 5.4 5.4Z"
+      />
+    </svg>
+  );
+}
+
+function formatHistoryAt(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "—";
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function actionLabel(action: AiAgentHistoryEntry["action"]): string {
+  if (action === "scam") return "SCAM";
+  if (action === "disinfo") return "DISINFO";
+  return "STEAL";
+}
+
+/** Collapsed-by-default objective history for one agent. */
+export function AgentHistory({ history }: { history: AiAgentHistoryEntry[] }) {
+  const count = history.length;
+  return (
+    <details className={styles.history}>
+      <summary className={styles.historySummary}>
+        <span className={styles.historySummaryLabel}>History</span>
+        <span className={styles.historySummaryCount}>{count}</span>
+      </summary>
+      {count === 0 ? (
+        <p className={styles.historyEmpty}>No settled objectives yet.</p>
+      ) : (
+        <ul className={styles.historyList} aria-label="Objective history">
+          {history.map((entry) => (
+            <li
+              key={entry.id}
+              className={`${styles.historyItem} ${
+                entry.ok ? styles.historyOk : styles.historyFail
+              }`}
+            >
+              <span
+                className={styles.historyIcon}
+                aria-label={entry.ok ? "Succeeded" : "Failed"}
+              >
+                {entry.ok ? <IconOk /> : <IconFail />}
+              </span>
+              <div className={styles.historyBody}>
+                <p className={styles.historyLine}>
+                  <span className={styles.historyAction}>
+                    {actionLabel(entry.action)}
+                  </span>
+                  <span className={styles.historySep}>→</span>
+                  <span className={styles.historyTarget}>
+                    {entry.targetLabel}
+                  </span>
+                </p>
+                <p className={styles.historyMeta}>
+                  <span>{formatHistoryAt(entry.at)}</span>
+                  {entry.outcome ? (
+                    <>
+                      <span className={styles.historySep}>·</span>
+                      <span>{entry.outcome}</span>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
 /** Exported for DEV smoke (`?smoke=ai-agents-viz`). */
 export function ActiveAgentStatus({
   agent,
@@ -126,9 +222,11 @@ export function ActiveAgentStatus({
   const jobType =
     agent.activeJob?.hackType === "scam"
       ? "SCAM"
-      : agent.activeJob
-        ? "STEAL"
-        : null;
+      : agent.activeJob?.hackType === "disinfo"
+        ? "DISINFO"
+        : agent.activeJob
+          ? "STEAL"
+          : null;
 
   return (
     <>
@@ -1282,6 +1380,8 @@ export function AiAgentsApp({ onClose }: Props) {
                         />
                       </>
                     )}
+
+                    <AgentHistory history={agent.history ?? []} />
                   </article>
                 ))
               )}

@@ -174,6 +174,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "020_disinfo",
     resolveSql: () => migrationFile("020_disinfo.sql"),
   },
+  {
+    id: "021_ai_agent_history",
+    resolveSql: () => migrationFile("021_ai_agent_history.sql"),
+  },
 ];
 
 async function migrate() {

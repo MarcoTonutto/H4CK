@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import type { AiAgentView, HackJobView } from "@h4ck/shared";
-import { ActiveAgentStatus, AgentWorkingLane } from "./AiAgents";
+import type {
+  AiAgentHistoryEntry,
+  AiAgentView,
+  HackJobView,
+} from "@h4ck/shared";
+import {
+  ActiveAgentStatus,
+  AgentHistory,
+  AgentWorkingLane,
+} from "./AiAgents";
 import styles from "./AiAgents.module.css";
 
 type Outcome = {
@@ -46,6 +54,45 @@ function job(
   };
 }
 
+function sampleHistory(slot: number): AiAgentHistoryEntry[] {
+  const now = Date.now();
+  if (slot !== 1) return [];
+  return [
+    {
+      id: "hist-fail-1",
+      action: "scam",
+      targetLabel: "CafeWiFi_NPC",
+      at: new Date(now - 8 * 60_000).toISOString(),
+      ok: false,
+      outcome: "Failed · heat up",
+    },
+    {
+      id: "hist-ok-1",
+      action: "steal",
+      targetLabel: "ParkingMeter_NPC",
+      at: new Date(now - 25 * 60_000).toISOString(),
+      ok: true,
+      outcome: "+12 data",
+    },
+    {
+      id: "hist-ok-2",
+      action: "disinfo",
+      targetLabel: "Nordhaven · Fintech",
+      at: new Date(now - 55 * 60_000).toISOString(),
+      ok: true,
+      outcome: "↑0.042%",
+    },
+    {
+      id: "hist-fail-2",
+      action: "steal",
+      targetLabel: "CityHallDesk",
+      at: new Date(now - 95 * 60_000).toISOString(),
+      ok: false,
+      outcome: "Failed · heat up",
+    },
+  ];
+}
+
 function baseAgent(
   slot: number,
   action: "steal" | "scam",
@@ -68,6 +115,7 @@ function baseAgent(
     activeJob,
     pendingScamTargetLabel: null,
     runLootEvents: loot,
+    history: sampleHistory(slot),
   };
 }
 
@@ -229,6 +277,7 @@ export function AiAgentsVizSmoke() {
                   {agent.stopReason?.replaceAll("_", " ") ?? "—"}
                 </p>
               )}
+              <AgentHistory history={agent.history ?? []} />
             </article>
           ))}
         </section>

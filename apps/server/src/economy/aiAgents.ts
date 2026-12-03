@@ -4,6 +4,7 @@
  */
 import {
   AI_AGENT_HEAT_SCALE,
+  AI_AGENT_HISTORY_CAP,
   AI_AGENT_RUN_COST_DAY1,
   AI_AGENT_RUN_COST_DAY30,
   AI_AGENT_RUN_DAYS_MAX,
@@ -18,6 +19,7 @@ import {
   securityBandForNpc,
   securityBandsForAiRisk,
   type AiAgentAction,
+  type AiAgentHistoryEntry,
   type AiAgentRiskBand,
   type AiAgentView,
   type AiAgentsStatusResponse,
@@ -80,10 +82,43 @@ async function requireAiAgentsInstalled(accountId: string): Promise<void> {
   }
 }
 
+function hackTypeToAction(hackType: HackType): AiAgentAction {
+  if (hackType === "scam") return "scam";
+  if (hackType === "disinfo") return "disinfo";
+  return "steal";
+}
+
+function formatHistoryOutcome(
+  hackType: HackType,
+  status: string,
+  result: Record<string, unknown> | null,
+): string | null {
+  if (status === "cancelled_by_police") return "Cancelled by police";
+  if (status === "failed") {
+    if (typeof result?.reason === "string" && result.reason.trim()) {
+      return result.reason;
+    }
+    return "Failed · heat up";
+  }
+  if (status !== "succeeded") return null;
+  if (hackType === "steal_data" && typeof result?.qty === "number") {
+    return `+${result.qty} data`;
+  }
+  if (hackType === "scam" && typeof result?.amount === "number") {
+    return `+${new Intl.NumberFormat("en-US").format(result.amount)}`;
+  }
+  if (hackType === "disinfo" && typeof result?.shiftPct === "number") {
+    const dir = result.direction === "down" ? "↓" : "↑";
+    return `${dir}${Number(result.shiftPct).toFixed(3)}%`;
+  }
+  return "Success";
+}
+
 function agentToView(
   row: AiAgentRow,
   activeJob: HackJobView | null,
   runLootEvents = 0,
+  history: AiAgentHistoryEntry[] = [],
 ): AiAgentView {
   return {
     id: row.id,
@@ -101,6 +136,7 @@ function agentToView(
     activeJob,
     pendingScamTargetLabel: row.pending_scam_target_label,
     runLootEvents: Math.max(0, Math.floor(runLootEvents)),
+    history,
     disinfoNationId: row.disinfo_nation_id,
     disinfoSectorId: row.disinfo_sector_id,
     disinfoDirection: row.disinfo_direction,
@@ -136,6 +172,72 @@ async function listRunLootEvents(
   );
   for (const row of rows) {
     map.set(row.agent_id, Number(row.loot) || 0);
+  }
+  return map;
+}
+
+/**
+ * Last N settled objectives per agent (newest first), derived from hack_jobs.
+ * Caps at AI_AGENT_HISTORY_CAP — no separate history table needed.
+ */
+async function listAgentHistory(
+  accountId: string,
+  agentIds: string[],
+): Promise<Map<string, AiAgentHistoryEntry[]>> {
+  const map = new Map<string, AiAgentHistoryEntry[]>();
+  for (const id of agentIds) map.set(id, []);
+  if (agentIds.length === 0) return map;
+
+  const { rows } = await query<{
+    id: string;
+    agent_id: string;
+    hack_type: HackType;
+    target_label: string;
+    status: string;
+    completed_at: Date;
+    result_json: Record<string, unknown> | null;
+  }>(
+    `WITH ranked AS (
+       SELECT hj.id,
+              hj.agent_id::text AS agent_id,
+              hj.hack_type,
+              hj.target_label,
+              hj.status,
+              hj.completed_at,
+              hj.result_json,
+              ROW_NUMBER() OVER (
+                PARTITION BY hj.agent_id
+                ORDER BY hj.completed_at DESC
+              ) AS rn
+       FROM hack_jobs hj
+       WHERE hj.attacker_id = $1
+         AND hj.agent_id = ANY($2::uuid[])
+         AND hj.status IN ('succeeded', 'failed', 'cancelled_by_police')
+         AND hj.completed_at IS NOT NULL
+     )
+     SELECT id, agent_id, hack_type, target_label, status, completed_at, result_json
+     FROM ranked
+     WHERE rn <= $3
+     ORDER BY agent_id, completed_at DESC`,
+    [accountId, agentIds, AI_AGENT_HISTORY_CAP],
+  );
+
+  for (const row of rows) {
+    const list = map.get(row.agent_id) ?? [];
+    const ok = row.status === "succeeded";
+    list.push({
+      id: row.id,
+      action: hackTypeToAction(row.hack_type),
+      targetLabel: row.target_label,
+      at: row.completed_at.toISOString(),
+      ok,
+      outcome: formatHistoryOutcome(
+        row.hack_type,
+        row.status,
+        row.result_json,
+      ),
+    });
+    map.set(row.agent_id, list);
   }
   return map;
 }
@@ -248,6 +350,10 @@ export async function getAiAgentsStatus(
   );
   const jobs = await listAgentJobs(accountId);
   const lootByAgent = await listRunLootEvents(rows);
+  const historyByAgent = await listAgentHistory(
+    accountId,
+    rows.map((r) => r.id),
+  );
   const ownedCount = rows.length;
   const nextAgentCost =
     ownedCount >= AI_AGENTS_MAX
@@ -263,6 +369,7 @@ export async function getAiAgentsStatus(
         row,
         jobs.get(row.id) ?? null,
         lootByAgent.get(row.id) ?? 0,
+        historyByAgent.get(row.id) ?? [],
       ),
     ),
     ownedCount,
