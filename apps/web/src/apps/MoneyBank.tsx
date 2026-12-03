@@ -36,7 +36,7 @@ function kindLabel(kind: string): string {
   if (kind === "company_salary") return "Company salary";
   if (kind === "ai_agent_buy") return "AI agent buy";
   if (kind === "ai_agent_run") return "AI agent run";
-  if (kind === "dev_cheat") return "DEV top-up";
+  if (kind === "dev_cheat") return "DEV grant";
   return kind;
 }
 
@@ -51,14 +51,14 @@ export function MoneyBankApp({ onClose }: Props) {
     setData(summary);
   }, []);
 
-  async function onDevTopUp() {
+  async function onDevGrant() {
     setBusy(true);
     setError(null);
     try {
       const result = await topUpDevBank();
       setData(result.bank);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "DEV top-up failed");
+      setError(err instanceof Error ? err.message : "DEV grant failed");
     } finally {
       setBusy(false);
     }
@@ -139,8 +139,8 @@ export function MoneyBankApp({ onClose }: Props) {
           <section className={styles.devPanel} aria-label="Developer cheats">
             <p className={styles.devBadge}>DEV</p>
             <p className={styles.devCopy}>
-              Cheats on. Wallet floors at{" "}
-              {formatMoney(data.devMoneyFloor ?? 0)} when you open MoneyBank.
+              Cheats on. Each click adds{" "}
+              {formatMoney(data.devMoneyGrant ?? 0)} — no auto top-up.
               Production builds never enable this.
             </p>
             <button
@@ -148,12 +148,12 @@ export function MoneyBankApp({ onClose }: Props) {
               className={styles.devButton}
               disabled={busy}
               aria-busy={busy}
-              onClick={() => void onDevTopUp()}
+              onClick={() => void onDevGrant()}
             >
               <BusyLabel
                 busy={busy}
-                idle={`Refill to ${formatMoney(data.devMoneyFloor ?? 0)}`}
-                pending="Refilling…"
+                idle={`+${formatMoney(data.devMoneyGrant ?? 0)}`}
+                pending="Granting…"
               />
             </button>
           </section>

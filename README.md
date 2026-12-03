@@ -59,7 +59,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only — no UTC/timezone label
 5. **WorkWorkWork** — 5 jobs, one active job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days)
-6. **MoneyBank** — balance + ledger movements; **DEV** floor **1_000_000** when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
+6. **MoneyBank** — balance + ledger movements; **DEV** click grant **+1_000_000** (no auto floor) when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
 7. **Store** — free MVP installs (MoneyBank, WorkWorkWork, H4CK); **UserFaces** preinstalled; paid unlocks: **ServerHub** **500**, **GlobalNews23** **1000**, **AI Agents** **100000**, **BigBlackMarket** **500000**, **Entrepeniour** **1_000_000**
 8. **ServerHub** — Store unlock **500**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level, cost **2000** ×**2.3**). API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
 9. **Disk full** blocks Steal data / new Backup / buy data / AI Agents steal runs
@@ -127,8 +127,8 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/work` | Job catalog + employment status |
 | `POST` | `/api/work/take` | `{ jobId }` — switch/take job (one active) |
 | `POST` | `/api/work/quit` | Leave current job |
-| `GET` | `/api/bank` | Balance + recent ledger (DEV: auto floor top-up) |
-| `POST` | `/api/bank/dev/top-up` | DEV-only refill to floor; **404** in production |
+| `GET` | `/api/bank` | Balance + recent ledger (no auto DEV top-up) |
+| `POST` | `/api/bank/dev/top-up` | DEV-only grant **+1_000_000** per call; **404** in production |
 | `GET` | `/api/store` | Catalog + install state + money/memory |
 | `POST` | `/api/store/install` | `{ appId }` — free core or paid unlocks (ServerHub 500, GlobalNews23 1000, AI Agents 100000, BigBlackMarket 500000, Entrepeniour 1M) |
 | `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |

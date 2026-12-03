@@ -5,14 +5,14 @@
 import "dotenv/config";
 import {
   balanceSeriesFromLedger,
-  DEV_MONEY_FLOOR,
+  DEV_MONEY_GRANT,
   JOBS,
   SALARY_ABSENCE_CAP_DAYS,
   SALARY_PARTIAL_RATE,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { computeDevCheatsEnabled } from "../config.js";
-import { ensureDevMoneyFloor } from "../economy/devCheats.js";
+import { grantDevMoney } from "../economy/devCheats.js";
 import {
   addGameDays,
   markAttendanceAndPay,
@@ -205,15 +205,23 @@ async function main() {
     "DEV_CHEATS=1 enables outside production",
   );
 
-  // Floor top-up only when server config has cheats on (local .env = development)
+  // Explicit grant only when server config has cheats on (local .env = development)
   if (computeDevCheatsEnabled(process.env)) {
     await pool.query(
       `UPDATE player_state SET money = 42 WHERE account_id = $1`,
       [accountId],
     );
-    const topped = await ensureDevMoneyFloor(accountId);
-    assert(topped.money === DEV_MONEY_FLOOR, "DEV floor should fill wallet");
-    assert(topped.toppedUp === DEV_MONEY_FLOOR - 42, "DEV top-up delta");
+    const first = await grantDevMoney(accountId);
+    assert(first.granted === DEV_MONEY_GRANT, "DEV grant amount");
+    assert(
+      first.money === 42 + DEV_MONEY_GRANT,
+      "DEV grant should add fixed amount",
+    );
+    const second = await grantDevMoney(accountId);
+    assert(
+      second.money === 42 + DEV_MONEY_GRANT * 2,
+      "DEV grant stacks per click",
+    );
   }
 
   await pool.query(`DELETE FROM accounts WHERE id = $1`, [accountId]);
@@ -226,7 +234,7 @@ async function main() {
         absenceCap: SALARY_ABSENCE_CAP_DAYS,
         gameDayUtc: today,
         balancePoints: balanceSeries.length,
-        devMoneyFloor: DEV_MONEY_FLOOR,
+        devMoneyGrant: DEV_MONEY_GRANT,
       },
       null,
       2,

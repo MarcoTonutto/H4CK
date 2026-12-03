@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import {
-  DEV_MONEY_FLOOR,
+  DEV_MONEY_GRANT,
   type BankSummaryResponse,
   type LedgerEntry,
 } from "@h4ck/shared";
@@ -9,8 +9,7 @@ import { getGlobalClock } from "../clock.js";
 import { config } from "../config.js";
 import {
   assertDevCheatsEnabled,
-  ensureDevMoneyFloor,
-  grantDevMoneyFloor,
+  grantDevMoney,
 } from "../economy/devCheats.js";
 import { listLedger } from "../economy/ledger.js";
 import { getPlayerEconomy } from "../economy/salary.js";
@@ -25,14 +24,8 @@ function errorStatus(err: unknown): number {
 async function buildBankSummary(
   accountId: string,
 ): Promise<BankSummaryResponse> {
-  let money: number;
-  if (config.devCheats) {
-    const floor = await ensureDevMoneyFloor(accountId);
-    money = floor.money;
-  } else {
-    const economy = await getPlayerEconomy(accountId);
-    money = Number(economy.money);
-  }
+  const economy = await getPlayerEconomy(accountId);
+  const money = Number(economy.money);
 
   const rows = await listLedger(accountId, 40);
   const ledger: LedgerEntry[] = rows.map((r) => ({
@@ -51,7 +44,7 @@ async function buildBankSummary(
   };
   if (config.devCheats) {
     body.devCheats = true;
-    body.devMoneyFloor = DEV_MONEY_FLOOR;
+    body.devMoneyGrant = DEV_MONEY_GRANT;
   }
   return body;
 }
@@ -64,7 +57,7 @@ export async function bankRoutes(app: FastifyInstance) {
   });
 
   /**
-   * DEV-only: refill wallet to DEV_MONEY_FLOOR.
+   * DEV-only: grant +DEV_MONEY_GRANT once (no auto floor).
    * Returns 404 when NODE_ENV=production or cheats are off.
    */
   app.post("/api/bank/dev/top-up", async (request, reply) => {
@@ -78,12 +71,12 @@ export async function bankRoutes(app: FastifyInstance) {
     if (!user) return;
 
     try {
-      const result = await grantDevMoneyFloor(user.id);
+      const result = await grantDevMoney(user.id);
       const summary = await buildBankSummary(user.id);
-      return { ok: true, toppedUp: result.toppedUp, bank: summary };
+      return { ok: true, granted: result.granted, bank: summary };
     } catch (err: unknown) {
       const message =
-        err instanceof Error ? err.message : "DEV top-up failed";
+        err instanceof Error ? err.message : "DEV grant failed";
       return reply.status(errorStatus(err)).send({ error: message });
     }
   });
