@@ -47,29 +47,6 @@ function useNowMs(active: boolean, periodMs = 15_000): number {
   return now;
 }
 
-function IconMode({ action }: { action: AiAgentAction }) {
-  if (action === "scam") {
-    // Fishing hook — lure/scam; avoids the old coin stack that read as "8".
-    return (
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-        <path
-          fill="currentColor"
-          fillRule="evenodd"
-          d="M8.6 1.5h1.6v1.3H11c1.3 0 2.3 1 2.3 2.3 0 .9-.5 1.7-1.3 2.1l1.5 1.5-1.1 1.1-1.8-1.8H10v4.1c0 1.8-1.5 3.2-3.3 3.2S3.4 13.9 3.4 12.1V10h1.5v2.1c0 .9.8 1.7 1.8 1.7s1.8-.8 1.8-1.7V5.4H8.6c-.2 0-.4-.1-.4-.3V2.9c0-.8.6-1.4 1.4-1.4Zm1.4 2.8V6h.7c.5 0 .9-.4.9-.9s-.4-.9-.9-.9h-.7Z"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M2.5 3.2h11v2.1H2.5V3.2Zm0 3.6h11v6c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1v-6Zm2.2 1.4v3.2h1.6V8.2H4.7Zm3.1 0v3.2h1.6V8.2H7.8Zm3.1 0v3.2H12.5V8.2h-1.6Z"
-      />
-    </svg>
-  );
-}
-
 function IconRisk({ risk }: { risk: AiAgentRiskBand }) {
   const fill =
     risk === "hard" ? "#e85d4c" : risk === "mid" ? "#f0a202" : "#5dde8a";
@@ -149,7 +126,6 @@ export function ActiveAgentStatus({
           className={styles.chip}
           title={`Mode: ${agent.action ?? "—"}`}
         >
-          {agent.action ? <IconMode action={agent.action} /> : null}
           <span>{agent.action ?? "—"}</span>
         </span>
         {agent.riskBand ? (
