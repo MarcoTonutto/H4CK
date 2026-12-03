@@ -24,6 +24,235 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+/** Compact remaining duration: `3d 5h 12m` / `2h 30m` / `45m`. */
+function formatRemaining(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "0m";
+  const totalMin = Math.max(0, Math.floor(ms / 60_000));
+  const days = Math.floor(totalMin / (60 * 24));
+  const hours = Math.floor((totalMin % (60 * 24)) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}d ${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${Math.max(1, mins)}m`;
+}
+
+function useNowMs(active: boolean, periodMs = 15_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const t = window.setInterval(() => setNow(Date.now()), periodMs);
+    return () => window.clearInterval(t);
+  }, [active, periodMs]);
+  return now;
+}
+
+function IconMode({ action }: { action: AiAgentAction }) {
+  if (action === "scam") {
+    return (
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M8 1.2c-2.4 0-4.2 1.2-4.2 3.1 0 1.3.8 2.3 2.2 2.9v.3c-1.7.4-2.8 1.5-2.8 3 0 2 1.9 3.3 4.8 3.3s4.8-1.3 4.8-3.3c0-1.5-1.1-2.6-2.8-3v-.3c1.4-.6 2.2-1.6 2.2-2.9C12.2 2.4 10.4 1.2 8 1.2Zm0 1.5c1.6 0 2.6.7 2.6 1.6S9.6 5.9 8 5.9 5.4 5.2 5.4 4.3 6.4 2.7 8 2.7Zm0 5.6c1.9 0 3.1.8 3.1 1.9S9.9 12.1 8 12.1s-3.1-.8-3.1-1.9S6.1 8.3 8 8.3Z"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M2.5 3.2h11v2.1H2.5V3.2Zm0 3.6h11v6c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1v-6Zm2.2 1.4v3.2h1.6V8.2H4.7Zm3.1 0v3.2h1.6V8.2H7.8Zm3.1 0v3.2H12.5V8.2h-1.6Z"
+      />
+    </svg>
+  );
+}
+
+function IconRisk({ risk }: { risk: AiAgentRiskBand }) {
+  const fill =
+    risk === "hard" ? "#e85d4c" : risk === "mid" ? "#f0a202" : "#5dde8a";
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        fill={fill}
+        d="M8 1.4 13.2 3.2v4.1c0 3.3-2.1 5.6-5.2 6.8C4.9 12.9 2.8 10.6 2.8 7.3V3.2L8 1.4Z"
+      />
+      <path
+        fill="#071018"
+        d="M8 4.1c-.4 0-.7.3-.7.7v2.2c0 .4.3.7.7.7s.7-.3.7-.7V4.8c0-.4-.3-.7-.7-.7Zm0 4.6a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"
+        opacity={risk === "easy" ? 0.35 : 0.85}
+      />
+    </svg>
+  );
+}
+
+function IconLoot() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M3.2 5.2h9.6l.8 8.2H2.4l.8-8.2Zm2.1-2.4h5.4l.7 1.6H4.6l.7-1.6Z"
+      />
+    </svg>
+  );
+}
+
+function IconClock() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1.4a5.1 5.1 0 1 1 0 10.2A5.1 5.1 0 0 1 8 2.9Zm-.6 1.8h1.2v3.1l2.2 1.3-.6 1-2.8-1.6V4.7Z"
+      />
+    </svg>
+  );
+}
+
+function ActiveAgentStatus({
+  agent,
+  busy,
+  onRequestStop,
+}: {
+  agent: AiAgentView;
+  busy: boolean;
+  onRequestStop: () => void;
+}) {
+  const now = useNowMs(true);
+  const runLeft = agent.runEndsAt
+    ? formatRemaining(new Date(agent.runEndsAt).getTime() - now)
+    : "—";
+  const jobLeft = agent.activeJob
+    ? formatRemaining(new Date(agent.activeJob.endsAt).getTime() - now)
+    : null;
+  const jobType =
+    agent.activeJob?.hackType === "scam"
+      ? "SCAM"
+      : agent.activeJob
+        ? "STEAL"
+        : null;
+
+  return (
+    <>
+      <div className={styles.statusRow} role="group" aria-label="Run status">
+        <span
+          className={styles.chip}
+          title={`Mode: ${agent.action ?? "—"}`}
+        >
+          {agent.action ? <IconMode action={agent.action} /> : null}
+          <span>{agent.action ?? "—"}</span>
+        </span>
+        <span
+          className={styles.chip}
+          title={`Risk: ${agent.riskBand ?? "—"}`}
+        >
+          {agent.riskBand ? <IconRisk risk={agent.riskBand} /> : null}
+          <span>{agent.riskBand ?? "—"}</span>
+        </span>
+        <span className={styles.chip} title="Prepaid duration">
+          <span>{agent.durationDays ?? "—"}d prepaid</span>
+        </span>
+        <span className={styles.chip} title="Loot this run">
+          <IconLoot />
+          <span>{agent.runLootEvents}</span>
+        </span>
+        <span className={styles.chip} title="Time remaining on prepaid run">
+          <IconClock />
+          <span>{runLeft}</span>
+        </span>
+      </div>
+
+      {agent.activeJob && jobType ? (
+        <p className={styles.objective}>
+          <span className={styles.objectiveLabel}>Objective</span>
+          <span className={styles.objectiveBody}>
+            {jobType} → {agent.activeJob.targetLabel}
+            <span className={styles.objectiveSep}>|</span>
+            {Math.round(agent.activeJob.successChance * 100)}%
+            <span className={styles.objectiveSep}>|</span>
+            {jobLeft}
+          </span>
+        </p>
+      ) : (
+        <p className={styles.meta}>Queuing next job…</p>
+      )}
+
+      {agent.pendingScamTargetLabel ? (
+        <p className={styles.prepNote}>
+          Prep · steal-easy → scam {agent.pendingScamTargetLabel}
+        </p>
+      ) : null}
+
+      <button
+        type="button"
+        className={`${styles.btn} ${styles.btnDanger}`}
+        disabled={busy}
+        onClick={onRequestStop}
+      >
+        Stop run
+      </button>
+    </>
+  );
+}
+
+function StopConfirmModal({
+  agent,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  agent: AiAgentView;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div
+      className={styles.modalBackdrop}
+      role="presentation"
+      onClick={onCancel}
+    >
+      <div
+        className={styles.modal}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="aa-stop-title"
+        aria-describedby="aa-stop-desc"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="aa-stop-title" className={styles.modalTitle}>
+          Stop Agent #{agent.slotIndex}?
+        </h2>
+        <p id="aa-stop-desc" className={styles.modalCopy}>
+          Prepaid time is spent. Stopping now cancels the run and you will{" "}
+          <strong>not be refunded</strong>.
+        </p>
+        <div className={styles.modalActions}>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnGhost}`}
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Keep running
+          </button>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnDanger}`}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            <BusyLabel
+              busy={busy}
+              idle="Stop without refund"
+              pending="Stopping…"
+            />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 type AgentVizMode = "idle" | "steal" | "scam";
 
 function agentVizMode(agent: AiAgentView): AgentVizMode {
@@ -225,6 +454,7 @@ export function AiAgentsApp({ onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [stopConfirmId, setStopConfirmId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     const status = await fetchAiAgents();
@@ -294,12 +524,13 @@ export function AiAgentsApp({ onClose }: Props) {
     }
   }
 
-  async function onStop(agentId: string) {
+  async function onStopConfirmed(agentId: string) {
     if (busy) return;
     setBusy(`stop-${agentId}`);
     setError(null);
     try {
       await stopAiAgent(agentId);
+      setStopConfirmId(null);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Stop failed");
@@ -307,6 +538,11 @@ export function AiAgentsApp({ onClose }: Props) {
       setBusy(null);
     }
   }
+
+  const stopConfirmAgent =
+    stopConfirmId && data
+      ? (data.agents.find((a) => a.id === stopConfirmId) ?? null)
+      : null;
 
   const phase = resolveLoadPhase({
     loading,
@@ -429,46 +665,11 @@ export function AiAgentsApp({ onClose }: Props) {
                     </div>
 
                     {agent.status === "active" ? (
-                      <>
-                        <p className={styles.meta}>
-                          {agent.action}/{agent.riskBand} ·{" "}
-                          {agent.durationDays}d prepaid · loot{" "}
-                          {agent.runLootEvents} · ends{" "}
-                          {agent.runEndsAt
-                            ? new Date(agent.runEndsAt).toISOString().slice(0, 16)
-                            : "—"}
-                          Z
-                        </p>
-                        {agent.activeJob ? (
-                          <p className={styles.jobLine}>
-                            JOB ·{" "}
-                            {agent.activeJob.hackType === "steal_data"
-                              ? "STEAL"
-                              : "SCAM"}{" "}
-                            → {agent.activeJob.targetLabel} ·{" "}
-                            {Math.round(agent.activeJob.successChance * 100)}%
-                          </p>
-                        ) : (
-                          <p className={styles.meta}>Queuing next job…</p>
-                        )}
-                        {agent.pendingScamTargetLabel ? (
-                          <p className={styles.meta}>
-                            Steal-easy → scam {agent.pendingScamTargetLabel}
-                          </p>
-                        ) : null}
-                        <button
-                          type="button"
-                          className={`${styles.btn} ${styles.btnDanger}`}
-                          disabled={Boolean(busy)}
-                          onClick={() => void onStop(agent.id)}
-                        >
-                          <BusyLabel
-                            busy={busy === `stop-${agent.id}`}
-                            idle="Stop run"
-                            pending="Stopping…"
-                          />
-                        </button>
-                      </>
+                      <ActiveAgentStatus
+                        agent={agent}
+                        busy={Boolean(busy)}
+                        onRequestStop={() => setStopConfirmId(agent.id)}
+                      />
                     ) : (
                       <>
                         {agent.stopReason ? (
@@ -511,6 +712,18 @@ export function AiAgentsApp({ onClose }: Props) {
           </>
         ) : null}
       </div>
+
+      {stopConfirmAgent ? (
+        <StopConfirmModal
+          agent={stopConfirmAgent}
+          busy={busy === `stop-${stopConfirmAgent.id}`}
+          onCancel={() => {
+            if (busy) return;
+            setStopConfirmId(null);
+          }}
+          onConfirm={() => void onStopConfirmed(stopConfirmAgent.id)}
+        />
+      ) : null}
     </div>
   );
 }
