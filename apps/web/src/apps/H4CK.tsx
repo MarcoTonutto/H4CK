@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import type {
+  DisinfoDirection,
   H4ckStatusResponse,
   HackTarget,
   HackTargetCategory,
   HackType,
+  IndustrySectorId,
   TargetKind,
 } from "@h4ck/shared";
+import { INDUSTRY_SECTOR_LIST } from "@h4ck/shared";
 import {
   fetchH4ck,
   forceCompleteHack,
@@ -22,7 +25,13 @@ interface Props {
   onClose: () => void;
 }
 
-type WizardStep = "type" | "target" | "confirm";
+type WizardStep = "type" | "target" | "product" | "confirm";
+
+function hackTypeLabel(t: HackType): string {
+  if (t === "steal_data") return "STEAL_DATA";
+  if (t === "scam") return "SCAM";
+  return "DISINFO";
+}
 
 const TARGET_CATEGORIES: Array<{
   id: HackTargetCategory;
@@ -96,7 +105,13 @@ export function H4CKApp({ onClose }: Props) {
   const [targetResults, setTargetResults] = useState<HackTarget[]>([]);
   const [targetSearchBusy, setTargetSearchBusy] = useState(false);
   const [targetSearchSettled, setTargetSearchSettled] = useState(false);
+  const [sectorId, setSectorId] = useState<IndustrySectorId | "">("");
+  const [direction, setDirection] = useState<DisinfoDirection>("up");
   const [tick, setTick] = useState(0);
+  const [celebration, setCelebration] = useState<{
+    hackType: HackType;
+    label: string;
+  } | null>(null);
 
   const reload = useCallback(async () => {
     const status = await fetchH4ck();
@@ -108,6 +123,8 @@ export function H4CKApp({ onClose }: Props) {
     setTargetQuery("");
     setTargetResults([]);
     setTargetSearchSettled(false);
+    setSectorId("");
+    setDirection("up");
   }, []);
 
   useEffect(() => {
@@ -197,6 +214,7 @@ export function H4CKApp({ onClose }: Props) {
 
   async function onStart() {
     if (!target || busy) return;
+    if (hackType === "disinfo" && (!sectorId || !direction)) return;
     setBusy(true);
     setError(null);
     try {
@@ -204,6 +222,9 @@ export function H4CKApp({ onClose }: Props) {
         hackType,
         targetId: target.id,
         targetKind: target.kind as TargetKind,
+        ...(hackType === "disinfo"
+          ? { sectorId, direction }
+          : {}),
       });
       setStep("type");
       resetTargetPicker();
@@ -234,7 +255,18 @@ export function H4CKApp({ onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
+      const prev = data?.activeJob;
       await forceCompleteHack(outcome);
+      if (
+        outcome === "succeeded" &&
+        prev?.hackType === "disinfo"
+      ) {
+        setCelebration({
+          hackType: "disinfo",
+          label: prev.targetLabel,
+        });
+        window.setTimeout(() => setCelebration(null), 4200);
+      }
       await reload();
     } catch (err) {
       setError(
@@ -327,6 +359,17 @@ export function H4CKApp({ onClose }: Props) {
           <LoadingBlock label="Syncing ops console…" />
         ) : null}
 
+        {celebration ? (
+          <section className={styles.panel} aria-live="polite">
+            <h2 className={styles.panelTitle}>Disinfo landed</h2>
+            <HackJobViz hackType="disinfo" />
+            <p className={styles.note}>
+              Public preference push on {celebration.label}. Check GlobalNews23
+              Products.
+            </p>
+          </section>
+        ) : null}
+
         {data?.activeJob ? (
           <section className={styles.panel} aria-live="polite">
             <h2 className={styles.panelTitle}>Active job</h2>
@@ -335,8 +378,11 @@ export function H4CKApp({ onClose }: Props) {
               <div className={styles.barFill} style={{ width: `${jobPct}%` }} />
             </div>
             <p className={styles.progress}>
-              {`> ${data.activeJob.hackType === "steal_data" ? "STEAL_DATA" : "SCAM"}`}
+              {`> ${hackTypeLabel(data.activeJob.hackType)}`}
               {`\n> target ${data.activeJob.targetLabel}`}
+              {data.activeJob.hackType === "disinfo"
+                ? `\n> product ${data.activeJob.disinfoSectorId ?? "-"} · ${data.activeJob.disinfoDirection ?? "-"}`
+                : ""}
               {`\n> success ~${Math.round(data.activeJob.successChance * 100)}%`}
               {`\n> remaining ${formatRemaining(data.activeJob.endsAt)}`}
               {`\n> progress ${jobPct}%`}
@@ -411,11 +457,23 @@ export function H4CKApp({ onClose }: Props) {
               <button
                 type="button"
                 className={styles.step}
+                data-active={step === "product"}
+                disabled={hackType !== "disinfo" || !target}
+                onClick={() => setStep("product")}
+              >
+                3 · Product
+              </button>
+              <button
+                type="button"
+                className={styles.step}
                 data-active={step === "confirm"}
-                disabled={!target}
+                disabled={
+                  !target ||
+                  (hackType === "disinfo" && (!sectorId || !direction))
+                }
                 onClick={() => setStep("confirm")}
               >
-                3 · Confirm
+                {hackType === "disinfo" ? "4 · Confirm" : "3 · Confirm"}
               </button>
             </div>
 
@@ -428,6 +486,7 @@ export function H4CKApp({ onClose }: Props) {
                   disabled={Boolean(data?.memory.blocks.stealData)}
                   onClick={() => {
                     setHackType("steal_data");
+                    setTargetCategory("person");
                     resetTargetPicker();
                     setStep("target");
                   }}
@@ -443,6 +502,7 @@ export function H4CKApp({ onClose }: Props) {
                   data-selected={hackType === "scam"}
                   onClick={() => {
                     setHackType("scam");
+                    setTargetCategory("person");
                     resetTargetPicker();
                     setStep("target");
                   }}
@@ -451,6 +511,23 @@ export function H4CKApp({ onClose }: Props) {
                   <span className={styles.typeHint}>
                     Needs usable intel. Takes money (min 500). Does not consume
                     the packet.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.typeBtn}
+                  data-selected={hackType === "disinfo"}
+                  onClick={() => {
+                    setHackType("disinfo");
+                    setTargetCategory("nation");
+                    resetTargetPicker();
+                    setStep("target");
+                  }}
+                >
+                  <span className={styles.typeName}>Disinfo</span>
+                  <span className={styles.typeHint}>
+                    Nation × one product × up/down. Public preference push.
+                    Shift scales with data held on that nation.
                   </span>
                 </button>
               </div>
@@ -465,6 +542,7 @@ export function H4CKApp({ onClose }: Props) {
                   id="h4ck-target-kind"
                   className={styles.kindSelect}
                   value={targetCategory}
+                  disabled={hackType === "disinfo"}
                   onChange={(e) => {
                     const next = e.target.value as HackTargetCategory;
                     setTargetCategory(next);
@@ -474,7 +552,10 @@ export function H4CKApp({ onClose }: Props) {
                     setTargetSearchSettled(false);
                   }}
                 >
-                  {TARGET_CATEGORIES.map((c) => (
+                  {(hackType === "disinfo"
+                    ? TARGET_CATEGORIES.filter((c) => c.id === "nation")
+                    : TARGET_CATEGORIES
+                  ).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.label}
                     </option>
@@ -543,7 +624,7 @@ export function H4CKApp({ onClose }: Props) {
                       disabled={Boolean(t.protected)}
                       onClick={() => {
                         setTarget(t);
-                        setStep("confirm");
+                        setStep(hackType === "disinfo" ? "product" : "confirm");
                       }}
                     >
                       <span className={styles.targetLabel}>{t.label}</span>
@@ -565,36 +646,96 @@ export function H4CKApp({ onClose }: Props) {
               </div>
             ) : null}
 
+            {step === "product" && target && hackType === "disinfo" ? (
+              <div className={styles.confirmBox}>
+                <p className={styles.confirmLine}>
+                  Product for <strong>{target.label}</strong>
+                </p>
+                <label className={styles.fieldLabel} htmlFor="h4ck-sector">
+                  Industry product
+                </label>
+                <select
+                  id="h4ck-sector"
+                  className={styles.kindSelect}
+                  value={sectorId}
+                  onChange={(e) =>
+                    setSectorId(e.target.value as IndustrySectorId | "")
+                  }
+                >
+                  <option value="">Select product…</option>
+                  {INDUSTRY_SECTOR_LIST.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.side})
+                    </option>
+                  ))}
+                </select>
+                <label className={styles.fieldLabel} htmlFor="h4ck-dir">
+                  Direction
+                </label>
+                <select
+                  id="h4ck-dir"
+                  className={styles.kindSelect}
+                  value={direction}
+                  onChange={(e) =>
+                    setDirection(e.target.value as DisinfoDirection)
+                  }
+                >
+                  <option value="up">Push up</option>
+                  <option value="down">Push down</option>
+                </select>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={!sectorId}
+                  onClick={() => setStep("confirm")}
+                >
+                  Continue
+                </button>
+              </div>
+            ) : null}
+
             {step === "confirm" && target ? (
               <div className={styles.confirmBox}>
                 <p className={styles.confirmLine}>
                   Run{" "}
                   <strong className={styles.mono}>
-                    {hackType === "steal_data" ? "STEAL_DATA" : "SCAM"}
+                    {hackTypeLabel(hackType)}
                   </strong>{" "}
                   on <strong>{target.label}</strong> (
                   {kindUiLabel(target.kind)}
-                  ).
+                  )
+                  {hackType === "disinfo"
+                    ? ` · ${INDUSTRY_SECTOR_LIST.find((s) => s.id === sectorId)?.name ?? sectorId} · ${direction}`
+                    : ""}
+                  .
                 </p>
                 <p className={styles.note}>
                   {(() => {
-                    const est = target.estimates?.[hackType];
+                    const est =
+                      hackType === "disinfo"
+                        ? target.estimates?.disinfo
+                        : target.estimates?.[hackType];
                     if (est) {
                       return `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
                   })()}
                   Server-authoritative. Continues if you close the app.
-                  {data.gamberoDailyTargetLabel
-                    ? ` Gambero daily: ${data.gamberoDailyObjectiveLabel ?? "Steal data"} on ${data.gamberoDailyTargetLabel}.`
-                    : data.gamberoMissionTargetId
-                      ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
-                      : " Free targeting. Gambero jobs arrive via UserFaces chat."}
+                  {hackType === "disinfo"
+                    ? " Shift uses data held on this nation only (not consumed). Effects are public."
+                    : data.gamberoDailyTargetLabel
+                      ? ` Gambero daily: ${data.gamberoDailyObjectiveLabel ?? "Steal data"} on ${data.gamberoDailyTargetLabel}.`
+                      : data.gamberoMissionTargetId
+                        ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
+                        : " Free targeting. Gambero jobs arrive via UserFaces chat."}
                 </p>
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    (hackType === "disinfo" && (!sectorId || !direction))
+                  }
                   aria-busy={busy}
                   onClick={() => void onStart()}
                 >
@@ -660,8 +801,8 @@ export function H4CKApp({ onClose }: Props) {
         <p className={styles.note}>
           Play day {data?.playDays ?? "-"} /{" "}
           {data?.constants.newbieProtectionDays ?? 30}. Newbie shield: &lt;
-          {data?.constants.newbieDataThreshold ?? 50} data until then. No
-          Disinformation in this build.
+          {data?.constants.newbieDataThreshold ?? 50} data until then.
+          Disinfo: nation packets only · public prefs · globe viz.
         </p>
       </main>
     </div>

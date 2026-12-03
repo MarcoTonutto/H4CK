@@ -217,7 +217,7 @@ CREATE INDEX IF NOT EXISTS data_packets_owner_subject_idx
 CREATE TABLE IF NOT EXISTS hack_jobs (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   attacker_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam')),
+  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam', 'disinfo')),
   target_kind        TEXT NOT NULL
     CHECK (target_kind IN ('npc', 'player', 'company', 'state')),
   target_id          TEXT NOT NULL,
@@ -232,7 +232,20 @@ CREATE TABLE IF NOT EXISTS hack_jobs (
     CHECK (success_chance >= 0 AND success_chance <= 1),
   result_json        JSONB,
   mission_id         TEXT,
+  disinfo_sector_id  TEXT,
+  disinfo_direction  TEXT
+    CHECK (disinfo_direction IS NULL OR disinfo_direction IN ('up', 'down')),
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Live nation × product preferences (Disinfo MVP).
+CREATE TABLE IF NOT EXISTS nation_sector_prefs (
+  nation_id     TEXT NOT NULL,
+  sector_id     TEXT NOT NULL,
+  preference    REAL NOT NULL
+    CHECK (preference >= 0 AND preference <= 100),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (nation_id, sector_id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS hack_jobs_one_running_uidx

@@ -191,7 +191,7 @@ export const AI_AGENT_RUN_COST_DAY30 = 500_000;
  */
 export const AI_AGENT_HEAT_SCALE = 0.5;
 
-export const AI_AGENT_ACTIONS = ["steal", "scam"] as const;
+export const AI_AGENT_ACTIONS = ["steal", "scam", "disinfo"] as const;
 export type AiAgentAction = (typeof AI_AGENT_ACTIONS)[number];
 
 export const AI_AGENT_RISK_BANDS = ["easy", "mid", "hard"] as const;
@@ -592,6 +592,7 @@ export function hackDurationMinutes(opts: {
   if (opts.hackType === "scam") {
     return scamMinutes(opts.secTarget, opts.speed, floor);
   }
+  // steal_data and disinfo share Steal duration curve
   return stealMinutes(opts.secTarget, opts.speed, floor);
 }
 
@@ -881,7 +882,7 @@ export interface ServerHubStatusResponse {
   gameDayUtc: string;
 }
 
-export type HackType = "steal_data" | "scam";
+export type HackType = "steal_data" | "scam" | "disinfo";
 export type TargetKind = "npc" | "player" | "company" | "state";
 
 /** BigBlackMarket listing lifetime (clock-global) */
@@ -989,10 +990,11 @@ export interface HackTarget {
   protectionReason?: string | null;
   /** Whether attacker already holds a usable packet on this subject */
   hasUsableIntel?: boolean;
-  /** Preview odds + duration for Steal / Scam (attacker stats applied) */
+  /** Preview odds + duration for Steal / Scam / Disinfo (attacker stats applied) */
   estimates?: {
     steal_data: HackTargetEstimate;
     scam: HackTargetEstimate;
+    disinfo?: HackTargetEstimate;
   };
 }
 
@@ -1038,6 +1040,10 @@ export interface HackJobView {
   agentId?: string | null;
   /** Heat multiplier applied on fail (agents use AI_AGENT_HEAT_SCALE) */
   heatScale?: number;
+  /** Disinfo product sector (hackType=disinfo) */
+  disinfoSectorId?: string | null;
+  /** Disinfo push direction (hackType=disinfo) */
+  disinfoDirection?: "up" | "down" | null;
 }
 
 export interface AiAgentView {
@@ -1058,8 +1064,15 @@ export interface AiAgentView {
   /**
    * Successful loot events (data packets or scam money) during the current run.
    * Drives per-agent working-viz density. Zero when idle.
+   * Disinfo successes also count (preference shifts).
    */
   runLootEvents: number;
+  /** Fixed disinfo target nation (action=disinfo) */
+  disinfoNationId?: string | null;
+  /** Fixed disinfo product sector (action=disinfo) */
+  disinfoSectorId?: string | null;
+  /** Fixed disinfo direction (action=disinfo) */
+  disinfoDirection?: "up" | "down" | null;
 }
 
 export interface AiAgentsStatusResponse {
@@ -1092,8 +1105,15 @@ export interface BuyAiAgentRequest {
 export interface ActivateAiAgentRequest {
   agentId: string;
   action: AiAgentAction;
-  riskBand: AiAgentRiskBand;
+  /** Required for steal/scam; ignored for disinfo (stored as mid). */
+  riskBand?: AiAgentRiskBand;
   durationDays: number;
+  /** Required when action=disinfo — nation id from world seed. */
+  nationId?: string;
+  /** Required when action=disinfo — industry sector id. */
+  sectorId?: string;
+  /** Required when action=disinfo — preference push. */
+  direction?: "up" | "down";
 }
 
 export interface StopAiAgentRequest {
@@ -1203,6 +1223,10 @@ export interface StartHackRequest {
   targetKind: TargetKind;
   /** Required for scam — which usable packet to leverage (not consumed) */
   packetId?: string;
+  /** Required for disinfo — industry product sector */
+  sectorId?: string;
+  /** Required for disinfo — push preference up or down */
+  direction?: "up" | "down";
 }
 
 export interface SellNpcRequest {
@@ -1718,3 +1742,4 @@ export * from "./sectors.js";
 export * from "./world.js";
 export * from "./entrepeniour.js";
 export * from "./globalnews23.js";
+export * from "./disinfo.js";

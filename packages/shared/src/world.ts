@@ -639,16 +639,30 @@ export function nationSectorAffinity(
 export const HQ_NATION_MULT = 1.5;
 
 /**
+ * nationMod from a live or static affinity (0–1).
+ * Used when preference % comes from DB (Disinfo) instead of seed affinity.
+ */
+export function nationModFromAffinity(
+  affinity: number,
+  isHqNation: boolean,
+): number {
+  const a = Math.min(1, Math.max(0, affinity));
+  return a * (isHqNation ? HQ_NATION_MULT : 1);
+}
+
+/**
  * nationMod = affinity × (HQ ? 1.5 : 1).
- * Alpha single-nation companies always use the HQ branch.
+ * Seed/static path; live prefs use `nationModFromAffinity` + DB preference.
  */
 export function nationModForSector(
   nationId: WorldNationId,
   sectorId: IndustrySectorId,
   isHqNation: boolean,
 ): number {
-  const affinity = nationSectorAffinity(nationId, sectorId);
-  return affinity * (isHqNation ? HQ_NATION_MULT : 1);
+  return nationModFromAffinity(
+    nationSectorAffinity(nationId, sectorId),
+    isHqNation,
+  );
 }
 
 export function topSectorsForNation(

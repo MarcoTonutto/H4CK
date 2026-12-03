@@ -21,10 +21,17 @@ import {
   type AiAgentRiskBand,
   type AiAgentView,
   type AiAgentsStatusResponse,
+  type DisinfoDirection,
   type HackJobView,
   type HackType,
+  type IndustrySectorId,
   type SecurityBandId,
   type TargetKind,
+  type WorldNationId,
+  assertSectorId,
+  isIndustrySectorId,
+  isWorldNationId,
+  stateWorldTargetId,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
@@ -51,6 +58,9 @@ interface AiAgentRow {
   pending_scam_target_id: string | null;
   pending_scam_target_label: string | null;
   stop_reason: string | null;
+  disinfo_nation_id: string | null;
+  disinfo_sector_id: string | null;
+  disinfo_direction: DisinfoDirection | null;
 }
 
 interface WorldPickRow {
@@ -91,6 +101,9 @@ function agentToView(
     activeJob,
     pendingScamTargetLabel: row.pending_scam_target_label,
     runLootEvents: Math.max(0, Math.floor(runLootEvents)),
+    disinfoNationId: row.disinfo_nation_id,
+    disinfoSectorId: row.disinfo_sector_id,
+    disinfoDirection: row.disinfo_direction,
   };
 }
 
@@ -145,10 +158,13 @@ async function listAgentJobs(
     mission_id: string | null;
     agent_id: string;
     heat_scale: number;
+    disinfo_sector_id: string | null;
+    disinfo_direction: string | null;
   }>(
     `SELECT id, hack_type, target_kind, target_id, target_label, status,
             started_at, ends_at, completed_at, success_chance, result_json,
-            mission_id, agent_id, heat_scale
+            mission_id, agent_id, heat_scale,
+            disinfo_sector_id, disinfo_direction
      FROM hack_jobs
      WHERE attacker_id = $1
        AND status = 'running'
@@ -172,6 +188,11 @@ async function listAgentJobs(
       missionId: row.mission_id,
       agentId: row.agent_id,
       heatScale: row.heat_scale,
+      disinfoSectorId: row.disinfo_sector_id ?? null,
+      disinfoDirection:
+        row.disinfo_direction === "up" || row.disinfo_direction === "down"
+          ? row.disinfo_direction
+          : null,
     });
   }
   return map;
@@ -342,7 +363,10 @@ function clearRunFieldsSql(): string {
     run_ends_at = NULL,
     pending_scam_target_kind = NULL,
     pending_scam_target_id = NULL,
-    pending_scam_target_label = NULL`;
+    pending_scam_target_label = NULL,
+    disinfo_nation_id = NULL,
+    disinfo_sector_id = NULL,
+    disinfo_direction = NULL`;
 }
 
 export async function activateAiAgent(
@@ -350,8 +374,11 @@ export async function activateAiAgent(
   opts: {
     agentId: string;
     action: AiAgentAction;
-    riskBand: AiAgentRiskBand;
+    riskBand?: AiAgentRiskBand;
     durationDays: number;
+    nationId?: string;
+    sectorId?: string;
+    direction?: DisinfoDirection;
   },
 ): Promise<{ ok: true; paid: number; balanceAfter: number; agent: AiAgentView }> {
   await requireAiAgentsInstalled(accountId);
@@ -368,6 +395,43 @@ export async function activateAiAgent(
     );
   }
 
+  let disinfoNationId: WorldNationId | null = null;
+  let disinfoSectorId: IndustrySectorId | null = null;
+  let disinfoDirection: DisinfoDirection | null = null;
+  // Risk band unused for disinfo targeting; store mid as placeholder.
+  let riskBand: AiAgentRiskBand = opts.riskBand ?? "mid";
+
+  if (opts.action === "disinfo") {
+    if (!opts.nationId || !isWorldNationId(opts.nationId)) {
+      throw Object.assign(new Error("Disinfo needs a valid nation"), {
+        statusCode: 400,
+        code: "DISINFO_NATION_REQUIRED",
+      });
+    }
+    if (!opts.sectorId || !isIndustrySectorId(opts.sectorId)) {
+      throw Object.assign(new Error("Disinfo needs a product sector"), {
+        statusCode: 400,
+        code: "DISINFO_SECTOR_REQUIRED",
+      });
+    }
+    if (opts.direction !== "up" && opts.direction !== "down") {
+      throw Object.assign(
+        new Error("Disinfo needs direction up or down"),
+        { statusCode: 400, code: "DISINFO_DIRECTION_REQUIRED" },
+      );
+    }
+    disinfoNationId = opts.nationId;
+    disinfoSectorId = assertSectorId(opts.sectorId);
+    disinfoDirection = opts.direction;
+    riskBand = "mid";
+  } else if (!opts.riskBand) {
+    throw Object.assign(new Error("Risk band required for steal/scam"), {
+      statusCode: 400,
+    });
+  } else {
+    riskBand = opts.riskBand;
+  }
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -379,12 +443,17 @@ export async function activateAiAgent(
       });
     }
 
+    const memoLabel =
+      opts.action === "disinfo"
+        ? `disinfo/${disinfoNationId}/${disinfoSectorId}/${disinfoDirection}`
+        : `${opts.action}/${riskBand}`;
+
     const { balanceAfter } = await applyMoneyDelta(
       client,
       accountId,
       -prepaid,
       "ai_agent_run",
-      `AI agent #${agent.slot_index} run · ${durationDays}d · ${opts.action}/${opts.riskBand}`,
+      `AI agent #${agent.slot_index} run · ${durationDays}d · ${memoLabel}`,
     );
 
     const now = new Date();
@@ -402,17 +471,23 @@ export async function activateAiAgent(
            stop_reason = NULL,
            pending_scam_target_kind = NULL,
            pending_scam_target_id = NULL,
-           pending_scam_target_label = NULL
+           pending_scam_target_label = NULL,
+           disinfo_nation_id = $8,
+           disinfo_sector_id = $9,
+           disinfo_direction = $10
        WHERE id = $1
        RETURNING *`,
       [
         agent.id,
         opts.action,
-        opts.riskBand,
+        riskBand,
         durationDays,
         prepaid,
         now.toISOString(),
         ends.toISOString(),
+        disinfoNationId,
+        disinfoSectorId,
+        disinfoDirection,
       ],
     );
 
@@ -569,13 +644,16 @@ async function setPendingScam(
 }
 
 /**
- * Start the next job for an active agent (steal/scam + risk band targeting).
+ * Start the next job for an active agent (steal/scam/disinfo).
  */
 export async function dispatchAgentJob(
   accountId: string,
   agent: AiAgentRow,
 ): Promise<HackJobView | null> {
-  if (agent.status !== "active" || !agent.action || !agent.risk_band) {
+  if (agent.status !== "active" || !agent.action) {
+    return null;
+  }
+  if (agent.action !== "disinfo" && !agent.risk_band) {
     return null;
   }
   if (agent.run_ends_at && agent.run_ends_at.getTime() <= Date.now()) {
@@ -586,9 +664,38 @@ export async function dispatchAgentJob(
     return null;
   }
 
+  // Fixed-pair disinfo loop for the prepaid duration.
+  if (agent.action === "disinfo") {
+    if (
+      !agent.disinfo_nation_id ||
+      !isWorldNationId(agent.disinfo_nation_id) ||
+      !agent.disinfo_sector_id ||
+      !isIndustrySectorId(agent.disinfo_sector_id) ||
+      (agent.disinfo_direction !== "up" && agent.disinfo_direction !== "down")
+    ) {
+      await markAgentIdle(agent.id, "no_targets");
+      return null;
+    }
+    const nationId = agent.disinfo_nation_id;
+    const targetId = stateWorldTargetId(nationId);
+    try {
+      return await startHack(accountId, {
+        hackType: "disinfo",
+        targetId,
+        targetKind: "state",
+        sectorId: agent.disinfo_sector_id,
+        direction: agent.disinfo_direction,
+        agentId: agent.id,
+        heatScale: AI_AGENT_HEAT_SCALE,
+      });
+    } catch {
+      return null;
+    }
+  }
+
   const mem = await getMemoryStatus(accountId);
   let action = agent.action;
-  let risk = agent.risk_band;
+  let risk = agent.risk_band!;
   let target: WorldPickRow | null = null;
 
   // Pending scam after steal-easy

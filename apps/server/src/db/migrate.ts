@@ -49,6 +49,7 @@ function migrationFile(name: string): string {
  * 017 adds AI Agents bots + parallel hack job slots.
  * 018 adds B.I.T.C.H. settings + holder snapshots.
  * 019 drops employee daily salary upper bound (no max; floor 0 remains).
+ * 020 adds nation_sector_prefs + disinfo hack/AI agent fields.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -168,6 +169,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "019_employee_salary_no_max",
     resolveSql: () => migrationFile("019_employee_salary_no_max.sql"),
+  },
+  {
+    id: "020_disinfo",
+    resolveSql: () => migrationFile("020_disinfo.sql"),
   },
 ];
 

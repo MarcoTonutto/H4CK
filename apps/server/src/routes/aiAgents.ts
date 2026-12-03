@@ -29,9 +29,12 @@ function errorPayload(err: unknown, fallback: string) {
 
 const activateSchema = z.object({
   agentId: z.string().uuid(),
-  action: z.enum(["steal", "scam"]),
-  riskBand: z.enum(["easy", "mid", "hard"]),
+  action: z.enum(["steal", "scam", "disinfo"]),
+  riskBand: z.enum(["easy", "mid", "hard"]).optional(),
   durationDays: z.number().int().min(1).max(30),
+  nationId: z.string().min(1).optional(),
+  sectorId: z.string().min(1).optional(),
+  direction: z.enum(["up", "down"]).optional(),
 });
 
 const stopSchema = z.object({
@@ -92,7 +95,8 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     const parsed = activateSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
-        error: "Invalid activate body (agentId, action, riskBand, durationDays)",
+        error:
+          "Invalid activate body (agentId, action, durationDays; riskBand for steal/scam; nationId+sectorId+direction for disinfo)",
       });
     }
     try {
