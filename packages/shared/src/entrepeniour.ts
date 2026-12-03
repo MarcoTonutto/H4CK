@@ -37,10 +37,10 @@ export const SEAT_OPEN_COST = 50_000;
 /**
  * Default / bounds for editable employee daily salaries (company expense).
  * No salary floor: employer may set 0 (locked 2026-12-02).
+ * No max salary: boss may set any non-negative integer (locked 2026-12-03).
  */
 export const DEFAULT_EMPLOYEE_DAILY_SALARY = 100;
 export const MIN_EMPLOYEE_DAILY_SALARY = 0;
-export const MAX_EMPLOYEE_DAILY_SALARY = 10_000;
 
 /**
  * Gross daily income per seat (locked 2026-12-02):
@@ -407,7 +407,7 @@ export interface EntrepeniourStatusResponse {
   company: PlayerCompanyView | null;
   /**
    * True when the viewer is the company owner/founder.
-   * Only the boss may edit salaries, invest, hire/fire, or open seats; others are read-only.
+   * Only the boss may edit salaries, invest, accept/reject applicants, fire, or open seats; others are read-only.
    */
   canManage: boolean;
   /** True when viewer is a non-founder employee of `company` (may Leave). */
@@ -454,10 +454,6 @@ export interface InvestCompanyRequest {
 
 export interface OpenSeatRequest {
   nationId: WorldNationId;
-}
-
-export interface HireEmployeeRequest {
-  nick: string;
 }
 
 export interface FireEmployeeRequest {

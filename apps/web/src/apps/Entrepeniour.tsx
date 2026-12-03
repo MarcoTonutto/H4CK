@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   balanceSeriesFromLedger,
-  MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   nationModForSector,
@@ -18,7 +17,6 @@ import {
   fetchEntrepeniour,
   fireCompanyEmployee,
   foundCompany,
-  hireCompanyEmployee,
   investInCompany,
   openCompanySeat,
   rejectCompanyApplication,
@@ -106,7 +104,6 @@ export function EntrepeniourApp({ onClose }: Props) {
   const [salaryDrafts, setSalaryDrafts] = useState<Record<string, string>>({});
   const [investAmount, setInvestAmount] = useState("1000");
   const [seatNationId, setSeatNationId] = useState<WorldNationId | "">("");
-  const [hireNick, setHireNick] = useState("");
 
   const reload = useCallback(async () => {
     const status = await fetchEntrepeniour();
@@ -162,11 +159,10 @@ export function EntrepeniourApp({ onClose }: Props) {
     const dailySalary = Number(raw);
     if (
       !Number.isInteger(dailySalary) ||
-      dailySalary < MIN_EMPLOYEE_DAILY_SALARY ||
-      dailySalary > MAX_EMPLOYEE_DAILY_SALARY
+      dailySalary < MIN_EMPLOYEE_DAILY_SALARY
     ) {
       setError(
-        `Salary must be an integer ${MIN_EMPLOYEE_DAILY_SALARY}-${MAX_EMPLOYEE_DAILY_SALARY}`,
+        `Salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
       );
       return;
     }
@@ -226,21 +222,6 @@ export function EntrepeniourApp({ onClose }: Props) {
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open seat");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onHire() {
-    if (busy || !data?.canManage || !hireNick.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await hireCompanyEmployee({ nick: hireNick.trim() });
-      setHireNick("");
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not hire");
     } finally {
       setBusy(false);
     }
@@ -352,7 +333,6 @@ export function EntrepeniourApp({ onClose }: Props) {
             salaryDrafts={salaryDrafts}
             investAmount={investAmount}
             seatNationId={seatNationId}
-            hireNick={hireNick}
             availableSeatNations={availableSeatNations}
             onSalaryDraft={(accountId, value) =>
               setSalaryDrafts((prev) => ({ ...prev, [accountId]: value }))
@@ -362,8 +342,6 @@ export function EntrepeniourApp({ onClose }: Props) {
             onInvest={() => void onInvest()}
             onSeatNation={setSeatNationId}
             onOpenSeat={() => void onOpenSeat()}
-            onHireNick={setHireNick}
-            onHire={() => void onHire()}
             onFire={(accountId) => void onFire(accountId)}
             onAcceptApplication={(id) => void onAcceptApplication(id)}
             onRejectApplication={(id) => void onRejectApplication(id)}
@@ -531,7 +509,6 @@ function CompanyDashboard({
   salaryDrafts,
   investAmount,
   seatNationId,
-  hireNick,
   availableSeatNations,
   onSalaryDraft,
   onSaveSalary,
@@ -539,8 +516,6 @@ function CompanyDashboard({
   onInvest,
   onSeatNation,
   onOpenSeat,
-  onHireNick,
-  onHire,
   onFire,
   onAcceptApplication,
   onRejectApplication,
@@ -554,7 +529,6 @@ function CompanyDashboard({
   salaryDrafts: Record<string, string>;
   investAmount: string;
   seatNationId: WorldNationId | "";
-  hireNick: string;
   availableSeatNations: EntrepeniourStatusResponse["nations"];
   onSalaryDraft: (accountId: string, value: string) => void;
   onSaveSalary: (accountId: string) => void;
@@ -562,8 +536,6 @@ function CompanyDashboard({
   onInvest: () => void;
   onSeatNation: (id: WorldNationId | "") => void;
   onOpenSeat: () => void;
-  onHireNick: (value: string) => void;
-  onHire: () => void;
   onFire: (accountId: string) => void;
   onAcceptApplication: (applicationId: string) => void;
   onRejectApplication: (applicationId: string) => void;
@@ -581,8 +553,8 @@ function CompanyDashboard({
         <p className={styles.kicker}>Your company</p>
         <h2 className={styles.companyName}>{company.name}</h2>
         <p className={styles.roBanner} role="status">
-          Boss desk. Hire, fire, edit pay, invest, and open seats here.
-          Employees use WorkWorkWork for their read-only desk.
+          Boss desk. Accept applicants, fire, edit pay, invest, and open seats
+          here. Employees use WorkWorkWork for their read-only desk.
         </p>
       </div>
 
@@ -692,69 +664,42 @@ function CompanyDashboard({
 
           {canManage ? (
             <>
-              <p className={styles.kicker}>Hire by nick</p>
+              <p className={styles.kicker}>Applications</p>
               <p className={styles.panelHint}>
-                Target must have UserFaces nick and Entrepeniour installed. One
-                company job per player.
+                Players apply from WorkWorkWork. You can only accept or reject
+                applicants — no hire by nick. One company job per player.
               </p>
-              <div className={styles.investRow}>
-                <input
-                  className={styles.salaryInput}
-                  value={hireNick}
-                  maxLength={24}
-                  placeholder="Player nick"
-                  onChange={(e) => onHireNick(e.target.value)}
-                  aria-label="Nick to hire"
-                  disabled={
-                    busy || company.employeeCount >= company.employeeCap
-                  }
-                />
-                <button
-                  type="button"
-                  className={styles.smallBtn}
-                  disabled={
-                    busy ||
-                    !hireNick.trim() ||
-                    company.employeeCount >= company.employeeCap
-                  }
-                  onClick={onHire}
-                >
-                  Hire
-                </button>
-              </div>
-
               {data.incomingApplications.length > 0 ? (
-                <>
-                  <p className={styles.kicker} style={{ marginTop: 18 }}>
-                    Applications
-                  </p>
-                  <ul className={styles.applyList}>
-                    {data.incomingApplications.map((app) => (
-                      <li key={app.id}>
-                        <span className={styles.salaryName}>
-                          {app.applicantNick ?? "Unknown"}
-                        </span>
-                        <button
-                          type="button"
-                          className={styles.smallBtn}
-                          disabled={busy}
-                          onClick={() => onAcceptApplication(app.id)}
-                        >
-                          Accept
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.dangerBtn}
-                          disabled={busy}
-                          onClick={() => onRejectApplication(app.id)}
-                        >
-                          Reject
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
+                <ul className={styles.applyList}>
+                  {data.incomingApplications.map((app) => (
+                    <li key={app.id}>
+                      <span className={styles.salaryName}>
+                        {app.applicantNick ?? "Unknown"}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.smallBtn}
+                        disabled={
+                          busy || company.employeeCount >= company.employeeCap
+                        }
+                        onClick={() => onAcceptApplication(app.id)}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.dangerBtn}
+                        disabled={busy}
+                        onClick={() => onRejectApplication(app.id)}
+                      >
+                        Reject
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className={styles.panelHint}>No pending applications.</p>
+              )}
             </>
           ) : null}
 
@@ -764,8 +709,8 @@ function CompanyDashboard({
           <p className={styles.panelHint}>
             {canManage ? (
               <>
-                Daily pay from company cash. You decide freely, including{" "}
-                {MIN_EMPLOYEE_DAILY_SALARY}. Max {MAX_EMPLOYEE_DAILY_SALARY}.
+                Daily pay from company cash. Any non-negative integer — floor{" "}
+                {MIN_EMPLOYEE_DAILY_SALARY}, no max.
               </>
             ) : (
               <>Daily pay set by the owner (read-only).</>
