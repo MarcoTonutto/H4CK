@@ -64,7 +64,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 8. **ServerHub** — Store unlock **500**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level, cost **2000** ×**2.3**). API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
 9. **Disk full** blocks Steal data / new Backup / buy data / AI Agents steal runs
 10. **UserFaces** — unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
-11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL) · Scam (% + min **500**, does not consume intel) · **Disinfo** (1 nation × 1 product × up|down; duration = scam-on-state `max(120m, steal_raw×2.5)`; shift from held `state-*` packets; fail heat like other hacks) · NPC sale **200×qty** · free targets with **security-band pyramid** (more soft NPC/companies, fewer elite) + **23 nation state** targets (`state-<id>`, Sec `250×` temp power) + **player-founded companies** (listed with NPC companies; Sec `100+Σ` employee productivity live; scam hits company cash) · newbie shield (&lt;50 data / 30 play days) · **1 manual job** at a time
+11. **H4CK** — Steal data (persistent copies, victim stock untouched, no TTL; yield uniform **10–20** packets, independent of target difficulty) · Scam (% + min **500**, does not consume intel) · **Disinfo** (1 nation × 1 product × up|down; duration = scam-on-state `max(120m, steal_raw×2.5)`; shift from held `state-*` packets; fail heat like other hacks) · NPC sale **100×qty** · free targets with **security-band pyramid** (more soft NPC/companies, fewer elite) + **23 nation state** targets (`state-<id>`, Sec `250×` temp power) + **player-founded companies** (listed with NPC companies; Sec `100+Σ` employee productivity live; scam hits company cash) · newbie shield (&lt;50 data / 30 play days) · **1 manual job** at a time
 12. **AI Agents** — unlock **100000**; buy up to **10** bots (`10k × 10^(n-1)`, 10th = **10T**); prepaid runs **1–30** days (linear **24k→500k**); action steal|scam|disinfo; steal/scam risk easy|mid|hard; disinfo fixed nation+product+direction; **1 job per active agent** in parallel with manual; random Sec-band targets else NPC; scam without intel → steal easy then scam; agent fail heat **×0.5**; stop on disk full / police / run end. Crawler = **B.I.T.C.H.**
 13. **Gambero** — mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login); after `done`, **1 NPC daily job / UTC game day** (no peer matching, money reward only — fame on hold)
 14. **BigBlackMarket** — unlock **500000** from Store; P2P listings (free seller price, **7-day** TTL); listed data stays in seller memory until sold; buy needs free memory ≥ qty
@@ -91,7 +91,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 2. **Steal data** → pick an NPC → confirm. Wait for job end (or use Dev force-complete in Vite).
 3. Confirm a packet appears (no TTL) and NPC `data_stock` is unchanged.
 4. **Scam** the same target (intel badge) → money moves; packet stays.
-5. **Sell NPC** on the packet → wallet += `200×qty`, memory frees.
+5. **Sell NPC** on the packet → wallet += `100×qty`, memory frees.
 6. Fill memory to cap → Steal data / Start AI / Backup / buy data refuse.
 7. Fresh player with &lt;50 data is protected; after 30 game days (or aged `created_at`) they are attackable.
 8. Smoke: `npm run test:smoke` (includes `h4ck`).
@@ -108,7 +108,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 - Hack duration: `max(floor, 120×Sec/V)` (Scam ×2.5 on raw); floors player/NPC **15m**, company/state **120m**. Success: `1/(1+(Sec/(2.3×P))^1.3)` + Network Tech **+2%**; SE job ×**0.97** on time.
 - Scam %: 5% no server / 10% first server; floor **500** (or entire balance if &lt;500).
-- Steal qty = world `data_stock` (NPC) or a small derived amount (player); never reduces victim stock.
+- Steal qty = uniform random integer **[10, 20]** (server-side); never reduces victim stock.
 - `usable_for_scam_sale` ready for future crawler **change**; Gambero fills `gamberoMissionTargetId` during the onboarding mission step.
 - Dev-only `POST /api/h4ck/dev/force-complete` `{ outcome?: "succeeded"|"failed" }` (gated by DEV cheats; 404 in production). UI: **Force succeed** / **Force fail (heat)** on the active job.
 
@@ -141,7 +141,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/h4ck` | Status: packets, targets, active job, memory |
 | `POST` | `/api/h4ck/start` | `{ hackType, targetId, targetKind, packetId? }` |
 | `POST` | `/api/h4ck/steal-data` | Compat helper → starts Steal data (memory gate) |
-| `POST` | `/api/h4ck/sell-npc` | `{ packetId }` — NPC buyer 200×qty |
+| `POST` | `/api/h4ck/sell-npc` | `{ packetId }` — NPC buyer 100×qty |
 | `POST` | `/api/h4ck/start-ai` | Memory gate (prefer `/api/ai-agents`) |
 | `POST` | `/api/h4ck/dev/force-complete` | Dev/smoke only (manual job) |
 | `GET` | `/api/ai-agents` | Roster + active jobs + constants |

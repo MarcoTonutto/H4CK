@@ -968,7 +968,10 @@ export interface BuyDataHookRequest {
 }
 
 /** H4CK economy constants */
-export const NPC_DATA_SALE_PRICE_PER_UNIT = 200;
+export const NPC_DATA_SALE_PRICE_PER_UNIT = 100;
+/** Inclusive steal yield range — independent of target difficulty/band */
+export const STEAL_QTY_MIN = 10;
+export const STEAL_QTY_MAX = 20;
 export const SCAM_MIN_TAKE = 500;
 /** ~5% without server, ~10% with first server (toward ~25% later) */
 export const SCAM_PCT_NO_SERVER = 0.05;
@@ -1036,7 +1039,7 @@ export interface DataPacketView {
   /** Protected from police confiscation by a Backup snapshot */
   backedUp: boolean;
   obtainedAt: string;
-  /** NPC sale quote = 200 × qty when usable */
+  /** NPC sale quote = 100 × qty when usable */
   npcSaleQuote: number;
 }
 
@@ -1276,6 +1279,16 @@ export function computeScamTake(
 
 export function npcSalePrice(qty: number): number {
   return NPC_DATA_SALE_PRICE_PER_UNIT * qty;
+}
+
+/**
+ * Authoritative steal packet yield: uniform integer in
+ * [{@link STEAL_QTY_MIN}, {@link STEAL_QTY_MAX}] inclusive.
+ * Independent of target difficulty / seed `data_stock`.
+ */
+export function rollStealPacketQty(random: () => number = Math.random): number {
+  const span = STEAL_QTY_MAX - STEAL_QTY_MIN + 1;
+  return STEAL_QTY_MIN + Math.floor(random() * span);
 }
 
 /** UserFaces nick rules (alpha) */

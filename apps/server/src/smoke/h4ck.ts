@@ -8,10 +8,13 @@ import {
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_MIN_TAKE,
+  STEAL_QTY_MAX,
+  STEAL_QTY_MIN,
   computeScamTake,
   hackDurationMinutes,
   hackSuccessChance,
   npcSalePrice,
+  rollStealPacketQty,
   statePowerFromSeed,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -71,7 +74,26 @@ async function main() {
   );
 
   // --- Shared helpers ---
-  assert(npcSalePrice(3) === 3 * NPC_DATA_SALE_PRICE_PER_UNIT, "NPC 200×qty");
+  assert(NPC_DATA_SALE_PRICE_PER_UNIT === 100, "NPC sale unit is 100");
+  assert(npcSalePrice(3) === 3 * NPC_DATA_SALE_PRICE_PER_UNIT, "NPC 100×qty");
+  assert(STEAL_QTY_MIN === 10 && STEAL_QTY_MAX === 20, "steal qty range 10–20");
+  {
+    const samples = Array.from({ length: 200 }, () => rollStealPacketQty());
+    assert(
+      samples.every((q) => q >= STEAL_QTY_MIN && q <= STEAL_QTY_MAX),
+      "rollStealPacketQty stays in [10,20]",
+    );
+    assert(samples.includes(STEAL_QTY_MIN), "roll hits min 10");
+    assert(samples.includes(STEAL_QTY_MAX), "roll hits max 20");
+    assert(
+      rollStealPacketQty(() => 0) === STEAL_QTY_MIN,
+      "rng 0 → qty min",
+    );
+    assert(
+      rollStealPacketQty(() => 0.999) === STEAL_QTY_MAX,
+      "rng ~1 → qty max",
+    );
+  }
   assert(computeScamTake(400, false) === 400, "scam takes all if <500");
   assert(computeScamTake(10_000, false) === 500, "scam min 500 at 5%");
   assert(computeScamTake(10_000, true) === 1000, "scam 10% with server");
@@ -195,17 +217,19 @@ async function main() {
 
     const done = await forceCompleteJob(attackerId, "succeeded");
     assert(done.status === "succeeded", "steal succeeded");
+    const stolenQty = Number((done.result as { qty?: number })?.qty ?? 0);
     assert(
-      done.result && (done.result as { qty?: number }).qty === 4,
-      "copied cafe wifi stock qty 4",
+      stolenQty >= STEAL_QTY_MIN && stolenQty <= STEAL_QTY_MAX,
+      `steal qty in [10,20] (got ${stolenQty})`,
     );
 
     const status = await getH4ckStatus(attackerId);
     assert(status.packets.length === 1, "one persistent packet");
-    assert(status.memory.used === 4, "memory used += qty");
+    assert(status.packets[0]!.qty === stolenQty, "packet qty matches steal");
+    assert(status.memory.used === stolenQty, "memory used += qty");
     assert(status.activeJob === null, "no running job");
 
-    // Victim NPC stock unchanged
+    // Victim NPC stock unchanged (seed stock is independent of steal yield)
     const { rows } = await pool.query<{ data_stock: number }>(
       `SELECT data_stock FROM world_targets WHERE id = 'npc-cafe-wifi'`,
     );
@@ -267,7 +291,7 @@ async function main() {
     assert(Number(rows[0]!.money) === 3000, "victim money unchanged after steal");
   }
 
-  // --- NPC sale 200×qty frees memory ---
+  // --- NPC sale 100×qty frees memory ---
   {
     const status = await getH4ckStatus(attackerId);
     const packet = status.packets.find((p) => p.subjectId === "npc-cafe-wifi");
@@ -277,8 +301,9 @@ async function main() {
     const sale = await sellPacketToNpc(attackerId, packet!.id);
     assert(
       sale.paid === packet!.qty * NPC_DATA_SALE_PRICE_PER_UNIT,
-      "sale 200×qty",
+      "sale 100×qty",
     );
+    assert(sale.paid === packet!.qty * 100, "sale uses unit price 100");
     const after = await getH4ckStatus(attackerId);
     assert(
       after.memory.used === usedBefore - packet!.qty,
