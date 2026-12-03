@@ -414,6 +414,19 @@ export async function takeJob(
     await client.query("BEGIN");
     let row = await ensurePlayerState(client, accountId);
 
+    const { rows: companyJob } = await client.query(
+      `SELECT 1 FROM company_employees WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    if (companyJob.length > 0) {
+      throw Object.assign(
+        new Error(
+          "Leave your player company before taking a public job",
+        ),
+        { statusCode: 409 },
+      );
+    }
+
     await client.query(
       `UPDATE player_state
        SET active_job_id = $2,

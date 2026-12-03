@@ -185,43 +185,6 @@
   line-height: 1.4;
 }
 
-.deskEntry {
-  margin: 0 0 14px;
-  padding: 10px;
-  border: 2px outset #99aacc;
-  background: #dfe8f8;
-  color: #003399;
-}
-
-.deskEntryTitle {
-  margin: 0 0 6px;
-  font-weight: 700;
-  text-decoration: underline;
-}
-
-.deskEntry p {
-  margin: 0 0 10px;
-  line-height: 1.4;
-  color: #222;
-}
-
-.deskEntryBtn {
-  border: 2px outset #6688cc;
-  background: #3355aa;
-  color: #fff;
-  cursor: pointer;
-  min-height: 36px;
-  padding: 6px 12px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.deskEntryBtn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .playerBoard {
   margin-top: 18px;
   padding: 12px 10px;
