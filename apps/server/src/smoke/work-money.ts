@@ -48,11 +48,11 @@ async function main() {
   const twoDaysAgo = addGameDays(today, -2);
 
   const seSalary = JOBS.software_engineer.dailySalary;
-  assert(seSalary === 500, "Software Engineer daily 500");
-  assert(JOBS.influencer.dailySalary === 300, "Influencer daily 300");
-  assert(JOBS.accountant.dailySalary === 750, "Accountant daily 750");
-  assert(JOBS.crypto_lover.dailySalary === 1000, "Crypto Lover daily 1000");
-  assert(JOBS.network_technician.dailySalary === 500, "Network Technician daily 500");
+  assert(seSalary === 420, "Software Engineer daily 420");
+  assert(JOBS.influencer.dailySalary === 330, "Influencer daily 330");
+  assert(JOBS.accountant.dailySalary === 390, "Accountant daily 390");
+  assert(JOBS.crypto_lover.dailySalary === 500, "Crypto Lover daily 500");
+  assert(JOBS.network_technician.dailySalary === 470, "Network Technician daily 470");
 
   // Take Software Engineer → full salary today
   await takeJob(accountId, "software_engineer");
