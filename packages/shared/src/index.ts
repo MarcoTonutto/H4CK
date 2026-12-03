@@ -330,7 +330,10 @@ export const SERVER_AXIS_BASE = 10;
 export const SERVER_AXIS_GROWTH = 1.2;
 /** First CPU/Bandwidth/Firewall upgrade cost, then × mult each level */
 export const AXIS_UPGRADE_BASE_COST = 2000;
+/** CPU (power) + Firewall (security) cost growth per level */
 export const AXIS_UPGRADE_COST_MULT = 2.3;
+/** Bandwidth (speed) cost growth per level — cheaper than CPU/Firewall */
+export const SPEED_UPGRADE_COST_MULT = 1.8;
 /** Without a server, all combat axes are 1 */
 export const NO_SERVER_AXIS_STAT = 1;
 
@@ -344,6 +347,8 @@ export const SCAM_TIME_MULT = 2.5;
 /** Success: p = 1 / (1 + (Sec / (k × P))^exp) */
 export const HACK_SUCCESS_SEC_DIVISOR = 2.3;
 export const HACK_SUCCESS_EXPONENT = 1.3;
+/** Steal only: chance never below this floor (scam/disinfo unchanged) */
+export const STEAL_SUCCESS_CHANCE_FLOOR = 0.5;
 
 /** @deprecated Legacy 8h / ÷3 placeholders — prefer {@link stealMinutes} */
 export const HACK_TIME_NO_SERVER_HOURS = 8;
@@ -413,15 +418,31 @@ export function memoryUpgradeCost(currentLevel: number): number {
   return Math.floor(FIRST_SERVER_COST * Math.pow(MEMORY_COST_MULT, level));
 }
 
+export type CombatAxisId = "power" | "speed" | "security";
+
 /**
  * Cost to raise Power/Speed/Security from `currentLevel` → +1.
- * First upgrade 2000, then ×2.3.
+ * First upgrade 2000; then ×2.3 for CPU/Firewall, ×1.8 for Bandwidth.
  */
-export function axisUpgradeCost(currentLevel: number): number {
+export function axisUpgradeCost(
+  currentLevel: number,
+  axis: CombatAxisId = "power",
+): number {
   const level = Math.max(0, Math.floor(currentLevel));
-  return Math.floor(
-    AXIS_UPGRADE_BASE_COST * Math.pow(AXIS_UPGRADE_COST_MULT, level),
-  );
+  const mult =
+    axis === "speed" ? SPEED_UPGRADE_COST_MULT : AXIS_UPGRADE_COST_MULT;
+  return Math.floor(AXIS_UPGRADE_BASE_COST * Math.pow(mult, level));
+}
+
+/** Cumulative spend to reach `toLevel` from 0 on one combat axis (no refunds). */
+export function axisUpgradeCumulativeCost(
+  toLevel: number,
+  axis: CombatAxisId = "power",
+): number {
+  const n = Math.max(0, Math.floor(toLevel));
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += axisUpgradeCost(i, axis);
+  return sum;
 }
 
 /**
@@ -616,6 +637,7 @@ export function hackDurationMinutes(opts: {
 /**
  * Base success chance from Power vs target Sec (no job perk).
  * Peer (Sec≈P) ≈ 74–80%; asymptotes 0 / 1.
+ * Scam / disinfo use this as-is; Steal uses {@link stealSuccessChance}.
  */
 export function hackSuccessChance(power: number, secTarget: number): number {
   const p = Math.max(NO_SERVER_AXIS_STAT, power);
@@ -623,6 +645,16 @@ export function hackSuccessChance(power: number, secTarget: number): number {
   const ratio = sec / (HACK_SUCCESS_SEC_DIVISOR * p);
   const chance = 1 / (1 + Math.pow(ratio, HACK_SUCCESS_EXPONENT));
   return Math.min(1, Math.max(0, chance));
+}
+
+/**
+ * Steal success chance: same formula as {@link hackSuccessChance}, floored at 50%.
+ */
+export function stealSuccessChance(power: number, secTarget: number): number {
+  return Math.max(
+    STEAL_SUCCESS_CHANCE_FLOOR,
+    hackSuccessChance(power, secTarget),
+  );
 }
 
 /**

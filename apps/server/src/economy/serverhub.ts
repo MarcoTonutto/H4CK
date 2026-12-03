@@ -63,10 +63,14 @@ function buildAxisTracks(
   const stats = serverAxesStats(hasServer, levels);
 
   const memoryNext = memoryUpgradeCost(levels.memoryLevel);
-  const powerNext = hasServer ? axisUpgradeCost(levels.powerLevel) : null;
-  const speedNext = hasServer ? axisUpgradeCost(levels.speedLevel) : null;
+  const powerNext = hasServer
+    ? axisUpgradeCost(levels.powerLevel, "power")
+    : null;
+  const speedNext = hasServer
+    ? axisUpgradeCost(levels.speedLevel, "speed")
+    : null;
   const securityNext = hasServer
-    ? axisUpgradeCost(levels.securityLevel)
+    ? axisUpgradeCost(levels.securityLevel, "security")
     : null;
 
   const tracks: Array<{
@@ -248,13 +252,13 @@ export async function upgradeServerAxis(
       nextCap = memoryCapForLevel(levelAfter);
       if (!row.has_server) setHasServer = true;
     } else if (axis === "power") {
-      listPrice = axisUpgradeCost(row.power_level);
+      listPrice = axisUpgradeCost(row.power_level, "power");
       levelAfter = row.power_level + 1;
     } else if (axis === "speed") {
-      listPrice = axisUpgradeCost(row.speed_level);
+      listPrice = axisUpgradeCost(row.speed_level, "speed");
       levelAfter = row.speed_level + 1;
     } else {
-      listPrice = axisUpgradeCost(row.security_level);
+      listPrice = axisUpgradeCost(row.security_level, "security");
       levelAfter = row.security_level + 1;
     }
 

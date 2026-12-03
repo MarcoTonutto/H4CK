@@ -4,6 +4,7 @@
 import "dotenv/config";
 import {
   AXIS_UPGRADE_BASE_COST,
+  AXIS_UPGRADE_COST_MULT,
   BACKUP_COST,
   BIG_BLACK_MARKET_PRICE,
   ENTREPENIOUR_PRICE,
@@ -14,8 +15,10 @@ import {
   MEMORY_COST_MULT,
   SERVERHUB_PRICE,
   SERVER_AXIS_LABELS,
+  SPEED_UPGRADE_COST_MULT,
   axisStat,
   axisUpgradeCost,
+  axisUpgradeCumulativeCost,
   hackSuccessChance,
   memoryCapForLevel,
   memoryUpgradeCost,
@@ -52,10 +55,43 @@ async function main() {
     memoryUpgradeCost(1) === FIRST_SERVER_COST * MEMORY_COST_MULT,
     "memory L1→2 ×11",
   );
-  assert(axisUpgradeCost(0) === AXIS_UPGRADE_BASE_COST, "axis first 2000");
   assert(
-    axisUpgradeCost(1) === Math.floor(AXIS_UPGRADE_BASE_COST * 2.3),
-    "axis ×2.3",
+    axisUpgradeCost(0, "power") === AXIS_UPGRADE_BASE_COST,
+    "power first 2000",
+  );
+  assert(
+    axisUpgradeCost(0, "speed") === AXIS_UPGRADE_BASE_COST,
+    "bandwidth first 2000",
+  );
+  assert(
+    axisUpgradeCost(1, "power") ===
+      Math.floor(AXIS_UPGRADE_BASE_COST * AXIS_UPGRADE_COST_MULT),
+    "power ×2.3",
+  );
+  assert(
+    axisUpgradeCost(1, "security") ===
+      Math.floor(AXIS_UPGRADE_BASE_COST * AXIS_UPGRADE_COST_MULT),
+    "firewall ×2.3",
+  );
+  assert(
+    axisUpgradeCost(1, "speed") ===
+      Math.floor(AXIS_UPGRADE_BASE_COST * SPEED_UPGRADE_COST_MULT),
+    "bandwidth ×1.8",
+  );
+  assert(
+    axisUpgradeCost(2, "speed") ===
+      Math.floor(AXIS_UPGRADE_BASE_COST * Math.pow(SPEED_UPGRADE_COST_MULT, 2)),
+    "bandwidth L2→3 ×1.8²",
+  );
+  assert(
+    axisUpgradeCumulativeCost(5, "speed") ===
+      [0, 1, 2, 3, 4].reduce((s, lv) => s + axisUpgradeCost(lv, "speed"), 0),
+    "bandwidth cum L5 from formula",
+  );
+  assert(
+    axisUpgradeCumulativeCost(5, "power") ===
+      [0, 1, 2, 3, 4].reduce((s, lv) => s + axisUpgradeCost(lv, "power"), 0),
+    "power cum L5 from formula",
   );
   assert(axisStat(false, 0) === 1, "no server stats = 1");
   assert(axisStat(true, 0) === 10, "server base = 10");
@@ -240,10 +276,27 @@ async function main() {
   assert(powered.levelAfter === 1, "power L1");
   const hubPower = await getServerHubStatus(accountId);
   assert(Math.abs(hubPower.stats.power - 12) < 1e-9, "power 12 after L1");
+  assert(
+    hubPower.axes.find((a) => a.id === "power")?.nextCost ===
+      axisUpgradeCost(1, "power"),
+    "power next cost ×2.3 from level",
+  );
 
   // Power locked path without server — already bought; try speed ok
   const sped = await upgradeServerAxis(accountId, "speed");
+  assert(sped.paid === AXIS_UPGRADE_BASE_COST, "bandwidth first still 2000");
   assert(sped.levelAfter === 1, "speed L1");
+  const hubSpeed = await getServerHubStatus(accountId);
+  assert(
+    hubSpeed.axes.find((a) => a.id === "speed")?.nextCost ===
+      axisUpgradeCost(1, "speed"),
+    "bandwidth next cost ×1.8 from level (no refund / recompute)",
+  );
+  assert(
+    hubSpeed.axes.find((a) => a.id === "speed")?.nextCost ===
+      Math.floor(AXIS_UPGRADE_BASE_COST * SPEED_UPGRADE_COST_MULT),
+    "bandwidth L1→2 = 3600",
+  );
 
   // Memory full blocks steal / backup / buy
   const client = await pool.connect();

@@ -13,6 +13,7 @@ import {
   SCAM_PCT_PER_PACKET,
   STEAL_QTY_MAX,
   STEAL_QTY_MIN,
+  STEAL_SUCCESS_CHANCE_FLOOR,
   computeScamTake,
   hackDurationMinutes,
   hackSuccessChance,
@@ -21,6 +22,8 @@ import {
   scamPacketsConsumed,
   scamPctFromPackets,
   statePowerFromSeed,
+  stateTargetSecurity,
+  stealSuccessChance,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -212,7 +215,7 @@ async function main() {
 
     // CafeWiFi soft band: sec_rating 2 (seeded)
     const cafeSec = 2;
-    const expectedChance = hackSuccessChance(1, cafeSec); // no server → P=1
+    const expectedChance = stealSuccessChance(1, cafeSec); // no server → P=1
     assert(
       Math.abs(job.successChance - expectedChance) < 0.002,
       `success uses Power formula (got ${job.successChance}, want ~${expectedChance})`,
@@ -543,6 +546,87 @@ async function main() {
       scamOnly.results.every((t) => t.hasUsableIntel),
       "usableOnly filters to intel-bearing targets",
     );
+  }
+
+  // --- Steal floor 50% on hard nation; scam/disinfo stay raw ---
+  {
+    const hardNationId = "golia";
+    const hardSec = stateTargetSecurity(statePowerFromSeed(hardNationId));
+    const raw = hackSuccessChance(1, hardSec); // low-level, no server
+    assert(raw < 0.05, `hard nation raw chance tiny (got ${raw})`);
+    assert(
+      stealSuccessChance(1, hardSec) === STEAL_SUCCESS_CHANCE_FLOOR,
+      "shared steal floor = 0.5",
+    );
+
+    const nations = await searchTargetsFor(attackerId, {
+      category: "nation",
+      q: "Golia",
+    });
+    const golia = nations.results.find((t) => t.id === "state-golia");
+    assert(golia != null, "golia listed");
+    assert(
+      golia!.estimates?.steal_data != null &&
+        golia!.estimates.steal_data.successChance >= STEAL_SUCCESS_CHANCE_FLOOR,
+      `UI steal preview floors hard nation (got ${golia!.estimates?.steal_data?.successChance})`,
+    );
+    assert(
+      golia!.estimates?.scam != null &&
+        golia!.estimates.scam.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
+      `UI scam preview unfloored (got ${golia!.estimates?.scam?.successChance})`,
+    );
+    assert(
+      golia!.estimates?.disinfo != null &&
+        golia!.estimates.disinfo.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
+      `UI disinfo preview unfloored (got ${golia!.estimates?.disinfo?.successChance})`,
+    );
+
+    async function clearHeat(): Promise<void> {
+      await pool.query(
+        `UPDATE player_state
+         SET tracking = 0, police_lock_until = NULL
+         WHERE account_id = $1`,
+        [attackerId],
+      );
+    }
+
+    const stealJob = await startHack(attackerId, {
+      hackType: "steal_data",
+      targetId: "state-golia",
+      targetKind: "state",
+    });
+    assert(
+      stealJob.successChance >= STEAL_SUCCESS_CHANCE_FLOOR,
+      `authoritative steal floor (got ${stealJob.successChance})`,
+    );
+    await forceCompleteJob(attackerId, "failed");
+    await clearHeat();
+
+    const scamJob = await startHack(attackerId, {
+      hackType: "scam",
+      targetId: "state-golia",
+      targetKind: "state",
+    });
+    assert(
+      scamJob.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
+      `authoritative scam unfloored (got ${scamJob.successChance})`,
+    );
+    await forceCompleteJob(attackerId, "failed");
+    await clearHeat();
+
+    const disinfoJob = await startHack(attackerId, {
+      hackType: "disinfo",
+      targetId: "state-golia",
+      targetKind: "state",
+      sectorId: "defense",
+      direction: "up",
+    });
+    assert(
+      disinfoJob.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
+      `authoritative disinfo unfloored (got ${disinfoJob.successChance})`,
+    );
+    await forceCompleteJob(attackerId, "failed");
+    await clearHeat();
   }
 
   // Cleanup
