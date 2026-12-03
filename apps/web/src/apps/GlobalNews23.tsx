@@ -9,6 +9,7 @@ import {
   POPUP_ADS,
   type FakeAd,
 } from "./globalNews23Ads";
+import { GlobalNews23Nations } from "./GlobalNews23Nations";
 import styles from "./GlobalNews23.module.css";
 
 interface Props {
@@ -158,7 +159,6 @@ export function GlobalNews23App({ onClose }: Props) {
   const headlinesBlocked = chainActive;
 
   const topBanner = BANNER_ADS[0];
-  const nationsBanner = BANNER_ADS[1] ?? BANNER_ADS[0];
 
   const advanceModalChain = () => {
     // Closing one immediately opens the next (no delay between steps).
@@ -258,64 +258,7 @@ export function GlobalNews23App({ onClose }: Props) {
           ) : null}
 
           {data?.installed && tab === "nations" ? (
-            <section className={styles.nations} aria-label="Nations">
-              {nationsBanner ? <FakeBanner ad={nationsBanner} /> : null}
-              {data.nations.map((n, i) => (
-                <div key={n.id} className={styles.nationBlock}>
-                  <article className={styles.nation}>
-                    <header>
-                      <h2>{n.name}</h2>
-                      <p>
-                        {n.bloc} · {n.size} · hack {n.hackDifficulty}
-                      </p>
-                    </header>
-                    <p className={styles.axes}>
-                      {n.axes.economy} · {n.axes.power} · {n.axes.foreign}
-                    </p>
-                    <div className={styles.cols}>
-                      <div>
-                        <p className={styles.colTitle}>Top sectors</p>
-                        <ol>
-                          {n.topSectors.map((s) => (
-                            <li key={s.sectorId}>
-                              {s.name}{" "}
-                              <span>{(s.affinity * 100).toFixed(0)}%</span>
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
-                      <div>
-                        <p className={styles.colTitle}>Friends</p>
-                        <ul>
-                          {n.friends.length === 0 ? (
-                            <li className={styles.muted}>None listed</li>
-                          ) : (
-                            n.friends.map((f) => <li key={f.id}>{f.name}</li>)
-                          )}
-                        </ul>
-                      </div>
-                      <div>
-                        <p className={styles.colTitle}>Rivals</p>
-                        <ul>
-                          {n.rivals.length === 0 ? (
-                            <li className={styles.muted}>None listed</li>
-                          ) : (
-                            n.rivals.map((r) => <li key={r.id}>{r.name}</li>)
-                          )}
-                        </ul>
-                      </div>
-                    </div>
-                  </article>
-                  {(i + 1) % 4 === 0
-                    ? (() => {
-                        const mid = BANNER_ADS[(i + 2) % BANNER_ADS.length];
-                        return mid ? <FakeBanner ad={mid} /> : null;
-                      })()
-                    : null}
-                </div>
-              ))}
-              <p className={styles.note}>{data.note}</p>
-            </section>
+            <GlobalNews23Nations nations={data.nations} note={data.note} />
           ) : null}
         </main>
 

@@ -57,6 +57,18 @@ async function boot() {
     return;
   }
 
+  if (smoke === "globalnews23-atlas") {
+    const { GlobalNews23AtlasSmoke } = await import(
+      "./apps/GlobalNews23AtlasSmoke"
+    );
+    createRoot(root!).render(
+      <StrictMode>
+        <GlobalNews23AtlasSmoke />
+      </StrictMode>,
+    );
+    return;
+  }
+
   const { App } = await import("./App");
   createRoot(root!).render(
     <StrictMode>
