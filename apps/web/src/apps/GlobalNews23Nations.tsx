@@ -342,11 +342,11 @@ export function GlobalNews23Nations({ nations, note }: Props) {
   return (
     <section className={styles.atlas} aria-label="Nations atlas">
       <div className={styles.atlasBanner}>
-        <p className={styles.atlasBannerKicker}>Fantasy world atlas</p>
+        <p className={styles.atlasBannerKicker}>Modern world atlas</p>
         <p className={styles.atlasBannerBody}>
-          Geographic basemap with irregular borders along landforms — not Earth.
-          Politics overprints the terrain; products and preferences share the
-          same map.
+          Satellite-style basemap with packed nation borders along coasts and
+          terrain — inventing continents, not Earth. Politics overprints the
+          landforms; products and preferences share the same map.
         </p>
       </div>
 
@@ -400,7 +400,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
               className={styles.mapSvg}
               viewBox={`0 0 ${ATLAS_VIEWBOX.w} ${ATLAS_VIEWBOX.h}`}
               role="img"
-              aria-label="Fantasy world map of 23 nations"
+              aria-label="Modern world map of 23 nations"
               onWheel={onWheel}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
