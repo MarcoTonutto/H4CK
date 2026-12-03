@@ -2,12 +2,12 @@
  * GlobalNews23 modern-world atlas.
  * Satellite/atlas basemap with terrain-cost tessellated nation polygons —
  * packed shared borders along coasts, ridges, and rivers (no blob tiles).
- * Politics / products / preferences are translucent overlays on the same geography.
+ * Politics / products are translucent overlays on the same geography.
  */
 
 import type { WorldNationId } from "@h4ck/shared";
 
-export type AtlasLayer = "politics" | "products" | "preferences";
+export type AtlasLayer = "politics" | "products";
 
 /** Matches `public/maps/modern-world-basemap.jpg` / `.png` (1280×720). */
 export const ATLAS_VIEWBOX = { w: 1280, h: 720 } as const;
@@ -279,16 +279,8 @@ export function productFill(
   return `rgb(${Math.round(42 + 18 * a)} ${Math.round(110 + 35 * a)} ${Math.round(95 + 18 * a)})`;
 }
 
-/** Preferences-layer intensity from top affinity (desk seed prefs). */
-export function preferenceFill(affinity: number): string {
-  const a = Math.min(1, Math.max(0.25, affinity));
-  const light = Math.round(120 + 70 * (1 - a));
-  return `rgb(${Math.round(45 + 20 * a)} ${Math.round(70 + 25 * a)} ${light})`;
-}
-
 /** Politics fill opacity so the geographic basemap reads through. */
 export const LAYER_FILL_OPACITY: Record<AtlasLayer, number> = {
   politics: 0.55,
   products: 0.5,
-  preferences: 0.48,
 };
