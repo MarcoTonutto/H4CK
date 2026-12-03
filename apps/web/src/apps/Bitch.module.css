@@ -404,6 +404,10 @@
   font-family: "Inconsolata", "Consolas", monospace;
 }
 
+.crawlerSlot {
+  margin-top: 10px;
+}
+
 .statusBar {
   margin-top: auto;
   display: flex;

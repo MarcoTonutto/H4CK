@@ -9,6 +9,7 @@ import {
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { BitchChart } from "./BitchChart";
+import { BitchCrawlerViz } from "./BitchCrawlerViz";
 import styles from "./Bitch.module.css";
 
 interface Props {
@@ -241,6 +242,15 @@ export function BitchApp({ onClose }: Props) {
               <p className={styles.alphaNote}>
                 Alpha: people only · companies / nations arrive in beta
               </p>
+              <div className={styles.crawlerSlot}>
+                <BitchCrawlerViz
+                  scanning={data.scanEnabled}
+                  deleteMode={data.continuousDeleteEnabled}
+                  people={data.holders.people}
+                  companies={data.holders.companies}
+                  nations={data.holders.nations}
+                />
+              </div>
             </section>
 
             <section className={styles.panel}>
