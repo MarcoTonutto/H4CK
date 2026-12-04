@@ -6,14 +6,12 @@ import {
   EMPLOYEE_CAP_PER_EXTRA_SEAT,
   ENTREPENIOUR_CANONICAL,
   ENTREPENIOUR_EXTRACT_MIN_COMBAT,
-  FOUNDER_SALARY_CAP_FRAC,
   INDUSTRY_SECTOR_LIST,
   INDUSTRY_SECTORS,
   INITIAL_EMPLOYEE_CAP,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   SEAT_DAILY_MANAGEMENT_COST,
-  SEAT_OPEN_COST,
   WORLD_NATION_LIST,
   WORLD_NATIONS,
   applyEmployeeMissedDays,
@@ -21,9 +19,9 @@ import {
   combatLevel,
   companyDailyGrossIncomeFromSeats,
   employeeCapForSeatCount,
-  founderSalaryCapFromNet,
   isIndustrySectorId,
   isWorldNationId,
+  nextSeatOpenCost,
   purchasePrice,
   seatDailyGrossIncome,
   seatDailyManagementTotal,
@@ -680,13 +678,15 @@ export async function getEntrepeniourStatus(
     COMPANY_FOUNDING_COST,
     accountantDiscount,
   );
-  const seatOpenCostNow = purchasePrice(SEAT_OPEN_COST, accountantDiscount);
   const membership = installed ? await loadCompanyForViewer(accountId) : null;
   const clock = getGlobalClock();
 
   // Boss desk only: non-founder employees use WorkWorkWork.
   const canManage = membership?.canManage ?? false;
   const company = canManage ? (membership?.company ?? null) : null;
+  const seatCountForPrice = Math.max(1, company?.seats.length ?? 1);
+  const seatOpenCost = nextSeatOpenCost(seatCountForPrice);
+  const seatOpenCostNow = purchasePrice(seatOpenCost, accountantDiscount);
 
   let employedElsewhere = false;
   let employerName: string | null = null;
@@ -726,13 +726,14 @@ export async function getEntrepeniourStatus(
     gameDayUtc: clock.gameDayUtc,
     canFound:
       installed && !company && !employedElsewhere && money >= foundingCostNow,
-    seatOpenCost: SEAT_OPEN_COST,
+    seatOpenCost,
     seatOpenCostNow,
+    canAffordNextSeat: money >= seatOpenCostNow,
     seatDailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
     initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     note: company
-      ? "Your company desk: hire/fire, salaries, cashflow, invest, seats. Income = floor(260 × prod^1.30 × nationMod) per seat. Founder salary needs combat 9+ and ≤45% of daily net."
+      ? "Your company desk: hire/fire, salaries, cashflow, invest, seats. Income = floor(260 × prod^1.30 × nationMod) per seat. Founder salary needs combat 9+ (no net % cap)."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
         : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. The 1,000,000 sink is the Store unlock.",
@@ -1427,8 +1428,8 @@ export async function setEmployeeSalary(
       throw Object.assign(new Error("Employee not found"), { statusCode: 404 });
     }
 
-    // Founder wallet extract: combat gate on set; 45% net cap enforced at
-    // midnight settlement (see settleCompanyFinanceDay).
+    // Founder wallet extract: combat gate on set; paid at midnight settle
+    // (no net-% cap — company pays the set salary when cash allows).
     if (target.is_founder && dailySalary > 0) {
       const { rows: axisRows } = await client.query<{
         has_server: boolean;
@@ -1583,16 +1584,24 @@ export async function openCompanySeat(
       });
     }
 
-    const { rows: existingSeat } = await client.query(
-      `SELECT 1 FROM company_seats
-       WHERE company_id = $1 AND nation_id = $2`,
-      [company.id, nationId],
+    // Lock existing seats under the company row lock to serialize opens and
+    // compute progressive price from authoritative seat count.
+    const { rows: lockedSeats } = await client.query<{
+      id: string;
+      nation_id: string;
+    }>(
+      `SELECT id, nation_id FROM company_seats
+       WHERE company_id = $1
+       FOR UPDATE`,
+      [company.id],
     );
-    if (existingSeat.length > 0) {
+    if (lockedSeats.some((s) => s.nation_id === nationId)) {
       throw Object.assign(new Error("Seat already open in that nation"), {
         statusCode: 409,
       });
     }
+    const currentSeatCount = Math.max(1, lockedSeats.length);
+    const listPrice = nextSeatOpenCost(currentSeatCount);
 
     await client.query(
       `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
@@ -1613,9 +1622,14 @@ export async function openCompanySeat(
       });
     }
     const accountantDiscount = state.active_job_id === "accountant";
-    const price = purchasePrice(SEAT_OPEN_COST, accountantDiscount);
+    const price = purchasePrice(listPrice, accountantDiscount);
     if (Number(state.money) < price) {
-      throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
+      throw Object.assign(
+        new Error(
+          `Insufficient funds (need ${price.toLocaleString("en-US")} for next seat)`,
+        ),
+        { statusCode: 400, code: "INSUFFICIENT_FUNDS" },
+      );
     }
 
     if (price > 0) {
@@ -1624,7 +1638,7 @@ export async function openCompanySeat(
         ownerAccountId,
         -price,
         "company_seat_open",
-        `Opened seat in ${WORLD_NATIONS[nationId].name}`,
+        `Opened seat in ${WORLD_NATIONS[nationId].name} (${price.toLocaleString("en-US")})`,
       );
     }
 
@@ -2001,22 +2015,18 @@ async function settleCompanyFinanceDay(
       }
     }
 
-    // Founder extract: combat gate + ≤45% of daily net before founder pay.
-    const netBeforeFounder = Math.max(
-      0,
-      income - management - nonFounderSalaryTotal,
-    );
-    const founderCap = founderSalaryCapFromNet(netBeforeFounder);
+    // Founder extract: combat gate only; pays set salary up to company cash.
+    // Non-founder salaries above already paid without combat gate (known).
     for (const emp of founders) {
       if (!founderCanExtract || emp.daily_salary <= 0 || cash <= 0) continue;
-      const due = Math.min(emp.daily_salary, founderCap, cash);
+      const due = Math.min(emp.daily_salary, cash);
       if (due <= 0) continue;
       const { balanceAfter } = await applyCompanyCashDelta(
         client,
         company.id,
         -due,
         "salaries",
-        `Founder salary (cap ${Math.round(FOUNDER_SALARY_CAP_FRAC * 100)}% net)`,
+        `Founder salary`,
         gameDay,
       );
       cash = balanceAfter;

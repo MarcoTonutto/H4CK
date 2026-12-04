@@ -3,6 +3,7 @@ import {
   balanceSeriesFromLedger,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
+  SEAT_OPEN_BASE_COST,
   nationModForSector,
   nationSectorAffinity,
   randomEntrepeniourSpelling,
@@ -909,46 +910,54 @@ function CompanyDashboard({
             {formatMoney(data.seatDailyManagementCost)}/day management and adds
             its own income (floor(260 × prod^1.30 × mod)). Headcount cap: HQ{" "}
             {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per
-            extra seat.
-            {canManage ? (
-              <>
-                {" "}
-                Open cost: {formatMoney(data.seatOpenCostNow)}
-                {data.accountantDiscount ? " (Accountant discount)" : ""}.
-              </>
-            ) : null}
+            extra seat.             Extra seats: first{" "}
+            {formatMoney(SEAT_OPEN_BASE_COST)}, then ×3 each (30M, 90M, …).
           </p>
           {canManage ? (
             availableSeatNations.length === 0 ? (
               <p className={styles.note}>All nations already have a seat.</p>
             ) : (
-              <div className={styles.investRow}>
-                <select
-                  className={styles.seatSelect}
-                  value={seatNationId}
-                  onChange={(e) =>
-                    onSeatNation(e.target.value as WorldNationId | "")
-                  }
-                >
-                  <option value="">Select nation…</option>
-                  {availableSeatNations.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.name} ·{" "}
-                      {formatMod(
-                        nationModForSector(n.id, company.sectorId, false),
-                      )}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className={styles.smallBtn}
-                  disabled={busy || !seatNationId}
-                  onClick={onOpenSeat}
-                >
-                  Open seat
-                </button>
-              </div>
+              <>
+                <p className={styles.panelHint}>
+                  Next seat price:{" "}
+                  <b>{formatMoney(data.seatOpenCostNow)}</b>
+                  {data.accountantDiscount ? " (Accountant discount)" : ""}.
+                  Wallet: {formatMoney(data.money)}.{" "}
+                  {data.canAffordNextSeat
+                    ? "Ready to open."
+                    : "Insufficient funds."}
+                </p>
+                <div className={styles.investRow}>
+                  <select
+                    className={styles.seatSelect}
+                    value={seatNationId}
+                    onChange={(e) =>
+                      onSeatNation(e.target.value as WorldNationId | "")
+                    }
+                  >
+                    <option value="">Select nation…</option>
+                    {availableSeatNations.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.name} ·{" "}
+                        {formatMod(
+                          nationModForSector(n.id, company.sectorId, false),
+                        )}{" "}
+                        · {formatMoney(data.seatOpenCostNow)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className={styles.smallBtn}
+                    disabled={
+                      busy || !seatNationId || !data.canAffordNextSeat
+                    }
+                    onClick={onOpenSeat}
+                  >
+                    Open seat
+                  </button>
+                </div>
+              </>
             )
           ) : (
             <p className={styles.panelHint}>

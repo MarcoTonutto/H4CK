@@ -10,7 +10,7 @@ import {
   ENTREPENIOUR_PRICE,
   GLOBALNEWS23_PRICE,
   INITIAL_EMPLOYEE_CAP,
-  SEAT_OPEN_COST,
+  SEAT_OPEN_BASE_COST,
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
   SEAT_DAILY_MANAGEMENT_COST,
@@ -19,6 +19,7 @@ import {
   employeeCapForSeatCount,
   nationModForSector,
   nationSectorAffinity,
+  nextSeatOpenCost,
   seatDailyGrossIncome,
   sumEmployeeProductivity,
   WORLD_NATION_IDS,
@@ -105,6 +106,11 @@ async function main() {
   );
   assert(COMPANY_INCOME_PER_PROD === 260, "income per prod 260");
   assert(SEAT_DAILY_MANAGEMENT_COST === 10_000, "seat mgmt 10k/day");
+  assert(SEAT_OPEN_BASE_COST === 10_000_000, "first extra seat 10M");
+  assert(nextSeatOpenCost(1) === 10_000_000, "next seat from HQ = 10M");
+  assert(nextSeatOpenCost(2) === 30_000_000, "second extra = 30M");
+  assert(nextSeatOpenCost(3) === 90_000_000, "third extra = 90M");
+  assert(nextSeatOpenCost(4) === 270_000_000, "fourth extra = 270M");
   assert(employeeCapForSeatCount(1) === INITIAL_EMPLOYEE_CAP, "cap HQ = 10");
   assert(
     employeeCapForSeatCount(2) === INITIAL_EMPLOYEE_CAP + 5,
@@ -122,7 +128,7 @@ async function main() {
   const accountId = accounts[0]!.id;
   await pool.query(`INSERT INTO player_state (account_id, money) VALUES ($1, $2)`, [
     accountId,
-    ENTREPENIOUR_PRICE + GLOBALNEWS23_PRICE + SEAT_OPEN_COST + 50_000,
+    ENTREPENIOUR_PRICE + GLOBALNEWS23_PRICE + SEAT_OPEN_BASE_COST + 50_000,
   ]);
   await pool.query(
     `INSERT INTO installed_apps (account_id, app_id, paid_price)
@@ -148,9 +154,11 @@ async function main() {
     assert(status.nations.length === 23, "nations listed");
     assert(status.sectors.length === 20, "sectors listed");
     assert(
-      status.money === SEAT_OPEN_COST + 50_000,
+      status.money === SEAT_OPEN_BASE_COST + 50_000,
       "unlocks drained wallet; seat/invest buffer remains",
     );
+    assert(status.seatOpenCostNow === SEAT_OPEN_BASE_COST, "next seat list 10M");
+    assert(status.canAffordNextSeat, "can afford first extra seat");
     assert(status.initialEmployeeCap === INITIAL_EMPLOYEE_CAP, "cap 10");
   }
 
@@ -195,7 +203,7 @@ async function main() {
       [accountId],
     );
     assert(
-      Number(rows[0]!.money) === SEAT_OPEN_COST + 50_000,
+      Number(rows[0]!.money) === SEAT_OPEN_BASE_COST + 50_000,
       "founding free — wallet unchanged",
     );
   }
@@ -229,7 +237,7 @@ async function main() {
     const uncapped = await setEmployeeSalary(accountId, accountId, 50_000);
     assert(
       uncapped.employees[0]!.dailySalary === 50_000,
-      "set allows high salary; 45% net cap applies at midnight settle",
+      "set allows high founder salary (no net % cap)",
     );
     assert(uncapped.finance.dailySalaries === 50_000, "uncapped salary in expenses");
     const restored = await setEmployeeSalary(accountId, accountId, 250);
@@ -254,6 +262,12 @@ async function main() {
   }
 
   {
+    const beforeSeat = await getEntrepeniourStatus(accountId);
+    assert(
+      beforeSeat.seatOpenCostNow === 10_000_000,
+      "status next seat price 10M with HQ only",
+    );
+    const moneyBefore = beforeSeat.money;
     const branched = await openCompanySeat(accountId, "domo");
     assert(branched.seats.length === 2, "second seat opened");
     assert(
@@ -275,6 +289,27 @@ async function main() {
       branched.finance.dailySeatManagement === SEAT_DAILY_MANAGEMENT_COST * 2,
       "2 seats × 10k mgmt",
     );
+    const afterSeat = await getEntrepeniourStatus(accountId);
+    assert(
+      afterSeat.money === moneyBefore - 10_000_000,
+      "wallet charged 10M for first extra seat",
+    );
+    assert(
+      afterSeat.seatOpenCostNow === 30_000_000,
+      "next seat after first extra = 30M",
+    );
+    assert(!afterSeat.canAffordNextSeat, "cannot afford 30M next seat");
+    let broke = false;
+    try {
+      await openCompanySeat(accountId, "braka");
+    } catch (err) {
+      broke =
+        err instanceof Error &&
+        (err.message.includes("Insufficient") ||
+          ("code" in err &&
+            (err as { code: string }).code === "INSUFFICIENT_FUNDS"));
+    }
+    assert(broke, "second extra seat blocked on insufficient funds");
   }
 
   // Second founding refused
