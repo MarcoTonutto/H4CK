@@ -178,17 +178,17 @@ export const ENTREPENIOUR_PRICE = 2_000_000;
 
 /** Max owned AI agents per account */
 export const AI_AGENTS_MAX = 10;
-/** Cost of the 1st agent; nth costs base × radix^(n-1) */
-export const AI_AGENT_BASE_COST = 15_000;
-/** Purchase cost growth radix (15k, 75k, 375k, …) */
+/** Cost of the 1st agent; nth costs base × radix^(n-1) → 1k, 5k, 25k, … */
+export const AI_AGENT_BASE_COST = 1_000;
+/** Purchase cost growth radix (1k × 5^(n−1)) */
 export const AI_AGENT_COST_RADIX = 5;
 /** Prepaid run duration bounds (game/UTC days) */
 export const AI_AGENT_RUN_DAYS_MIN = 1;
 export const AI_AGENT_RUN_DAYS_MAX = 30;
-/** Linear prepaid run cost: day 1 (~16k/day offline) */
-export const AI_AGENT_RUN_COST_DAY1 = 16_000;
-/** Linear prepaid run cost: day 30 (= 16k × 30) */
-export const AI_AGENT_RUN_COST_DAY30 = 480_000;
+/** Prepaid run cost: day 1 (= 1k/day per agent) */
+export const AI_AGENT_RUN_COST_DAY1 = 1_000;
+/** Prepaid run cost: day 30 (= 1k × 30) */
+export const AI_AGENT_RUN_COST_DAY30 = 30_000;
 /**
  * Agent fail heat multiplier vs manual. Aligned to 1 — same heat rules as
  * manual hacks. Agents differ only by risk targeting and run cost.
@@ -229,8 +229,8 @@ export function aiAgentPurchaseCost(nth: number): number {
 }
 
 /**
- * Prepaid run cost for duration days (1–30).
- * cost(d) = round(16000 + (d-1) * (480000-16000)/29) ≈ 16k/day.
+ * Prepaid run cost for duration days (1–30), per agent.
+ * Linear ~1000/day: day1 = 1k, day30 = 30k.
  */
 export function aiAgentRunCost(days: number): number {
   const d = Math.floor(days);

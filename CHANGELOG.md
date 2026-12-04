@@ -21,7 +21,7 @@ Checkpoint after the **economy FINAL (no leveling)** package and related balance
 - **Store unlock prices:** ServerHub 500 · GlobalNews23 1 000 · AI Agents **15 000** · B.I.T.C.H. **50 000** · BigBlackMarket **100 000** · Entrepeniour **2 000 000**
 - **ServerHub curves:** first combat upgrade base **2200**; CPU/Firewall cost ×**1.82**/level; Bandwidth ×**1.50**/level (Disk curve unchanged)
 - **WorkWorkWork NPC salaries (Marco):** Influencer **330** · Software Engineer **420** · Network Technician **470** · Accountant **390** · Crypto Lover **500** / day
-- **AI Agents:** buy cost **15k × 5^(n−1)**; every agent full steal qty (no yield decay); prepaid runs **16k→480k** (~16k/day, 24h tick)
+- **AI Agents:** buy cost **1k × 5^(n−1)** (1k…1.95B); every agent full steal qty (no yield decay); prepaid runs **1k→30k** (**1k**/day/agent, 24h tick)
 - **Sinks:** daily server upkeep `floor(45 × 1.2^avgCombatLevel)`; scam softcap **5 000**/hit; BigBlackMarket **2%+2%** fees; Entrepeniour seat upkeep / extract rules as in README
 - Explicitly **out of scope** for this checkpoint: steal diminishing returns, returner / catch-up, wealth tax, base passive income
 

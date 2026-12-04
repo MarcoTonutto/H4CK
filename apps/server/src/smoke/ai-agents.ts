@@ -58,13 +58,14 @@ async function makeAccount(tag: string): Promise<string> {
 async function main() {
   assert(AI_AGENTS_PRICE === 15_000, "AI Agents unlock 15k");
   assert(BIG_BLACK_MARKET_PRICE === 100_000, "BigBlackMarket unlock 100k");
-  assert(aiAgentPurchaseCost(1) === 15_000, "1st agent 15k");
-  assert(aiAgentPurchaseCost(2) === 75_000, "2nd agent 75k");
-  assert(aiAgentPurchaseCost(3) === 375_000, "3rd agent 375k");
-  // Formula 15k×5^(n-1)
-  assert(aiAgentPurchaseCost(5) === 9_375_000, "5th agent 9.375M");
-  assert(aiAgentRunCost(1) === 16_000, "run day1 = 16k");
-  assert(aiAgentRunCost(30) === 480_000, "run day30 = 480k");
+  assert(aiAgentPurchaseCost(1) === 1_000, "1st agent 1k");
+  assert(aiAgentPurchaseCost(2) === 5_000, "2nd agent 5k");
+  assert(aiAgentPurchaseCost(3) === 25_000, "3rd agent 25k");
+  // Formula 1k×5^(n-1)
+  assert(aiAgentPurchaseCost(5) === 625_000, "5th agent 625k");
+  assert(aiAgentPurchaseCost(10) === 1_953_125_000, "10th agent 1.953125B");
+  assert(aiAgentRunCost(1) === 1_000, "run day1 = 1k");
+  assert(aiAgentRunCost(30) === 30_000, "run day30 = 30k");
   assert(AI_AGENT_HEAT_SCALE === 1, "agent heat same as manual");
 
   const accountId = await makeAccount("main");
@@ -79,22 +80,23 @@ async function main() {
   let status = await getAiAgentsStatus(accountId);
   assert(status.installed === true, "installed");
   assert(status.ownedCount === 0, "no agents yet");
-  assert(status.nextAgentCost === 15_000, "next cost 15k");
+  assert(status.nextAgentCost === 1_000, "next cost 1k");
   assert(
     !("yieldDecay" in status.constants),
     "yield decay removed — every agent full steal qty",
   );
   assert(status.constants.costRadix === 5, "cost radix 5");
+  assert(status.constants.runCostDay1 === 1_000, "API runCostDay1 1k");
 
   await fund(accountId, 50_000);
   const bought = await buyAiAgent(accountId);
-  assert(bought.paid === 15_000, `buy paid ${bought.paid}`);
+  assert(bought.paid === 1_000, `buy paid ${bought.paid}`);
   assert(bought.agent.slotIndex === 1, "slot 1");
   assert(bought.agent.status === "idle", "idle after buy");
 
   status = await getAiAgentsStatus(accountId);
   assert(status.ownedCount === 1, "owned 1");
-  assert(status.nextAgentCost === 75_000, "next 75k");
+  assert(status.nextAgentCost === 5_000, "next 5k");
 
   // Manual hack + agent hack in parallel
   await fund(accountId, 100_000);
@@ -104,7 +106,7 @@ async function main() {
     riskBand: "easy",
     durationDays: 1,
   });
-  assert(activated.paid === 16_000, `prepaid ${activated.paid}`);
+  assert(activated.paid === 1_000, `prepaid ${activated.paid}`);
   assert(activated.agent.status === "active", "active after activate");
 
   // Ensure agent has a job (activate dispatches; tick as backup)
@@ -180,8 +182,8 @@ async function main() {
     "history persists after stop",
   );
 
-  // Cap check: buy up to max with huge wallet (sum of 10 slots ≈ 11.11T)
-  await fund(accountId, 20_000_000_000_000);
+  // Cap check: buy up to max (sum of 10 slots = 2.441406B)
+  await fund(accountId, 3_000_000_000);
   for (let i = 2; i <= AI_AGENTS_MAX; i += 1) {
     const b = await buyAiAgent(accountId);
     assert(b.agent.slotIndex === i, `slot ${i}`);
