@@ -65,7 +65,7 @@ async function main() {
   assert(aiAgentPurchaseCost(5) === 9_375_000, "5th agent 9.375M");
   assert(aiAgentRunCost(1) === 16_000, "run day1 = 16k");
   assert(aiAgentRunCost(30) === 480_000, "run day30 = 480k");
-  assert(AI_AGENT_HEAT_SCALE === 0.5, "agent heat 50%");
+  assert(AI_AGENT_HEAT_SCALE === 1, "agent heat same as manual");
 
   const accountId = await makeAccount("main");
   await installStoreApp(accountId, "h4ck");
@@ -196,7 +196,7 @@ async function main() {
   }
   assert(capped, "11th buy rejected");
 
-  // Scam-without-data path: activate scam → steal easy pending
+  // Scam-without-data path: activate scam → steal same risk target, then scam
   const scamAgent = status.agents[1]!;
   // Wipe packets so scam has no intel
   await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
@@ -221,7 +221,7 @@ async function main() {
   assert(
     runningScam.activeJob?.hackType === "steal_data" ||
       runningScam.pendingScamTargetLabel != null,
-    "scam without data falls back to steal-easy",
+    "scam without data steals same risk target first",
   );
 
   console.log(

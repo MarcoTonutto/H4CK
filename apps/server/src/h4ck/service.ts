@@ -1033,7 +1033,7 @@ export async function startHack(
     missionId?: string | null;
     /** When set, job occupies this agent's parallel slot */
     agentId?: string | null;
-    /** Fail heat multiplier (agents use ~0.5) */
+    /** Fail heat multiplier (agents default to 1 = same as manual) */
     heatScale?: number;
   },
 ): Promise<HackJobView> {

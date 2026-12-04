@@ -195,10 +195,10 @@ export const AI_AGENT_RUN_COST_DAY1 = 16_000;
 /** Linear prepaid run cost: day 30 (= 16k × 30) */
 export const AI_AGENT_RUN_COST_DAY30 = 480_000;
 /**
- * Agent fail heat vs manual same action (~50%).
- * Applied as a multiplier on the computed heat bump.
+ * Agent fail heat multiplier vs manual. Aligned to 1 — same heat rules as
+ * manual hacks. Agents differ only by risk targeting, yield decay, run cost.
  */
-export const AI_AGENT_HEAT_SCALE = 0.5;
+export const AI_AGENT_HEAT_SCALE = 1;
 
 export const AI_AGENT_ACTIONS = ["steal", "scam", "disinfo"] as const;
 export type AiAgentAction = (typeof AI_AGENT_ACTIONS)[number];
@@ -1358,7 +1358,7 @@ export interface HackJobView {
   missionId: string | null;
   /** Set when the job belongs to an AI agent (null = manual) */
   agentId?: string | null;
-  /** Heat multiplier applied on fail (agents use AI_AGENT_HEAT_SCALE) */
+  /** Heat multiplier on fail (default 1; agents use AI_AGENT_HEAT_SCALE = 1) */
   heatScale?: number;
   /** Disinfo product sector (hackType=disinfo) */
   disinfoSectorId?: string | null;

@@ -50,7 +50,7 @@ function job(
     result: null,
     missionId: null,
     agentId: "smoke",
-    heatScale: 0.5,
+    heatScale: 1,
   };
 }
 

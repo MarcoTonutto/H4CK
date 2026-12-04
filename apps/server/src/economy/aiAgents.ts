@@ -743,11 +743,6 @@ async function pickWorldTarget(
   return pool[Math.floor(Math.random() * pool.length)]!;
 }
 
-/** Softest NPCs for steal-easy when scam has no intel. */
-async function pickEasyNpc(accountId: string): Promise<WorldPickRow | null> {
-  return pickWorldTarget(accountId, "easy", "npc");
-}
-
 async function hasRunningJob(agentId: string): Promise<boolean> {
   const { rows } = await query<{ id: string }>(
     `SELECT id FROM hack_jobs
@@ -886,22 +881,18 @@ export async function dispatchAgentJob(
       target.id,
     );
     if (!intel) {
-      // Spec: scam without data → steal easy, then scam that target
-      const easy = await pickEasyNpc(accountId);
-      if (!easy) {
-        await markAgentIdle(agent.id, "no_targets");
-        return null;
-      }
+      // Same rule as manual: packets must be on the scam subject.
+      // No intel → steal that risk-band target, then scam it (not an easy NPC).
       if (mem.full) {
         await markAgentIdle(agent.id, "disk_full");
         return null;
       }
-      await setPendingScam(agent.id, easy);
+      await setPendingScam(agent.id, target);
       try {
         return await startHack(accountId, {
           hackType: "steal_data",
-          targetId: easy.id,
-          targetKind: easy.kind,
+          targetId: target.id,
+          targetKind: target.kind,
           agentId: agent.id,
           heatScale: AI_AGENT_HEAT_SCALE,
         });
