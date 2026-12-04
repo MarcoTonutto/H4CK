@@ -31,11 +31,6 @@ import {
   stealSuccessChance,
   worldCompanyAvailableMoney,
   worldNpcAvailableMoney,
-  worldSeedTargetScamBalance,
-  worldTargetJackpotMultiplier,
-  WORLD_TARGET_JACKPOT_CHANCE,
-  WORLD_TARGET_JACKPOT_MULT_MIN,
-  WORLD_TARGET_JACKPOT_MULT_MAX,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -146,50 +141,6 @@ async function main() {
   assert(worldNpcAvailableMoney(2) > 1_000, "NPC Sec2 > floor");
   assert(worldCompanyAvailableMoney(100) === 100_000, "company Sec100 → 100k");
   assert(worldCompanyAvailableMoney(320) === 1_000_000, "company Sec320 → 1M");
-  assert(
-    WORLD_TARGET_JACKPOT_CHANCE === 0.18 &&
-      WORLD_TARGET_JACKPOT_MULT_MIN === 3 &&
-      WORLD_TARGET_JACKPOT_MULT_MAX === 10,
-    "jackpot params 18% ×3..10",
-  );
-  {
-    const soft = worldSeedTargetScamBalance({
-      kind: "npc",
-      secRating: 2,
-      targetId: "npc-parking-meter",
-    });
-    assert(soft === worldNpcAvailableMoney(2), "soft/easy band no jackpot");
-    const easyRisk = worldSeedTargetScamBalance({
-      kind: "npc",
-      secRating: 24,
-      targetId: "npc-industrial-plc",
-      riskBand: "easy",
-    });
-    assert(
-      easyRisk === worldNpcAvailableMoney(24),
-      "easy risk suppresses jackpot",
-    );
-    const midA = worldSeedTargetScamBalance({
-      kind: "npc",
-      secRating: 18,
-      targetId: "jackpot-probe-a",
-      riskBand: "mid",
-    });
-    const midB = worldSeedTargetScamBalance({
-      kind: "npc",
-      secRating: 18,
-      targetId: "jackpot-probe-a",
-      riskBand: "mid",
-    });
-    assert(midA === midB, "jackpot deterministic per id");
-    const mult = worldTargetJackpotMultiplier("jackpot-probe-a");
-    assert(
-      mult === 1 ||
-        (mult >= WORLD_TARGET_JACKPOT_MULT_MIN &&
-          mult <= WORLD_TARGET_JACKPOT_MULT_MAX),
-      "jackpot mult 1 or 3..10",
-    );
-  }
 
   // --- Newbie shield ---
   {
@@ -334,11 +285,7 @@ async function main() {
     const { rows: cafeSec } = await pool.query<{ sec_rating: number }>(
       `SELECT sec_rating FROM world_targets WHERE id = 'npc-cafe-wifi'`,
     );
-    const cafeAvailable = worldSeedTargetScamBalance({
-      kind: "npc",
-      secRating: cafeSec[0]!.sec_rating,
-      targetId: "npc-cafe-wifi",
-    });
+    const cafeAvailable = worldNpcAvailableMoney(cafeSec[0]!.sec_rating);
     const before = await getH4ckStatus(attackerId);
     const cafeQty = before.packets
       .filter((p) => p.subjectId === "npc-cafe-wifi")

@@ -20,9 +20,9 @@ import {
   computeScamTake,
   scamPacketsConsumed,
   scamPctFromPackets,
-  worldSeedTargetScamBalance,
+  worldCompanyAvailableMoney,
+  worldNpcAvailableMoney,
   disinfoStrengthMult,
-  type AiAgentRiskBand,
   SCAM_SOFTCAP,
   STEAL_SUCCESS_CHANCE_FLOOR,
   hackDurationMinutes,
@@ -163,20 +163,6 @@ function jobToView(row: HackJobRow): HackJobView {
     disinfoSectorId: row.disinfo_sector_id ?? null,
     disinfoDirection: row.disinfo_direction ?? null,
   };
-}
-
-async function riskBandForJob(
-  client: PoolClient,
-  agentId: string | null,
-): Promise<AiAgentRiskBand | null> {
-  if (!agentId) return null;
-  const { rows } = await client.query<{ risk_band: string | null }>(
-    `SELECT risk_band FROM ai_agents WHERE id = $1`,
-    [agentId],
-  );
-  const band = rows[0]?.risk_band ?? null;
-  if (band === "easy" || band === "mid" || band === "hard") return band;
-  return null;
 }
 
 function nationPowerBoundsFromSeed(): { min: number; max: number } {
@@ -486,13 +472,11 @@ export async function listTargetsFor(
         targetId: t.id,
       });
       const balance =
-        t.kind === "npc" || t.kind === "company"
-          ? worldSeedTargetScamBalance({
-              kind: t.kind,
-              secRating: secTarget,
-              targetId: t.id,
-            })
-          : Number(t.money);
+        t.kind === "npc"
+          ? worldNpcAvailableMoney(secTarget)
+          : t.kind === "company"
+            ? worldCompanyAvailableMoney(secTarget)
+            : Number(t.money);
       base.estimates = estimateForTarget(attacker, t.kind, secTarget, {
         targetId: t.id,
         packetsHeld: packetQty.get(`${t.kind}:${t.id}`) ?? 0,
@@ -662,11 +646,7 @@ export async function searchTargetsFor(
       });
       base.estimates = estimateForTarget(attacker, "npc", secTarget, {
         packetsHeld: packetQty.get(`npc:${t.id}`) ?? 0,
-        victimBalance: worldSeedTargetScamBalance({
-          kind: "npc",
-          secRating: secTarget,
-          targetId: t.id,
-        }),
+        victimBalance: worldNpcAvailableMoney(secTarget),
       });
       pushIfAllowed(base);
     }
@@ -745,11 +725,7 @@ export async function searchTargetsFor(
       });
       base.estimates = estimateForTarget(attacker, "company", secTarget, {
         packetsHeld: packetQty.get(`company:${t.id}`) ?? 0,
-        victimBalance: worldSeedTargetScamBalance({
-          kind: "company",
-          secRating: secTarget,
-          targetId: t.id,
-        }),
+        victimBalance: worldCompanyAvailableMoney(secTarget),
       });
       pushIfAllowed(base);
     }
@@ -1388,15 +1364,9 @@ async function applyScamSuccess(
     );
     const world = worldRows[0];
     if (world) {
-      // Seeded NPC company: available money from Sec (+ jackpot); never depleted.
+      // Seeded NPC company: available money from Sec; never depleted.
       infiniteBalance = true;
-      const riskBand = await riskBandForJob(client, job.agent_id);
-      victimBalanceBefore = worldSeedTargetScamBalance({
-        kind: "company",
-        secRating: world.sec_rating,
-        targetId: job.target_id,
-        riskBand,
-      });
+      victimBalanceBefore = worldCompanyAvailableMoney(world.sec_rating);
       take = computeScamTake(victimBalanceBefore, packetsHeld);
     } else {
       const { rows: coRows } = await client.query<{ cash: string }>(
@@ -1435,13 +1405,7 @@ async function applyScamSuccess(
       return { ok: false, reason: "Target gone", amount: 0 };
     }
     infiniteBalance = true;
-    const riskBand = await riskBandForJob(client, job.agent_id);
-    victimBalanceBefore = worldSeedTargetScamBalance({
-      kind: "npc",
-      secRating: world.sec_rating,
-      targetId: job.target_id,
-      riskBand,
-    });
+    victimBalanceBefore = worldNpcAvailableMoney(world.sec_rating);
     take = computeScamTake(victimBalanceBefore, packetsHeld);
   } else {
     // Nation/state: available money depletes; daily recharge restores.

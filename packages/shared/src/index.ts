@@ -640,7 +640,7 @@ export const COMPANY_SECURITY_BANDS: Record<
 /**
  * Deterministic available money for seeded world NPCs / NPC companies.
  * Linear in Sec between population min/max (seed pyramid extremes).
- * Scam reads base (+ optional jackpot); balances never drop on scam.
+ * Scam reads this (or synced `world_targets.money`); balances never drop on scam.
  */
 export const NPC_AVAILABLE_MONEY_MIN = 1_000;
 export const NPC_AVAILABLE_MONEY_MAX = 100_000;
@@ -656,15 +656,6 @@ export const COMPANY_MONEY_SEC_MIN = COMPANY_SECURITY_BANDS.soft.minSec;
 /** Sec at company money ceiling (elite seed Aetherion = 320). */
 export const COMPANY_MONEY_SEC_MAX = 320;
 
-/**
- * Mid/hard (and elite) seed targets: ~18% chance of a rich pocket.
- * Multiplier ×3..×10, deterministic per target id (not per call).
- * Easy risk / soft+easy Sec bands stay on the Sec base curve.
- */
-export const WORLD_TARGET_JACKPOT_CHANCE = 0.18;
-export const WORLD_TARGET_JACKPOT_MULT_MIN = 3;
-export const WORLD_TARGET_JACKPOT_MULT_MAX = 10;
-
 function lerpIntClamped(
   sec: number,
   secMin: number,
@@ -678,55 +669,7 @@ function lerpIntClamped(
   return Math.round(moneyMin + t * (moneyMax - moneyMin));
 }
 
-/** FNV-1a 32-bit — stable across Node/browsers for jackpot rolls. */
-export function hashStringFnv1a(input: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
-/**
- * Deterministic jackpot multiplier for a seed target id.
- * Returns 1 on a miss; otherwise an integer in [MULT_MIN, MULT_MAX].
- */
-export function worldTargetJackpotMultiplier(targetId: string): number {
-  const h = hashStringFnv1a(`jackpot:${targetId}`);
-  const roll = (h % 10_000) / 10_000;
-  if (roll >= WORLD_TARGET_JACKPOT_CHANCE) return 1;
-  const span =
-    WORLD_TARGET_JACKPOT_MULT_MAX - WORLD_TARGET_JACKPOT_MULT_MIN + 1;
-  const tier = hashStringFnv1a(`jackpot-mult:${targetId}`) % span;
-  return WORLD_TARGET_JACKPOT_MULT_MIN + tier;
-}
-
-function securityBandAllowsJackpot(band: SecurityBandId): boolean {
-  return band === "mid" || band === "hard" || band === "elite";
-}
-
-/**
- * Whether jackpot variance applies for this scam/estimate.
- * - AI risk **easy** → never (stays on base).
- * - AI risk **mid|hard** → yes (any Sec in that risk pool).
- * - Manual / no risk → yes only for mid/hard/elite Sec bands.
- */
-export function worldTargetJackpotEligible(opts: {
-  kind: "npc" | "company";
-  secRating: number;
-  riskBand?: AiAgentRiskBand | null;
-}): boolean {
-  if (opts.riskBand === "easy") return false;
-  if (opts.riskBand === "mid" || opts.riskBand === "hard") return true;
-  const band =
-    opts.kind === "npc"
-      ? securityBandForNpc(opts.secRating)
-      : securityBandForCompany(opts.secRating);
-  return securityBandAllowsJackpot(band);
-}
-
-/** Base Sec lerp for a person NPC (no jackpot). Used by daily sync. */
+/** Available money for a person NPC from absolute Sec (monotonic). */
 export function worldNpcAvailableMoney(secRating: number): number {
   return lerpIntClamped(
     secRating,
@@ -737,7 +680,7 @@ export function worldNpcAvailableMoney(secRating: number): number {
   );
 }
 
-/** Base Sec lerp for a seeded NPC company (no jackpot). Used by daily sync. */
+/** Available money for a seeded NPC company from Sec = 100+prod. */
 export function worldCompanyAvailableMoney(secRating: number): number {
   return lerpIntClamped(
     secRating,
@@ -746,33 +689,6 @@ export function worldCompanyAvailableMoney(secRating: number): number {
     COMPANY_AVAILABLE_MONEY_MIN,
     COMPANY_AVAILABLE_MONEY_MAX,
   );
-}
-
-/**
- * Scam / estimate balance for a seeded NPC or company.
- * Base from Sec + optional deterministic jackpot (see jackpot constants).
- */
-export function worldSeedTargetScamBalance(opts: {
-  kind: "npc" | "company";
-  secRating: number;
-  targetId: string;
-  riskBand?: AiAgentRiskBand | null;
-}): number {
-  const base =
-    opts.kind === "npc"
-      ? worldNpcAvailableMoney(opts.secRating)
-      : worldCompanyAvailableMoney(opts.secRating);
-  if (
-    !worldTargetJackpotEligible({
-      kind: opts.kind,
-      secRating: opts.secRating,
-      riskBand: opts.riskBand,
-    })
-  ) {
-    return base;
-  }
-  const mult = worldTargetJackpotMultiplier(opts.targetId);
-  return Math.round(base * mult);
 }
 
 export function securityBandForNpc(sec: number): SecurityBandId {

@@ -1,5 +1,5 @@
 -- NPC people available money floor 1_000..100_000 (was 10_000..100_000).
--- Companies unchanged. Jackpot variance is computed at scam time (not stored).
+-- Companies unchanged.
 
 UPDATE world_targets
 SET money = ROUND(

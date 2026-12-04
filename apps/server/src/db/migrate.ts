@@ -52,7 +52,7 @@ function migrationFile(name: string): string {
  * 020 adds nation_sector_prefs + disinfo hack/AI agent fields.
  * 021 adds AI agent history fields (if present as SQL).
  * 022 sets NPC/company world_targets.money from sec_rating (10k–100k / 100k–1M).
- * 023 lowers NPC money floor to 1k–100k (companies unchanged; jackpot at scam-time).
+ * 023 lowers NPC money floor to 1k–100k (companies unchanged).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
