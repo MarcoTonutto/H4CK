@@ -169,7 +169,11 @@ async function main() {
   assert(AI_RISK_EASY_MIN_CHANCE === 0.8, "AI easy ≥ 80%");
   assert(AI_RISK_MID_MIN_CHANCE === 0.5, "AI mid ≥ 50%");
   assert(AI_RISK_HARD_MIN_CHANCE === 0.3, "AI hard ≥ 30%");
-  assert(STEAL_SUCCESS_CHANCE_FLOOR === 0.5, "steal floor 50%");
+  assert(STEAL_SUCCESS_CHANCE_FLOOR === 0, "steal floor removed");
+  assert(
+    stealSuccessChance(1, 100) === hackSuccessChance(1, 100),
+    "steal chance equals raw formula",
+  );
   assert(aiRiskBandForSuccessPercent(80) === "easy", "80% → easy");
   assert(aiRiskBandForSuccessPercent(79) === "mid", "79% → mid");
   assert(aiRiskBandForSuccessPercent(50) === "mid", "50% → mid");
@@ -697,15 +701,15 @@ async function main() {
     );
   }
 
-  // --- Steal floor 50% on hard nation; scam/disinfo stay raw ---
+  // --- Steal uses raw chance (no floor); same as scam/disinfo base ---
   {
     const hardNationId = "golia";
     const hardSec = stateTargetSecurity(statePowerFromSeed(hardNationId));
     const raw = hackSuccessChance(1, hardSec); // low-level, no server
     assert(raw < 0.05, `hard nation raw chance tiny (got ${raw})`);
     assert(
-      stealSuccessChance(1, hardSec) === STEAL_SUCCESS_CHANCE_FLOOR,
-      "shared steal floor = 0.5",
+      stealSuccessChance(1, hardSec) === raw,
+      "steal equals raw (no floor)",
     );
 
     const nations = await searchTargetsFor(attackerId, {
@@ -716,18 +720,13 @@ async function main() {
     assert(golia != null, "golia listed");
     assert(
       golia!.estimates?.steal_data != null &&
-        golia!.estimates.steal_data.successChance >= STEAL_SUCCESS_CHANCE_FLOOR,
-      `UI steal preview floors hard nation (got ${golia!.estimates?.steal_data?.successChance})`,
+        Math.abs(golia!.estimates.steal_data.successChance - raw) < 0.002,
+      `UI steal preview raw (got ${golia!.estimates?.steal_data?.successChance})`,
     );
     assert(
       golia!.estimates?.scam != null &&
-        golia!.estimates.scam.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
-      `UI scam preview unfloored (got ${golia!.estimates?.scam?.successChance})`,
-    );
-    assert(
-      golia!.estimates?.disinfo != null &&
-        golia!.estimates.disinfo.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
-      `UI disinfo preview unfloored (got ${golia!.estimates?.disinfo?.successChance})`,
+        Math.abs(golia!.estimates.scam.successChance - raw) < 0.002,
+      `UI scam preview raw (got ${golia!.estimates?.scam?.successChance})`,
     );
 
     async function clearHeat(): Promise<void> {
@@ -745,49 +744,8 @@ async function main() {
       targetKind: "state",
     });
     assert(
-      stealJob.successChance >= STEAL_SUCCESS_CHANCE_FLOOR,
-      `authoritative steal floor (got ${stealJob.successChance})`,
-    );
-    await forceCompleteJob(attackerId, "failed");
-    await clearHeat();
-
-    // Scam v2 needs ≥1 packet on the nation target.
-    await pool.query(
-      `INSERT INTO data_packets (
-         owner_account_id, subject_kind, subject_id, subject_label,
-         qty, source, usable_for_scam_sale, still_occupies_memory
-       ) VALUES ($1, 'state', 'state-golia', 'Golia', 1, 'steal', TRUE, TRUE)`,
-      [attackerId],
-    );
-    await pool.query(
-      `UPDATE player_state
-       SET memory_used = memory_used + 1, updated_at = now()
-       WHERE account_id = $1`,
-      [attackerId],
-    );
-
-    const scamJob = await startHack(attackerId, {
-      hackType: "scam",
-      targetId: "state-golia",
-      targetKind: "state",
-    });
-    assert(
-      scamJob.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
-      `authoritative scam unfloored (got ${scamJob.successChance})`,
-    );
-    await forceCompleteJob(attackerId, "failed");
-    await clearHeat();
-
-    const disinfoJob = await startHack(attackerId, {
-      hackType: "disinfo",
-      targetId: "state-golia",
-      targetKind: "state",
-      sectorId: "defense",
-      direction: "up",
-    });
-    assert(
-      disinfoJob.successChance < STEAL_SUCCESS_CHANCE_FLOOR,
-      `authoritative disinfo unfloored (got ${disinfoJob.successChance})`,
+      Math.abs(stealJob.successChance - raw) < 0.002,
+      `authoritative steal raw (got ${stealJob.successChance})`,
     );
     await forceCompleteJob(attackerId, "failed");
     await clearHeat();

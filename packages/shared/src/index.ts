@@ -414,8 +414,11 @@ export const SCAM_RAW_TO_MINUTES_DIVISOR = 48;
 /** Success: p = 1 / (1 + (Sec / (k × P))^exp) */
 export const HACK_SUCCESS_SEC_DIVISOR = 2.3;
 export const HACK_SUCCESS_EXPONENT = 1.3;
-/** Steal only: chance never below this floor (scam/disinfo unchanged) */
-export const STEAL_SUCCESS_CHANCE_FLOOR = 0.5;
+/**
+ * @deprecated Removed 2026-12-04 — steal uses raw {@link hackSuccessChance}.
+ * Kept at 0 so legacy imports do not reintroduce a floor.
+ */
+export const STEAL_SUCCESS_CHANCE_FLOOR = 0;
 
 /** @deprecated Legacy 8h / ÷3 placeholders — prefer {@link stealMinutes} */
 export const HACK_TIME_NO_SERVER_HOURS = 8;
@@ -760,9 +763,8 @@ export function securityBandsForAiRisk(
  * - **hard**: **30%** ≤ rounded success &lt; **50%**, and steal duration &lt; {@link AI_HARD_STEAL_MAX_DAYS} days
  * - below **30%**: discarded
  *
- * Chance source matches the action: steal uses {@link stealSuccessChance} (50% floor);
- * scam/disinfo use {@link hackSuccessChance} (no floor).
- * Steal hard is empty in practice (floor 50% never enters 30–49%).
+ * Chance source = same formula as manual UI for that action
+ * ({@link actionSuccessChance} / {@link hackSuccessChance}; no steal floor).
  */
 /** @deprecated Sec-vs-Power easy window — replaced by chance bands. */
 export const AI_EASY_SEC_RATIO = 0.5;
@@ -803,16 +805,13 @@ export function aiPeerSecRange(attackerPower: number): {
 
 /**
  * Manual/UI success chance for an action (no job perk).
- * Steal includes the 50% floor; scam/disinfo do not.
+ * Steal / scam / disinfo share the raw formula (no steal floor).
  */
 export function actionSuccessChance(
   power: number,
   secTarget: number,
-  hackType: HackType,
+  _hackType: HackType,
 ): number {
-  if (hackType === "steal_data") {
-    return stealSuccessChance(power, secTarget);
-  }
   return hackSuccessChance(power, secTarget);
 }
 
@@ -845,7 +844,7 @@ export function isAiRiskTargetEligible(opts: {
   attackerPower: number;
   attackerSpeed: number;
   targetKind: TargetKind;
-  /** Action whose UI success % drives the band (steal includes 50% floor). */
+  /** Action whose UI success % drives the band (same raw formula for all). */
   hackType: HackType;
 }): boolean {
   const sec = Math.max(1, Math.floor(opts.secTarget));
@@ -958,7 +957,7 @@ export function hackDurationMinutes(opts: {
 /**
  * Base success chance from Power vs target Sec (no job perk).
  * Peer (Sec≈P) ≈ 74–80%; asymptotes 0 / 1.
- * Scam / disinfo use this as-is; Steal uses {@link stealSuccessChance}.
+ * Used by steal / scam / disinfo (steal floor removed 2026-12-04).
  */
 export function hackSuccessChance(power: number, secTarget: number): number {
   const p = Math.max(NO_SERVER_AXIS_STAT, power);
@@ -969,13 +968,10 @@ export function hackSuccessChance(power: number, secTarget: number): number {
 }
 
 /**
- * Steal success chance: same formula as {@link hackSuccessChance}, floored at 50%.
+ * Steal success chance — alias of {@link hackSuccessChance} (no floor).
  */
 export function stealSuccessChance(power: number, secTarget: number): number {
-  return Math.max(
-    STEAL_SUCCESS_CHANCE_FLOOR,
-    hackSuccessChance(power, secTarget),
-  );
+  return hackSuccessChance(power, secTarget);
 }
 
 /**

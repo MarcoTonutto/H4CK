@@ -24,7 +24,6 @@ import {
   worldNpcTargetAvailableMoney,
   disinfoStrengthMult,
   SCAM_SOFTCAP,
-  STEAL_SUCCESS_CHANCE_FLOOR,
   hackDurationMinutes,
   hackSuccessChance,
   isIndustrySectorId,
@@ -282,10 +281,8 @@ function successChance(
   if (activeJobId === "network_technician") {
     chance = Math.min(1, chance + NETWORK_TECH_SUCCESS_BONUS);
   }
-  // Steal only: Marco floor 50%. Scam / disinfo keep the raw formula.
-  if (hackType === "steal_data") {
-    chance = Math.max(STEAL_SUCCESS_CHANCE_FLOOR, chance);
-  }
+  // Steal / scam / disinfo share the raw formula (steal floor removed).
+  void hackType;
   return Math.round(chance * 1000) / 1000;
 }
 

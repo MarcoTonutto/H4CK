@@ -886,7 +886,7 @@ export async function dispatchAgentJob(
   }
 
   if (action === "scam") {
-    // Band uses scam UI success % (no 50% floor).
+    // Band uses scam UI success % (raw formula).
     target = await pickWorldTarget(accountId, risk, "scam");
     if (!target) {
       await markAgentIdle(agent.id, "no_targets");
@@ -938,7 +938,7 @@ export async function dispatchAgentJob(
     }
   }
 
-  // steal — band uses steal UI success % (includes 50% floor).
+  // steal — band uses steal UI success % (raw formula, no floor).
   if (mem.full) {
     await markAgentIdle(agent.id, "disk_full");
     return null;
