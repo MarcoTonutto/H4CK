@@ -15,35 +15,75 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`024`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`025`) |
 
 ### Dove vivono le cose di gioco
 
 | Dominio | Shared | Server | Database |
 |---------|--------|--------|----------|
-| **Bersagli** (personaggi non giocanti, aziende seed, nazioni) | `packages/shared/src/world.ts`, formule in `index.ts` | `h4ck/` (`service.ts`, `targetSecurity.ts`, …), seed in migrazioni `011`/`014`/`024` | `world_targets` |
-| **H4CK** (furto / truffa / disinformazione) | `index.ts` (tempi, successo, loot) | `h4ck/`, `routes/h4ck.ts` | `hack_jobs`, `data_packets` |
-| **AI Agents** | costi/corsa/fasce rischio in `index.ts` | `economy/aiAgents.ts`, `routes/aiAgents.ts` | `ai_agents` (+ `hack_jobs.agent_id`) |
-| **B.I.T.C.H.** | prezzi Store in `index.ts` | `economy/bitch.ts`, `routes/bitch.ts` | `bitch_settings`, `bitch_holder_snapshots` |
-| **Aziende giocatore** (Entrepeniour + WorkWorkWork) | `entrepeniour.ts`, `sectors.ts` | `economy/entrepeniour.ts`, `routes/entrepeniour.ts`, `routes/work.ts` | `player_companies`, `company_*` |
-| **Mercato dati** (BigBlackMarket) | commissioni / TTL in `index.ts` | `economy/market.ts`, `routes/market.ts` | `market_listings` |
+| **Bersagli** (personaggi non giocanti, aziende seed, nazioni) | `world.ts`, fasce/saldi in `security-bands.ts` | `h4ck/targets.ts`, `h4ck/targetSecurity.ts`, seed in migrazioni `011`/`014`/`024` | `world_targets` |
+| **H4CK** (furto / truffa / disinformazione) | `hack.ts`, `hack-types.ts` | `h4ck/` (barrel `service.ts` + moduli sotto), `routes/h4ck.ts` | `hack_jobs`, `data_packets` |
+| **AI Agents** | `ai-agents.ts`, `ai-risk.ts` | barrel `economy/aiAgents.ts` + moduli, `routes/aiAgents.ts` | `ai_agents` (+ `hack_jobs.agent_id`) |
+| **B.I.T.C.H.** | prezzi in `store.ts`, tipi in `bitch.ts` | `economy/bitch.ts`, `routes/bitch.ts` | `bitch_settings`, `bitch_holder_snapshots` |
+| **Aziende giocatore** (Entrepeniour + WorkWorkWork) | `entrepeniour.ts`, `sectors.ts` | barrel `economy/entrepeniour.ts` + moduli, `routes/entrepeniour.ts`, `routes/work.ts` | `player_companies`, `company_*` |
+| **Mercato dati** (BigBlackMarket) | `market.ts` (+ prezzo sblocco in `store.ts`) | `economy/market.ts`, `routes/market.ts` | `market_listings` |
 | **Nazioni / preferenze prodotto** | `globalnews23.ts`, `disinfo.ts` | `economy/globalnews23.ts`, `nationPrefs.ts`, `nationMoney.ts` | `nation_sector_prefs` (+ stati in `world_targets`) |
-| **Store / ServerHub / polizia / memoria** | cataloghi e curve in `index.ts` | `economy/store.ts`, `serverhub.ts`, `police.ts`, `memory.ts` | `installed_apps`, `data_backups`, colonne su `player_state` |
+| **Store / ServerHub / polizia / memoria** | `store.ts`, `serverhub.ts`, `heat.ts`, `economy.ts` | `economy/store.ts`, `serverhub.ts`, `police.ts`, `memory.ts` | `installed_apps`, `data_backups`, colonne su `player_state` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
 
 ## `packages/shared` è la verità
 
 - Ogni prezzo, costante e formula di gioco **si legge e si cambia solo in shared** (poi server/web importano).
-- Moduli utili oltre `index.ts`: `world.ts`, `entrepeniour.ts`, `disinfo.ts`, `globalnews23.ts`, `sectors.ts`.
+- `packages/shared/src/index.ts` è solo un **barrel** (`export *` dai moduli sotto); la logica vive nei file di dominio.
 - Import server: ESM con **suffisso `.js`** (es. `from "./pool.js"`), coerente con `tsc`.
 - Dopo un cambio a shared: `npm run typecheck` e `npm run test:smoke`.
 
+### Mappa moduli dopo la suddivisione
+
+Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
+
+| File | Contenuto |
+|------|-----------|
+| `index.ts` | Solo re-export dei moduli sotto |
+| `hack.ts` / `hack-types.ts` | Tempi furto/truffa/disinformazione, probabilità di successo, loot, vendita NPC, tipi azione |
+| `ai-agents.ts` / `ai-risk.ts` | Costi acquisto/corsa agenti; fasce rischio per percentuale di successo |
+| `security-bands.ts` | Fasce di sicurezza NPC/azienda, saldi disponibili, HardenedRack |
+| `store.ts` / `economy.ts` / `market.ts` | Catalogo Store e prezzi app; sconto Accountant; commissioni BigBlackMarket |
+| `serverhub.ts` / `heat.ts` | Memoria, assi server, upkeep; tracking/heat polizia |
+| `entrepeniour.ts` / `sectors.ts` | Costi azienda/posti, produttività; settori industriali |
+| `disinfo.ts` / `globalnews23.ts` / `world.ts` | Drift preferenze; tipi GlobalNews23; nazioni mondo |
+| `bitch.ts` / `gambero.ts` / `jobs.ts` / `bank.ts` | Tipi B.I.T.C.H.; Gambero; lavori/stipendio; ledger |
+| `auth.ts` / `os-apps.ts` / `os-status.ts` / `userfaces.ts` / `notifications.ts` / `ws.ts` / `clock.ts` | Auth, catalogo app OS, stato OS, UserFaces, notifiche, WebSocket, orologio |
+
+Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):
+
+| File | Contenuto |
+|------|-----------|
+| `service.ts` | Re-export pubblici (status, target, vendita, gate AI, pacchetti, …) |
+| `jobs.ts` / `outcomes.ts` / `estimates.ts` | Avvio/completamento job; esiti furto/truffa/disinformazione; stime durata/successo |
+| `targets.ts` / `targetSecurity.ts` / `playerCompanyTarget.ts` | Risoluzione/lista/ricerca bersagli; livello di sicurezza; aziende giocatore |
+| `status.ts` / `sell.ts` / `packets.ts` / `guards.ts` / `aiGate.ts` | Status H4CK; vendita NPC; pacchetti; lock/guardie; avvio da AI Agents |
+| `types.ts` / `newbie.ts` | View job / anteprima attaccante; protezione principiante |
+
+Server `apps/server/src/economy/` — AI Agents e Entrepeniour (barrel + pezzi):
+
+| File | Contenuto |
+|------|-----------|
+| `aiAgents.ts` | Barrel: status/acquisto/attivazione/stop, dispatch/tick, storia, target |
+| `aiAgentsOwned.ts` / `aiAgentsDispatch.ts` / `aiAgentsOutcomes.ts` | Possesso e ciclo di vita; dispatch job e tick; loot/storia |
+| `aiAgentsTargets.ts` / `aiAgentsTypes.ts` | Scelta bersaglio mondo e range fasce; SQL campi run |
+| `entrepeniour.ts` | Barrel: status, board lavoro, azioni azienda, tick, cassa |
+| `entrepeniourBoard.ts` / `entrepeniourActions.ts` / `entrepeniourViews.ts` | Status/desk; fondazione/assunzioni; caricamento viste |
+| `entrepeniourTicks.ts` / `entrepeniourCash.ts` / `entrepeniourTypes.ts` | Tick produttività/finanza; delta cassa; tipi |
+
+Script utile: `scripts/econ-export/export-econ-constants.ts` esporta costanti shared in JSON.
+
 ### Simboli `@deprecated`
 
-In shared restano molti export marcati `@deprecated` (pavimento furto, fasce sicurezza legacy, truffa lineare, alias OS, ecc.).  
-**Non usarli** in codice nuovo: seguire il simbolo indicato nel commento (es. `hackSuccessChance` grezzo, `scamPctFromPackets`, fasce rischio a percentuale di successo).  
-Non rimuoverli in un refactor finché esistono import legacy.
+La pulizia post-suddivisione ha **rimosso** export `@deprecated` non più usati (fasce AI basate sul livello di sicurezza, tempi hack placeholder, truffa lineare legacy, alias stub app, `STEAL_SUCCESS_CHANCE_FLOOR`, ecc.).  
+Restano pochi campi `@deprecated` su risposte API (wire) in `hack.ts` / `entrepeniour.ts` per compatibilità client.  
+**Non usarli** in codice nuovo; preferire `hackSuccessChance`, `scamPctFromPackets`, fasce rischio a percentuale di successo.
 
 ## Documentazione di design (fuori dal git)
 
