@@ -31,8 +31,18 @@ export const EMPLOYEE_CAP_PER_EXTRA_SEAT = 5;
 
 /** Flat daily management cost per seat (HQ included), paid from company cash. */
 export const SEAT_DAILY_MANAGEMENT_COST = 10_000;
-/** Wallet cost to open an additional seat / branch in another nation. */
-export const SEAT_OPEN_COST = 50_000;
+/**
+ * Wallet cost for the first additional seat / branch (HQ is free with founding).
+ * Each further seat costs × {@link SEAT_OPEN_COST_MULTIPLIER} of the previous
+ * (10M → 30M → 90M → 270M …). Server computes from seat count; do not trust client.
+ */
+export const SEAT_OPEN_BASE_COST = 10_000_000;
+export const SEAT_OPEN_COST_MULTIPLIER = 3;
+/**
+ * @deprecated Alias of {@link SEAT_OPEN_BASE_COST} (first extra seat). Prefer
+ * {@link nextSeatOpenCost}.
+ */
+export const SEAT_OPEN_COST = SEAT_OPEN_BASE_COST;
 
 /**
  * Default / bounds for editable employee daily salaries (company expense).
@@ -55,8 +65,6 @@ export const COMPANY_INCOME_PROD_EXPONENT = 1.3;
  * (`min(CPU, Bandwidth)` levels with a server).
  */
 export const ENTREPENIOUR_EXTRACT_MIN_COMBAT = 9;
-/** Founder daily salary ≤ this fraction of daily net (before founder pay). */
-export const FOUNDER_SALARY_CAP_FRAC = 0.45;
 
 /** Minimum invest transfer from player wallet → company cash. */
 export const MIN_COMPANY_INVEST = 1;
@@ -195,12 +203,15 @@ export function seatDailyGrossIncome(
 }
 
 /**
- * Max founder daily salary from projected net before founder pay.
- * Net = income − seat management − non-founder salaries (floored at 0).
+ * Wallet cost to open the next additional seat.
+ * `currentSeatCount` includes HQ (≥1). First extra → 10M; each further ×3.
  */
-export function founderSalaryCapFromNet(dailyNetBeforeFounder: number): number {
-  const net = Math.max(0, Math.floor(dailyNetBeforeFounder));
-  return Math.floor(net * FOUNDER_SALARY_CAP_FRAC);
+export function nextSeatOpenCost(currentSeatCount: number): number {
+  const seats = Math.max(1, Math.floor(currentSeatCount));
+  const extraIndex = seats - 1;
+  return Math.floor(
+    SEAT_OPEN_BASE_COST * Math.pow(SEAT_OPEN_COST_MULTIPLIER, extraIndex),
+  );
 }
 
 /**
@@ -444,9 +455,14 @@ export interface EntrepeniourStatusResponse {
   employerName: string | null;
   gameDayUtc: string;
   canFound: boolean;
-  /** Wallet cost to open an extra seat (Accountant discount may apply). */
+  /**
+   * Wallet list price for the next extra seat (progressive: 10M × 3^n).
+   * Accountant discount may apply via `seatOpenCostNow`.
+   */
   seatOpenCost: number;
   seatOpenCostNow: number;
+  /** True when the viewer can afford `seatOpenCostNow` from wallet. */
+  canAffordNextSeat: boolean;
   seatDailyManagementCost: number;
   initialEmployeeCap: number;
   employeeCapPerExtraSeat: number;
