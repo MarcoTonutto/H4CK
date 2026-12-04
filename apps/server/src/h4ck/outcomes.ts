@@ -1,0 +1,272 @@
+/** Apply steal, scam, and disinfo success outcomes inside an open transaction. */
+import {
+  assertSectorId,
+  computeScamTake,
+  isIndustrySectorId,
+  nationIdFromStateTargetId,
+  rollStealPacketQty,
+  scamPacketsConsumed,
+  scamPctFromPackets,
+  SCAM_SOFTCAP,
+  worldCompanyAvailableMoney,
+  worldNpcTargetAvailableMoney,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { applyCompanyCashDelta } from "../economy/entrepeniour.js";
+import { applyMoneyDelta } from "../economy/ledger.js";
+import { applyDisinfoPreferenceShift } from "../economy/nationPrefs.js";
+import type { MemoryRow } from "../economy/memory.js";
+import {
+  consumeScamPacketsLocked,
+  insertStolenPacket,
+  lockUsableScamPacketsOnSubject,
+  sumHeldDataQtyOnSubject,
+} from "./packets.js";
+import type { HackJobRow } from "./types.js";
+
+export async function applyDisinfoSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+): Promise<Record<string, unknown>> {
+  const nationId = nationIdFromStateTargetId(job.target_id);
+  if (!nationId) {
+    return { ok: false, reason: "Unknown nation", shiftPct: 0 };
+  }
+  if (
+    !job.disinfo_sector_id ||
+    !isIndustrySectorId(job.disinfo_sector_id) ||
+    (job.disinfo_direction !== "up" && job.disinfo_direction !== "down")
+  ) {
+    return { ok: false, reason: "Disinfo payload missing", shiftPct: 0 };
+  }
+  const sectorId = assertSectorId(job.disinfo_sector_id);
+  const direction = job.disinfo_direction;
+  // Only state-subject packets on this nation count (not company/player loot).
+  const dataQty = await sumHeldDataQtyOnSubject(
+    job.attacker_id,
+    "state",
+    job.target_id,
+  );
+  const shifted = await applyDisinfoPreferenceShift(client, {
+    nationId,
+    sectorId,
+    direction,
+    dataQty,
+  });
+  return {
+    ok: true,
+    nationId,
+    sectorId,
+    direction,
+    dataQty: shifted.dataQty,
+    shiftPct: shifted.shiftPct,
+    preferenceBefore: shifted.before,
+    preferenceAfter: shifted.after,
+    packetsConsumed: false,
+  };
+}
+
+export async function applyStealSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+  mem: MemoryRow,
+): Promise<Record<string, unknown>> {
+  const free = mem.memory_cap - mem.memory_used;
+  if (free < 1) {
+    return {
+      ok: false,
+      reason: "Disk filled before completion. No data copied",
+      qty: 0,
+    };
+  }
+
+  // Yield is flat random [STEAL_QTY_MIN, STEAL_QTY_MAX] — not seed data_stock / band.
+  // AI Agents use the same qty as manual (no per-slot decay).
+  const desiredQty = rollStealPacketQty();
+  const qty = Math.min(desiredQty, free);
+
+  const packet = await insertStolenPacket(client, {
+    ownerAccountId: job.attacker_id,
+    subjectKind: job.target_kind,
+    subjectId: job.target_id,
+    subjectLabel: job.target_label,
+    qty,
+    missionId: job.mission_id,
+  });
+
+  await client.query(
+    `UPDATE player_state
+     SET memory_used = memory_used + $2,
+         updated_at = now()
+     WHERE account_id = $1`,
+    [job.attacker_id, qty],
+  );
+
+  // Victim stock is NOT reduced (architecture D8).
+  return {
+    ok: true,
+    qty,
+    packetId: packet.id,
+    subjectLabel: job.target_label,
+  };
+}
+
+export async function applyScamSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+  _attackerHasServer: boolean,
+): Promise<Record<string, unknown>> {
+  void _attackerHasServer;
+
+  // All money targets (npc / company / player / nation): lock usable packets
+  // first so concurrent AI lanes cannot double-count / double-spend.
+  const lockedPackets = await lockUsableScamPacketsOnSubject(
+    client,
+    job.attacker_id,
+    job.target_kind,
+    job.target_id,
+  );
+  const packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
+
+  let take = 0;
+  let victimBalanceBefore = 0;
+  /** Seeded NPC / NPC-company balances never drop on scam (like steal stock). */
+  let infiniteBalance = false;
+
+  if (job.target_kind === "player") {
+    const { rows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const victim = rows[0];
+    if (!victim) {
+      return { ok: false, reason: "Victim gone", amount: 0 };
+    }
+    victimBalanceBefore = Number(victim.money);
+    take = computeScamTake(victimBalanceBefore, packetsHeld);
+    if (take > 0) {
+      await applyMoneyDelta(
+        client,
+        job.target_id,
+        -take,
+        "scam_loss",
+        `Scammed by hack job ${job.id.slice(0, 8)}`,
+      );
+    }
+  } else if (job.target_kind === "company") {
+    const { rows: worldRows } = await client.query<{
+      money: string;
+      sec_rating: number;
+    }>(
+      `SELECT money::text, sec_rating FROM world_targets
+       WHERE id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const world = worldRows[0];
+    if (world) {
+      // Seeded NPC company: available money from Sec; never depleted.
+      infiniteBalance = true;
+      victimBalanceBefore = worldCompanyAvailableMoney(world.sec_rating);
+      take = computeScamTake(victimBalanceBefore, packetsHeld);
+    } else {
+      const { rows: coRows } = await client.query<{ cash: string }>(
+        `SELECT cash::text FROM player_companies
+         WHERE id = $1::uuid FOR UPDATE`,
+        [job.target_id],
+      );
+      const company = coRows[0];
+      if (!company) {
+        return { ok: false, reason: "Target gone", amount: 0 };
+      }
+      // Player company: available cash (still depletes).
+      victimBalanceBefore = Number(company.cash);
+      take = computeScamTake(victimBalanceBefore, packetsHeld);
+      if (take > 0) {
+        await applyCompanyCashDelta(
+          client,
+          job.target_id,
+          -take,
+          "scam_loss",
+          `Scammed by hack job ${job.id.slice(0, 8)}`,
+        );
+      }
+    }
+  } else if (job.target_kind === "npc") {
+    const { rows } = await client.query<{
+      money: string;
+      sec_rating: number;
+    }>(
+      `SELECT money::text, sec_rating FROM world_targets
+       WHERE id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const world = rows[0];
+    if (!world) {
+      return { ok: false, reason: "Target gone", amount: 0 };
+    }
+    infiniteBalance = true;
+    victimBalanceBefore = worldNpcTargetAvailableMoney(
+      job.target_id,
+      world.sec_rating,
+    );
+    take = computeScamTake(victimBalanceBefore, packetsHeld);
+  } else {
+    // Nation/state: available money depletes; daily recharge restores.
+    const { rows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
+      [job.target_id],
+    );
+    const world = rows[0];
+    if (!world) {
+      return { ok: false, reason: "Target gone", amount: 0 };
+    }
+    victimBalanceBefore = Number(world.money);
+    take = computeScamTake(victimBalanceBefore, packetsHeld);
+    if (take > 0) {
+      await client.query(
+        `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
+        [job.target_id, take],
+      );
+    }
+  }
+
+  // Success always consumes held packets (even when take=0 / victim broke).
+  let packetsConsumed = 0;
+  if (packetsHeld > 0) {
+    const toConsume = scamPacketsConsumed(packetsHeld);
+    packetsConsumed = await consumeScamPacketsLocked(
+      client,
+      job.attacker_id,
+      lockedPackets,
+      toConsume,
+    );
+  }
+
+  if (take > 0) {
+    await applyMoneyDelta(
+      client,
+      job.attacker_id,
+      take,
+      "scam_loot",
+      `Scam vs ${job.target_label}`,
+    );
+  }
+
+  const victimBalanceAfter = infiniteBalance
+    ? victimBalanceBefore
+    : Math.max(0, victimBalanceBefore - take);
+
+  return {
+    ok: true,
+    amount: take,
+    note: take <= 0 ? "Victim had no money" : undefined,
+    victimBalanceBefore,
+    victimBalanceAfter,
+    infiniteBalance,
+    packetsHeld,
+    scamSoftcap: SCAM_SOFTCAP,
+    scamPct: scamPctFromPackets(packetsHeld),
+    packetsConsumed,
+    packetConsumed: packetsConsumed > 0,
+  };
+}

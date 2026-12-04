@@ -1,0 +1,146 @@
+/** Duration, success chance, and target estimate helpers for H4CK attacks. */
+import {
+  NETWORK_TECH_SUCCESS_BONUS,
+  SOFTWARE_ENGINEER_TIME_FACTOR,
+  computeScamTake,
+  scamPctFromPackets,
+  disinfoStrengthMult,
+  hackDurationMinutes,
+  hackSuccessChance,
+  nationIdFromStateTargetId,
+  statePowerFromSeed,
+  type HackTarget,
+  type HackType,
+  type TargetKind,
+  WORLD_NATION_LIST,
+} from "@h4ck/shared";
+import type { AttackerPreview } from "./types.js";
+
+function nationPowerBoundsFromSeed(): { min: number; max: number } {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const n of WORLD_NATION_LIST) {
+    const p = statePowerFromSeed(n.id);
+    if (p < min) min = p;
+    if (p > max) max = p;
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return { min: 1, max: 1 };
+  }
+  return { min, max };
+}
+
+/** Effective Sec for disinfo success: base Sec × soft strength mult (≤1.5). */
+export function disinfoEffectiveSec(targetId: string, baseSec: number): number {
+  const nationId = nationIdFromStateTargetId(targetId);
+  if (!nationId) return baseSec;
+  const { min, max } = nationPowerBoundsFromSeed();
+  const mult = disinfoStrengthMult(statePowerFromSeed(nationId), min, max);
+  return baseSec * mult;
+}
+export function hackDurationMs(opts: {
+  hackType: HackType;
+  secTarget: number;
+  speed: number;
+  targetKind: TargetKind;
+  activeJobId: string | null;
+}): number {
+  let minutes = hackDurationMinutes({
+    hackType: opts.hackType,
+    secTarget: opts.secTarget,
+    speed: opts.speed,
+    targetKind: opts.targetKind,
+  });
+  if (opts.activeJobId === "software_engineer") {
+    minutes *= SOFTWARE_ENGINEER_TIME_FACTOR;
+  }
+  return Math.max(1_000, Math.round(minutes * 60_000));
+}
+
+export function successChance(
+  power: number,
+  secTarget: number,
+  activeJobId: string | null,
+  hackType?: HackType,
+): number {
+  let chance = hackSuccessChance(power, secTarget);
+  if (activeJobId === "network_technician") {
+    chance = Math.min(1, chance + NETWORK_TECH_SUCCESS_BONUS);
+  }
+  // Steal / scam / disinfo share the raw formula (steal floor removed).
+  void hackType;
+  return Math.round(chance * 1000) / 1000;
+}
+
+export function estimateForTarget(
+  attacker: AttackerPreview,
+  targetKind: TargetKind,
+  secTarget: number,
+  opts?: {
+    targetId?: string;
+    packetsHeld?: number;
+    victimBalance?: number;
+  },
+): HackTarget["estimates"] {
+  const stealMs = hackDurationMs({
+    hackType: "steal_data",
+    secTarget,
+    speed: attacker.speed,
+    targetKind,
+    activeJobId: attacker.activeJobId,
+  });
+  const scamMs = hackDurationMs({
+    hackType: "scam",
+    secTarget,
+    speed: attacker.speed,
+    targetKind,
+    activeJobId: attacker.activeJobId,
+  });
+  const stealChance = successChance(
+    attacker.power,
+    secTarget,
+    attacker.activeJobId,
+    "steal_data",
+  );
+  const scamChance = successChance(
+    attacker.power,
+    secTarget,
+    attacker.activeJobId,
+    "scam",
+  );
+  const packetsHeld = Math.max(0, Math.floor(opts?.packetsHeld ?? 0));
+  const victimBalance = Math.max(0, Number(opts?.victimBalance ?? 0));
+  const isState = targetKind === "state";
+  const scamPct = scamPctFromPackets(packetsHeld);
+  const estimatedPayout = computeScamTake(victimBalance, packetsHeld);
+  const estimates: NonNullable<HackTarget["estimates"]> = {
+    steal_data: { successChance: stealChance, durationMs: stealMs },
+    scam: {
+      successChance: scamChance,
+      durationMs: scamMs,
+      packetsHeld,
+      scamPct,
+      estimatedPayout,
+    },
+  };
+  if (isState && opts?.targetId) {
+    const disinfoSec = disinfoEffectiveSec(opts.targetId, secTarget);
+    const disinfoMs = hackDurationMs({
+      hackType: "disinfo",
+      secTarget,
+      speed: attacker.speed,
+      targetKind,
+      activeJobId: attacker.activeJobId,
+    });
+    estimates.disinfo = {
+      successChance: successChance(
+        attacker.power,
+        disinfoSec,
+        attacker.activeJobId,
+        "disinfo",
+      ),
+      durationMs: disinfoMs,
+    };
+  }
+  return estimates;
+}

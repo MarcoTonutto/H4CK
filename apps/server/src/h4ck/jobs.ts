@@ -1,0 +1,512 @@
+/** Start hack jobs and complete due or forced jobs (finish + notifications). */
+import {
+  assertSectorId,
+  axisStat,
+  isIndustrySectorId,
+  nationIdFromStateTargetId,
+  type DisinfoDirection,
+  type HackJobView,
+  type HackType,
+  type IndustrySectorId,
+  type TargetKind,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { pool, query } from "../db/pool.js";
+import { resolveHeatFailBump } from "../economy/heatTarget.js";
+import { assertMemoryNotFull } from "../economy/memory.js";
+import {
+  bumpTrackingOnFail,
+  type PoliceRaidResult,
+} from "../economy/police.js";
+import {
+  notifyHackComplete,
+  notifyPoliceLock,
+} from "../notifications/service.js";
+import {
+  getActiveMissionTargetId,
+  hookOnboardingSafe,
+  getActiveDailyJob,
+  onHackFinished,
+} from "../gambero/service.js";
+import {
+  findUsablePacketOnSubject,
+  getPacketForOwner,
+} from "./packets.js";
+import { disinfoEffectiveSec, hackDurationMs, successChance } from "./estimates.js";
+import {
+  assertNotPoliceLocked,
+  getRunningAgentJob,
+  getRunningManualJob,
+  lockPlayer,
+  requireH4ckInstalled,
+} from "./guards.js";
+import {
+  applyDisinfoSuccess,
+  applyScamSuccess,
+  applyStealSuccess,
+} from "./outcomes.js";
+import { assertTargetAttackable } from "./targets.js";
+import type { FinishJobOutcome, HackJobRow } from "./types.js";
+import { jobToView } from "./types.js";
+
+export async function startHack(
+  accountId: string,
+  opts: {
+    hackType: HackType;
+    targetId: string;
+    targetKind: TargetKind;
+    packetId?: string;
+    /** Disinfo: industry sector id */
+    sectorId?: string;
+    /** Disinfo: preference push direction */
+    direction?: DisinfoDirection;
+    /** Optional Gambero mission hook */
+    missionId?: string | null;
+    /** When set, job occupies this agent's parallel slot */
+    agentId?: string | null;
+    /** Fail heat multiplier (agents default to 1 = same as manual) */
+    heatScale?: number;
+  },
+): Promise<HackJobView> {
+  await requireH4ckInstalled(accountId);
+
+  await completeDueJobsForAttacker(accountId);
+
+  const target = await assertTargetAttackable(
+    accountId,
+    opts.targetKind,
+    opts.targetId,
+  );
+
+  const agentId = opts.agentId ?? null;
+  const heatScale =
+    typeof opts.heatScale === "number" && opts.heatScale > 0
+      ? Math.min(1, opts.heatScale)
+      : 1;
+
+  const activeMission = agentId
+    ? null
+    : await getActiveMissionTargetId(accountId);
+  const activeDaily = agentId ? null : await getActiveDailyJob(accountId);
+  const missionId = agentId
+    ? null
+    : (opts.missionId ??
+      (activeMission && target.resolvedId === activeMission
+        ? `gambero-onb-mission`
+        : activeDaily && target.resolvedId === activeDaily.targetId
+          ? `gambero-daily-${activeDaily.gameDay}`
+          : null));
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const player = await lockPlayer(client, accountId);
+    assertNotPoliceLocked(player);
+
+    if (agentId) {
+      const existingAgent = await getRunningAgentJob(client, agentId);
+      if (existingAgent) {
+        throw Object.assign(
+          new Error("This agent already has a running job"),
+          { statusCode: 409, code: "AGENT_HACK_IN_PROGRESS" },
+        );
+      }
+    } else {
+      const existing = await getRunningManualJob(client, accountId);
+      if (existing) {
+        throw Object.assign(
+          new Error("Already running a hack. Finish it first"),
+          { statusCode: 409, code: "HACK_IN_PROGRESS" },
+        );
+      }
+    }
+
+    let packetId: string | null = null;
+    let disinfoSectorId: IndustrySectorId | null = null;
+    let disinfoDirection: DisinfoDirection | null = null;
+
+    if (opts.hackType === "steal_data") {
+      assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
+      const free = player.memory_cap - player.memory_used;
+      if (free < 1) {
+        assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
+      }
+    } else if (opts.hackType === "scam") {
+      // Scam v2: at least 1 usable packet on the target is required (any kind,
+      // including nations). Packets are consumed on success.
+      if (opts.packetId) {
+        const packet = await getPacketForOwner(
+          client,
+          accountId,
+          opts.packetId,
+          true,
+        );
+        if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
+          throw Object.assign(
+            new Error("Packet is not usable for Scam"),
+            { statusCode: 400, code: "INTEL_UNUSABLE" },
+          );
+        }
+        if (
+          packet.subject_kind !== opts.targetKind ||
+          packet.subject_id !== target.resolvedId
+        ) {
+          throw Object.assign(
+            new Error("Packet subject does not match target"),
+            { statusCode: 400 },
+          );
+        }
+        packetId = packet.id;
+      } else {
+        const found = await findUsablePacketOnSubject(
+          accountId,
+          opts.targetKind,
+          target.resolvedId,
+        );
+        packetId = found?.id ?? null;
+      }
+      if (!packetId) {
+        throw Object.assign(
+          new Error("Scam needs at least 1 data packet on that target"),
+          { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
+        );
+      }
+    } else if (opts.hackType === "disinfo") {
+      if (opts.targetKind !== "state") {
+        throw Object.assign(new Error("Disinfo only works on nations"), {
+          statusCode: 400,
+          code: "DISINFO_NATION_ONLY",
+        });
+      }
+      if (!nationIdFromStateTargetId(target.resolvedId)) {
+        throw Object.assign(new Error("Unknown nation target"), {
+          statusCode: 400,
+        });
+      }
+      if (!opts.sectorId || !isIndustrySectorId(opts.sectorId)) {
+        throw Object.assign(new Error("Disinfo needs a product sector"), {
+          statusCode: 400,
+          code: "DISINFO_SECTOR_REQUIRED",
+        });
+      }
+      if (opts.direction !== "up" && opts.direction !== "down") {
+        throw Object.assign(
+          new Error("Disinfo needs direction up or down"),
+          { statusCode: 400, code: "DISINFO_DIRECTION_REQUIRED" },
+        );
+      }
+      disinfoSectorId = assertSectorId(opts.sectorId);
+      disinfoDirection = opts.direction;
+    } else {
+      throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
+    }
+
+    const speed = axisStat(player.has_server, player.speed_level);
+    const power = axisStat(player.has_server, player.power_level);
+    const durationMs = hackDurationMs({
+      hackType: opts.hackType,
+      secTarget: target.secTarget,
+      speed,
+      targetKind: opts.targetKind,
+      activeJobId: player.active_job_id,
+    });
+    const endsAt = new Date(Date.now() + durationMs);
+    const chanceSec =
+      opts.hackType === "disinfo"
+        ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
+        : target.secTarget;
+    const chance = successChance(
+      power,
+      chanceSec,
+      player.active_job_id,
+      opts.hackType,
+    );
+
+    const { rows } = await client.query<HackJobRow>(
+      `INSERT INTO hack_jobs (
+         attacker_id, hack_type, target_kind, target_id, target_label,
+         status, packet_id, ends_at, success_chance, mission_id,
+         agent_id, heat_scale, disinfo_sector_id, disinfo_direction
+       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING *`,
+      [
+        accountId,
+        opts.hackType,
+        opts.targetKind,
+        target.resolvedId,
+        target.label,
+        packetId,
+        endsAt.toISOString(),
+        chance,
+        missionId,
+        agentId,
+        heatScale,
+        disinfoSectorId,
+        disinfoDirection,
+      ],
+    );
+
+    await client.query("COMMIT");
+    return jobToView(rows[0]!);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function finishJob(
+  client: PoolClient,
+  job: HackJobRow,
+  forcedOutcome?: "succeeded" | "failed",
+): Promise<FinishJobOutcome> {
+  const player = await lockPlayer(client, job.attacker_id);
+  const rolled =
+    forcedOutcome ??
+    (Math.random() < job.success_chance ? "succeeded" : "failed");
+
+  let result: Record<string, unknown> = { ok: false };
+  let policeRaid: PoliceRaidResult | null = null;
+
+  if (rolled === "succeeded") {
+    if (job.hack_type === "steal_data") {
+      result = await applyStealSuccess(client, job, player);
+      if (!result.ok) {
+        // Treat memory race as soft fail (no heat bump)
+        await client.query(
+          `UPDATE hack_jobs
+           SET status = 'failed', completed_at = now(), result_json = $2::jsonb
+           WHERE id = $1`,
+          [job.id, JSON.stringify(result)],
+        );
+        if (job.agent_id) {
+          await client.query(
+            `UPDATE ai_agents
+             SET status = 'idle',
+                 stop_reason = 'disk_full',
+                 action = NULL,
+                 risk_band = NULL,
+                 duration_days = NULL,
+                 prepaid_cost = NULL,
+                 run_started_at = NULL,
+                 run_ends_at = NULL,
+                 pending_scam_target_kind = NULL,
+                 pending_scam_target_id = NULL,
+                 pending_scam_target_label = NULL,
+                 disinfo_nation_id = NULL,
+                 disinfo_sector_id = NULL,
+                 disinfo_direction = NULL
+             WHERE id = $1 AND status = 'active'`,
+            [job.agent_id],
+          );
+        }
+        const { rows } = await client.query<HackJobRow>(
+          `SELECT * FROM hack_jobs WHERE id = $1`,
+          [job.id],
+        );
+        return { view: jobToView(rows[0]!), policeRaid: null };
+      }
+    } else if (job.hack_type === "disinfo") {
+      result = await applyDisinfoSuccess(client, job);
+    } else {
+      result = await applyScamSuccess(client, job, player.has_server);
+      if (job.agent_id && result.ok) {
+        await client.query(
+          `UPDATE ai_agents
+           SET pending_scam_target_kind = NULL,
+               pending_scam_target_id = NULL,
+               pending_scam_target_label = NULL
+           WHERE id = $1`,
+          [job.agent_id],
+        );
+      }
+    }
+  } else {
+    const heat = await resolveHeatFailBump(client, {
+      attackerMemoryUsed: player.memory_used,
+      targetKind: job.target_kind,
+      targetId: job.target_id,
+    });
+    const scaledBump = heat.heatBump * (job.heat_scale ?? 1);
+    const bump = await bumpTrackingOnFail(
+      client,
+      job.attacker_id,
+      Number(player.tracking),
+      player.tracking_updated_at,
+      scaledBump,
+    );
+    if (bump.raided) {
+      policeRaid = bump;
+      result = {
+        ok: false,
+        heatBump: scaledBump,
+        heatScale: job.heat_scale ?? 1,
+        attackerLevel: heat.attackerLevel,
+        targetLevel: heat.targetLevel,
+        targetLevelSource: heat.targetLevelSource,
+        trackingAfter: bump.trackingAfter,
+        policeLockUntil: bump.lockUntil,
+        confiscatedQty: bump.confiscatedQty,
+        confiscatedPackets: bump.confiscatedPackets,
+        lockMs: bump.lockMs,
+      };
+      // Police lock stops all active agents for this account.
+      await client.query(
+        `UPDATE ai_agents
+         SET status = 'idle',
+             stop_reason = 'police_lock',
+             action = NULL,
+             risk_band = NULL,
+             duration_days = NULL,
+             prepaid_cost = NULL,
+             run_started_at = NULL,
+             run_ends_at = NULL,
+             pending_scam_target_kind = NULL,
+             pending_scam_target_id = NULL,
+             pending_scam_target_label = NULL,
+             disinfo_nation_id = NULL,
+             disinfo_sector_id = NULL,
+             disinfo_direction = NULL
+         WHERE account_id = $1 AND status = 'active'`,
+        [job.attacker_id],
+      );
+    } else {
+      result = {
+        ok: false,
+        heatBump: scaledBump,
+        heatScale: job.heat_scale ?? 1,
+        attackerLevel: heat.attackerLevel,
+        targetLevel: heat.targetLevel,
+        targetLevelSource: heat.targetLevelSource,
+        trackingAfter: bump.trackingAfter,
+      };
+    }
+  }
+
+  await client.query(
+    `UPDATE hack_jobs
+     SET status = $2, completed_at = now(), result_json = $3::jsonb
+     WHERE id = $1`,
+    [job.id, rolled, JSON.stringify(result)],
+  );
+
+  const { rows } = await client.query<HackJobRow>(
+    `SELECT * FROM hack_jobs WHERE id = $1`,
+    [job.id],
+  );
+  return { view: jobToView(rows[0]!), policeRaid };
+}
+
+async function pushHackIdleEvents(
+  accountId: string,
+  outcome: FinishJobOutcome,
+): Promise<void> {
+  const view = outcome.view;
+  try {
+    await notifyHackComplete(accountId, {
+      jobId: view.id,
+      hackType: view.hackType,
+      targetLabel: view.targetLabel,
+      status: view.status,
+      result: view.result,
+    });
+  } catch {
+    /* notification must not fail the job */
+  }
+  if (outcome.policeRaid) {
+    try {
+      await notifyPoliceLock(accountId, {
+        lockUntil: outcome.policeRaid.lockUntil,
+        minutes: Math.round(outcome.policeRaid.lockMs / 60_000),
+        confiscatedQty: outcome.policeRaid.confiscatedQty,
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+  hookOnboardingSafe("hack-finished", accountId, () =>
+    onHackFinished(accountId, view),
+  );
+}
+
+export async function completeDueJobsForAttacker(
+  accountId: string,
+): Promise<number> {
+  const client = await pool.connect();
+  let completed = 0;
+  const outcomes: FinishJobOutcome[] = [];
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<HackJobRow>(
+      `SELECT * FROM hack_jobs
+       WHERE attacker_id = $1
+         AND status = 'running'
+         AND ends_at <= now()
+       FOR UPDATE`,
+      [accountId],
+    );
+    for (const job of rows) {
+      outcomes.push(await finishJob(client, job));
+      completed += 1;
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  for (const outcome of outcomes) {
+    await pushHackIdleEvents(accountId, outcome);
+  }
+  return completed;
+}
+
+export async function completeAllDueHackJobs(): Promise<number> {
+  const { rows } = await query<{ id: string; attacker_id: string }>(
+    `SELECT id, attacker_id FROM hack_jobs
+     WHERE status = 'running' AND ends_at <= now()
+     ORDER BY ends_at
+     LIMIT 50`,
+  );
+  let n = 0;
+  for (const row of rows) {
+    n += await completeDueJobsForAttacker(row.attacker_id);
+  }
+  return n;
+}
+
+/** Test helper: force-complete a running job now (optionally force outcome). */
+export async function forceCompleteJob(
+  accountId: string,
+  outcome?: "succeeded" | "failed",
+): Promise<HackJobView> {
+  const client = await pool.connect();
+  let finished: FinishJobOutcome | null = null;
+  try {
+    await client.query("BEGIN");
+    const job = await getRunningManualJob(client, accountId);
+    if (!job) {
+      throw Object.assign(new Error("No running hack"), { statusCode: 404 });
+    }
+    // Move ends_at into the past for consistency
+    await client.query(
+      `UPDATE hack_jobs SET ends_at = now() - interval '1 second' WHERE id = $1`,
+      [job.id],
+    );
+    job.ends_at = new Date(Date.now() - 1000);
+    finished = await finishJob(client, job, outcome);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  if (finished) {
+    await pushHackIdleEvents(accountId, finished);
+    return finished.view;
+  }
+  throw Object.assign(new Error("No running hack"), { statusCode: 404 });
+}
