@@ -167,13 +167,13 @@ async function main() {
     "other NPCs still Sec-lerp money",
   );
   assert(AI_RISK_EASY_MIN_CHANCE === 0.8, "AI easy ≥ 80%");
-  assert(AI_RISK_MID_MIN_CHANCE === 0.6, "AI mid ≥ 60%");
+  assert(AI_RISK_MID_MIN_CHANCE === 0.5, "AI mid ≥ 50%");
   assert(AI_RISK_HARD_MIN_CHANCE === 0.3, "AI hard ≥ 30%");
   assert(STEAL_SUCCESS_CHANCE_FLOOR === 0.5, "steal floor 50%");
   assert(aiRiskBandForSuccessPercent(80) === "easy", "80% → easy");
   assert(aiRiskBandForSuccessPercent(79) === "mid", "79% → mid");
-  assert(aiRiskBandForSuccessPercent(60) === "mid", "60% → mid");
-  assert(aiRiskBandForSuccessPercent(59) === "hard", "59% → hard");
+  assert(aiRiskBandForSuccessPercent(50) === "mid", "50% → mid");
+  assert(aiRiskBandForSuccessPercent(49) === "hard", "49% → hard");
   assert(aiRiskBandForSuccessPercent(30) === "hard", "30% → hard");
   assert(aiRiskBandForSuccessPercent(29) === null, "29% discarded");
   {

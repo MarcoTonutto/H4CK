@@ -754,14 +754,15 @@ export function securityBandsForAiRisk(
 /**
  * AI Agents risk targeting by success % (same formula as manual H4CK UI).
  *
- * Contiguous integer-% bands (Marco overlap 80/81 and 60/61 resolved without holes):
- * - **easy**: rounded success ≥ **80%** (100%–80%)
- * - **mid**: **60%** ≤ rounded success &lt; **80%**
- * - **hard**: **30%** ≤ rounded success &lt; **60%**, and steal duration &lt; {@link AI_HARD_STEAL_MAX_DAYS} days
+ * Contiguous integer-% bands:
+ * - **easy**: rounded success ≥ **80%**
+ * - **mid**: **50%** ≤ rounded success &lt; **80%**
+ * - **hard**: **30%** ≤ rounded success &lt; **50%**, and steal duration &lt; {@link AI_HARD_STEAL_MAX_DAYS} days
  * - below **30%**: discarded
  *
  * Chance source matches the action: steal uses {@link stealSuccessChance} (50% floor);
  * scam/disinfo use {@link hackSuccessChance} (no floor).
+ * Steal hard is empty in practice (floor 50% never enters 30–49%).
  */
 /** @deprecated Sec-vs-Power easy window — replaced by chance bands. */
 export const AI_EASY_SEC_RATIO = 0.5;
@@ -771,14 +772,14 @@ export const AI_EASY_SEC_ABS_MAX = NPC_SECURITY_BANDS.easy.maxSec;
 export const AI_PEER_SEC_RATIO_LO = 0.75;
 /** @deprecated */
 export const AI_PEER_SEC_RATIO_HI = 1.25;
-/** @deprecated Raw 20% hard gate — replaced by {@link AI_RISK_HARD_MIN_CHANCE}. */
+/** @deprecated Raw hard gate alias — prefer {@link AI_RISK_HARD_MIN_CHANCE}. */
 export const AI_HARD_MIN_SUCCESS_CHANCE = 0.3;
 
 export const AI_HARD_STEAL_MAX_DAYS = 5;
 /** Easy band: rounded success percent ≥ this (inclusive). */
 export const AI_RISK_EASY_MIN_CHANCE = 0.8;
 /** Mid band lower bound (inclusive); upper is exclusive {@link AI_RISK_EASY_MIN_CHANCE}. */
-export const AI_RISK_MID_MIN_CHANCE = 0.6;
+export const AI_RISK_MID_MIN_CHANCE = 0.5;
 /** Hard band lower bound (inclusive); upper is exclusive {@link AI_RISK_MID_MIN_CHANCE}. */
 export const AI_RISK_HARD_MIN_CHANCE = 0.3;
 
@@ -826,7 +827,7 @@ export function actionSuccessPercent(
 
 /**
  * Map a rounded success percent to an AI risk band, or null if discarded (&lt; 30%).
- * Boundaries: 80+ → easy; 60–79 → mid; 30–59 → hard.
+ * Boundaries: 80+ → easy; 50–79 → mid; 30–49 → hard.
  */
 export function aiRiskBandForSuccessPercent(
   successPercent: number,
