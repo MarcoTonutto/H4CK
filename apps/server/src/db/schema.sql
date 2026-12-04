@@ -1,5 +1,6 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–009)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–024)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
+-- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
@@ -214,6 +215,55 @@ CREATE INDEX IF NOT EXISTS data_packets_owner_idx
 CREATE INDEX IF NOT EXISTS data_packets_owner_subject_idx
   ON data_packets (owner_account_id, subject_kind, subject_id);
 
+-- Foreign copies of player data: look up holders quickly (B.I.T.C.H.)
+CREATE INDEX IF NOT EXISTS data_packets_subject_player_idx
+  ON data_packets (subject_id, owner_account_id)
+  WHERE subject_kind = 'player' AND still_occupies_memory = TRUE;
+
+-- AI Agents owned bots (must exist before hack_jobs.agent_id FK)
+CREATE TABLE IF NOT EXISTS ai_agents (
+  id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id                  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  slot_index                  INT NOT NULL
+    CHECK (slot_index >= 1 AND slot_index <= 10),
+  status                      TEXT NOT NULL DEFAULT 'idle'
+    CHECK (status IN ('idle', 'active')),
+  action                      TEXT
+    CHECK (action IS NULL OR action IN ('steal', 'scam', 'disinfo')),
+  risk_band                   TEXT
+    CHECK (risk_band IS NULL OR risk_band IN ('easy', 'mid', 'hard')),
+  duration_days               INT
+    CHECK (duration_days IS NULL OR (duration_days >= 1 AND duration_days <= 30)),
+  prepaid_cost                BIGINT
+    CHECK (prepaid_cost IS NULL OR prepaid_cost >= 0),
+  run_started_at              TIMESTAMPTZ,
+  run_ends_at                 TIMESTAMPTZ,
+  pending_scam_target_kind    TEXT
+    CHECK (
+      pending_scam_target_kind IS NULL
+      OR pending_scam_target_kind IN ('npc', 'player', 'company', 'state')
+    ),
+  pending_scam_target_id      TEXT,
+  pending_scam_target_label   TEXT,
+  stop_reason                 TEXT,
+  disinfo_nation_id           TEXT,
+  disinfo_sector_id           TEXT,
+  disinfo_direction           TEXT
+    CHECK (
+      disinfo_direction IS NULL
+      OR disinfo_direction IN ('up', 'down')
+    ),
+  created_at                  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (account_id, slot_index)
+);
+
+CREATE INDEX IF NOT EXISTS ai_agents_account_idx
+  ON ai_agents (account_id, slot_index);
+
+CREATE INDEX IF NOT EXISTS ai_agents_active_ends_idx
+  ON ai_agents (run_ends_at)
+  WHERE status = 'active';
+
 CREATE TABLE IF NOT EXISTS hack_jobs (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   attacker_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -225,6 +275,9 @@ CREATE TABLE IF NOT EXISTS hack_jobs (
   status             TEXT NOT NULL DEFAULT 'running'
     CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled_by_police')),
   packet_id          UUID REFERENCES data_packets(id) ON DELETE SET NULL,
+  agent_id           UUID REFERENCES ai_agents(id) ON DELETE SET NULL,
+  heat_scale         REAL NOT NULL DEFAULT 1.0
+    CHECK (heat_scale > 0 AND heat_scale <= 1),
   started_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   ends_at            TIMESTAMPTZ NOT NULL,
   completed_at       TIMESTAMPTZ,
@@ -238,6 +291,27 @@ CREATE TABLE IF NOT EXISTS hack_jobs (
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Manual job + one running job per AI agent (replaces single-running uniqueness)
+CREATE UNIQUE INDEX IF NOT EXISTS hack_jobs_one_manual_running_uidx
+  ON hack_jobs (attacker_id)
+  WHERE status = 'running' AND agent_id IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS hack_jobs_one_per_agent_running_uidx
+  ON hack_jobs (agent_id)
+  WHERE status = 'running' AND agent_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS hack_jobs_ends_at_running_idx
+  ON hack_jobs (ends_at)
+  WHERE status = 'running';
+
+CREATE INDEX IF NOT EXISTS hack_jobs_agent_idx
+  ON hack_jobs (agent_id)
+  WHERE agent_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS hack_jobs_agent_history_idx
+  ON hack_jobs (agent_id, completed_at DESC)
+  WHERE agent_id IS NOT NULL AND status <> 'running';
+
 -- Live nation × product preferences (Disinfo MVP).
 CREATE TABLE IF NOT EXISTS nation_sector_prefs (
   nation_id     TEXT NOT NULL,
@@ -248,13 +322,8 @@ CREATE TABLE IF NOT EXISTS nation_sector_prefs (
   PRIMARY KEY (nation_id, sector_id)
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS hack_jobs_one_running_uidx
-  ON hack_jobs (attacker_id)
-  WHERE status = 'running';
-
-CREATE INDEX IF NOT EXISTS hack_jobs_ends_at_running_idx
-  ON hack_jobs (ends_at)
-  WHERE status = 'running';
+CREATE INDEX IF NOT EXISTS nation_sector_prefs_sector_idx
+  ON nation_sector_prefs (sector_id);
 
 -- OS shell notification log
 CREATE TABLE IF NOT EXISTS os_notifications (
@@ -359,6 +428,39 @@ CREATE INDEX IF NOT EXISTS market_listings_active_expires_idx
 
 CREATE INDEX IF NOT EXISTS market_listings_seller_idx
   ON market_listings (seller_account_id, created_at DESC);
+
+-- B.I.T.C.H.: scan / continuous delete settings + daily holder snapshots
+CREATE TABLE IF NOT EXISTS bitch_settings (
+  account_id                    UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  scan_enabled                  BOOLEAN NOT NULL DEFAULT TRUE,
+  continuous_delete_enabled     BOOLEAN NOT NULL DEFAULT FALSE,
+  continuous_delete_on_at       TIMESTAMPTZ,
+  last_billed_at                TIMESTAMPTZ,
+  last_delete_tick_at           TIMESTAMPTZ,
+  last_digest_at                TIMESTAMPTZ,
+  last_digest_people            INT NOT NULL DEFAULT 0
+    CHECK (last_digest_people >= 0),
+  created_at                    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at                    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS bitch_settings_delete_on_idx
+  ON bitch_settings (continuous_delete_enabled, continuous_delete_on_at)
+  WHERE continuous_delete_enabled = TRUE;
+
+CREATE INDEX IF NOT EXISTS bitch_settings_scan_on_idx
+  ON bitch_settings (scan_enabled)
+  WHERE scan_enabled = TRUE;
+
+CREATE TABLE IF NOT EXISTS bitch_holder_snapshots (
+  account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  day_utc      DATE NOT NULL,
+  people       INT NOT NULL DEFAULT 0 CHECK (people >= 0),
+  companies    INT NOT NULL DEFAULT 0 CHECK (companies >= 0),
+  nations      INT NOT NULL DEFAULT 0 CHECK (nations >= 0),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, day_utc)
+);
 
 -- Entrepeniour: player-founded companies (alpha: one per account)
 CREATE TABLE IF NOT EXISTS player_companies (

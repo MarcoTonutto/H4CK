@@ -10,6 +10,8 @@ UI copy is **English**. This repo does not include VPS deploy yet.
 
 Design / balance docs (project store, not in this git tree): `project-context`, `sistemi-gioco`, `mondo`, `economia-e-progressione`, `audit-e-roadmap` — keep numbers in sync with `packages/shared`.
 
+Agent map (monorepo layout, where formulas live, smoke commands, conventions): see **[AGENTS.md](./AGENTS.md)**.
+
 ## Prerequisites
 
 - Node.js **20+**
@@ -59,7 +61,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 ## What’s in this slice
 
 1. **Monorepo** workspaces: `apps/web`, `apps/server`, `packages/shared`
-2. **Postgres** schema + migrations `001`–`021` + **Redis** client ready
+2. **Postgres** schema + migrations `001`–`024` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only — no UTC/timezone label
 5. **WorkWorkWork** — 5 NPC jobs, one active public job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days); player-company **search / best+new rankings / apply**; when employed at a player company the public jobs section is replaced in-place by the employee RO desk (+ 2 oldschool charts); public NPC job and player-company employment are mutually exclusive
@@ -177,7 +179,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `npm run dev:apps` | API + web only (infra already up) |
 | `npm run dev:web` | Vite PWA client |
 | `npm run dev:server` | Fastify API (tsx watch) |
-| `npm run db:migrate` | Apply SQL migrations (`001`…`021`) |
+| `npm run db:migrate` | Apply SQL migrations (`001`…`024`) |
 | `npm run typecheck` | Typecheck all workspaces |
 | `npm run build` | Build workspaces |
 | `npm run test:smoke` | Work/Money + Store/ServerHub + UserFaces + H4CK + notifications + Gambero |
