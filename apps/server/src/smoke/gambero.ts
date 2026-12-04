@@ -5,8 +5,10 @@ import "dotenv/config";
 import {
   GAMBERO_DAILY_TEMPLATES,
   GAMBERO_MISSION_TARGET_ID,
+  GAMBERO_MISSION_TARGET_KIND,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
+  GAMBERO_STEAL_TARGET_KIND,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -162,7 +164,7 @@ async function main() {
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: GAMBERO_STEAL_TARGET_ID,
-    targetKind: "company",
+    targetKind: GAMBERO_STEAL_TARGET_KIND,
   });
   const stealDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, stealDone);
@@ -171,10 +173,32 @@ async function main() {
   await startHack(accountId, {
     hackType: "scam",
     targetId: GAMBERO_STEAL_TARGET_ID,
-    targetKind: "company",
+    targetKind: GAMBERO_STEAL_TARGET_KIND,
   });
   const scamDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, scamDone);
+  await waitForStep(accountId, "server");
+
+  assert(
+    (await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.server.01",
+    ),
+    "server nudge after first earnings",
+  );
+  const serverNudge = await listMessages(accountId, conv[0]!.id);
+  assert(
+    serverNudge.some(
+      (m) =>
+        m.senderNick === GAMBERO_NICK &&
+        m.body.includes("very hard without server upgrades"),
+    ),
+    "CivicNet Domo described as hard (not soft)",
+  );
+
+  await fund(accountId, 50_000);
+  await installStoreApp(accountId, "serverhub");
+  await buyFirstServer(accountId);
+  await onServerPurchased(accountId);
   await waitForStep(accountId, "mission");
 
   const h4ck = await getH4ckStatus(accountId);
@@ -182,20 +206,20 @@ async function main() {
     h4ck.gamberoMissionTargetId === GAMBERO_MISSION_TARGET_ID,
     "mission target exposed",
   );
+  assert(
+    (await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.mission.01",
+    ),
+    "ambitious CivicNet mission after server",
+  );
 
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: GAMBERO_MISSION_TARGET_ID,
-    targetKind: "company",
+    targetKind: GAMBERO_MISSION_TARGET_KIND,
   });
   const missionDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, missionDone);
-  await waitForStep(accountId, "server");
-
-  await fund(accountId, 50_000);
-  await installStoreApp(accountId, "serverhub");
-  await buyFirstServer(accountId);
-  await onServerPurchased(accountId);
   await waitForStep(accountId, "backup");
 
   await createBackup(accountId);

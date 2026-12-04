@@ -16,20 +16,20 @@ const EN: Record<GamberoMessageKey, string> = {
     "Cover is cute. Teeth are better. Store → install H4CK. It’s free, which is suspicious, which is why I like it.",
   "onb.hack_app.02":
     "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We’re going to get along weirdly. Wait for my next ping.",
-  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Soft public stack, like stealing cookies from a museum café. One hack at a time. Yes, I’m watching. No, I won’t say how.`,
+  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Real soft public Wi-Fi — a few hours, not a fortress. One hack at a time. Yes, I’m watching. No, I won’t say how.`,
   "onb.steal.02":
     "Packets! They live in your memory now, like clingy roommates who also make you stronger. Don’t throw them out. Next trick needs them.",
   "onb.scam.01":
     "Same target. Run Scam with those packets. Money walks over. Data stays home. It’s rude and efficient, my favorite combo.",
   "onb.scam.02":
     "Listen to that wallet jingle. Keep the packets; sell later if you’re feeling capitalist. Empty memory is for people who trust strangers. Wait...",
-  "onb.mission.01": `Real job time. Hit ${GAMBERO_MISSION_TARGET_LABEL}: Steal data. Do this and you’re not a tourist anymore. You’re… something I still won’t name.`,
-  "onb.mission.02":
-    "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don’t ghost the shrimp.",
   "onb.server.01":
-    "You’re hacking on dial-up energy. ServerHub: buy your first server (1000). More memory, less waiting, fewer sad faceplates. Afford it when you can. I’m patient. Ish.",
+    "You’re hacking on dial-up energy. ServerHub: buy your first server (1000). More memory, less waiting. Big stacks like CivicNet Domo are very hard without server upgrades — don’t confuse that wall with café Wi‑Fi. Afford the box when you can. I’m patient. Ish.",
   "onb.server.02":
     "Hear that? That’s the sound of harder targets starting to take you seriously. Also your electricity bill in another life.",
+  "onb.mission.01": `Ambitious job: Steal data on ${GAMBERO_MISSION_TARGET_LABEL}. Very hard without server upgrades — you bought one, and it’s still a grind. Do this and you’re not a tourist anymore.`,
+  "onb.mission.02":
+    "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don’t ghost the shrimp.",
   "onb.backup.01":
     "Plot twist nobody likes: cops. Backup freezes the data you have right now. Fresh loot stays naked until you pay again. 10000, expensive on purpose, like a very judgmental insurance.",
   "onb.backup.02":

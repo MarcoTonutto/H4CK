@@ -303,6 +303,14 @@ async function catchUpProgress(accountId: string): Promise<void> {
           return;
         }
         await deliverMessage(accountId, "onb.scam.02");
+        await deliverMessage(accountId, "onb.server.01");
+        await setProgress(accountId, { step: "server" });
+        continue;
+      }
+
+      if (progress.step === "server") {
+        if (!(await hasServer(accountId))) return;
+        await deliverMessage(accountId, "onb.server.02");
         await deliverMessage(accountId, "onb.mission.01");
         await setProgress(accountId, {
           step: "mission",
@@ -317,14 +325,6 @@ async function catchUpProgress(accountId: string): Promise<void> {
           return;
         }
         await deliverMessage(accountId, "onb.mission.02");
-        await deliverMessage(accountId, "onb.server.01");
-        await setProgress(accountId, { step: "server" });
-        continue;
-      }
-
-      if (progress.step === "server") {
-        if (!(await hasServer(accountId))) return;
-        await deliverMessage(accountId, "onb.server.02");
         await deliverMessage(accountId, "onb.backup.01");
         await setProgress(accountId, { step: "backup" });
         continue;
