@@ -99,34 +99,30 @@ describe("fasce agenti per percentuale di successo", () => {
 });
 
 describe("prezzi agenti", () => {
-  it("1° gratis, 2° = 100000, poi ×10 (nessun tetto di design sul roster)", () => {
+  it("1° gratis, 2° = 100000, poi ×10 fino allo slot 10", () => {
     assert.equal(aiAgentPurchaseCost(1), 0);
     assert.equal(aiAgentPurchaseCost(2), 100_000);
     assert.equal(aiAgentPurchaseCost(3), 1_000_000);
     assert.equal(aiAgentPurchaseCost(4), 10_000_000);
     assert.equal(aiAgentPurchaseCost(5), 100_000_000);
     // Formula documentata: 100000 × 10^(n−2) per n≥2
-    for (let n = 2; n <= 12; n++) {
+    for (let n = 2; n <= 10; n++) {
       const expected = Math.floor(100_000 * 10 ** (n - 2));
       assert.equal(aiAgentPurchaseCost(n), expected, `slot ${n}`);
     }
     // Prossimo costo con 0 posseduti = primo gratis
     assert.equal(aiAgentNextPurchaseCost(0), 0);
     assert.equal(aiAgentNextPurchaseCost(1), 100_000);
+    assert.equal(aiAgentNextPurchaseCost(9), 100_000 * 10 ** 8);
+    assert.equal(aiAgentNextPurchaseCost(10), null);
   });
 
-  it("slot 11 e 12 restano interi sicuri; oltre 12 il costo supera MAX_SAFE_INTEGER", () => {
-    const cost11 = aiAgentPurchaseCost(11);
-    const cost12 = aiAgentPurchaseCost(12);
-    assert.equal(cost11, 100_000_000_000_000);
-    assert.equal(cost12, 1_000_000_000_000_000);
-    assert.equal(Number.isSafeInteger(cost11), true);
-    assert.equal(Number.isSafeInteger(cost12), true);
-    assert.equal(aiAgentNextPurchaseCost(10), cost11);
-    assert.equal(aiAgentNextPurchaseCost(11), cost12);
-    assert.equal(aiAgentNextPurchaseCost(12), null);
-    assert.throws(() => aiAgentPurchaseCost(13));
-    // 100000 × 10^(13−2) non è rappresentabile in modo esatto come Number
-    assert.equal(Number.isSafeInteger(100_000 * 10 ** 11), false);
+  it("l'11° agente è rifiutato; i primi 10 restano acquistabili ai prezzi attuali", () => {
+    assert.equal(aiAgentPurchaseCost(10), 100_000 * 10 ** 8);
+    assert.equal(Number.isSafeInteger(aiAgentPurchaseCost(10)), true);
+    assert.throws(() => aiAgentPurchaseCost(11));
+    assert.throws(() => aiAgentPurchaseCost(12));
+    assert.equal(aiAgentNextPurchaseCost(10), null);
+    assert.equal(aiAgentNextPurchaseCost(11), null);
   });
 });

@@ -4,7 +4,7 @@
 import {
   AI_AGENT_COST_RADIX,
   AI_AGENT_HEAT_SCALE,
-  AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
+  AI_AGENT_MAX_OWNED,
   AI_AGENT_RUN_COST_DAY1,
   AI_AGENT_RUN_COST_DAY30,
   AI_AGENT_RUN_DAYS_MAX,
@@ -156,7 +156,7 @@ export async function getAiAgentsStatus(
   const policeLocked = Boolean(lockUntil && lockUntil.getTime() > Date.now());
 
   const purchaseCosts = Array.from(
-    { length: AI_AGENT_PURCHASE_COST_SAFE_MAX_N },
+    { length: AI_AGENT_MAX_OWNED },
     (_, i) => aiAgentPurchaseCost(i + 1),
   );
 
@@ -167,10 +167,10 @@ export async function getAiAgentsStatus(
       memory,
       agents: [],
       ownedCount: 0,
-      maxAgents: null,
+      maxAgents: AI_AGENT_MAX_OWNED,
       nextAgentCost: null,
       constants: {
-        maxAgents: null,
+        maxAgents: AI_AGENT_MAX_OWNED,
         heatScale: AI_AGENT_HEAT_SCALE,
         runDaysMin: AI_AGENT_RUN_DAYS_MIN,
         runDaysMax: AI_AGENT_RUN_DAYS_MAX,
@@ -210,10 +210,10 @@ export async function getAiAgentsStatus(
       ),
     ),
     ownedCount,
-    maxAgents: null,
+    maxAgents: AI_AGENT_MAX_OWNED,
     nextAgentCost,
     constants: {
-      maxAgents: null,
+      maxAgents: AI_AGENT_MAX_OWNED,
       heatScale: AI_AGENT_HEAT_SCALE,
       runDaysMin: AI_AGENT_RUN_DAYS_MIN,
       runDaysMax: AI_AGENT_RUN_DAYS_MAX,
@@ -245,12 +245,12 @@ export async function buyAiAgent(accountId: string): Promise<{
     );
     const owned = ownedRows.length;
     const slotIndex = owned + 1;
-    if (slotIndex > AI_AGENT_PURCHASE_COST_SAFE_MAX_N) {
+    if (slotIndex > AI_AGENT_MAX_OWNED) {
       throw Object.assign(
         new Error(
-          `Agent #${slotIndex} purchase cost exceeds safe numeric range`,
+          `Maximum of ${AI_AGENT_MAX_OWNED} AI agents owned`,
         ),
-        { statusCode: 400, code: "AGENT_COST_OVERFLOW" },
+        { statusCode: 400, code: "AGENT_CAP" },
       );
     }
     const cost = aiAgentPurchaseCost(slotIndex);

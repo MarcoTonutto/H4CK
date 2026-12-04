@@ -1408,7 +1408,7 @@ export function AiAgentsApp({ onClose }: Props) {
                   </button>
                 ) : (
                   <span className={styles.meta}>
-                    Next agent cost exceeds safe numeric range
+                    Maximum agents reached ({data.maxAgents})
                   </span>
                 )}
               </div>

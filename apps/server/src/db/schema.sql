@@ -225,7 +225,7 @@ CREATE TABLE IF NOT EXISTS ai_agents (
   id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id                  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   slot_index                  INT NOT NULL
-    CHECK (slot_index >= 1),
+    CHECK (slot_index >= 1 AND slot_index <= 10),
   status                      TEXT NOT NULL DEFAULT 'idle'
     CHECK (status IN ('idle', 'active')),
   action                      TEXT
