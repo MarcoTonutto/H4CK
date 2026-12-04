@@ -29,6 +29,8 @@ import {
   statePowerFromSeed,
   stateTargetSecurity,
   stealSuccessChance,
+  worldCompanyAvailableMoney,
+  worldNpcAvailableMoney,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -134,6 +136,11 @@ async function main() {
     "scam duration in 1–5 min",
   );
   assert(scamMinutes(500, 10) === SCAM_DURATION_MAX_MINUTES, "hard scam caps at 5");
+  assert(worldNpcAvailableMoney(1) === 10_000, "NPC Sec1 → 10k");
+  assert(worldNpcAvailableMoney(40) === 100_000, "NPC Sec40 → 100k");
+  assert(worldNpcAvailableMoney(2) > 10_000, "NPC Sec2 > floor");
+  assert(worldCompanyAvailableMoney(100) === 100_000, "company Sec100 → 100k");
+  assert(worldCompanyAvailableMoney(320) === 1_000_000, "company Sec320 → 1M");
 
   // --- Newbie shield ---
   {
@@ -273,11 +280,12 @@ async function main() {
     assert(rows[0]!.data_stock === 4, "NPC stock not consumed");
   }
 
-  // --- Scam consumes packets on success only; payout from N ---
+  // --- Scam consumes packets on success; NPC money from Sec, never depletes ---
   {
-    await pool.query(
-      `UPDATE world_targets SET money = 100_000 WHERE id = 'npc-cafe-wifi'`,
+    const { rows: cafeSec } = await pool.query<{ sec_rating: number }>(
+      `SELECT sec_rating FROM world_targets WHERE id = 'npc-cafe-wifi'`,
     );
+    const cafeAvailable = worldNpcAvailableMoney(cafeSec[0]!.sec_rating);
     const before = await getH4ckStatus(attackerId);
     const cafeQty = before.packets
       .filter((p) => p.subjectId === "npc-cafe-wifi")
@@ -285,6 +293,10 @@ async function main() {
     assert(cafeQty >= STEAL_QTY_MIN, "cafe steal qty present before scam");
     const beforeMoney = before.money;
     const beforeMem = before.memory.used;
+    const { rows: moneyBeforeRows } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = 'npc-cafe-wifi'`,
+    );
+    const npcMoneyBefore = Number(moneyBeforeRows[0]!.money);
 
     await startHack(attackerId, {
       hackType: "scam",
@@ -297,16 +309,26 @@ async function main() {
       amount?: number;
       packetsConsumed?: number;
       packetsHeld?: number;
+      infiniteBalance?: boolean;
     };
     const amount = Number(result.amount ?? 0);
     assert(
-      amount === computeScamTake(100_000, cafeQty),
-      `scam take matches N=${cafeQty}`,
+      amount === computeScamTake(cafeAvailable, cafeQty),
+      `scam take matches Sec money N=${cafeQty}`,
     );
+    assert(result.infiniteBalance === true, "NPC balance flagged infinite");
     assert(result.packetsHeld === cafeQty, `held ${cafeQty} at settle`);
     assert(
       result.packetsConsumed === cafeQty,
       `consumed all ${cafeQty} on success`,
+    );
+
+    const { rows: moneyAfterRows } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = 'npc-cafe-wifi'`,
+    );
+    assert(
+      Number(moneyAfterRows[0]!.money) === npcMoneyBefore,
+      "NPC money column unchanged after scam",
     );
 
     const after = await getH4ckStatus(attackerId);
@@ -375,14 +397,18 @@ async function main() {
     assert(blocked, "N=0 scam refused");
   }
 
-  // --- Success with take=0 still consumes packets ---
+  // --- Success with take=0 still consumes packets (broke player victim) ---
   {
+    await pool.query(
+      `UPDATE player_state SET money = 0 WHERE account_id = $1`,
+      [victimId],
+    );
     await pool.query(
       `INSERT INTO data_packets (
          owner_account_id, subject_kind, subject_id, subject_label,
          qty, source, usable_for_scam_sale, still_occupies_memory
-       ) VALUES ($1, 'npc', 'npc-library-wifi', 'Library WiFi', 5, 'steal', TRUE, TRUE)`,
-      [attackerId],
+       ) VALUES ($1, 'player', $2, 'Victim', 5, 'steal', TRUE, TRUE)`,
+      [attackerId, victimId],
     );
     await pool.query(
       `UPDATE player_state
@@ -390,19 +416,16 @@ async function main() {
        WHERE account_id = $1`,
       [attackerId],
     );
-    await pool.query(
-      `UPDATE world_targets SET money = 0 WHERE id = 'npc-library-wifi'`,
-    );
     const beforeMem = (await getH4ckStatus(attackerId)).memory.used;
     await startHack(attackerId, {
       hackType: "scam",
-      targetId: "npc-library-wifi",
-      targetKind: "npc",
+      targetId: victimId,
+      targetKind: "player",
     });
     const broke = await forceCompleteJob(attackerId, "succeeded");
-    assert(broke.status === "succeeded", "broke-victim scam succeeds");
+    assert(broke.status === "succeeded", "broke-player scam succeeds");
     const amount = Number((broke.result as { amount?: number }).amount ?? -1);
-    assert(amount === 0, "take=0 when victim broke");
+    assert(amount === 0, "take=0 when player broke");
     assert(
       Number((broke.result as { packetsConsumed?: number }).packetsConsumed ?? 0) ===
         5,
@@ -410,8 +433,8 @@ async function main() {
     );
     const after = await getH4ckStatus(attackerId);
     assert(
-      !after.packets.some((p) => p.subjectId === "npc-library-wifi"),
-      "broke-victim packets removed",
+      !after.packets.some((p) => p.subjectId === victimId),
+      "broke-player packets removed",
     );
     assert(after.memory.used === beforeMem - 5, "memory freed on take=0 consume");
   }

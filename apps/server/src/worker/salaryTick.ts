@@ -6,6 +6,7 @@ import { runMidnightNationMoneyRecharge } from "../economy/nationMoney.js";
 import { runMidnightNationPrefDrift } from "../economy/nationPrefs.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 import { runMidnightServerUpkeep } from "../economy/serverhub.js";
+import { syncWorldNpcCompanyMoney } from "../economy/worldTargetMoney.js";
 
 const TICK_MS = 60_000;
 
@@ -72,6 +73,15 @@ export function startSalaryTick(log: {
       })
       .catch((err) => {
         log.error({ err }, "Nation money recharge midnight failed");
+      });
+    void syncWorldNpcCompanyMoney()
+      .then((result) => {
+        if (result.settledDay) {
+          log.info(result, "NPC/company world money synced from Sec");
+        }
+      })
+      .catch((err) => {
+        log.error({ err }, "NPC/company world money sync failed");
       });
   };
 

@@ -628,6 +628,60 @@ export const COMPANY_SECURITY_BANDS: Record<
   elite: { minSec: 250, maxSec: 9999 },
 };
 
+/**
+ * Deterministic available money for seeded world NPCs / NPC companies.
+ * Linear in Sec between population min/max (seed pyramid extremes).
+ * Scam reads this (or synced `world_targets.money`); balances never drop on scam.
+ */
+export const NPC_AVAILABLE_MONEY_MIN = 10_000;
+export const NPC_AVAILABLE_MONEY_MAX = 100_000;
+/** Sec at money floor (soft band min / parking-meter seed). */
+export const NPC_MONEY_SEC_MIN = NPC_SECURITY_BANDS.soft.minSec;
+/** Sec at money ceiling (elite seed IndustrialPLC = 40). */
+export const NPC_MONEY_SEC_MAX = 40;
+
+export const COMPANY_AVAILABLE_MONEY_MIN = 100_000;
+export const COMPANY_AVAILABLE_MONEY_MAX = 1_000_000;
+/** Sec at company money floor (soft band min = 100+prod). */
+export const COMPANY_MONEY_SEC_MIN = COMPANY_SECURITY_BANDS.soft.minSec;
+/** Sec at company money ceiling (elite seed Aetherion = 320). */
+export const COMPANY_MONEY_SEC_MAX = 320;
+
+function lerpIntClamped(
+  sec: number,
+  secMin: number,
+  secMax: number,
+  moneyMin: number,
+  moneyMax: number,
+): number {
+  const s = Math.max(1, Math.floor(sec));
+  const span = Math.max(1, secMax - secMin);
+  const t = Math.min(1, Math.max(0, (s - secMin) / span));
+  return Math.round(moneyMin + t * (moneyMax - moneyMin));
+}
+
+/** Available money for a person NPC from absolute Sec (monotonic). */
+export function worldNpcAvailableMoney(secRating: number): number {
+  return lerpIntClamped(
+    secRating,
+    NPC_MONEY_SEC_MIN,
+    NPC_MONEY_SEC_MAX,
+    NPC_AVAILABLE_MONEY_MIN,
+    NPC_AVAILABLE_MONEY_MAX,
+  );
+}
+
+/** Available money for a seeded NPC company from Sec = 100+prod. */
+export function worldCompanyAvailableMoney(secRating: number): number {
+  return lerpIntClamped(
+    secRating,
+    COMPANY_MONEY_SEC_MIN,
+    COMPANY_MONEY_SEC_MAX,
+    COMPANY_AVAILABLE_MONEY_MIN,
+    COMPANY_AVAILABLE_MONEY_MAX,
+  );
+}
+
 export function securityBandForNpc(sec: number): SecurityBandId {
   const s = Math.max(1, Math.floor(sec));
   if (s <= NPC_SECURITY_BANDS.soft.maxSec) return "soft";

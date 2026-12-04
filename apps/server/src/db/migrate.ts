@@ -50,6 +50,8 @@ function migrationFile(name: string): string {
  * 018 adds B.I.T.C.H. settings + holder snapshots.
  * 019 drops employee daily salary upper bound (no max; floor 0 remains).
  * 020 adds nation_sector_prefs + disinfo hack/AI agent fields.
+ * 021 adds AI agent history fields (if present as SQL).
+ * 022 sets NPC/company world_targets.money from sec_rating (10k–100k / 100k–1M).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -177,6 +179,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "021_ai_agent_history",
     resolveSql: () => migrationFile("021_ai_agent_history.sql"),
+  },
+  {
+    id: "022_npc_company_money",
+    resolveSql: () => migrationFile("022_npc_company_money.sql"),
   },
 ];
 
