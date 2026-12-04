@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   balanceSeriesFromLedger,
+  COMPANY_INCOME_PER_PROD,
+  COMPANY_INCOME_PROD_EXPONENT,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   SEAT_OPEN_BASE_COST,
+  SEAT_OPEN_COST_MULTIPLIER,
   nationModForSector,
   nationSectorAffinity,
   randomEntrepeniourSpelling,
@@ -906,12 +909,7 @@ function CompanyDashboard({
             ))}
           </ul>
           <p className={styles.panelHint}>
-            No seat limit. Each seat costs{" "}
-            {formatMoney(data.seatDailyManagementCost)}/day management and adds
-            its own income (floor(260 × prod^1.30 × mod)). Headcount cap: HQ{" "}
-            {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per
-            extra seat.             Extra seats: first{" "}
-            {formatMoney(SEAT_OPEN_BASE_COST)}, then ×3 each (30M, 90M, …).
+            {`No seat limit. Each seat costs ${formatMoney(data.seatDailyManagementCost)}/day management and adds its own income (floor(${COMPANY_INCOME_PER_PROD} × prod^${COMPANY_INCOME_PROD_EXPONENT.toFixed(2)} × mod)). Headcount cap: HQ ${data.initialEmployeeCap}, +${data.employeeCapPerExtraSeat} per extra seat. Extra seats: first ${formatMoney(SEAT_OPEN_BASE_COST)}, then ×${SEAT_OPEN_COST_MULTIPLIER} each (${(SEAT_OPEN_BASE_COST * SEAT_OPEN_COST_MULTIPLIER) / 1_000_000}M, ${(SEAT_OPEN_BASE_COST * SEAT_OPEN_COST_MULTIPLIER ** 2) / 1_000_000}M, …).`}
           </p>
           {canManage ? (
             availableSeatNations.length === 0 ? (

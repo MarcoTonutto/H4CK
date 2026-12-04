@@ -6,6 +6,10 @@ import {
   useState,
 } from "react";
 import {
+  AI_AGENT_BASE_COST,
+  AI_AGENT_COST_RADIX,
+  AI_AGENT_RUN_DAYS_MAX,
+  AI_AGENT_RUN_DAYS_MIN,
   aiAgentRunCost,
   INDUSTRY_SECTOR_LIST,
   WORLD_NATION_LIST,
@@ -1317,10 +1321,7 @@ export function AiAgentsApp({ onClose }: Props) {
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Roster</h2>
               <p className={styles.panelCopy}>
-                No agent cap. First bot is free with the app; next costs climb
-                ×10 from 100 000. Idle is free. Activate a run (1–30 days). One
-                job per active agent, plus your manual H4CK job. Working lane
-                density rises on loot.
+                {`No agent cap. First bot is free with the app; next costs climb ×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}. Idle is free. Activate a run (${AI_AGENT_RUN_DAYS_MIN}–${AI_AGENT_RUN_DAYS_MAX} days). One job per active agent, plus your manual H4CK job. Working lane density rises on loot.`}
               </p>
               <div className={styles.row}>
                 <span className={styles.meta}>

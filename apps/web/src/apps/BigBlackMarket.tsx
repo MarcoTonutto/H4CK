@@ -4,7 +4,11 @@ import type {
   MarketPacketOption,
   MarketStatusResponse,
 } from "@h4ck/shared";
-import { bigBlackMarketBuyerTotal } from "@h4ck/shared";
+import {
+  BIG_BLACK_MARKET_FEE_RATE,
+  BIG_BLACK_MARKET_PRICE,
+  bigBlackMarketBuyerTotal,
+} from "@h4ck/shared";
 import {
   buyMarketListing,
   cancelMarketListing,
@@ -264,8 +268,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
           <section className={styles.panel}>
             <p className={styles.note}>{data.note}</p>
             <p className={styles.meta}>
-              Unlock from Store for {formatMoney(100_000)}. Buyer and seller
-              each pay a 2% fee on every sale.
+              {`Unlock from Store for ${formatMoney(BIG_BLACK_MARKET_PRICE)}. Buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee on every sale.`}
             </p>
           </section>
         ) : null}
@@ -370,7 +373,10 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   Data stays in your memory until someone buys. Announcements
                   expire after {data.listingTtlDays} days. Free list price —
                   buyer and seller each pay a{" "}
-                  {Math.round((data.feeRate ?? 0.02) * 100)}% fee on sale.
+                  {Math.round(
+                    (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
+                  )}
+                  % fee on sale.
                 </p>
                 {listable.length === 0 ? (
                   <p className={styles.empty}>
