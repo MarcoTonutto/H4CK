@@ -92,6 +92,21 @@ npm run build -w @h4ck/web  # se tocchi il client
 Le prove di fumo richiedono Postgres (e spesso Redis) raggiungibili via `DATABASE_URL` / `REDIS_URL`.  
 Prima e dopo un cambiamento rilevante: stessi comandi, stesso esito.
 
+## Lint e format
+
+Tooling di stile **non bloccante** (non collegato a `test` / `typecheck` / CI obbligatoria):
+
+```bash
+npm run lint                # ESLint flat config (typescript-eslint recommended, regole aggressive in warning)
+npm run lint:fix           # auto-fix ESLint dove possibile
+npm run format:check        # Prettier --check su TypeScript/TSX
+npm run format              # Prettier --write (solo se si decide una passata di formattazione)
+```
+
+Config: `eslint.config.mjs`, `.prettierrc.json`, `.editorconfig`.  
+Stile Prettier allineato al codice esistente (virgolette doppie, punto e virgola, `printWidth` 80, trailing comma `all`).  
+Non riformattare file di produzione “di passaggio”: una passata `format` è una decisione esplicita.
+
 Database: installazioni fresche solo tramite **migrazioni** (`npm run db:migrate`).  
 `schema.sql` è la forma cumulativa da leggere; aggiornarlo quando una migrazione aggiunge tabelle/colonne/indici.
 
