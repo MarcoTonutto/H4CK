@@ -7,7 +7,6 @@ import {
   rollStealPacketQty,
   scamPacketsConsumed,
   scamPctFromPackets,
-  SCAM_SOFTCAP,
   worldCompanyAvailableMoney,
   worldNpcTargetAvailableMoney,
 } from "@h4ck/shared";
@@ -264,7 +263,7 @@ export async function applyScamSuccess(
     victimBalanceAfter,
     infiniteBalance,
     packetsHeld,
-    scamSoftcap: SCAM_SOFTCAP,
+    scamSoftcap: 0,
     scamPct: scamPctFromPackets(packetsHeld),
     packetsConsumed,
     packetConsumed: packetsConsumed > 0,

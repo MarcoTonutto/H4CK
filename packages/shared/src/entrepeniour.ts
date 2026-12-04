@@ -38,11 +38,6 @@ export const SEAT_DAILY_MANAGEMENT_COST = 10_000;
  */
 export const SEAT_OPEN_BASE_COST = 10_000_000;
 export const SEAT_OPEN_COST_MULTIPLIER = 3;
-/**
- * @deprecated Alias of {@link SEAT_OPEN_BASE_COST} (first extra seat). Prefer
- * {@link nextSeatOpenCost}.
- */
-export const SEAT_OPEN_COST = SEAT_OPEN_BASE_COST;
 
 /**
  * Default / bounds for editable employee daily salaries (company expense).
@@ -226,18 +221,6 @@ export function companyDailyGrossIncomeFromSeats(
   return seatNationMods.reduce(
     (acc, mod) => acc + seatDailyGrossIncome(seatProdSum, mod),
     0,
-  );
-}
-
-/**
- * @deprecated Prefer seat-aware `companyDailyGrossIncomeFromSeats`.
- * Single-mod path: treat companyProd as already-modulated seatProdSum×mod,
- * then apply the locked curve without a second nationMod.
- */
-export function companyDailyGrossIncome(companyProd: number): number {
-  if (!Number.isFinite(companyProd) || companyProd <= 0) return 0;
-  return Math.floor(
-    COMPANY_INCOME_PER_PROD * Math.pow(companyProd, COMPANY_INCOME_PROD_EXPONENT),
   );
 }
 

@@ -5,16 +5,13 @@ import {
   NPC_DATA_SALE_PRICE_PER_UNIT,
   POLICE_LOCK_BASE_MS,
   POLICE_LOCK_CAP_MS,
-  SCAM_MIN_TAKE,
   SCAM_PACKETS_FOR_CAP,
   SCAM_PCT_CAP,
   SCAM_PCT_MIN,
-  SCAM_PCT_PER_PACKET,
   HEAT_FAIL_RANGES,
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
   approxHackHours,
-  SCAM_SOFTCAP,
   serverAxesStats,
   type H4ckStatusResponse,
 } from "@h4ck/shared";
@@ -122,11 +119,14 @@ export async function getH4ckStatus(
     }),
     constants: {
       npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
-      scamMinTake: SCAM_MIN_TAKE,
-      scamSoftcap: SCAM_SOFTCAP,
+      /** Always 0 — scam v2 has no floor (wire field for old clients). */
+      scamMinTake: 0,
+      /** Always 0 — softcap removed (wire field for old clients). */
+      scamSoftcap: 0,
       /** @deprecated Prefer scamPctMin */
       scamPct: SCAM_PCT_MIN,
-      scamPctPerPacket: SCAM_PCT_PER_PACKET,
+      /** Same as scamPctMin (legacy linear alias). */
+      scamPctPerPacket: SCAM_PCT_MIN,
       scamPctMin: SCAM_PCT_MIN,
       scamPctCap: SCAM_PCT_CAP,
       scamPacketsForCap: SCAM_PACKETS_FOR_CAP,

@@ -23,13 +23,8 @@ export const HACK_TIME_SEC_PER_SPEED = 120;
 export const STEAL_TIME_MULT = 2;
 export const HACK_TIME_FLOOR_PLAYER_MIN = 15;
 export const HACK_TIME_FLOOR_HARD_MIN = 120;
-/**
- * @deprecated Scam no longer uses this; kept for disinfo / legacy docs.
- * Disinfo duration multiplier on base steal_raw (before floor).
- */
-export const SCAM_TIME_MULT = 2.5;
-/** Alias: disinfo still uses steal_raw × 2.5 with hard floors */
-export const DISINFO_TIME_MULT = SCAM_TIME_MULT;
+/** Disinfo duration multiplier on base steal_raw (before floor). */
+export const DISINFO_TIME_MULT = 2.5;
 /** Scam duration window (minutes), independent of steal floors */
 export const SCAM_DURATION_MIN_MINUTES = 1;
 export const SCAM_DURATION_MAX_MINUTES = 5;
@@ -42,20 +37,6 @@ export const SCAM_RAW_TO_MINUTES_DIVISOR = 48;
 /** Success: p = 1 / (1 + (Sec / (k × P))^exp) */
 export const HACK_SUCCESS_SEC_DIVISOR = 2.3;
 export const HACK_SUCCESS_EXPONENT = 1.3;
-/**
- * @deprecated Removed 2026-12-04 — steal uses raw {@link hackSuccessChance}.
- * Kept at 0 so legacy imports do not reintroduce a floor.
- */
-export const STEAL_SUCCESS_CHANCE_FLOOR = 0;
-
-/** @deprecated Legacy 8h / ÷3 placeholders — prefer {@link stealMinutes} */
-export const HACK_TIME_NO_SERVER_HOURS = 8;
-/** @deprecated */
-export const HACK_TIME_SERVER_DIVISOR = 3;
-/** @deprecated */
-export const HACK_TIME_WITH_SERVER_HOURS =
-  Math.round((HACK_TIME_NO_SERVER_HOURS / HACK_TIME_SERVER_DIVISOR) * 100) /
-  100;
 
 /**
  * Manual/UI success chance for an action (no job perk).
@@ -199,16 +180,6 @@ export const NPC_DATA_SALE_PRICE_PER_UNIT = 100;
 export const STEAL_QTY_MIN = 10;
 export const STEAL_QTY_MAX = 20;
 /**
- * @deprecated Scam v2: no floor payout. Kept so old clients reading
- * `constants.scamMinTake` still parse; server ignores it for take math.
- */
-export const SCAM_MIN_TAKE = 0;
-/**
- * @deprecated Removed in scam v2 — contradicted the 25% packet curve
- * (e.g. 25% of a rich nation would exceed 5k). Always 0 / unused.
- */
-export const SCAM_SOFTCAP = 0;
-/**
  * Scam v2 logarithmic take on available victim money:
  * `pct = SCAM_PCT_MIN + (SCAM_PCT_CAP - SCAM_PCT_MIN) × ln(n) / ln(SCAM_PACKETS_FOR_CAP)`
  * with n clamped to 1..SCAM_PACKETS_FOR_CAP.
@@ -217,14 +188,6 @@ export const SCAM_SOFTCAP = 0;
 export const SCAM_PCT_MIN = 0.01;
 export const SCAM_PCT_CAP = 0.25;
 export const SCAM_PACKETS_FOR_CAP = 1000;
-/** @deprecated Linear 0.5%/pkt curve removed; scam uses {@link scamPctFromPackets}. */
-export const SCAM_PCT_PER_PACKET = SCAM_PCT_MIN;
-/**
- * @deprecated Nation/state legacy flat % removed — nations use packet formula.
- */
-export const SCAM_PCT_NO_SERVER = 0.05;
-/** @deprecated Nation/state legacy flat % removed */
-export const SCAM_PCT_FIRST_SERVER = 0.1;
 
 /**
  * Nation daily recharge: floor(23% × Σ daily production of companies seated there).
@@ -441,18 +404,6 @@ export function computeScamTake(
   const pct = scamPctFromPackets(packetQty);
   if (pct <= 0) return 0;
   return Math.min(victimBalance, Math.floor(victimBalance * pct));
-}
-
-/**
- * @deprecated Nations use {@link computeScamTake} + packets. Kept for smoke
- * compatibility; identical to packet formula with N=0 → 0.
- */
-export function computeScamTakeLegacy(
-  victimBalance: number,
-  _hasServer: boolean,
-): number {
-  void _hasServer;
-  return computeScamTake(victimBalance, 0);
 }
 
 /** Nation money added from seated company daily production (not deducted). */

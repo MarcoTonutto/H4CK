@@ -6,7 +6,6 @@
 import {
   NPC_COMPANY_BY_NATION,
   WORLD_NATION_LIST,
-  companyDailyGrossIncome,
   isIndustrySectorId,
   isWorldNationId,
   nationDailyRechargeFromCompanyProd,
@@ -32,7 +31,7 @@ async function npcCompanyDailyProd(
   );
   const sec = Number(rows[0]?.sec_rating ?? 0);
   const prod = Math.max(0, Math.floor(sec) - 100);
-  return companyDailyGrossIncome(prod);
+  return seatDailyGrossIncome(prod, 1);
 }
 
 /**
