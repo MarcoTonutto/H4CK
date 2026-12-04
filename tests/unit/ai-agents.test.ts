@@ -114,4 +114,19 @@ describe("prezzi agenti", () => {
     assert.equal(aiAgentNextPurchaseCost(0), 0);
     assert.equal(aiAgentNextPurchaseCost(1), 100_000);
   });
+
+  it("slot 11 e 12 restano interi sicuri; oltre 12 il costo supera MAX_SAFE_INTEGER", () => {
+    const cost11 = aiAgentPurchaseCost(11);
+    const cost12 = aiAgentPurchaseCost(12);
+    assert.equal(cost11, 100_000_000_000_000);
+    assert.equal(cost12, 1_000_000_000_000_000);
+    assert.equal(Number.isSafeInteger(cost11), true);
+    assert.equal(Number.isSafeInteger(cost12), true);
+    assert.equal(aiAgentNextPurchaseCost(10), cost11);
+    assert.equal(aiAgentNextPurchaseCost(11), cost12);
+    assert.equal(aiAgentNextPurchaseCost(12), null);
+    assert.throws(() => aiAgentPurchaseCost(13));
+    // 100000 × 10^(13−2) non è rappresentabile in modo esatto come Number
+    assert.equal(Number.isSafeInteger(100_000 * 10 ** 11), false);
+  });
 });

@@ -222,6 +222,23 @@ async function main() {
   assert(sixth.agent.slotIndex === 6, "slot 6 ok");
   assert(sixth.paid === 1_000_000_000, "6th = 1B");
 
+  // Slots 7..12 stay within Number.MAX_SAFE_INTEGER; DB has no roster max.
+  for (let i = 7; i <= AI_AGENT_PURCHASE_COST_SAFE_MAX_N; i += 1) {
+    const cost = aiAgentPurchaseCost(i);
+    assert(Number.isSafeInteger(cost), `slot ${i} cost safe integer`);
+    await fund(accountId, cost);
+    const b = await buyAiAgent(accountId);
+    assert(b.agent.slotIndex === i, `slot ${i}`);
+    assert(b.paid === cost, `cost slot ${i}`);
+  }
+  status = await getAiAgentsStatus(accountId);
+  assert(
+    status.ownedCount === AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
+    `owned ${AI_AGENT_PURCHASE_COST_SAFE_MAX_N}`,
+  );
+  assert(status.nextAgentCost === null, "next past safe int = null");
+  assert(status.maxAgents === null, "still no hard roster cap at 12");
+
   // Scam-without-data path: activate scam → steal same risk target, then scam
   const scamAgent = status.agents[1]!;
   // Wipe packets so scam has no intel

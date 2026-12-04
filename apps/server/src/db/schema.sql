@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–024)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–025)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
@@ -225,7 +225,7 @@ CREATE TABLE IF NOT EXISTS ai_agents (
   id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id                  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   slot_index                  INT NOT NULL
-    CHECK (slot_index >= 1 AND slot_index <= 10),
+    CHECK (slot_index >= 1),
   status                      TEXT NOT NULL DEFAULT 'idle'
     CHECK (status IN ('idle', 'active')),
   action                      TEXT
@@ -246,6 +246,7 @@ CREATE TABLE IF NOT EXISTS ai_agents (
   pending_scam_target_id      TEXT,
   pending_scam_target_label   TEXT,
   stop_reason                 TEXT,
+  created_at                  TIMESTAMPTZ NOT NULL DEFAULT now(),
   disinfo_nation_id           TEXT,
   disinfo_sector_id           TEXT,
   disinfo_direction           TEXT
@@ -253,7 +254,6 @@ CREATE TABLE IF NOT EXISTS ai_agents (
       disinfo_direction IS NULL
       OR disinfo_direction IN ('up', 'down')
     ),
-  created_at                  TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (account_id, slot_index)
 );
 
