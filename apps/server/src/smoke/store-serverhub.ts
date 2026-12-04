@@ -102,8 +102,8 @@ async function main() {
   const peer = hackSuccessChance(10, 10);
   assert(peer > 0.7 && peer < 0.85, `peer success ~80% (got ${peer})`);
   assert(
-    stealMinutes(10, 10, HACK_TIME_FLOOR_PLAYER_MIN) === 120,
-    "peer steal 120 min",
+    stealMinutes(10, 10, HACK_TIME_FLOOR_PLAYER_MIN) === 240,
+    "peer steal 240 min (×2)",
   );
 
   const email = `smoke-store-${Date.now()}@example.com`;

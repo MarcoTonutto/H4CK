@@ -54,22 +54,25 @@ async function main() {
     "sim opposite",
   );
 
-  // Duration = scam-on-state curve (not steal): max(120m, steal_raw × 2.5)
+  // Disinfo keeps max(120m, steal_raw × 2.5); scam is the short 1–5 min window.
   const durationOpts = {
     secTarget: 500,
     speed: 10,
     targetKind: "state" as const,
   };
-  assert(
-    hackDurationMinutes({ ...durationOpts, hackType: "disinfo" }) ===
-      hackDurationMinutes({ ...durationOpts, hackType: "scam" }),
-    "disinfo duration matches scam-on-state",
-  );
-  assert(
-    hackDurationMinutes({ ...durationOpts, hackType: "disinfo" }) >
-      hackDurationMinutes({ ...durationOpts, hackType: "steal_data" }),
-    "disinfo slower than steal on same Sec/V",
-  );
+  const disinfoMin = hackDurationMinutes({
+    ...durationOpts,
+    hackType: "disinfo",
+  });
+  const scamMin = hackDurationMinutes({ ...durationOpts, hackType: "scam" });
+  const stealMin = hackDurationMinutes({
+    ...durationOpts,
+    hackType: "steal_data",
+  });
+  assert(disinfoMin === Math.max(120, (120 * 500) / 10 * 2.5), "disinfo curve");
+  assert(scamMin <= 5, "scam short window ≤5 min");
+  assert(disinfoMin > stealMin, "disinfo slower than steal on same Sec/V");
+  assert(disinfoMin > scamMin, "disinfo longer than short scam");
 
   await ensureNationPrefsSeeded();
   // Reset so repeated smoke runs can still observe an upward shift.
@@ -135,18 +138,16 @@ async function main() {
     60_000;
   assert(
     Math.abs(durationMin - expectedMin) < 0.5,
-    `disinfo job duration scam-like (~${expectedMin}m, got ${durationMin})`,
+    `disinfo job duration (~${expectedMin}m, got ${durationMin})`,
   );
-  assert(
-    expectedMin ===
-      hackDurationMinutes({
-        hackType: "scam",
-        secTarget: goliaSec,
-        speed,
-        targetKind: "state",
-      }),
-    "live disinfo ETA equals scam-on-state",
-  );
+  const scamLive = hackDurationMinutes({
+    hackType: "scam",
+    secTarget: goliaSec,
+    speed,
+    targetKind: "state",
+  });
+  assert(scamLive <= 5, "live scam short ≤5m");
+  assert(expectedMin > scamLive, "live disinfo longer than short scam");
 
   const done = await forceCompleteJob(accountId, "succeeded");
   assert(done.status === "succeeded", "disinfo succeeded");

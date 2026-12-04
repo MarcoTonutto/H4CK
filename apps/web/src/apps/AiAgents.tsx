@@ -1093,9 +1093,9 @@ function ActivateForm({
             disabled={busy}
             onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
           >
-            <option value="easy">Easy</option>
-            <option value="mid">Mid</option>
-            <option value="hard">Hard</option>
+            <option value="easy">Easy (low Sec vs your CPU)</option>
+            <option value="mid">Mid (peer Sec ~ your CPU)</option>
+            <option value="hard">Hard (tough, steal &lt; 5 days)</option>
           </select>
         </div>
       )}

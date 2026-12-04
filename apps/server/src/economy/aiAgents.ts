@@ -13,13 +13,12 @@ import {
   AI_AGENT_YIELD_DECAY,
   AI_AGENTS_MAX,
   AI_AGENTS_PRICE,
-  COMPANY_SECURITY_BANDS,
-  NPC_SECURITY_BANDS,
   aiAgentPurchaseCost,
   aiAgentRunCost,
-  securityBandForCompany,
-  securityBandForNpc,
-  securityBandsForAiRisk,
+  aiEasySecMax,
+  aiPeerSecRange,
+  axisStat,
+  isAiRiskTargetEligible,
   type AiAgentAction,
   type AiAgentHistoryEntry,
   type AiAgentRiskBand,
@@ -29,7 +28,6 @@ import {
   type HackJobView,
   type HackType,
   type IndustrySectorId,
-  type SecurityBandId,
   type TargetKind,
   type WorldNationId,
   assertSectorId,
@@ -42,6 +40,7 @@ import { getGlobalClock } from "../clock.js";
 import { pool, query } from "../db/pool.js";
 import { startHack } from "../h4ck/service.js";
 import { findUsablePacketOnSubject } from "../h4ck/packets.js";
+import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { getMemoryStatus } from "./memory.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
@@ -69,9 +68,36 @@ interface AiAgentRow {
 
 interface WorldPickRow {
   id: string;
-  kind: "npc" | "company" | "state";
+  kind: TargetKind;
   label: string;
   sec_rating: number;
+}
+
+interface AttackerCombatStats {
+  power: number;
+  speed: number;
+}
+
+async function loadAttackerCombatStats(
+  accountId: string,
+): Promise<AttackerCombatStats> {
+  const { rows } = await query<{
+    has_server: boolean;
+    power_level: number;
+    speed_level: number;
+  }>(
+    `SELECT has_server, power_level, speed_level
+     FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    return { power: 1, speed: 1 };
+  }
+  return {
+    power: axisStat(row.has_server, row.power_level),
+    speed: axisStat(row.has_server, row.speed_level),
+  };
 }
 
 async function requireAiAgentsInstalled(accountId: string): Promise<void> {
@@ -668,55 +694,58 @@ export async function stopAiAgent(
   }
 }
 
-function bandMatches(
-  kind: "npc" | "company",
-  sec: number,
-  bands: SecurityBandId[],
-): boolean {
-  const band =
-    kind === "npc" ? securityBandForNpc(sec) : securityBandForCompany(sec);
-  return bands.includes(band);
-}
-
+/**
+ * Pick a world target for steal/scam by risk band across npc|company|state.
+ * Uses attacker Power/Speed vs target Sec (see {@link isAiRiskTargetEligible}).
+ */
 async function pickWorldTarget(
+  accountId: string,
   risk: AiAgentRiskBand,
-  preferKind?: "npc" | "company",
+  preferKind?: TargetKind,
 ): Promise<WorldPickRow | null> {
-  const bands = securityBandsForAiRisk(risk);
+  const combat = await loadAttackerCombatStats(accountId);
   const { rows } = await query<WorldPickRow>(
     `SELECT id, kind, label, sec_rating
      FROM world_targets
-     WHERE kind IN ('npc', 'company')`,
+     WHERE kind IN ('npc', 'company', 'state')`,
   );
 
-  const inBand = rows.filter((row) => {
-    if (row.kind !== "npc" && row.kind !== "company") return false;
-    if (preferKind && row.kind !== preferKind) return false;
-    return bandMatches(row.kind, row.sec_rating, bands);
-  });
-
-  if (inBand.length > 0) {
-    return inBand[Math.floor(Math.random() * inBand.length)]!;
+  const eligible: WorldPickRow[] = [];
+  for (const row of rows) {
+    if (preferKind && row.kind !== preferKind) continue;
+    const sec = await resolveTargetSecurity({
+      targetKind: row.kind,
+      targetId: row.id,
+    });
+    if (
+      isAiRiskTargetEligible({
+        risk,
+        secTarget: sec,
+        attackerPower: combat.power,
+        attackerSpeed: combat.speed,
+        targetKind: row.kind,
+      })
+    ) {
+      eligible.push({ ...row, sec_rating: sec });
+    }
   }
 
-  // Fallback: any NPC
+  if (eligible.length > 0) {
+    return eligible[Math.floor(Math.random() * eligible.length)]!;
+  }
+
+  // Fallback: any NPC still in easy range (or any NPC if none).
   const npcs = rows.filter((r) => r.kind === "npc");
-  if (npcs.length === 0) return null;
-  return npcs[Math.floor(Math.random() * npcs.length)]!;
+  const easyCap = aiEasySecMax(combat.power);
+  const easyNpcs = npcs.filter((r) => r.sec_rating <= easyCap);
+  const pool = easyNpcs.length > 0 ? easyNpcs : npcs;
+  if (pool.length === 0) return null;
+  return pool[Math.floor(Math.random() * pool.length)]!;
 }
 
 /** Softest NPCs for steal-easy when scam has no intel. */
-async function pickEasyNpc(): Promise<WorldPickRow | null> {
-  const bands = securityBandsForAiRisk("easy");
-  const { rows } = await query<WorldPickRow>(
-    `SELECT id, kind, label, sec_rating
-     FROM world_targets
-     WHERE kind = 'npc'`,
-  );
-  const soft = rows.filter((r) => bandMatches("npc", r.sec_rating, bands));
-  const poolRows = soft.length > 0 ? soft : rows;
-  if (poolRows.length === 0) return null;
-  return poolRows[Math.floor(Math.random() * poolRows.length)]!;
+async function pickEasyNpc(accountId: string): Promise<WorldPickRow | null> {
+  return pickWorldTarget(accountId, "easy", "npc");
 }
 
 async function hasRunningJob(agentId: string): Promise<boolean> {
@@ -846,7 +875,7 @@ export async function dispatchAgentJob(
   }
 
   if (action === "scam") {
-    target = await pickWorldTarget(risk);
+    target = await pickWorldTarget(accountId, risk);
     if (!target) {
       await markAgentIdle(agent.id, "no_targets");
       return null;
@@ -858,7 +887,7 @@ export async function dispatchAgentJob(
     );
     if (!intel) {
       // Spec: scam without data → steal easy, then scam that target
-      const easy = await pickEasyNpc();
+      const easy = await pickEasyNpc(accountId);
       if (!easy) {
         await markAgentIdle(agent.id, "no_targets");
         return null;
@@ -906,7 +935,7 @@ export async function dispatchAgentJob(
     await markAgentIdle(agent.id, "disk_full");
     return null;
   }
-  target = await pickWorldTarget(risk);
+  target = await pickWorldTarget(accountId, risk);
   if (!target) {
     await markAgentIdle(agent.id, "no_targets");
     return null;
@@ -970,14 +999,26 @@ export async function tickAiAgents(): Promise<{
 /** Expose catalog price for smokes / docs. */
 export const AI_AGENTS_UNLOCK_PRICE = AI_AGENTS_PRICE;
 
-/** Sec band edges used by risk picker (for smoke). */
-export function riskBandSecRanges(risk: AiAgentRiskBand): {
-  npc: { minSec: number; maxSec: number }[];
-  company: { minSec: number; maxSec: number }[];
+/**
+ * Sec ranges used by the risk picker vs attacker Power P (for smoke/docs).
+ * Categories share the same Sec window (npc / company / state).
+ */
+export function riskBandSecRanges(
+  risk: AiAgentRiskBand,
+  attackerPower = 10,
+): {
+  minSec: number;
+  maxSec: number | null;
+  easyMax: number;
+  peer: { minSec: number; maxSec: number };
 } {
-  const bands = securityBandsForAiRisk(risk);
-  return {
-    npc: bands.map((b) => NPC_SECURITY_BANDS[b]),
-    company: bands.map((b) => COMPANY_SECURITY_BANDS[b]),
-  };
+  const easyMax = aiEasySecMax(attackerPower);
+  const peer = aiPeerSecRange(attackerPower);
+  if (risk === "easy") {
+    return { minSec: 1, maxSec: easyMax, easyMax, peer };
+  }
+  if (risk === "mid") {
+    return { minSec: peer.minSec, maxSec: peer.maxSec, easyMax, peer };
+  }
+  return { minSec: peer.maxSec + 1, maxSec: null, easyMax, peer };
 }

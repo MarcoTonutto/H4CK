@@ -2,6 +2,7 @@ import {
   runMidnightCompanyFinance,
   runMidnightEmployeeProductivity,
 } from "../economy/entrepeniour.js";
+import { runMidnightNationMoneyRecharge } from "../economy/nationMoney.js";
 import { runMidnightNationPrefDrift } from "../economy/nationPrefs.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 import { runMidnightServerUpkeep } from "../economy/serverhub.js";
@@ -62,6 +63,15 @@ export function startSalaryTick(log: {
       })
       .catch((err) => {
         log.error({ err }, "Company finance midnight settlement failed");
+      })
+      .then(() => runMidnightNationMoneyRecharge())
+      .then((result) => {
+        if (result?.settledDay) {
+          log.info(result, "Nation money recharge midnight ran");
+        }
+      })
+      .catch((err) => {
+        log.error({ err }, "Nation money recharge midnight failed");
       });
   };
 

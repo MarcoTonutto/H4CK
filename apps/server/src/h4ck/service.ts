@@ -9,8 +9,7 @@ import {
   SCAM_MIN_TAKE,
   SCAM_PACKETS_FOR_CAP,
   SCAM_PCT_CAP,
-  SCAM_PCT_FIRST_SERVER,
-  SCAM_PCT_NO_SERVER,
+  SCAM_PCT_MIN,
   SCAM_PCT_PER_PACKET,
   HEAT_FAIL_RANGES,
   TRACKING_DECAY_MS,
@@ -20,7 +19,6 @@ import {
   assertSectorId,
   axisStat,
   computeScamTake,
-  computeScamTakeLegacy,
   scamPacketsConsumed,
   scamPctFromPackets,
   disinfoStrengthMult,
@@ -390,14 +388,8 @@ function estimateForTarget(
   const packetsHeld = Math.max(0, Math.floor(opts?.packetsHeld ?? 0));
   const victimBalance = Math.max(0, Number(opts?.victimBalance ?? 0));
   const isState = targetKind === "state";
-  const scamPct = isState
-    ? attacker.hasServer
-      ? SCAM_PCT_FIRST_SERVER
-      : SCAM_PCT_NO_SERVER
-    : scamPctFromPackets(packetsHeld);
-  const estimatedPayout = isState
-    ? computeScamTakeLegacy(victimBalance, attacker.hasServer)
-    : computeScamTake(victimBalance, packetsHeld);
+  const scamPct = scamPctFromPackets(packetsHeld);
+  const estimatedPayout = computeScamTake(victimBalance, packetsHeld);
   const estimates: NonNullable<HackTarget["estimates"]> = {
     steal_data: { successChance: stealChance, durationMs: stealMs },
     scam: {
@@ -890,9 +882,10 @@ export async function getH4ckStatus(
       npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
       scamMinTake: SCAM_MIN_TAKE,
       scamSoftcap: SCAM_SOFTCAP,
-      /** @deprecated Flat server %; packet formula is source of truth */
-      scamPct: SCAM_PCT_PER_PACKET,
+      /** @deprecated Prefer scamPctMin */
+      scamPct: SCAM_PCT_MIN,
       scamPctPerPacket: SCAM_PCT_PER_PACKET,
+      scamPctMin: SCAM_PCT_MIN,
       scamPctCap: SCAM_PCT_CAP,
       scamPacketsForCap: SCAM_PACKETS_FOR_CAP,
       newbieDataThreshold: NEWBIE_DATA_THRESHOLD,
@@ -1100,8 +1093,8 @@ export async function startHack(
         assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
       }
     } else if (opts.hackType === "scam") {
-      // Packets optional: N=0 still allowed (floor payout). Nation/state
-      // keeps legacy take and does not consume packets on success.
+      // Scam v2: at least 1 usable packet on the target is required (any kind,
+      // including nations). Packets are consumed on success.
       if (opts.packetId) {
         const packet = await getPacketForOwner(
           client,
@@ -1132,6 +1125,12 @@ export async function startHack(
           target.resolvedId,
         );
         packetId = found?.id ?? null;
+      }
+      if (!packetId) {
+        throw Object.assign(
+          new Error("Scam needs at least 1 data packet on that target"),
+          { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
+        );
       }
     } else if (opts.hackType === "disinfo") {
       if (opts.targetKind !== "state") {
@@ -1316,25 +1315,19 @@ async function applyStealSuccess(
 async function applyScamSuccess(
   client: PoolClient,
   job: HackJobRow,
-  attackerHasServer: boolean,
+  _attackerHasServer: boolean,
 ): Promise<Record<string, unknown>> {
-  const isState = job.target_kind === "state";
+  void _attackerHasServer;
 
-  // Money targets: lock usable packets first so concurrent AI lanes cannot
-  // double-count / double-spend the same qty toward % and consumption.
-  let packetsHeld = 0;
-  let lockedPackets: Awaited<
-    ReturnType<typeof lockUsableScamPacketsOnSubject>
-  > = [];
-  if (!isState) {
-    lockedPackets = await lockUsableScamPacketsOnSubject(
-      client,
-      job.attacker_id,
-      job.target_kind,
-      job.target_id,
-    );
-    packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
-  }
+  // All money targets (npc / company / player / nation): lock usable packets
+  // first so concurrent AI lanes cannot double-count / double-spend.
+  const lockedPackets = await lockUsableScamPacketsOnSubject(
+    client,
+    job.attacker_id,
+    job.target_kind,
+    job.target_id,
+  );
+  const packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
 
   let take = 0;
   let victimBalanceBefore = 0;
@@ -1354,7 +1347,7 @@ async function applyScamSuccess(
       return {
         ok: true,
         amount: 0,
-        note: "Victim had no money",
+        note: packetsHeld <= 0 ? "No packets" : "Victim had no money",
         victimBalanceBefore,
         packetsHeld,
         packetsConsumed: 0,
@@ -1393,6 +1386,7 @@ async function applyScamSuccess(
       if (!company) {
         return { ok: false, reason: "Target gone", amount: 0 };
       }
+      // Available cash only (invest already sits in cash; no separate locked pool).
       victimBalanceBefore = Number(company.cash);
       take = computeScamTake(victimBalanceBefore, packetsHeld);
       if (take > 0) {
@@ -1405,7 +1399,8 @@ async function applyScamSuccess(
         );
       }
     }
-  } else if (job.target_kind === "npc") {
+  } else {
+    // NPC + nation/state: available money on world_targets (nations recharge daily).
     const { rows } = await client.query<{ money: string }>(
       `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
       [job.target_id],
@@ -1422,28 +1417,10 @@ async function applyScamSuccess(
         [job.target_id, take],
       );
     }
-  } else {
-    // Nation/state: legacy flat % (no packet patrimony formula / no consume).
-    const { rows } = await client.query<{ money: string }>(
-      `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
-      [job.target_id],
-    );
-    const world = rows[0];
-    if (!world) {
-      return { ok: false, reason: "Target gone", amount: 0 };
-    }
-    victimBalanceBefore = Number(world.money);
-    take = computeScamTakeLegacy(victimBalanceBefore, attackerHasServer);
-    if (take > 0) {
-      await client.query(
-        `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
-        [job.target_id, take],
-      );
-    }
   }
 
   let packetsConsumed = 0;
-  if (!isState && take > 0) {
+  if (take > 0 && packetsHeld > 0) {
     const toConsume = scamPacketsConsumed(packetsHeld);
     packetsConsumed = await consumeScamPacketsLocked(
       client,
@@ -1470,11 +1447,7 @@ async function applyScamSuccess(
     victimBalanceAfter: Math.max(0, victimBalanceBefore - take),
     packetsHeld,
     scamSoftcap: SCAM_SOFTCAP,
-    scamPct: isState
-      ? attackerHasServer
-        ? SCAM_PCT_FIRST_SERVER
-        : SCAM_PCT_NO_SERVER
-      : scamPctFromPackets(packetsHeld),
+    scamPct: scamPctFromPackets(packetsHeld),
     packetsConsumed,
     packetConsumed: packetsConsumed > 0,
   };

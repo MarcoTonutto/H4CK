@@ -180,8 +180,8 @@ export function H4CKApp({ onClose }: Props) {
       void searchH4ckTargets({
         kind: targetCategory,
         q: needsQuery ? q : q || undefined,
-        // Scam allowed with 0 packets (floor payout); show all targets.
-        usableOnly: false,
+        // Scam v2: needs ≥1 packet on the target.
+        usableOnly: hackType === "scam",
       })
         .then((res) => {
           if (cancelled) return;
@@ -510,9 +510,9 @@ export function H4CKApp({ onClose }: Props) {
                 >
                   <span className={styles.typeName}>Scam</span>
                   <span className={styles.typeHint}>
-                    Takes % of target money from packets held on them (0.5%
-                    each, cap 50% at 100). Floor 500. Consumes packets on
-                    success.
+                    Needs packets on the target. Steals 1%–25% of available
+                    money (log curve, 1→1000 pkt). Consumes packets on
+                    success. ~1–5 min.
                   </span>
                 </button>
                 <button
@@ -728,12 +728,10 @@ export function H4CKApp({ onClose }: Props) {
                         est.estimatedPayout != null
                       ) {
                         line += `Packets ${est.packetsHeld} · take ~${Math.round(est.scamPct * 1000) / 10}% · est. ${est.estimatedPayout}. `;
-                        if (target.kind === "state") {
-                          line += "Nation uses legacy flat % (packets not consumed). ";
-                        } else if (est.packetsHeld === 0) {
-                          line += "No packets → floor payout; success still consumes none. ";
+                        if (est.packetsHeld === 0) {
+                          line += "Need ≥1 packet on this target to start. ";
                         } else {
-                          line += "Success consumes packets (up to 100). ";
+                          line += "Success consumes those packets (up to 1000). ";
                         }
                       }
                       return line;
