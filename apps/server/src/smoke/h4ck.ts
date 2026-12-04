@@ -9,14 +9,11 @@ import {
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_DURATION_MAX_MINUTES,
   SCAM_DURATION_MIN_MINUTES,
-  SCAM_MIN_TAKE,
   SCAM_PACKETS_FOR_CAP,
   SCAM_PCT_CAP,
   SCAM_PCT_MIN,
-  SCAM_SOFTCAP,
   STEAL_QTY_MAX,
   STEAL_QTY_MIN,
-  STEAL_SUCCESS_CHANCE_FLOOR,
   STEAL_TIME_MULT,
   computeScamTake,
   hackDurationMinutes,
@@ -127,8 +124,6 @@ async function main() {
   assert(SCAM_PCT_MIN === 0.01, "1% at n=1");
   assert(SCAM_PCT_CAP === 0.25, "25% at n=1000");
   assert(SCAM_PACKETS_FOR_CAP === 1000, "1000 packets for cap");
-  assert(SCAM_SOFTCAP === 0, "softcap removed (contradicted 25%)");
-  assert(SCAM_MIN_TAKE === 0, "no floor payout");
   assert(STEAL_TIME_MULT === 2, "steal duration ×2");
   assert(scamPctFromPackets(0) === 0, "0 packets → 0%");
   assert(scamPctFromPackets(1) === 0.01, "1 packet → 1%");
@@ -169,10 +164,9 @@ async function main() {
   assert(AI_RISK_EASY_MIN_CHANCE === 0.8, "AI easy ≥ 80%");
   assert(AI_RISK_MID_MIN_CHANCE === 0.5, "AI mid ≥ 50%");
   assert(AI_RISK_HARD_MIN_CHANCE === 0.3, "AI hard ≥ 30%");
-  assert(STEAL_SUCCESS_CHANCE_FLOOR === 0, "steal floor removed");
   assert(
     stealSuccessChance(1, 100) === hackSuccessChance(1, 100),
-    "steal chance equals raw formula",
+    "steal chance equals raw formula (no floor)",
   );
   assert(aiRiskBandForSuccessPercent(80) === "easy", "80% → easy");
   assert(aiRiskBandForSuccessPercent(79) === "mid", "79% → mid");
@@ -763,7 +757,7 @@ async function main() {
     JSON.stringify(
       {
         npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
-        scamMin: SCAM_MIN_TAKE,
+        scamMin: 0,
         newbieData: NEWBIE_DATA_THRESHOLD,
         newbieDays: NEWBIE_PROTECTION_DAYS,
       },

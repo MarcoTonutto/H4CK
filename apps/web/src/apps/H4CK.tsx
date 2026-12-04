@@ -8,7 +8,15 @@ import type {
   IndustrySectorId,
   TargetKind,
 } from "@h4ck/shared";
-import { INDUSTRY_SECTOR_LIST } from "@h4ck/shared";
+import {
+  INDUSTRY_SECTOR_LIST,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
+  SCAM_DURATION_MAX_MINUTES,
+  SCAM_DURATION_MIN_MINUTES,
+  SCAM_PACKETS_FOR_CAP,
+  SCAM_PCT_CAP,
+  SCAM_PCT_MIN,
+} from "@h4ck/shared";
 import {
   fetchH4ck,
   forceCompleteHack,
@@ -510,9 +518,7 @@ export function H4CKApp({ onClose }: Props) {
                 >
                   <span className={styles.typeName}>Scam</span>
                   <span className={styles.typeHint}>
-                    Needs packets on the target. Steals 1%–25% of available
-                    money (log curve, 1→1000 pkt). Consumes packets on
-                    success. ~1–5 min.
+                    {`Needs packets on the target. Steals ${SCAM_PCT_MIN * 100}%–${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} pkt). Consumes packets on success. ~${SCAM_DURATION_MIN_MINUTES}–${SCAM_DURATION_MAX_MINUTES} min.`}
                   </span>
                 </button>
                 <button
@@ -731,7 +737,7 @@ export function H4CKApp({ onClose }: Props) {
                         if (est.packetsHeld === 0) {
                           line += "Need ≥1 packet on this target to start. ";
                         } else {
-                          line += "Success consumes those packets (up to 1000). ";
+                          line += `Success consumes those packets (up to ${SCAM_PACKETS_FOR_CAP}). `;
                         }
                       }
                       return line;
@@ -777,7 +783,9 @@ export function H4CKApp({ onClose }: Props) {
 
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>
-            Packets · NPC sale {data?.constants.npcSalePerUnit ?? 100}×qty
+            Packets · NPC sale{" "}
+            {data?.constants.npcSalePerUnit ?? NPC_DATA_SALE_PRICE_PER_UNIT}
+            ×qty
           </h2>
           {packetsPhase === "loading" || packetsPhase === "idle" ? (
             <Skeleton lines={3} tone="row" />

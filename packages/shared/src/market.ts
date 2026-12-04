@@ -46,9 +46,6 @@ export interface MarketListing {
   mine: boolean;
 }
 
-/** @deprecated Prefer MarketListing */
-export type MarketListingStub = MarketListing;
-
 export interface MarketPacketOption {
   id: string;
   subjectLabel: string;

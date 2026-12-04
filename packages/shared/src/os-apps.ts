@@ -1,5 +1,5 @@
 /**
- * OS home-screen app ids, labels, and legacy stub aliases.
+ * OS home-screen app ids and labels.
  */
 
 /** App ids on the OS home screen (MVP core + preinstalled + paid) */
@@ -18,11 +18,6 @@ export const OS_APP_IDS = [
 ] as const;
 
 export type OsAppId = (typeof OS_APP_IDS)[number];
-
-/** @deprecated Prefer OsAppId — kept for existing shell imports */
-export type StubAppId = OsAppId;
-/** @deprecated Prefer OS_APP_IDS */
-export const STUB_APP_IDS = OS_APP_IDS;
 
 export const OS_APPS: Record<
   OsAppId,
@@ -85,6 +80,3 @@ export const OS_APPS: Record<
     system: false,
   },
 };
-
-/** @deprecated Prefer OS_APPS */
-export const STUB_APPS = OS_APPS;
