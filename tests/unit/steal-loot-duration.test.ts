@@ -1,0 +1,55 @@
+/**
+ * Furto: durata ×2 + pavimenti; quantità 10–20; vendita 100 × quantità.
+ * Attesi da docs/sistemi-gioco.md e economia-e-progressione.md.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  stealRawMinutes,
+  stealMinutes,
+  hackTimeFloorMinutes,
+  rollStealPacketQty,
+  npcSalePrice,
+  STEAL_QTY_MIN,
+  STEAL_QTY_MAX,
+} from "@h4ck/shared";
+
+describe("durata e bottino furto", () => {
+  it("steal_raw = 120 × livelloSicurezza / velocitàBanda", () => {
+    assert.equal(stealRawMinutes(100, 10), (120 * 100) / 10);
+    assert.equal(stealRawMinutes(40, 10), 480);
+  });
+
+  it("durata furto = max(pavimento, steal_raw × 2)", () => {
+    const floorNpc = 15;
+    const floorHard = 120;
+    // Raw 480 → ×2 = 960 > 15
+    assert.equal(stealMinutes(40, 10, floorNpc), 960);
+    // Raw piccolo: pavimento personaggio non giocante 15
+    assert.equal(stealMinutes(0.1, 10, floorNpc), floorNpc);
+    // Azienda/stato: pavimento 120
+    assert.equal(hackTimeFloorMinutes("company"), floorHard);
+    assert.equal(hackTimeFloorMinutes("state"), floorHard);
+    assert.equal(hackTimeFloorMinutes("npc"), floorNpc);
+    assert.equal(hackTimeFloorMinutes("player"), floorNpc);
+    assert.equal(stealMinutes(1, 10, floorHard), floorHard);
+  });
+
+  it("quantità pacchetti uniforme in [10, 20] e prezzo vendita 100", () => {
+    assert.equal(STEAL_QTY_MIN, 10);
+    assert.equal(STEAL_QTY_MAX, 20);
+    assert.equal(npcSalePrice(10), 100 * 10);
+    assert.equal(npcSalePrice(15), 100 * 15);
+    assert.equal(npcSalePrice(20), 100 * 20);
+
+    const seen = new Set<number>();
+    for (let i = 0; i <= 10; i++) {
+      const q = rollStealPacketQty(() => i / 11);
+      assert.ok(q >= 10 && q <= 20, `qty=${q}`);
+      seen.add(q);
+    }
+    assert.equal(rollStealPacketQty(() => 0), 10);
+    assert.equal(rollStealPacketQty(() => 0.999999), 20);
+    assert.ok(seen.size >= 2, "span copre più valori");
+  });
+});
