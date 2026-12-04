@@ -375,6 +375,47 @@ async function main() {
     assert(blocked, "N=0 scam refused");
   }
 
+  // --- Success with take=0 still consumes packets ---
+  {
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'npc', 'npc-library-wifi', 'Library WiFi', 5, 'steal', TRUE, TRUE)`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = memory_used + 5, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE world_targets SET money = 0 WHERE id = 'npc-library-wifi'`,
+    );
+    const beforeMem = (await getH4ckStatus(attackerId)).memory.used;
+    await startHack(attackerId, {
+      hackType: "scam",
+      targetId: "npc-library-wifi",
+      targetKind: "npc",
+    });
+    const broke = await forceCompleteJob(attackerId, "succeeded");
+    assert(broke.status === "succeeded", "broke-victim scam succeeds");
+    const amount = Number((broke.result as { amount?: number }).amount ?? -1);
+    assert(amount === 0, "take=0 when victim broke");
+    assert(
+      Number((broke.result as { packetsConsumed?: number }).packetsConsumed ?? 0) ===
+        5,
+      "success consumes packets even when take=0",
+    );
+    const after = await getH4ckStatus(attackerId);
+    assert(
+      !after.packets.some((p) => p.subjectId === "npc-library-wifi"),
+      "broke-victim packets removed",
+    );
+    assert(after.memory.used === beforeMem - 5, "memory freed on take=0 consume");
+  }
+
   // --- Concurrent consume: two lanes cannot double-spend same 100 ---
   {
     await pool.query(

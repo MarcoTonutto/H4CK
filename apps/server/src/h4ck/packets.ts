@@ -104,7 +104,7 @@ export async function insertStolenPacket(
 }
 
 /**
- * Sell a usable packet to the NPC buyer at 200 × qty.
+ * Sell a usable packet to the NPC buyer at 100 × qty.
  * Removes the packet and frees memory.
  */
 export async function markPacketSold(

@@ -1343,24 +1343,15 @@ async function applyScamSuccess(
     }
     victimBalanceBefore = Number(victim.money);
     take = computeScamTake(victimBalanceBefore, packetsHeld);
-    if (take <= 0) {
-      return {
-        ok: true,
-        amount: 0,
-        note: packetsHeld <= 0 ? "No packets" : "Victim had no money",
-        victimBalanceBefore,
-        packetsHeld,
-        packetsConsumed: 0,
-        packetConsumed: false,
-      };
+    if (take > 0) {
+      await applyMoneyDelta(
+        client,
+        job.target_id,
+        -take,
+        "scam_loss",
+        `Scammed by hack job ${job.id.slice(0, 8)}`,
+      );
     }
-    await applyMoneyDelta(
-      client,
-      job.target_id,
-      -take,
-      "scam_loss",
-      `Scammed by hack job ${job.id.slice(0, 8)}`,
-    );
   } else if (job.target_kind === "company") {
     const { rows: worldRows } = await client.query<{ money: string }>(
       `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
@@ -1419,8 +1410,9 @@ async function applyScamSuccess(
     }
   }
 
+  // Success always consumes held packets (even when take=0 / victim broke).
   let packetsConsumed = 0;
-  if (take > 0 && packetsHeld > 0) {
+  if (packetsHeld > 0) {
     const toConsume = scamPacketsConsumed(packetsHeld);
     packetsConsumed = await consumeScamPacketsLocked(
       client,
@@ -1443,6 +1435,7 @@ async function applyScamSuccess(
   return {
     ok: true,
     amount: take,
+    note: take <= 0 ? "Victim had no money" : undefined,
     victimBalanceBefore,
     victimBalanceAfter: Math.max(0, victimBalanceBefore - take),
     packetsHeld,
