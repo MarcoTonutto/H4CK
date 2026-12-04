@@ -1,0 +1,412 @@
+import {
+  ENTREPENIOUR_EXTRACT_MIN_COMBAT,
+  applyEmployeeMissedDays,
+  applyEmployeeProductivityDay,
+  combatLevel,
+  companyDailyGrossIncomeFromSeats,
+  isIndustrySectorId,
+  isWorldNationId,
+  seatDailyManagementTotal,
+  sumEmployeeProductivity,
+  type IndustrySectorId,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { pool } from "../db/pool.js";
+import { getGlobalClock } from "../clock.js";
+import { applyMoneyDelta } from "./ledger.js";
+import { getLiveNationMod } from "./nationPrefs.js";
+import { applyCompanyCashDelta } from "./entrepeniourCash.js";
+
+/**
+ * Tick employee productivity for this account on login / attendance.
+ * Catch up missed days then apply today's login gain (idempotent per game day).
+ */
+export async function tickEmployeeProductivityOnLogin(
+  accountId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  const today = getGlobalClock(now).gameDayUtc;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{
+      company_id: string;
+      productivity: number;
+      last_prod_game_day: string | null;
+      absence_days: number;
+    }>(
+      `SELECT company_id, productivity, last_prod_game_day::text, absence_days
+       FROM company_employees
+       WHERE account_id = $1
+       FOR UPDATE`,
+      [accountId],
+    );
+
+    for (const row of rows) {
+      let prod = row.productivity;
+      let last = row.last_prod_game_day;
+
+      if (last && last >= today) {
+        continue;
+      }
+
+      if (last) {
+        const missed = daysBetween(last, today) - 1;
+        if (missed > 0) {
+          prod = applyEmployeeMissedDays(prod, missed);
+        }
+      }
+
+      prod = applyEmployeeProductivityDay(prod, true);
+      await client.query(
+        `UPDATE company_employees
+         SET productivity = $3,
+             last_prod_game_day = $4::date,
+             absence_days = 0,
+             updated_at = now()
+         WHERE company_id = $1 AND account_id = $2`,
+        [row.company_id, accountId, prod, today],
+      );
+    }
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Midnight catch-up: apply miss day for employees who did not log in
+ * on the game day that just ended.
+ */
+function addGameDays(gameDay: string, days: number): string {
+  const [ys, ms, ds] = gameDay.split("-");
+  const dt = new Date(Date.UTC(Number(ys), Number(ms) - 1, Number(ds)));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(dt.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export async function runMidnightEmployeeProductivity(
+  now: Date = new Date(),
+): Promise<{ settledDay: string | null; updated: number }> {
+  const clock = getGlobalClock(now);
+  const endedDay = addGameDays(clock.gameDayUtc, -1);
+  const worldKey = "employee_prod_last_settled_game_day";
+
+  const client = await pool.connect();
+  let updated = 0;
+  let settledDay: string | null = endedDay;
+  try {
+    await client.query("BEGIN");
+    const { rows: worldRows } = await client.query<{ value: string }>(
+      `SELECT value FROM world_state WHERE key = $1 FOR UPDATE`,
+      [worldKey],
+    );
+    const lastSettled = worldRows[0]?.value ?? null;
+    if (lastSettled && lastSettled >= endedDay) {
+      await client.query("COMMIT");
+      return { settledDay: null, updated: 0 };
+    }
+
+    let cursor = lastSettled ? addGameDays(lastSettled, 1) : endedDay;
+    while (cursor <= endedDay) {
+      updated += await settleEmployeeMissDay(client, cursor);
+      cursor = addGameDays(cursor, 1);
+    }
+
+    await client.query(
+      `INSERT INTO world_state (key, value, updated_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE
+         SET value = EXCLUDED.value, updated_at = now()`,
+      [worldKey, endedDay],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return { settledDay, updated };
+}
+
+async function settleEmployeeMissDay(
+  client: PoolClient,
+  gameDay: string,
+): Promise<number> {
+  const { rows } = await client.query<{
+    company_id: string;
+    account_id: string;
+    productivity: number;
+    last_prod_game_day: string | null;
+    absence_days: number;
+  }>(
+    `SELECT company_id, account_id, productivity, last_prod_game_day::text,
+            absence_days
+     FROM company_employees
+     FOR UPDATE`,
+  );
+
+  let updated = 0;
+  for (const row of rows) {
+    if (row.last_prod_game_day && row.last_prod_game_day >= gameDay) {
+      continue;
+    }
+    if (row.last_prod_game_day === gameDay) continue;
+
+    const next = applyEmployeeProductivityDay(row.productivity, false);
+    await client.query(
+      `UPDATE company_employees
+       SET productivity = $3,
+           last_prod_game_day = $4::date,
+           absence_days = absence_days + 1,
+           updated_at = now()
+       WHERE company_id = $1 AND account_id = $2`,
+      [row.company_id, row.account_id, next, gameDay],
+    );
+    updated += 1;
+  }
+  return updated;
+}
+
+/**
+ * Midnight company cash settlement: +income, −salaries (paid to employees),
+ * −seat management. Idempotent per game day via world_state.
+ */
+export async function runMidnightCompanyFinance(
+  now: Date = new Date(),
+): Promise<{ settledDay: string | null; companies: number }> {
+  const clock = getGlobalClock(now);
+  const endedDay = addGameDays(clock.gameDayUtc, -1);
+  const worldKey = "company_finance_last_settled_game_day";
+
+  const client = await pool.connect();
+  let companiesSettled = 0;
+  try {
+    await client.query("BEGIN");
+    const { rows: worldRows } = await client.query<{ value: string }>(
+      `SELECT value FROM world_state WHERE key = $1 FOR UPDATE`,
+      [worldKey],
+    );
+    const lastSettled = worldRows[0]?.value ?? null;
+    if (lastSettled && lastSettled >= endedDay) {
+      await client.query("COMMIT");
+      return { settledDay: null, companies: 0 };
+    }
+
+    let cursor = lastSettled ? addGameDays(lastSettled, 1) : endedDay;
+    while (cursor <= endedDay) {
+      companiesSettled += await settleCompanyFinanceDay(client, cursor);
+      cursor = addGameDays(cursor, 1);
+    }
+
+    await client.query(
+      `INSERT INTO world_state (key, value, updated_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE
+         SET value = EXCLUDED.value, updated_at = now()`,
+      [worldKey, endedDay],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return { settledDay: endedDay, companies: companiesSettled };
+}
+
+async function settleCompanyFinanceDay(
+  client: PoolClient,
+  gameDay: string,
+): Promise<number> {
+  const { rows: companies } = await client.query<{
+    id: string;
+    owner_account_id: string;
+    name: string;
+    hq_nation_id: string;
+    sector_id: string;
+    cash: string;
+  }>(
+    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, cash::text
+     FROM player_companies
+     FOR UPDATE`,
+  );
+
+  let settled = 0;
+  for (const company of companies) {
+    if (!isWorldNationId(company.hq_nation_id)) continue;
+    if (!isIndustrySectorId(company.sector_id)) continue;
+    const sectorId = company.sector_id as IndustrySectorId;
+
+    const { rows: employees } = await client.query<{
+      account_id: string;
+      productivity: number;
+      daily_salary: number;
+      is_founder: boolean;
+    }>(
+      `SELECT account_id, productivity, daily_salary, is_founder
+       FROM company_employees
+       WHERE company_id = $1
+       FOR UPDATE`,
+      [company.id],
+    );
+    const { rows: seatRows } = await client.query<{
+      nation_id: string;
+      is_hq: boolean;
+    }>(
+      `SELECT nation_id, is_hq FROM company_seats WHERE company_id = $1`,
+      [company.id],
+    );
+    const seatCount = Math.max(1, seatRows.length);
+    const sumProd = sumEmployeeProductivity(
+      employees.map((e) => e.productivity),
+    );
+    const seatMods: number[] = [];
+    for (const s of seatRows) {
+      if (!isWorldNationId(s.nation_id)) {
+        seatMods.push(0);
+        continue;
+      }
+      seatMods.push(
+        await getLiveNationMod(s.nation_id, sectorId, s.is_hq, client),
+      );
+    }
+    const income = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+    let cash = Number(company.cash);
+
+    if (income > 0) {
+      const { balanceAfter } = await applyCompanyCashDelta(
+        client,
+        company.id,
+        income,
+        "income",
+        `Daily income (Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+        gameDay,
+      );
+      cash = balanceAfter;
+    }
+
+    const management = seatDailyManagementTotal(seatCount);
+    if (management > 0 && cash > 0) {
+      const charge = Math.min(cash, management);
+      if (charge > 0) {
+        const { balanceAfter } = await applyCompanyCashDelta(
+          client,
+          company.id,
+          -charge,
+          "seat_management",
+          `Seat management (${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+          gameDay,
+        );
+        cash = balanceAfter;
+      }
+    }
+
+    const { rows: ownerAxis } = await client.query<{
+      has_server: boolean;
+      power_level: number;
+      speed_level: number;
+    }>(
+      `SELECT has_server, power_level, speed_level
+       FROM player_state WHERE account_id = $1`,
+      [company.owner_account_id],
+    );
+    const ownerCombat = combatLevel(
+      Boolean(ownerAxis[0]?.has_server),
+      ownerAxis[0]?.power_level ?? 0,
+      ownerAxis[0]?.speed_level ?? 0,
+    );
+    const founderCanExtract =
+      ownerCombat >= ENTREPENIOUR_EXTRACT_MIN_COMBAT;
+
+    const nonFounders = employees.filter((e) => !e.is_founder);
+    const founders = employees.filter((e) => e.is_founder);
+    const nonFounderSalaryTotal = nonFounders.reduce(
+      (sum, e) => sum + Math.max(0, e.daily_salary),
+      0,
+    );
+
+    // Pay non-founder employees first (pro-rate if treasury short).
+    if (nonFounderSalaryTotal > 0 && cash > 0) {
+      const payable = Math.min(cash, nonFounderSalaryTotal);
+      for (const emp of nonFounders) {
+        if (emp.daily_salary <= 0) continue;
+        const share =
+          nonFounderSalaryTotal === payable
+            ? emp.daily_salary
+            : Math.floor((emp.daily_salary / nonFounderSalaryTotal) * payable);
+        if (share <= 0) continue;
+        const { balanceAfter } = await applyCompanyCashDelta(
+          client,
+          company.id,
+          -share,
+          "salaries",
+          `Salary → employee`,
+          gameDay,
+        );
+        cash = balanceAfter;
+        await client.query(
+          `INSERT INTO player_state (account_id) VALUES ($1)
+           ON CONFLICT DO NOTHING`,
+          [emp.account_id],
+        );
+        await applyMoneyDelta(
+          client,
+          emp.account_id,
+          share,
+          "company_salary",
+          `Salary from ${company.name}`,
+        );
+      }
+    }
+
+    // Founder extract: combat gate only; pays set salary up to company cash.
+    // Non-founder salaries above already paid without combat gate (known).
+    for (const emp of founders) {
+      if (!founderCanExtract || emp.daily_salary <= 0 || cash <= 0) continue;
+      const due = Math.min(emp.daily_salary, cash);
+      if (due <= 0) continue;
+      const { balanceAfter } = await applyCompanyCashDelta(
+        client,
+        company.id,
+        -due,
+        "salaries",
+        `Founder salary`,
+        gameDay,
+      );
+      cash = balanceAfter;
+      await client.query(
+        `INSERT INTO player_state (account_id) VALUES ($1)
+         ON CONFLICT DO NOTHING`,
+        [emp.account_id],
+      );
+      await applyMoneyDelta(
+        client,
+        emp.account_id,
+        due,
+        "company_salary",
+        `Salary from ${company.name}`,
+      );
+    }
+
+    settled += 1;
+  }
+  return settled;
+}
+
+function daysBetween(fromDay: string, toDay: string): number {
+  const [y1, m1, d1] = fromDay.split("-").map(Number);
+  const [y2, m2, d2] = toDay.split("-").map(Number);
+  const a = Date.UTC(y1!, m1! - 1, d1!);
+  const b = Date.UTC(y2!, m2! - 1, d2!);
+  return Math.round((b - a) / 86_400_000);
+}

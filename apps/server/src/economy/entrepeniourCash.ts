@@ -1,0 +1,51 @@
+import type { PoolClient } from "pg";
+import { pool } from "../db/pool.js";
+import type { CompanyCashLedgerKind } from "@h4ck/shared";
+
+export async function hasAccountantDiscount(accountId: string): Promise<boolean> {
+  const { rows } = await pool.query<{ active_job_id: string | null }>(
+    `SELECT active_job_id FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  return rows[0]?.active_job_id === "accountant";
+}
+
+export async function applyCompanyCashDelta(
+  client: PoolClient,
+  companyId: string,
+  amount: number,
+  kind: CompanyCashLedgerKind | string,
+  memo: string,
+  gameDay: string | null = null,
+): Promise<{ balanceAfter: number }> {
+  if (!Number.isInteger(amount) || amount === 0) {
+    throw new Error("Company cash delta must be a non-zero integer");
+  }
+
+  const { rows } = await client.query<{ cash: string }>(
+    `UPDATE player_companies
+     SET cash = cash + $2,
+         updated_at = now()
+     WHERE id = $1
+     RETURNING cash::text`,
+    [companyId, amount],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  const balanceAfter = Number(row.cash);
+  if (balanceAfter < 0) {
+    throw Object.assign(new Error("Insufficient company funds"), {
+      statusCode: 400,
+    });
+  }
+
+  await client.query(
+    `INSERT INTO company_cash_ledger
+       (company_id, amount, balance_after, kind, memo, game_day)
+     VALUES ($1, $2, $3, $4, $5, $6::date)`,
+    [companyId, amount, balanceAfter, kind, memo, gameDay],
+  );
+  return { balanceAfter };
+}
