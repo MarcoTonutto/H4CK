@@ -182,11 +182,6 @@ export const AI_AGENTS_MAX = 10;
 export const AI_AGENT_BASE_COST = 15_000;
 /** Purchase cost growth radix (15k, 75k, 375k, …) */
 export const AI_AGENT_COST_RADIX = 5;
-/**
- * Marginal yield factor decay per extra owned agent:
- * factor(n) = 1 / (1 + decay × (n−1)). Agent 1 = 1.0.
- */
-export const AI_AGENT_YIELD_DECAY = 0.22;
 /** Prepaid run duration bounds (game/UTC days) */
 export const AI_AGENT_RUN_DAYS_MIN = 1;
 export const AI_AGENT_RUN_DAYS_MAX = 30;
@@ -196,7 +191,7 @@ export const AI_AGENT_RUN_COST_DAY1 = 16_000;
 export const AI_AGENT_RUN_COST_DAY30 = 480_000;
 /**
  * Agent fail heat multiplier vs manual. Aligned to 1 — same heat rules as
- * manual hacks. Agents differ only by risk targeting, yield decay, run cost.
+ * manual hacks. Agents differ only by risk targeting and run cost.
  */
 export const AI_AGENT_HEAT_SCALE = 1;
 
@@ -231,16 +226,6 @@ export function aiAgentPurchaseCost(nth: number): number {
     throw new Error(`Agent slot must be 1..${AI_AGENTS_MAX}`);
   }
   return Math.floor(AI_AGENT_BASE_COST * AI_AGENT_COST_RADIX ** (n - 1));
-}
-
-/**
- * Yield multiplier for the nth agent (1-indexed).
- * Agent 1 = 1; later agents decay: 1 / (1 + 0.22×(n−1)).
- */
-export function aiAgentYieldFactor(nth: number): number {
-  const n = Math.max(1, Math.floor(nth));
-  if (AI_AGENT_YIELD_DECAY <= 0) return 1;
-  return 1 / (1 + AI_AGENT_YIELD_DECAY * (n - 1));
 }
 
 /**
@@ -1416,7 +1401,6 @@ export interface AiAgentsStatusResponse {
     runDaysMax: number;
     runCostDay1: number;
     runCostDay30: number;
-    yieldDecay: number;
     costRadix: number;
     purchaseCosts: number[];
   };
@@ -1636,28 +1620,6 @@ export function nationDailyRechargeFromCompanyProd(
   const sum = Math.max(0, Math.floor(companyDailyProductionSum));
   if (sum <= 0) return 0;
   return Math.floor(sum * NATION_DAILY_FROM_COMPANY_PROD_FRAC);
-}
-
-/**
- * Scale a steal qty by AI agent yield decay. Floor at 1 when base ≥ 1.
- */
-export function applyAiAgentYieldToQty(qty: number, agentSlot: number): number {
-  const base = Math.max(0, Math.floor(qty));
-  if (base <= 0) return 0;
-  const scaled = Math.floor(base * aiAgentYieldFactor(agentSlot));
-  return Math.max(1, scaled);
-}
-
-/**
- * Scale a scam take by AI agent yield decay (softcap already on take).
- */
-export function applyAiAgentYieldToTake(
-  take: number,
-  agentSlot: number,
-): number {
-  const base = Math.max(0, Math.floor(take));
-  if (base <= 0) return 0;
-  return Math.max(0, Math.floor(base * aiAgentYieldFactor(agentSlot)));
 }
 
 export function npcSalePrice(qty: number): number {

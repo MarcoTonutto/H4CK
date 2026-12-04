@@ -14,7 +14,6 @@ import {
   HEAT_FAIL_RANGES,
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
-  applyAiAgentYieldToQty,
   approxHackHours,
   assertSectorId,
   axisStat,
@@ -1282,16 +1281,8 @@ async function applyStealSuccess(
   }
 
   // Yield is flat random [STEAL_QTY_MIN, STEAL_QTY_MAX] — not seed data_stock / band.
-  // AI Agents apply per-slot yield decay (agent 1 = full).
-  let desiredQty = rollStealPacketQty();
-  if (job.agent_id) {
-    const { rows: agentRows } = await client.query<{ slot_index: number }>(
-      `SELECT slot_index FROM ai_agents WHERE id = $1`,
-      [job.agent_id],
-    );
-    const slot = agentRows[0]?.slot_index ?? 1;
-    desiredQty = applyAiAgentYieldToQty(desiredQty, slot);
-  }
+  // AI Agents use the same qty as manual (no per-slot decay).
+  const desiredQty = rollStealPacketQty();
   const qty = Math.min(desiredQty, free);
 
   const packet = await insertStolenPacket(client, {

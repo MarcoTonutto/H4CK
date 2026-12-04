@@ -80,7 +80,10 @@ async function main() {
   assert(status.installed === true, "installed");
   assert(status.ownedCount === 0, "no agents yet");
   assert(status.nextAgentCost === 15_000, "next cost 15k");
-  assert(status.constants.yieldDecay === 0.22, "yield decay 0.22");
+  assert(
+    !("yieldDecay" in status.constants),
+    "yield decay removed — every agent full steal qty",
+  );
   assert(status.constants.costRadix === 5, "cost radix 5");
 
   await fund(accountId, 50_000);
