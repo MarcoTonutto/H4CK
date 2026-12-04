@@ -29,6 +29,7 @@ import {
   statePowerFromSeed,
   stateTargetSecurity,
   stealSuccessChance,
+  AI_HARD_MIN_SUCCESS_CHANCE,
   HARDENED_RACK_NPC_ID,
   HARDENED_RACK_NPC_MONEY,
   HARDENED_RACK_NPC_SEC,
@@ -160,6 +161,14 @@ async function main() {
     worldNpcTargetAvailableMoney("npc-cafe-wifi", 2) ===
       worldNpcAvailableMoney(2),
     "other NPCs still Sec-lerp money",
+  );
+  assert(
+    AI_HARD_MIN_SUCCESS_CHANCE === 0.2,
+    "AI hard min success chance is 20%",
+  );
+  assert(
+    STEAL_SUCCESS_CHANCE_FLOOR === 0.5,
+    "steal floor 50% (above hard gate if floor were used)",
   );
   {
     const p10 = axisStat(true, 10);

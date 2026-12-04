@@ -761,14 +761,15 @@ export function securityBandsForAiRisk(
  *   Early servers stay on soft/easy NPCs; stronger servers widen the easy pool.
  * - **mid (peer)**: Sec ∈ [floor(P × {@link AI_PEER_SEC_RATIO_LO}), ceil(P × {@link AI_PEER_SEC_RATIO_HI})].
  * - **hard**: Sec > peer hi, steal duration (with floors + {@link STEAL_TIME_MULT}) &lt; 5 days,
- *   and success chance ≥ {@link AI_HARD_MIN_SUCCESS_CHANCE} (not impossible).
+ *   and raw {@link hackSuccessChance} ≥ {@link AI_HARD_MIN_SUCCESS_CHANCE}
+ *   (does **not** apply the steal 50% floor — that floor would make this gate always true).
  */
 export const AI_EASY_SEC_RATIO = 0.5;
 export const AI_EASY_SEC_ABS_MAX = NPC_SECURITY_BANDS.easy.maxSec;
 export const AI_PEER_SEC_RATIO_LO = 0.75;
 export const AI_PEER_SEC_RATIO_HI = 1.25;
 export const AI_HARD_STEAL_MAX_DAYS = 5;
-export const AI_HARD_MIN_SUCCESS_CHANCE = 0.05;
+export const AI_HARD_MIN_SUCCESS_CHANCE = 0.2;
 
 export function aiEasySecMax(attackerPower: number): number {
   const p = Math.max(NO_SERVER_AXIS_STAT, attackerPower);
