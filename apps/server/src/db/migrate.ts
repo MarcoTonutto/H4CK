@@ -54,6 +54,7 @@ function migrationFile(name: string): string {
  * 022 sets NPC/company world_targets.money from sec_rating (10k–100k / 100k–1M).
  * 023 lowers NPC money floor to 1k–100k (companies unchanged).
  * 024 adds HardenedRack_NPC (Sec 62, fixed money 500k — provisional strongest person).
+ * 025 drops AI agent slot_index upper bound (floor 1 remains; no design roster max).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -193,6 +194,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "024_hardened_rack_npc",
     resolveSql: () => migrationFile("024_hardened_rack_npc.sql"),
+  },
+  {
+    id: "025_ai_agents_slot_no_max",
+    resolveSql: () => migrationFile("025_ai_agents_slot_no_max.sql"),
   },
 ];
 
