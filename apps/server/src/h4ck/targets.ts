@@ -1,0 +1,548 @@
+/** Resolve, list, and search H4CK attack targets (world, players, companies). */
+import {
+  axisStat,
+  nationIdFromStateTargetId,
+  statePowerFromSeed,
+  worldCompanyAvailableMoney,
+  worldNpcTargetAvailableMoney,
+  type HackTarget,
+  type HackTargetCategory,
+  type H4ckTargetSearchResponse,
+  type TargetKind,
+} from "@h4ck/shared";
+import { getGlobalClock } from "../clock.js";
+import { query } from "../db/pool.js";
+import { isNewbieProtected } from "./newbie.js";
+import { listPackets } from "./packets.js";
+import {
+  listPlayerCompanyTargets,
+  resolvePlayerCompanyTarget,
+} from "./playerCompanyTarget.js";
+import { resolveTargetSecurity } from "./targetSecurity.js";
+import { estimateForTarget } from "./estimates.js";
+import { requireH4ckInstalled } from "./guards.js";
+import type { AttackerPreview, WorldTargetRow } from "./types.js";
+
+export async function resolveWorldTarget(
+  targetId: string,
+): Promise<WorldTargetRow | null> {
+  const { rows } = await query<WorldTargetRow>(
+    `SELECT id, kind, label, difficulty, data_stock, money::text, security
+     FROM world_targets WHERE id = $1`,
+    [targetId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function resolvePlayerTarget(targetId: string): Promise<{
+  accountId: string;
+  label: string;
+  money: number;
+  memoryUsed: number;
+  hasServer: boolean;
+  securityLevel: number;
+  security: number;
+  createdAt: Date;
+} | null> {
+  // Accept account UUID or UserFaces nick
+  const { rows } = await query<{
+    account_id: string;
+    nick: string | null;
+    money: string;
+    memory_used: number;
+    has_server: boolean;
+    security_level: number;
+    created_at: Date;
+  }>(
+    `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used,
+            ps.has_server, ps.security_level, a.created_at
+     FROM player_state ps
+     JOIN accounts a ON a.id = ps.account_id
+     LEFT JOIN userfaces_profiles uf ON uf.account_id = ps.account_id
+     WHERE ps.account_id::text = $1
+        OR uf.nick_lower = lower($1)`,
+    [targetId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    accountId: row.account_id,
+    label: row.nick ?? `player:${row.account_id.slice(0, 8)}`,
+    money: Number(row.money),
+    memoryUsed: row.memory_used,
+    hasServer: row.has_server,
+    securityLevel: row.security_level,
+    security: axisStat(row.has_server, row.security_level),
+    createdAt: row.created_at,
+  };
+}
+
+function usablePacketQtyMap(
+  packets: Awaited<ReturnType<typeof listPackets>>,
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const p of packets) {
+    if (!p.usableForScamSale || !p.stillOccupiesMemory) continue;
+    const key = `${p.subjectKind}:${p.subjectId}`;
+    map.set(key, (map.get(key) ?? 0) + p.qty);
+  }
+  return map;
+}
+
+export async function listTargetsFor(
+  accountId: string,
+  attacker?: AttackerPreview,
+): Promise<HackTarget[]> {
+  const now = new Date(getGlobalClock().nowUtc);
+  const { rows: world } = await query<WorldTargetRow>(
+    `SELECT id, kind, label, difficulty, data_stock, money::text, security
+     FROM world_targets
+     ORDER BY kind, label`,
+  );
+
+  const packets = await listPackets(accountId);
+  const usableSubjects = new Set(
+    packets
+      .filter((p) => p.usableForScamSale)
+      .map((p) => `${p.subjectKind}:${p.subjectId}`),
+  );
+  const packetQty = usablePacketQtyMap(packets);
+
+  const targets: HackTarget[] = [];
+  for (const t of world) {
+    const base: HackTarget = {
+      id: t.id,
+      kind: t.kind,
+      label: t.label,
+      difficulty: t.difficulty,
+      protected: false,
+      protectionReason: null,
+      hasUsableIntel: usableSubjects.has(`${t.kind}:${t.id}`),
+    };
+    if (attacker) {
+      const secTarget = await resolveTargetSecurity({
+        targetKind: t.kind,
+        targetId: t.id,
+      });
+      const balance =
+        t.kind === "npc"
+          ? worldNpcTargetAvailableMoney(t.id, secTarget)
+          : t.kind === "company"
+            ? worldCompanyAvailableMoney(secTarget)
+            : Number(t.money);
+      base.estimates = estimateForTarget(attacker, t.kind, secTarget, {
+        targetId: t.id,
+        packetsHeld: packetQty.get(`${t.kind}:${t.id}`) ?? 0,
+        victimBalance: balance,
+      });
+    }
+    targets.push(base);
+  }
+
+  // Player-founded companies: same kind as NPC companies, Sec live from DB.
+  const playerCompanies = await listPlayerCompanyTargets({
+    excludeOwnerAccountId: accountId,
+  });
+  for (const c of playerCompanies) {
+    const base: HackTarget = {
+      id: c.id,
+      kind: "company",
+      label: c.label,
+      protected: false,
+      protectionReason: null,
+      hasUsableIntel: usableSubjects.has(`company:${c.id}`),
+    };
+    if (attacker) {
+      base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
+        packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
+        victimBalance: c.cash,
+      });
+    }
+    targets.push(base);
+  }
+
+  const { rows: players } = await query<{
+    account_id: string;
+    nick: string;
+    memory_used: number;
+    money: string;
+    created_at: Date;
+    has_server: boolean;
+    security_level: number;
+  }>(
+    `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
+            ps.has_server, ps.security_level
+     FROM userfaces_profiles uf
+     JOIN player_state ps ON ps.account_id = uf.account_id
+     JOIN accounts a ON a.id = uf.account_id
+     WHERE uf.account_id <> $1
+     ORDER BY uf.nick_lower
+     LIMIT 40`,
+    [accountId],
+  );
+
+  for (const p of players) {
+    const shield = isNewbieProtected(p.memory_used, p.created_at, now);
+    const base: HackTarget = {
+      id: p.account_id,
+      kind: "player",
+      label: p.nick,
+      protected: shield.protected,
+      protectionReason: shield.reason,
+      hasUsableIntel: usableSubjects.has(`player:${p.account_id}`),
+    };
+    if (attacker) {
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "player",
+        targetId: p.account_id,
+        playerHasServer: p.has_server,
+        playerSecurityLevel: p.security_level,
+      });
+      base.estimates = estimateForTarget(attacker, "player", secTarget, {
+        packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
+        victimBalance: Number(p.money),
+      });
+    }
+    targets.push(base);
+  }
+
+  return targets;
+}
+
+async function loadAttackerPreview(
+  accountId: string,
+): Promise<AttackerPreview> {
+  const { rows } = await query<{
+    has_server: boolean;
+    power_level: number;
+    speed_level: number;
+    active_job_id: string | null;
+  }>(
+    `SELECT has_server, power_level, speed_level, active_job_id
+     FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
+  }
+  return {
+    power: axisStat(row.has_server, row.power_level),
+    speed: axisStat(row.has_server, row.speed_level),
+    activeJobId: row.active_job_id,
+    hasServer: row.has_server,
+  };
+}
+
+/**
+ * Target picker search / list.
+ * - person: players + NPCs matching `q` (required non-empty)
+ * - company: NPC + player companies matching `q` (required non-empty)
+ * - nation: all states sorted by geopolitics power (strongest first); `q` optional
+ */
+export async function searchTargetsFor(
+  accountId: string,
+  opts: {
+    category: HackTargetCategory;
+    q?: string;
+    /** When true, only subjects with usable intel (Scam picker). */
+    usableOnly?: boolean;
+    limit?: number;
+  },
+): Promise<H4ckTargetSearchResponse> {
+  await requireH4ckInstalled(accountId);
+
+  const q = (opts.q ?? "").trim();
+  const limit = Math.max(1, Math.min(40, opts.limit ?? 20));
+  const attacker = await loadAttackerPreview(accountId);
+  const packets = await listPackets(accountId);
+  const usableSubjects = new Set(
+    packets
+      .filter((p) => p.usableForScamSale)
+      .map((p) => `${p.subjectKind}:${p.subjectId}`),
+  );
+  const packetQty = usablePacketQtyMap(packets);
+  const now = new Date(getGlobalClock().nowUtc);
+  const results: HackTarget[] = [];
+
+  const pushIfAllowed = (t: HackTarget) => {
+    if (opts.usableOnly && !t.hasUsableIntel) return;
+    results.push(t);
+  };
+
+  if (opts.category === "person") {
+    if (q.length < 1) {
+      return { category: opts.category, query: q, results: [] };
+    }
+
+    const { rows: npcs } = await query<WorldTargetRow>(
+      `SELECT id, kind, label, difficulty, data_stock, money::text, security
+       FROM world_targets
+       WHERE kind = 'npc' AND label ILIKE '%' || $1 || '%'
+       ORDER BY lower(label), id
+       LIMIT $2`,
+      [q, limit],
+    );
+    for (const t of npcs) {
+      const base: HackTarget = {
+        id: t.id,
+        kind: "npc",
+        label: t.label,
+        difficulty: t.difficulty,
+        protected: false,
+        protectionReason: null,
+        hasUsableIntel: usableSubjects.has(`npc:${t.id}`),
+      };
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "npc",
+        targetId: t.id,
+      });
+      base.estimates = estimateForTarget(attacker, "npc", secTarget, {
+        packetsHeld: packetQty.get(`npc:${t.id}`) ?? 0,
+        victimBalance: worldNpcTargetAvailableMoney(t.id, secTarget),
+      });
+      pushIfAllowed(base);
+    }
+
+    const remaining = Math.max(0, limit - results.length);
+    if (remaining > 0) {
+      const { rows: players } = await query<{
+        account_id: string;
+        nick: string;
+        memory_used: number;
+        money: string;
+        created_at: Date;
+        has_server: boolean;
+        security_level: number;
+      }>(
+        `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
+                ps.has_server, ps.security_level
+         FROM userfaces_profiles uf
+         JOIN player_state ps ON ps.account_id = uf.account_id
+         JOIN accounts a ON a.id = uf.account_id
+         WHERE uf.account_id <> $1
+           AND uf.nick_lower LIKE lower($2) || '%'
+         ORDER BY uf.nick_lower
+         LIMIT $3`,
+        [accountId, q, remaining],
+      );
+      for (const p of players) {
+        const shield = isNewbieProtected(p.memory_used, p.created_at, now);
+        const base: HackTarget = {
+          id: p.account_id,
+          kind: "player",
+          label: p.nick,
+          protected: shield.protected,
+          protectionReason: shield.reason,
+          hasUsableIntel: usableSubjects.has(`player:${p.account_id}`),
+        };
+        const secTarget = await resolveTargetSecurity({
+          targetKind: "player",
+          targetId: p.account_id,
+          playerHasServer: p.has_server,
+          playerSecurityLevel: p.security_level,
+        });
+        base.estimates = estimateForTarget(attacker, "player", secTarget, {
+          packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
+          victimBalance: Number(p.money),
+        });
+        pushIfAllowed(base);
+      }
+    }
+  } else if (opts.category === "company") {
+    if (q.length < 1) {
+      return { category: opts.category, query: q, results: [] };
+    }
+
+    const { rows: worldCos } = await query<WorldTargetRow>(
+      `SELECT id, kind, label, difficulty, data_stock, money::text, security
+       FROM world_targets
+       WHERE kind = 'company' AND label ILIKE '%' || $1 || '%'
+       ORDER BY lower(label), id
+       LIMIT $2`,
+      [q, limit],
+    );
+    for (const t of worldCos) {
+      const base: HackTarget = {
+        id: t.id,
+        kind: "company",
+        label: t.label,
+        difficulty: t.difficulty,
+        protected: false,
+        protectionReason: null,
+        hasUsableIntel: usableSubjects.has(`company:${t.id}`),
+      };
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "company",
+        targetId: t.id,
+      });
+      base.estimates = estimateForTarget(attacker, "company", secTarget, {
+        packetsHeld: packetQty.get(`company:${t.id}`) ?? 0,
+        victimBalance: worldCompanyAvailableMoney(secTarget),
+      });
+      pushIfAllowed(base);
+    }
+
+    const remaining = Math.max(0, limit - results.length);
+    if (remaining > 0) {
+      const playerCos = await listPlayerCompanyTargets({
+        excludeOwnerAccountId: accountId,
+        q,
+        limit: remaining,
+      });
+      for (const c of playerCos) {
+        const base: HackTarget = {
+          id: c.id,
+          kind: "company",
+          label: c.label,
+          protected: false,
+          protectionReason: null,
+          hasUsableIntel: usableSubjects.has(`company:${c.id}`),
+        };
+        base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
+          packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
+          victimBalance: c.cash,
+        });
+        pushIfAllowed(base);
+      }
+    }
+  } else {
+    // nation — full list strongest-first; optional soft filter on label
+    const { rows: states } = await query<WorldTargetRow>(
+      `SELECT id, kind, label, difficulty, data_stock, money::text, security
+       FROM world_targets
+       WHERE kind = 'state'
+         AND ($1 = '' OR label ILIKE '%' || $1 || '%')
+       ORDER BY label`,
+      [q],
+    );
+    const scored = states.map((t) => {
+      const nationId = nationIdFromStateTargetId(t.id);
+      const power = nationId
+        ? statePowerFromSeed(nationId)
+        : Math.max(1, Number(t.difficulty) || 1);
+      return { t, power };
+    });
+    scored.sort((a, b) => {
+      if (b.power !== a.power) return b.power - a.power;
+      return a.t.label.localeCompare(b.t.label);
+    });
+    for (const { t, power } of scored) {
+      const base: HackTarget = {
+        id: t.id,
+        kind: "state",
+        label: t.label,
+        difficulty: t.difficulty,
+        power,
+        protected: false,
+        protectionReason: null,
+        hasUsableIntel: usableSubjects.has(`state:${t.id}`),
+      };
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "state",
+        targetId: t.id,
+      });
+      base.estimates = estimateForTarget(attacker, "state", secTarget, {
+        targetId: t.id,
+        packetsHeld: packetQty.get(`state:${t.id}`) ?? 0,
+        victimBalance: Number(t.money),
+      });
+      pushIfAllowed(base);
+    }
+  }
+
+  return { category: opts.category, query: q, results };
+}
+
+export async function assertTargetAttackable(
+  attackerId: string,
+  targetKind: TargetKind,
+  targetId: string,
+): Promise<{
+  label: string;
+  secTarget: number;
+  dataStock: number;
+  money: number;
+  resolvedId: string;
+}> {
+  if (targetKind === "player") {
+    const player = await resolvePlayerTarget(targetId);
+    if (!player) {
+      throw Object.assign(new Error("Player target not found"), {
+        statusCode: 404,
+      });
+    }
+    if (player.accountId === attackerId) {
+      throw Object.assign(new Error("Cannot target yourself"), {
+        statusCode: 400,
+      });
+    }
+    const shield = isNewbieProtected(
+      player.memoryUsed,
+      player.createdAt,
+      new Date(getGlobalClock().nowUtc),
+    );
+    if (shield.protected) {
+      throw Object.assign(
+        new Error(shield.reason ?? "Target is under newbie protection"),
+        { statusCode: 403, code: "NEWBIE_PROTECTED" },
+      );
+    }
+    return {
+      label: player.label,
+      secTarget: player.security,
+      dataStock: Math.max(1, Math.min(10, Math.ceil(player.memoryUsed / 10) || 3)),
+      money: player.money,
+      resolvedId: player.accountId,
+    };
+  }
+
+  if (targetKind === "company") {
+    const world = await resolveWorldTarget(targetId);
+    if (world && world.kind === "company") {
+      const secTarget = await resolveTargetSecurity({
+        targetKind: "company",
+        targetId: world.id,
+      });
+      return {
+        label: world.label,
+        secTarget,
+        dataStock: world.data_stock,
+        money: Number(world.money),
+        resolvedId: world.id,
+      };
+    }
+    const playerCo = await resolvePlayerCompanyTarget(targetId);
+    if (!playerCo) {
+      throw Object.assign(new Error("Target not found"), { statusCode: 404 });
+    }
+    if (playerCo.ownerAccountId === attackerId) {
+      throw Object.assign(new Error("Cannot target your own company"), {
+        statusCode: 400,
+      });
+    }
+    return {
+      label: playerCo.label,
+      secTarget: playerCo.secTarget,
+      dataStock: playerCo.dataStock,
+      money: playerCo.cash,
+      resolvedId: playerCo.id,
+    };
+  }
+
+  const world = await resolveWorldTarget(targetId);
+  if (!world || world.kind !== targetKind) {
+    throw Object.assign(new Error("Target not found"), { statusCode: 404 });
+  }
+  const secTarget = await resolveTargetSecurity({
+    targetKind,
+    targetId: world.id,
+  });
+  return {
+    label: world.label,
+    secTarget,
+    dataStock: world.data_stock,
+    money: Number(world.money),
+    resolvedId: world.id,
+  };
+}
