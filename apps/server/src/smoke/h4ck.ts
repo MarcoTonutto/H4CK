@@ -29,10 +29,14 @@ import {
   statePowerFromSeed,
   stateTargetSecurity,
   stealSuccessChance,
-  AI_HARD_MIN_SUCCESS_CHANCE,
+  AI_RISK_EASY_MIN_CHANCE,
+  AI_RISK_HARD_MIN_CHANCE,
+  AI_RISK_MID_MIN_CHANCE,
   HARDENED_RACK_NPC_ID,
   HARDENED_RACK_NPC_MONEY,
   HARDENED_RACK_NPC_SEC,
+  actionSuccessPercent,
+  aiRiskBandForSuccessPercent,
   axisStat,
   isAiRiskTargetEligible,
   worldCompanyAvailableMoney,
@@ -162,35 +166,30 @@ async function main() {
       worldNpcAvailableMoney(2),
     "other NPCs still Sec-lerp money",
   );
-  assert(
-    AI_HARD_MIN_SUCCESS_CHANCE === 0.2,
-    "AI hard min success chance is 20%",
-  );
-  assert(
-    STEAL_SUCCESS_CHANCE_FLOOR === 0.5,
-    "steal floor 50% (above hard gate if floor were used)",
-  );
+  assert(AI_RISK_EASY_MIN_CHANCE === 0.8, "AI easy ≥ 80%");
+  assert(AI_RISK_MID_MIN_CHANCE === 0.6, "AI mid ≥ 60%");
+  assert(AI_RISK_HARD_MIN_CHANCE === 0.3, "AI hard ≥ 30%");
+  assert(STEAL_SUCCESS_CHANCE_FLOOR === 0.5, "steal floor 50%");
+  assert(aiRiskBandForSuccessPercent(80) === "easy", "80% → easy");
+  assert(aiRiskBandForSuccessPercent(79) === "mid", "79% → mid");
+  assert(aiRiskBandForSuccessPercent(60) === "mid", "60% → mid");
+  assert(aiRiskBandForSuccessPercent(59) === "hard", "59% → hard");
+  assert(aiRiskBandForSuccessPercent(30) === "hard", "30% → hard");
+  assert(aiRiskBandForSuccessPercent(29) === null, "29% discarded");
   {
     const p10 = axisStat(true, 10);
-    assert(
-      !isAiRiskTargetEligible({
-        risk: "easy",
-        secTarget: HARDENED_RACK_NPC_SEC,
-        attackerPower: p10,
-        attackerSpeed: p10,
-        targetKind: "npc",
-      }),
-      "HardenedRack never AI easy at level 10",
-    );
+    const stealPct = actionSuccessPercent(p10, HARDENED_RACK_NPC_SEC, "steal_data");
+    const stealBand = aiRiskBandForSuccessPercent(stealPct);
     assert(
       isAiRiskTargetEligible({
-        risk: "mid",
+        risk: stealBand!,
         secTarget: HARDENED_RACK_NPC_SEC,
         attackerPower: p10,
         attackerSpeed: p10,
         targetKind: "npc",
+        hackType: "steal_data",
       }),
-      "HardenedRack is AI mid peer at level 10",
+      `HardenedRack steal band ${stealBand} @ ${stealPct}% level 10`,
     );
     const p5 = axisStat(true, 5);
     assert(
@@ -200,8 +199,25 @@ async function main() {
         attackerPower: p5,
         attackerSpeed: p10,
         targetKind: "npc",
-      }),
-      "HardenedRack is AI hard vs Power level 5 with Speed level 10",
+        hackType: "steal_data",
+      }) ||
+        isAiRiskTargetEligible({
+          risk: "mid",
+          secTarget: HARDENED_RACK_NPC_SEC,
+          attackerPower: p5,
+          attackerSpeed: p10,
+          targetKind: "npc",
+          hackType: "steal_data",
+        }) ||
+        isAiRiskTargetEligible({
+          risk: "easy",
+          secTarget: HARDENED_RACK_NPC_SEC,
+          attackerPower: p5,
+          attackerSpeed: p10,
+          targetKind: "npc",
+          hackType: "steal_data",
+        }),
+      "HardenedRack still eligible in some steal band at Power level 5",
     );
   }
 

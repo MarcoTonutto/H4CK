@@ -9,7 +9,7 @@ Format: version → date (UTC). Alpha builds are pre-releases.
 
 - **Steal** duration ×**2** (`max(floor, 120×Sec/V×2)`)
 - **Scam v2:** requires ≥1 packet; log take `1% + 24%×ln(n)/ln(1000)` (n=1..1000 → 1%–25%) of available money; consumes packets on success **including nations**; duration **1–5 min**; **removed** floor 500 and softcap 5k (contradicted 25%)
-- **AI Agents** risk pick: easy/mid/hard vs attacker CPU Sec on **npc|company|state** (peer = 0.75–1.25×P; hard excludes steal ≥5 days / chance &lt;20%)
+- **AI Agents** risk pick: easy/mid/hard by manual UI success % on **npc|company|state** (easy ≥80%; mid 60–79%; hard 30–59% + steal &lt;5 days; &lt;30% discarded; steal uses 50% floor)
 - **Nations** daily recharge = **23%** of seated company production (not deducted from companies); watermark-locked midnight tick
 - **NPC people** money floor **1k–100k** (was 10k); companies still **100k–1M**; deterministic Sec lerp, non-depletable
 - **HardenedRack_NPC** (provisional): strongest person NPC — Sec **62** (Firewall axis at server level 10), fixed money **500k** (only person NPC at that balance); migration **024**; sync/scam use id override

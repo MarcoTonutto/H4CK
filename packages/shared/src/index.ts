@@ -741,8 +741,7 @@ export function securityBandForCompany(sec: number): SecurityBandId {
 }
 
 /**
- * @deprecated Prefer {@link isAiRiskTargetEligible} (Sec vs attacker Power).
- * Legacy AI risk → absolute NPC/company band ids (pre peer-relative pick).
+ * @deprecated Legacy AI risk → absolute NPC/company band ids (pre chance-band pick).
  */
 export function securityBandsForAiRisk(
   risk: AiAgentRiskBand,
@@ -753,29 +752,43 @@ export function securityBandsForAiRisk(
 }
 
 /**
- * AI Agents risk targeting (any category: npc / company / state / player).
+ * AI Agents risk targeting by success % (same formula as manual H4CK UI).
  *
- * Player server reference = attacker Power P (`axisStat` / CPU).
+ * Contiguous integer-% bands (Marco overlap 80/81 and 60/61 resolved without holes):
+ * - **easy**: rounded success ≥ **80%** (100%–80%)
+ * - **mid**: **60%** ≤ rounded success &lt; **80%**
+ * - **hard**: **30%** ≤ rounded success &lt; **60%**, and steal duration &lt; {@link AI_HARD_STEAL_MAX_DAYS} days
+ * - below **30%**: discarded
  *
- * - **easy**: Sec ≤ max({@link AI_EASY_SEC_ABS_MAX}=7, floor(P × {@link AI_EASY_SEC_RATIO})).
- *   Early servers stay on soft/easy NPCs; stronger servers widen the easy pool.
- * - **mid (peer)**: Sec ∈ [floor(P × {@link AI_PEER_SEC_RATIO_LO}), ceil(P × {@link AI_PEER_SEC_RATIO_HI})].
- * - **hard**: Sec > peer hi, steal duration (with floors + {@link STEAL_TIME_MULT}) &lt; 5 days,
- *   and raw {@link hackSuccessChance} ≥ {@link AI_HARD_MIN_SUCCESS_CHANCE}
- *   (does **not** apply the steal 50% floor — that floor would make this gate always true).
+ * Chance source matches the action: steal uses {@link stealSuccessChance} (50% floor);
+ * scam/disinfo use {@link hackSuccessChance} (no floor).
  */
+/** @deprecated Sec-vs-Power easy window — replaced by chance bands. */
 export const AI_EASY_SEC_RATIO = 0.5;
+/** @deprecated */
 export const AI_EASY_SEC_ABS_MAX = NPC_SECURITY_BANDS.easy.maxSec;
+/** @deprecated */
 export const AI_PEER_SEC_RATIO_LO = 0.75;
+/** @deprecated */
 export const AI_PEER_SEC_RATIO_HI = 1.25;
-export const AI_HARD_STEAL_MAX_DAYS = 5;
-export const AI_HARD_MIN_SUCCESS_CHANCE = 0.2;
+/** @deprecated Raw 20% hard gate — replaced by {@link AI_RISK_HARD_MIN_CHANCE}. */
+export const AI_HARD_MIN_SUCCESS_CHANCE = 0.3;
 
+export const AI_HARD_STEAL_MAX_DAYS = 5;
+/** Easy band: rounded success percent ≥ this (inclusive). */
+export const AI_RISK_EASY_MIN_CHANCE = 0.8;
+/** Mid band lower bound (inclusive); upper is exclusive {@link AI_RISK_EASY_MIN_CHANCE}. */
+export const AI_RISK_MID_MIN_CHANCE = 0.6;
+/** Hard band lower bound (inclusive); upper is exclusive {@link AI_RISK_MID_MIN_CHANCE}. */
+export const AI_RISK_HARD_MIN_CHANCE = 0.3;
+
+/** @deprecated Prefer chance-band eligibility. */
 export function aiEasySecMax(attackerPower: number): number {
   const p = Math.max(NO_SERVER_AXIS_STAT, attackerPower);
   return Math.max(AI_EASY_SEC_ABS_MAX, Math.floor(p * AI_EASY_SEC_RATIO));
 }
 
+/** @deprecated Prefer chance-band eligibility. */
 export function aiPeerSecRange(attackerPower: number): {
   minSec: number;
   maxSec: number;
@@ -787,28 +800,65 @@ export function aiPeerSecRange(attackerPower: number): {
   };
 }
 
+/**
+ * Manual/UI success chance for an action (no job perk).
+ * Steal includes the 50% floor; scam/disinfo do not.
+ */
+export function actionSuccessChance(
+  power: number,
+  secTarget: number,
+  hackType: HackType,
+): number {
+  if (hackType === "steal_data") {
+    return stealSuccessChance(power, secTarget);
+  }
+  return hackSuccessChance(power, secTarget);
+}
+
+/** Rounded percent 0–100 as shown in the H4CK UI (`Math.round(chance × 100)`). */
+export function actionSuccessPercent(
+  power: number,
+  secTarget: number,
+  hackType: HackType,
+): number {
+  return Math.round(actionSuccessChance(power, secTarget, hackType) * 100);
+}
+
+/**
+ * Map a rounded success percent to an AI risk band, or null if discarded (&lt; 30%).
+ * Boundaries: 80+ → easy; 60–79 → mid; 30–59 → hard.
+ */
+export function aiRiskBandForSuccessPercent(
+  successPercent: number,
+): AiAgentRiskBand | null {
+  const p = Math.max(0, Math.min(100, Math.round(successPercent)));
+  if (p >= AI_RISK_EASY_MIN_CHANCE * 100) return "easy";
+  if (p >= AI_RISK_MID_MIN_CHANCE * 100) return "mid";
+  if (p >= AI_RISK_HARD_MIN_CHANCE * 100) return "hard";
+  return null;
+}
+
 export function isAiRiskTargetEligible(opts: {
   risk: AiAgentRiskBand;
   secTarget: number;
   attackerPower: number;
   attackerSpeed: number;
   targetKind: TargetKind;
+  /** Action whose UI success % drives the band (steal includes 50% floor). */
+  hackType: HackType;
 }): boolean {
   const sec = Math.max(1, Math.floor(opts.secTarget));
-  if (opts.risk === "easy") {
-    return sec <= aiEasySecMax(opts.attackerPower);
-  }
-  if (opts.risk === "mid") {
-    const { minSec, maxSec } = aiPeerSecRange(opts.attackerPower);
-    return sec >= minSec && sec <= maxSec;
-  }
-  const { maxSec } = aiPeerSecRange(opts.attackerPower);
-  if (sec <= maxSec) return false;
-  const floor = hackTimeFloorMinutes(opts.targetKind);
-  const stealMin = stealMinutes(sec, opts.attackerSpeed, floor);
-  if (stealMin >= AI_HARD_STEAL_MAX_DAYS * 24 * 60) return false;
-  if (hackSuccessChance(opts.attackerPower, sec) < AI_HARD_MIN_SUCCESS_CHANCE) {
-    return false;
+  const pct = actionSuccessPercent(
+    opts.attackerPower,
+    sec,
+    opts.hackType,
+  );
+  const band = aiRiskBandForSuccessPercent(pct);
+  if (band !== opts.risk) return false;
+  if (opts.risk === "hard") {
+    const floor = hackTimeFloorMinutes(opts.targetKind);
+    const stealMin = stealMinutes(sec, opts.attackerSpeed, floor);
+    if (stealMin >= AI_HARD_STEAL_MAX_DAYS * 24 * 60) return false;
   }
   return true;
 }

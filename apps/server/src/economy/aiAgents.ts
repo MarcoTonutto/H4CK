@@ -13,11 +13,12 @@ import {
   AI_AGENT_RUN_DAYS_MAX,
   AI_AGENT_RUN_DAYS_MIN,
   AI_AGENTS_PRICE,
+  AI_RISK_EASY_MIN_CHANCE,
+  AI_RISK_HARD_MIN_CHANCE,
+  AI_RISK_MID_MIN_CHANCE,
   aiAgentNextPurchaseCost,
   aiAgentPurchaseCost,
   aiAgentRunCost,
-  aiEasySecMax,
-  aiPeerSecRange,
   axisStat,
   isAiRiskTargetEligible,
   type AiAgentAction,
@@ -705,11 +706,12 @@ export async function stopAiAgent(
 
 /**
  * Pick a world target for steal/scam by risk band across npc|company|state.
- * Uses attacker Power/Speed vs target Sec (see {@link isAiRiskTargetEligible}).
+ * Band = manual UI success % for this action (see {@link isAiRiskTargetEligible}).
  */
 async function pickWorldTarget(
   accountId: string,
   risk: AiAgentRiskBand,
+  hackType: "steal_data" | "scam",
   preferKind?: TargetKind,
 ): Promise<WorldPickRow | null> {
   const combat = await loadAttackerCombatStats(accountId);
@@ -720,22 +722,29 @@ async function pickWorldTarget(
   );
 
   const eligible: WorldPickRow[] = [];
+  const easyFallback: WorldPickRow[] = [];
   for (const row of rows) {
     if (preferKind && row.kind !== preferKind) continue;
     const sec = await resolveTargetSecurity({
       targetKind: row.kind,
       targetId: row.id,
     });
-    if (
-      isAiRiskTargetEligible({
-        risk,
-        secTarget: sec,
-        attackerPower: combat.power,
-        attackerSpeed: combat.speed,
-        targetKind: row.kind,
-      })
-    ) {
+    const base = {
+      risk,
+      secTarget: sec,
+      attackerPower: combat.power,
+      attackerSpeed: combat.speed,
+      targetKind: row.kind,
+      hackType,
+    } as const;
+    if (isAiRiskTargetEligible(base)) {
       eligible.push({ ...row, sec_rating: sec });
+    }
+    if (
+      row.kind === "npc" &&
+      isAiRiskTargetEligible({ ...base, risk: "easy" })
+    ) {
+      easyFallback.push({ ...row, sec_rating: sec });
     }
   }
 
@@ -743,11 +752,9 @@ async function pickWorldTarget(
     return eligible[Math.floor(Math.random() * eligible.length)]!;
   }
 
-  // Fallback: any NPC still in easy range (or any NPC if none).
+  // Fallback: easy-band NPCs for this action, else any NPC.
   const npcs = rows.filter((r) => r.kind === "npc");
-  const easyCap = aiEasySecMax(combat.power);
-  const easyNpcs = npcs.filter((r) => r.sec_rating <= easyCap);
-  const pool = easyNpcs.length > 0 ? easyNpcs : npcs;
+  const pool = easyFallback.length > 0 ? easyFallback : npcs;
   if (pool.length === 0) return null;
   return pool[Math.floor(Math.random() * pool.length)]!;
 }
@@ -879,7 +886,8 @@ export async function dispatchAgentJob(
   }
 
   if (action === "scam") {
-    target = await pickWorldTarget(accountId, risk);
+    // Band uses scam UI success % (no 50% floor).
+    target = await pickWorldTarget(accountId, risk, "scam");
     if (!target) {
       await markAgentIdle(agent.id, "no_targets");
       return null;
@@ -930,12 +938,12 @@ export async function dispatchAgentJob(
     }
   }
 
-  // steal
+  // steal — band uses steal UI success % (includes 50% floor).
   if (mem.full) {
     await markAgentIdle(agent.id, "disk_full");
     return null;
   }
-  target = await pickWorldTarget(accountId, risk);
+  target = await pickWorldTarget(accountId, risk, "steal_data");
   if (!target) {
     await markAgentIdle(agent.id, "no_targets");
     return null;
@@ -1000,25 +1008,27 @@ export async function tickAiAgents(): Promise<{
 export const AI_AGENTS_UNLOCK_PRICE = AI_AGENTS_PRICE;
 
 /**
- * Sec ranges used by the risk picker vs attacker Power P (for smoke/docs).
- * Categories share the same Sec window (npc / company / state).
+ * Success-% windows used by the risk picker (for smoke/docs).
+ * Contiguous integer percent bands; hard also requires steal &lt; 5 days.
  */
-export function riskBandSecRanges(
-  risk: AiAgentRiskBand,
-  attackerPower = 10,
-): {
-  minSec: number;
-  maxSec: number | null;
-  easyMax: number;
-  peer: { minSec: number; maxSec: number };
+export function riskBandChanceRanges(risk: AiAgentRiskBand): {
+  minPercent: number;
+  maxPercent: number;
 } {
-  const easyMax = aiEasySecMax(attackerPower);
-  const peer = aiPeerSecRange(attackerPower);
   if (risk === "easy") {
-    return { minSec: 1, maxSec: easyMax, easyMax, peer };
+    return {
+      minPercent: Math.round(AI_RISK_EASY_MIN_CHANCE * 100),
+      maxPercent: 100,
+    };
   }
   if (risk === "mid") {
-    return { minSec: peer.minSec, maxSec: peer.maxSec, easyMax, peer };
+    return {
+      minPercent: Math.round(AI_RISK_MID_MIN_CHANCE * 100),
+      maxPercent: Math.round(AI_RISK_EASY_MIN_CHANCE * 100) - 1,
+    };
   }
-  return { minSec: peer.maxSec + 1, maxSec: null, easyMax, peer };
+  return {
+    minPercent: Math.round(AI_RISK_HARD_MIN_CHANCE * 100),
+    maxPercent: Math.round(AI_RISK_MID_MIN_CHANCE * 100) - 1,
+  };
 }
