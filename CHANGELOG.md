@@ -11,6 +11,8 @@ Format: version → date (UTC). Alpha builds are pre-releases.
 - **Scam v2:** requires ≥1 packet; log take `1% + 24%×ln(n)/ln(1000)` (n=1..1000 → 1%–25%) of available money; consumes packets on success **including nations**; duration **1–5 min**; **removed** floor 500 and softcap 5k (contradicted 25%)
 - **AI Agents** risk pick: easy/mid/hard vs attacker CPU Sec on **npc|company|state** (peer = 0.75–1.25×P; hard excludes steal ≥5 days / chance &lt;5%)
 - **Nations** daily recharge = **23%** of seated company production (not deducted from companies); watermark-locked midnight tick
+- **NPC people** money floor **1k–100k** (was 10k); companies still **100k–1M**; mid/hard jackpot ~**18%** ×**3..10** (hash id)
+- **AI Agents** pricing: 1st **free**, then **100k×10^(n−2)**; **no** roster max of 10 (overflow soft-cap ~slot 12); run still **1k**/day; **no** yield decay
 
 ## [0.1.0-alpha.1] — 2026-12-04
 

@@ -1,12 +1,13 @@
 /**
- * Local smoke for AI Agents: unlock, buy curve, prepaid run, parallel job slot.
+ * Local smoke for AI Agents: unlock, free 1st + ×10 ladder, prepaid run, parallel job.
  */
 import "dotenv/config";
 import {
   AI_AGENT_HEAT_SCALE,
-  AI_AGENTS_MAX,
+  AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
   AI_AGENTS_PRICE,
   BIG_BLACK_MARKET_PRICE,
+  aiAgentNextPurchaseCost,
   aiAgentPurchaseCost,
   aiAgentRunCost,
 } from "@h4ck/shared";
@@ -58,12 +59,29 @@ async function makeAccount(tag: string): Promise<string> {
 async function main() {
   assert(AI_AGENTS_PRICE === 15_000, "AI Agents unlock 15k");
   assert(BIG_BLACK_MARKET_PRICE === 100_000, "BigBlackMarket unlock 100k");
-  assert(aiAgentPurchaseCost(1) === 1_000, "1st agent 1k");
-  assert(aiAgentPurchaseCost(2) === 5_000, "2nd agent 5k");
-  assert(aiAgentPurchaseCost(3) === 25_000, "3rd agent 25k");
-  // Formula 1k×5^(n-1)
-  assert(aiAgentPurchaseCost(5) === 625_000, "5th agent 625k");
-  assert(aiAgentPurchaseCost(10) === 1_953_125_000, "10th agent 1.953125B");
+  assert(aiAgentPurchaseCost(1) === 0, "1st agent free");
+  assert(aiAgentPurchaseCost(2) === 100_000, "2nd agent 100k");
+  assert(aiAgentPurchaseCost(3) === 1_000_000, "3rd agent 1M");
+  assert(aiAgentPurchaseCost(4) === 10_000_000, "4th agent 10M");
+  assert(aiAgentPurchaseCost(5) === 100_000_000, "5th agent 100M");
+  assert(
+    aiAgentPurchaseCost(AI_AGENT_PURCHASE_COST_SAFE_MAX_N) ===
+      100_000 * 10 ** (AI_AGENT_PURCHASE_COST_SAFE_MAX_N - 2),
+    "safe-max slot cost",
+  );
+  let overflowed = false;
+  try {
+    aiAgentPurchaseCost(AI_AGENT_PURCHASE_COST_SAFE_MAX_N + 1);
+  } catch {
+    overflowed = true;
+  }
+  assert(overflowed, "slot past safe max throws");
+  assert(aiAgentNextPurchaseCost(0) === 0, "next from 0 = free");
+  assert(aiAgentNextPurchaseCost(1) === 100_000, "next from 1 = 100k");
+  assert(
+    aiAgentNextPurchaseCost(AI_AGENT_PURCHASE_COST_SAFE_MAX_N) === null,
+    "next past safe max = null",
+  );
   assert(aiAgentRunCost(1) === 1_000, "run day1 = 1k");
   assert(aiAgentRunCost(30) === 30_000, "run day30 = 30k");
   assert(AI_AGENT_HEAT_SCALE === 1, "agent heat same as manual");
@@ -80,23 +98,27 @@ async function main() {
   let status = await getAiAgentsStatus(accountId);
   assert(status.installed === true, "installed");
   assert(status.ownedCount === 0, "no agents yet");
-  assert(status.nextAgentCost === 1_000, "next cost 1k");
+  assert(status.nextAgentCost === 0, "next cost free");
+  assert(status.maxAgents === null, "no hard roster cap");
   assert(
     !("yieldDecay" in status.constants),
     "yield decay removed — every agent full steal qty",
   );
-  assert(status.constants.costRadix === 5, "cost radix 5");
+  assert(status.constants.costRadix === 10, "cost radix 10");
   assert(status.constants.runCostDay1 === 1_000, "API runCostDay1 1k");
+  assert(status.constants.purchaseCosts[0] === 0, "preview slot1 free");
+  assert(status.constants.purchaseCosts[1] === 100_000, "preview slot2 100k");
 
-  await fund(accountId, 50_000);
+  // First agent free (no funds needed beyond unlock)
+  await fund(accountId, 0);
   const bought = await buyAiAgent(accountId);
-  assert(bought.paid === 1_000, `buy paid ${bought.paid}`);
+  assert(bought.paid === 0, `buy paid ${bought.paid}`);
   assert(bought.agent.slotIndex === 1, "slot 1");
   assert(bought.agent.status === "idle", "idle after buy");
 
   status = await getAiAgentsStatus(accountId);
   assert(status.ownedCount === 1, "owned 1");
-  assert(status.nextAgentCost === 5_000, "next 5k");
+  assert(status.nextAgentCost === 100_000, "next 100k");
 
   // Manual hack + agent hack in parallel
   await fund(accountId, 100_000);
@@ -182,24 +204,23 @@ async function main() {
     "history persists after stop",
   );
 
-  // Cap check: buy up to max (sum of 10 slots = 2.441406B)
-  await fund(accountId, 3_000_000_000);
-  for (let i = 2; i <= AI_AGENTS_MAX; i += 1) {
+  // Buy agents 2..5 (100k, 1M, 10M, 100M) — no hard cap at 10
+  await fund(accountId, 200_000_000);
+  for (let i = 2; i <= 5; i += 1) {
     const b = await buyAiAgent(accountId);
     assert(b.agent.slotIndex === i, `slot ${i}`);
     assert(b.paid === aiAgentPurchaseCost(i), `cost slot ${i}`);
   }
   status = await getAiAgentsStatus(accountId);
-  assert(status.ownedCount === AI_AGENTS_MAX, "full roster");
-  assert(status.nextAgentCost === null, "no next cost");
+  assert(status.ownedCount === 5, "owned 5");
+  assert(status.nextAgentCost === 1_000_000_000, "next 1B (6th)");
+  assert(status.maxAgents === null, "still no hard cap after 5");
 
-  let capped = false;
-  try {
-    await buyAiAgent(accountId);
-  } catch {
-    capped = true;
-  }
-  assert(capped, "11th buy rejected");
+  // 6th still allowed (no AGENT_CAP)
+  await fund(accountId, 1_000_000_000);
+  const sixth = await buyAiAgent(accountId);
+  assert(sixth.agent.slotIndex === 6, "slot 6 ok");
+  assert(sixth.paid === 1_000_000_000, "6th = 1B");
 
   // Scam-without-data path: activate scam → steal same risk target, then scam
   const scamAgent = status.agents[1]!;
@@ -237,6 +258,8 @@ async function main() {
         bbm: BIG_BLACK_MARKET_PRICE,
         heatScale: AI_AGENT_HEAT_SCALE,
         owned: status.ownedCount,
+        firstFree: true,
+        costRadix: 10,
       },
       null,
       2,

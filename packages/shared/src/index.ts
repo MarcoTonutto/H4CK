@@ -176,12 +176,19 @@ export const GLOBALNEWS23_PRICE = 1_000;
  */
 export const ENTREPENIOUR_PRICE = 2_000_000;
 
-/** Max owned AI agents per account */
-export const AI_AGENTS_MAX = 10;
-/** Cost of the 1st agent; nth costs base × radix^(n-1) → 1k, 5k, 25k, … */
-export const AI_AGENT_BASE_COST = 1_000;
-/** Purchase cost growth radix (1k × 5^(n−1)) */
-export const AI_AGENT_COST_RADIX = 5;
+/**
+ * No hard roster cap. Purchase cost for slot n≥2 is 100k×10^(n−2);
+ * beyond this n the cost exceeds Number.MAX_SAFE_INTEGER so buy is refused.
+ * n=12 → 100k×10^10 = 1e15 (safe); n=13 → 1e16 (unsafe).
+ */
+export const AI_AGENT_PURCHASE_COST_SAFE_MAX_N = 12;
+/**
+ * Cost of the 2nd agent. 1st is free with app unlock; n≥2 → base × radix^(n−2)
+ * → 100k, 1M, 10M, 100M, …
+ */
+export const AI_AGENT_BASE_COST = 100_000;
+/** Purchase cost growth radix for n≥2 (100k × 10^(n−2)) */
+export const AI_AGENT_COST_RADIX = 10;
 /** Prepaid run duration bounds (game/UTC days) */
 export const AI_AGENT_RUN_DAYS_MIN = 1;
 export const AI_AGENT_RUN_DAYS_MAX = 30;
@@ -219,13 +226,30 @@ export interface AiAgentHistoryEntry {
   outcome: string | null;
 }
 
-/** Cost of the nth owned agent (1-indexed). */
+/**
+ * Cost of the nth owned agent (1-indexed).
+ * Slot 1 = 0 (included with AI Agents unlock). Slot n≥2 = 100k × 10^(n−2).
+ * Throws when n &lt; 1 or when cost would exceed Number.MAX_SAFE_INTEGER.
+ */
 export function aiAgentPurchaseCost(nth: number): number {
   const n = Math.floor(nth);
-  if (n < 1 || n > AI_AGENTS_MAX) {
-    throw new Error(`Agent slot must be 1..${AI_AGENTS_MAX}`);
+  if (n < 1) {
+    throw new Error("Agent slot must be ≥ 1");
   }
-  return Math.floor(AI_AGENT_BASE_COST * AI_AGENT_COST_RADIX ** (n - 1));
+  if (n === 1) return 0;
+  if (n > AI_AGENT_PURCHASE_COST_SAFE_MAX_N) {
+    throw new Error(
+      `Agent slot ${n} cost exceeds safe integer (max slot ${AI_AGENT_PURCHASE_COST_SAFE_MAX_N})`,
+    );
+  }
+  return Math.floor(AI_AGENT_BASE_COST * AI_AGENT_COST_RADIX ** (n - 2));
+}
+
+/** Next buy price, or null when the next slot would overflow safe integer. */
+export function aiAgentNextPurchaseCost(ownedCount: number): number | null {
+  const next = Math.floor(ownedCount) + 1;
+  if (next < 1 || next > AI_AGENT_PURCHASE_COST_SAFE_MAX_N) return null;
+  return aiAgentPurchaseCost(next);
 }
 
 /**
@@ -616,9 +640,9 @@ export const COMPANY_SECURITY_BANDS: Record<
 /**
  * Deterministic available money for seeded world NPCs / NPC companies.
  * Linear in Sec between population min/max (seed pyramid extremes).
- * Scam reads this (or synced `world_targets.money`); balances never drop on scam.
+ * Scam reads base (+ optional jackpot); balances never drop on scam.
  */
-export const NPC_AVAILABLE_MONEY_MIN = 10_000;
+export const NPC_AVAILABLE_MONEY_MIN = 1_000;
 export const NPC_AVAILABLE_MONEY_MAX = 100_000;
 /** Sec at money floor (soft band min / parking-meter seed). */
 export const NPC_MONEY_SEC_MIN = NPC_SECURITY_BANDS.soft.minSec;
@@ -631,6 +655,15 @@ export const COMPANY_AVAILABLE_MONEY_MAX = 1_000_000;
 export const COMPANY_MONEY_SEC_MIN = COMPANY_SECURITY_BANDS.soft.minSec;
 /** Sec at company money ceiling (elite seed Aetherion = 320). */
 export const COMPANY_MONEY_SEC_MAX = 320;
+
+/**
+ * Mid/hard (and elite) seed targets: ~18% chance of a rich pocket.
+ * Multiplier ×3..×10, deterministic per target id (not per call).
+ * Easy risk / soft+easy Sec bands stay on the Sec base curve.
+ */
+export const WORLD_TARGET_JACKPOT_CHANCE = 0.18;
+export const WORLD_TARGET_JACKPOT_MULT_MIN = 3;
+export const WORLD_TARGET_JACKPOT_MULT_MAX = 10;
 
 function lerpIntClamped(
   sec: number,
@@ -645,7 +678,55 @@ function lerpIntClamped(
   return Math.round(moneyMin + t * (moneyMax - moneyMin));
 }
 
-/** Available money for a person NPC from absolute Sec (monotonic). */
+/** FNV-1a 32-bit — stable across Node/browsers for jackpot rolls. */
+export function hashStringFnv1a(input: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Deterministic jackpot multiplier for a seed target id.
+ * Returns 1 on a miss; otherwise an integer in [MULT_MIN, MULT_MAX].
+ */
+export function worldTargetJackpotMultiplier(targetId: string): number {
+  const h = hashStringFnv1a(`jackpot:${targetId}`);
+  const roll = (h % 10_000) / 10_000;
+  if (roll >= WORLD_TARGET_JACKPOT_CHANCE) return 1;
+  const span =
+    WORLD_TARGET_JACKPOT_MULT_MAX - WORLD_TARGET_JACKPOT_MULT_MIN + 1;
+  const tier = hashStringFnv1a(`jackpot-mult:${targetId}`) % span;
+  return WORLD_TARGET_JACKPOT_MULT_MIN + tier;
+}
+
+function securityBandAllowsJackpot(band: SecurityBandId): boolean {
+  return band === "mid" || band === "hard" || band === "elite";
+}
+
+/**
+ * Whether jackpot variance applies for this scam/estimate.
+ * - AI risk **easy** → never (stays on base).
+ * - AI risk **mid|hard** → yes (any Sec in that risk pool).
+ * - Manual / no risk → yes only for mid/hard/elite Sec bands.
+ */
+export function worldTargetJackpotEligible(opts: {
+  kind: "npc" | "company";
+  secRating: number;
+  riskBand?: AiAgentRiskBand | null;
+}): boolean {
+  if (opts.riskBand === "easy") return false;
+  if (opts.riskBand === "mid" || opts.riskBand === "hard") return true;
+  const band =
+    opts.kind === "npc"
+      ? securityBandForNpc(opts.secRating)
+      : securityBandForCompany(opts.secRating);
+  return securityBandAllowsJackpot(band);
+}
+
+/** Base Sec lerp for a person NPC (no jackpot). Used by daily sync. */
 export function worldNpcAvailableMoney(secRating: number): number {
   return lerpIntClamped(
     secRating,
@@ -656,7 +737,7 @@ export function worldNpcAvailableMoney(secRating: number): number {
   );
 }
 
-/** Available money for a seeded NPC company from Sec = 100+prod. */
+/** Base Sec lerp for a seeded NPC company (no jackpot). Used by daily sync. */
 export function worldCompanyAvailableMoney(secRating: number): number {
   return lerpIntClamped(
     secRating,
@@ -665,6 +746,33 @@ export function worldCompanyAvailableMoney(secRating: number): number {
     COMPANY_AVAILABLE_MONEY_MIN,
     COMPANY_AVAILABLE_MONEY_MAX,
   );
+}
+
+/**
+ * Scam / estimate balance for a seeded NPC or company.
+ * Base from Sec + optional deterministic jackpot (see jackpot constants).
+ */
+export function worldSeedTargetScamBalance(opts: {
+  kind: "npc" | "company";
+  secRating: number;
+  targetId: string;
+  riskBand?: AiAgentRiskBand | null;
+}): number {
+  const base =
+    opts.kind === "npc"
+      ? worldNpcAvailableMoney(opts.secRating)
+      : worldCompanyAvailableMoney(opts.secRating);
+  if (
+    !worldTargetJackpotEligible({
+      kind: opts.kind,
+      secRating: opts.secRating,
+      riskBand: opts.riskBand,
+    })
+  ) {
+    return base;
+  }
+  const mult = worldTargetJackpotMultiplier(opts.targetId);
+  return Math.round(base * mult);
 }
 
 export function securityBandForNpc(sec: number): SecurityBandId {
@@ -1391,17 +1499,23 @@ export interface AiAgentsStatusResponse {
   memory: MemoryStatus;
   agents: AiAgentView[];
   ownedCount: number;
-  maxAgents: number;
-  /** Cost to buy the next agent; null when at cap */
+  /**
+   * Soft numeric ceiling for purchase cost safety (no gameplay roster cap).
+   * null = treat as unlimited in UI.
+   */
+  maxAgents: number | null;
+  /** Cost to buy the next agent; null when next slot overflows safe int */
   nextAgentCost: number | null;
   constants: {
-    maxAgents: number;
+    /** Same as maxAgents — overflow soft cap, not a gameplay max of 10 */
+    maxAgents: number | null;
     heatScale: number;
     runDaysMin: number;
     runDaysMax: number;
     runCostDay1: number;
     runCostDay30: number;
     costRadix: number;
+    /** Preview costs for slots 1..safeMax (slot 1 = 0) */
     purchaseCosts: number[];
   };
   gameDayUtc: string;

@@ -1317,13 +1317,14 @@ export function AiAgentsApp({ onClose }: Props) {
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Roster</h2>
               <p className={styles.panelCopy}>
-                Own up to {data.maxAgents} agents. Idle is free. Activate a run
-                (1–30 days). One job per active agent, plus your manual H4CK
-                job. Working lane density rises on loot.
+                No agent cap. First bot is free with the app; next costs climb
+                ×10 from 100 000. Idle is free. Activate a run (1–30 days). One
+                job per active agent, plus your manual H4CK job. Working lane
+                density rises on loot.
               </p>
               <div className={styles.row}>
                 <span className={styles.meta}>
-                  {data.ownedCount}/{data.maxAgents} owned
+                  {data.ownedCount} owned
                 </span>
               </div>
               {data.memory.full ? (
@@ -1396,12 +1397,18 @@ export function AiAgentsApp({ onClose }: Props) {
                   >
                     <BusyLabel
                       busy={busy === "buy"}
-                      idle={`Buy agent · ${formatMoney(data.nextAgentCost)}`}
+                      idle={
+                        data.nextAgentCost === 0
+                          ? "Claim first agent · Free"
+                          : `Buy agent · ${formatMoney(data.nextAgentCost)}`
+                      }
                       pending="Buying…"
                     />
                   </button>
                 ) : (
-                  <span className={styles.meta}>Roster full · {data.maxAgents}/{data.maxAgents}</span>
+                  <span className={styles.meta}>
+                    Next agent cost exceeds safe numeric range
+                  </span>
                 )}
               </div>
             </section>

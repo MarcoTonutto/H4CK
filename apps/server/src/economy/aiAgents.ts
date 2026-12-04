@@ -1,17 +1,19 @@
 /**
- * AI Agents — paid Store app; buy up to 10 bots; prepaid parallel steal/scam runs.
+ * AI Agents — paid Store app; unlimited bots (soft cap on purchase overflow);
+ * prepaid parallel steal/scam runs. 1st agent free; n≥2 = 100k×10^(n−2).
  * Server-authoritative: 1 manual hack + 1 job per active agent.
  */
 import {
   AI_AGENT_COST_RADIX,
   AI_AGENT_HEAT_SCALE,
   AI_AGENT_HISTORY_CAP,
+  AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
   AI_AGENT_RUN_COST_DAY1,
   AI_AGENT_RUN_COST_DAY30,
   AI_AGENT_RUN_DAYS_MAX,
   AI_AGENT_RUN_DAYS_MIN,
-  AI_AGENTS_MAX,
   AI_AGENTS_PRICE,
+  aiAgentNextPurchaseCost,
   aiAgentPurchaseCost,
   aiAgentRunCost,
   aiEasySecMax,
@@ -344,8 +346,9 @@ export async function getAiAgentsStatus(
   const lockUntil = moneyRows[0]?.police_lock_until ?? null;
   const policeLocked = Boolean(lockUntil && lockUntil.getTime() > Date.now());
 
-  const purchaseCosts = Array.from({ length: AI_AGENTS_MAX }, (_, i) =>
-    aiAgentPurchaseCost(i + 1),
+  const purchaseCosts = Array.from(
+    { length: AI_AGENT_PURCHASE_COST_SAFE_MAX_N },
+    (_, i) => aiAgentPurchaseCost(i + 1),
   );
 
   if (!installed) {
@@ -355,10 +358,10 @@ export async function getAiAgentsStatus(
       memory,
       agents: [],
       ownedCount: 0,
-      maxAgents: AI_AGENTS_MAX,
+      maxAgents: null,
       nextAgentCost: null,
       constants: {
-        maxAgents: AI_AGENTS_MAX,
+        maxAgents: null,
         heatScale: AI_AGENT_HEAT_SCALE,
         runDaysMin: AI_AGENT_RUN_DAYS_MIN,
         runDaysMax: AI_AGENT_RUN_DAYS_MAX,
@@ -383,10 +386,7 @@ export async function getAiAgentsStatus(
     rows.map((r) => r.id),
   );
   const ownedCount = rows.length;
-  const nextAgentCost =
-    ownedCount >= AI_AGENTS_MAX
-      ? null
-      : aiAgentPurchaseCost(ownedCount + 1);
+  const nextAgentCost = aiAgentNextPurchaseCost(ownedCount);
 
   return {
     installed: true,
@@ -401,10 +401,10 @@ export async function getAiAgentsStatus(
       ),
     ),
     ownedCount,
-    maxAgents: AI_AGENTS_MAX,
+    maxAgents: null,
     nextAgentCost,
     constants: {
-      maxAgents: AI_AGENTS_MAX,
+      maxAgents: null,
       heatScale: AI_AGENT_HEAT_SCALE,
       runDaysMin: AI_AGENT_RUN_DAYS_MIN,
       runDaysMax: AI_AGENT_RUN_DAYS_MAX,
@@ -435,21 +435,33 @@ export async function buyAiAgent(accountId: string): Promise<{
       [accountId],
     );
     const owned = ownedRows.length;
-    if (owned >= AI_AGENTS_MAX) {
-      throw Object.assign(new Error("Agent roster is full (10 max)"), {
-        statusCode: 400,
-        code: "AGENT_CAP",
-      });
-    }
     const slotIndex = owned + 1;
+    if (slotIndex > AI_AGENT_PURCHASE_COST_SAFE_MAX_N) {
+      throw Object.assign(
+        new Error(
+          `Agent #${slotIndex} purchase cost exceeds safe numeric range`,
+        ),
+        { statusCode: 400, code: "AGENT_COST_OVERFLOW" },
+      );
+    }
     const cost = aiAgentPurchaseCost(slotIndex);
-    const { balanceAfter } = await applyMoneyDelta(
-      client,
-      accountId,
-      -cost,
-      "ai_agent_buy",
-      `Buy AI agent #${slotIndex}`,
-    );
+    let balanceAfter: number;
+    if (cost === 0) {
+      // First agent is free with app unlock — no ledger debit (delta must be ≠0).
+      const { rows: bal } = await client.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
+        [accountId],
+      );
+      balanceAfter = Number(bal[0]?.money ?? 0);
+    } else {
+      ({ balanceAfter } = await applyMoneyDelta(
+        client,
+        accountId,
+        -cost,
+        "ai_agent_buy",
+        `Buy AI agent #${slotIndex}`,
+      ));
+    }
     const { rows } = await client.query<AiAgentRow>(
       `INSERT INTO ai_agents (account_id, slot_index, status)
        VALUES ($1, $2, 'idle')
