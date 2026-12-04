@@ -1,0 +1,156 @@
+/**
+ * Gambero onboarding steps, daily job templates, and related API types.
+ */
+
+/** Gambero system NPC (UserFaces nick — same EN/IT) */
+export const GAMBERO_NICK = "Gambero";
+/** Stable system account id for Gambero (seeded by migration 007) */
+export const GAMBERO_ACCOUNT_ID = "a0000000-0000-4000-8000-000000000001";
+
+/** Early onboarding Steal/Scam target — soft NPC (Sec 2, ~4 h Steal without server) */
+export const GAMBERO_STEAL_TARGET_ID = "npc-cafe-wifi";
+export const GAMBERO_STEAL_TARGET_LABEL = "CafeWiFi_NPC";
+export const GAMBERO_STEAL_TARGET_KIND = "npc" as const;
+
+/**
+ * Onboarding mission after first server — ambitious company.
+ * CivicNet Domo (Sec 100) is intentionally hard without upgrades; not a "soft" bite.
+ */
+export const GAMBERO_MISSION_TARGET_ID = "company-civicnet-domo";
+export const GAMBERO_MISSION_TARGET_LABEL = "CivicNet Domo";
+export const GAMBERO_MISSION_TARGET_KIND = "company" as const;
+
+export const GAMBERO_ONBOARDING_STEPS = [
+  "work",
+  "hack_app",
+  "steal",
+  "scam",
+  "server",
+  "mission",
+  "backup",
+  "police",
+  "done",
+] as const;
+
+export type GamberoOnboardingStep = (typeof GAMBERO_ONBOARDING_STEPS)[number];
+
+/** Message keys from docs/gambero-copy.md (EN day-1) */
+export const GAMBERO_MESSAGE_KEYS = [
+  "onb.work.01",
+  "onb.work.02",
+  "onb.hack_app.01",
+  "onb.hack_app.02",
+  "onb.steal.01",
+  "onb.steal.02",
+  "onb.scam.01",
+  "onb.scam.02",
+  "onb.mission.01",
+  "onb.mission.02",
+  "onb.server.01",
+  "onb.server.02",
+  "onb.backup.01",
+  "onb.backup.02",
+  "onb.police.01",
+  "onb.police.02",
+] as const;
+
+export type GamberoMessageKey = (typeof GAMBERO_MESSAGE_KEYS)[number];
+
+export interface GamberoOnboardingStatus {
+  step: GamberoOnboardingStep;
+  messagesSent: GamberoMessageKey[];
+  missionTargetId: string | null;
+  startedAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+/** Post-onboarding daily job objectives (NPC-only; no peer matching). */
+export const GAMBERO_DAILY_OBJECTIVES = ["steal", "steal_then_scam"] as const;
+export type GamberoDailyObjective = (typeof GAMBERO_DAILY_OBJECTIVES)[number];
+
+export interface GamberoDailyTemplate {
+  id: string;
+  targetId: string;
+  targetLabel: string;
+  objective: GamberoDailyObjective;
+  rewardMoney: number;
+  /** Short EN brief (chat flavor; envelope uses objective + target) */
+  brief: string;
+}
+
+/**
+ * Rotating NPC daily jobs from docs/gambero-copy.md.
+ * Fame rewards intentionally omitted (fame on hold).
+ * daily.04 uses the Hillcroft NPC fallback — no peer 80–120% matching.
+ */
+export const GAMBERO_DAILY_TEMPLATES: readonly GamberoDailyTemplate[] = [
+  {
+    id: "daily.01",
+    targetId: "company-civicnet-domo",
+    targetLabel: "CivicNet Domo",
+    objective: "steal",
+    rewardMoney: 400,
+    brief:
+      "Domo's civic portals leave the cookies on the counter. Nibble the packets before lunch.",
+  },
+  {
+    id: "daily.02",
+    targetId: "company-heliora-ethica",
+    targetLabel: "Heliora Ethica Labs",
+    objective: "steal_then_scam",
+    rewardMoney: 600,
+    brief:
+      "Amaran's polite labs keep polite books. Be impolite. Steal, then Scam the same desk.",
+  },
+  {
+    id: "daily.03",
+    targetId: "company-coralreach",
+    targetLabel: "Coralreach Fisheries",
+    objective: "steal",
+    rewardMoney: 350,
+    brief:
+      "Island fisheries, walls made of hope and wet rope. Scoop the data; don't drown in heat.",
+  },
+  {
+    id: "daily.04",
+    targetId: "company-hillcroft-foods",
+    targetLabel: "Hillcroft Niche Foods",
+    objective: "steal",
+    rewardMoney: 500,
+    brief:
+      "A soft desk roughly your height in the data pool. Borrow their packets. They won't like you. I might.",
+  },
+  {
+    id: "daily.05",
+    targetId: "company-frontier-korr",
+    targetLabel: "Frontier Korr Security",
+    objective: "steal",
+    rewardMoney: 550,
+    brief:
+      "Border contractor, loud boots, soft firewall. Steal first. Scam if their wallet looks lonely.",
+  },
+] as const;
+
+export function gamberoDailyObjectiveLabel(
+  objective: GamberoDailyObjective,
+): string {
+  if (objective === "steal_then_scam") return "Steal data, then Scam";
+  return "Steal data";
+}
+
+export interface GamberoDailyJobView {
+  id: string;
+  gameDay: string;
+  templateId: string;
+  targetId: string;
+  targetLabel: string;
+  objective: GamberoDailyObjective;
+  objectiveLabel: string;
+  rewardMoney: number;
+  status: "offered" | "completed";
+  stealDone: boolean;
+  scamDone: boolean;
+  offeredAt: string;
+  completedAt: string | null;
+}
