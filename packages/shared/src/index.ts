@@ -380,12 +380,27 @@ export const NO_SERVER_AXIS_STAT = 1;
 export const SERVER_UPKEEP_BASE = 45;
 export const SERVER_UPKEEP_GROWTH = 1.2;
 
-/** Steal duration: minutes = max(floor, 120 × Sec / V) */
+/** Base steal raw: minutes = 120 × Sec / V (before STEAL_TIME_MULT) */
 export const HACK_TIME_SEC_PER_SPEED = 120;
+/** Steal duration multiplier on raw minutes (design: ×2 vs original curve) */
+export const STEAL_TIME_MULT = 2;
 export const HACK_TIME_FLOOR_PLAYER_MIN = 15;
 export const HACK_TIME_FLOOR_HARD_MIN = 120;
-/** Scam/disinfo duration multiplier on raw steal minutes (before floor) */
+/**
+ * @deprecated Scam no longer uses this; kept for disinfo / legacy docs.
+ * Disinfo duration multiplier on base steal_raw (before floor).
+ */
 export const SCAM_TIME_MULT = 2.5;
+/** Alias: disinfo still uses steal_raw × 2.5 with hard floors */
+export const DISINFO_TIME_MULT = SCAM_TIME_MULT;
+/** Scam duration window (minutes), independent of steal floors */
+export const SCAM_DURATION_MIN_MINUTES = 1;
+export const SCAM_DURATION_MAX_MINUTES = 5;
+/**
+ * Map base steal_raw → short scam minutes before clamp:
+ * `clamp(ceil(steal_raw / SCAM_RAW_TO_MINUTES_DIVISOR), 1, 5)`.
+ */
+export const SCAM_RAW_TO_MINUTES_DIVISOR = 48;
 
 /** Success: p = 1 / (1 + (Sec / (k × P))^exp) */
 export const HACK_SUCCESS_SEC_DIVISOR = 2.3;
@@ -632,8 +647,8 @@ export function securityBandForCompany(sec: number): SecurityBandId {
 }
 
 /**
- * AI Agents risk → Sec band buckets (world_targets).
- * easy = soft+easy, mid = mid, hard = hard+elite.
+ * @deprecated Prefer {@link isAiRiskTargetEligible} (Sec vs attacker Power).
+ * Legacy AI risk → absolute NPC/company band ids (pre peer-relative pick).
  */
 export function securityBandsForAiRisk(
   risk: AiAgentRiskBand,
@@ -641,6 +656,66 @@ export function securityBandsForAiRisk(
   if (risk === "easy") return ["soft", "easy"];
   if (risk === "mid") return ["mid"];
   return ["hard", "elite"];
+}
+
+/**
+ * AI Agents risk targeting (any category: npc / company / state / player).
+ *
+ * Player server reference = attacker Power P (`axisStat` / CPU).
+ *
+ * - **easy**: Sec ≤ max({@link AI_EASY_SEC_ABS_MAX}=7, floor(P × {@link AI_EASY_SEC_RATIO})).
+ *   Early servers stay on soft/easy NPCs; stronger servers widen the easy pool.
+ * - **mid (peer)**: Sec ∈ [floor(P × {@link AI_PEER_SEC_RATIO_LO}), ceil(P × {@link AI_PEER_SEC_RATIO_HI})].
+ * - **hard**: Sec > peer hi, steal duration (with floors + {@link STEAL_TIME_MULT}) &lt; 5 days,
+ *   and success chance ≥ {@link AI_HARD_MIN_SUCCESS_CHANCE} (not impossible).
+ */
+export const AI_EASY_SEC_RATIO = 0.5;
+export const AI_EASY_SEC_ABS_MAX = NPC_SECURITY_BANDS.easy.maxSec;
+export const AI_PEER_SEC_RATIO_LO = 0.75;
+export const AI_PEER_SEC_RATIO_HI = 1.25;
+export const AI_HARD_STEAL_MAX_DAYS = 5;
+export const AI_HARD_MIN_SUCCESS_CHANCE = 0.05;
+
+export function aiEasySecMax(attackerPower: number): number {
+  const p = Math.max(NO_SERVER_AXIS_STAT, attackerPower);
+  return Math.max(AI_EASY_SEC_ABS_MAX, Math.floor(p * AI_EASY_SEC_RATIO));
+}
+
+export function aiPeerSecRange(attackerPower: number): {
+  minSec: number;
+  maxSec: number;
+} {
+  const p = Math.max(NO_SERVER_AXIS_STAT, attackerPower);
+  return {
+    minSec: Math.max(1, Math.floor(p * AI_PEER_SEC_RATIO_LO)),
+    maxSec: Math.max(1, Math.ceil(p * AI_PEER_SEC_RATIO_HI)),
+  };
+}
+
+export function isAiRiskTargetEligible(opts: {
+  risk: AiAgentRiskBand;
+  secTarget: number;
+  attackerPower: number;
+  attackerSpeed: number;
+  targetKind: TargetKind;
+}): boolean {
+  const sec = Math.max(1, Math.floor(opts.secTarget));
+  if (opts.risk === "easy") {
+    return sec <= aiEasySecMax(opts.attackerPower);
+  }
+  if (opts.risk === "mid") {
+    const { minSec, maxSec } = aiPeerSecRange(opts.attackerPower);
+    return sec >= minSec && sec <= maxSec;
+  }
+  const { maxSec } = aiPeerSecRange(opts.attackerPower);
+  if (sec <= maxSec) return false;
+  const floor = hackTimeFloorMinutes(opts.targetKind);
+  const stealMin = stealMinutes(sec, opts.attackerSpeed, floor);
+  if (stealMin >= AI_HARD_STEAL_MAX_DAYS * 24 * 60) return false;
+  if (hackSuccessChance(opts.attackerPower, sec) < AI_HARD_MIN_SUCCESS_CHANCE) {
+    return false;
+  }
+  return true;
 }
 
 /** True when band counts form a soft→elite pyramid (non-increasing). */
@@ -662,7 +737,8 @@ export function hackTimeFloorMinutes(targetKind: TargetKind): number {
 }
 
 /**
- * Raw steal minutes before floor: 120 × Sec / V.
+ * Base steal raw minutes (no STEAL_TIME_MULT): 120 × Sec / V.
+ * Used by scam/disinfo duration curves; steal applies {@link STEAL_TIME_MULT} on top.
  */
 export function stealRawMinutes(secTarget: number, speed: number): number {
   const v = Math.max(NO_SERVER_AXIS_STAT, speed);
@@ -671,28 +747,49 @@ export function stealRawMinutes(secTarget: number, speed: number): number {
 }
 
 /**
- * Steal duration in minutes: max(floor, 120×Sec/V).
+ * Steal duration in minutes: max(floor, steal_raw × {@link STEAL_TIME_MULT}).
  */
 export function stealMinutes(
   secTarget: number,
   speed: number,
   floorMinutes: number,
 ): number {
-  return Math.max(floorMinutes, stealRawMinutes(secTarget, speed));
+  return Math.max(
+    floorMinutes,
+    stealRawMinutes(secTarget, speed) * STEAL_TIME_MULT,
+  );
 }
 
 /**
- * Scam / disinfo duration: max(floor, steal_raw × 2.5).
- * Disinfo uses the same curve as scam-on-state (floor 120m for states).
+ * Scam duration in minutes: clamp(ceil(steal_raw / divisor), 1, 5).
+ * Short window (~1–5 min); floors for company/state do **not** apply.
+ * `floorMinutes` is ignored (kept for call-site compatibility).
  */
 export function scamMinutes(
+  secTarget: number,
+  speed: number,
+  _floorMinutes?: number,
+): number {
+  const raw = stealRawMinutes(secTarget, speed);
+  const scaled = Math.ceil(raw / SCAM_RAW_TO_MINUTES_DIVISOR);
+  return Math.min(
+    SCAM_DURATION_MAX_MINUTES,
+    Math.max(SCAM_DURATION_MIN_MINUTES, scaled),
+  );
+}
+
+/**
+ * Disinfo duration: max(floor, steal_raw × {@link DISINFO_TIME_MULT}).
+ * Unchanged from the pre-scam-v2 curve (does not use the short scam window).
+ */
+export function disinfoMinutes(
   secTarget: number,
   speed: number,
   floorMinutes: number,
 ): number {
   return Math.max(
     floorMinutes,
-    stealRawMinutes(secTarget, speed) * SCAM_TIME_MULT,
+    stealRawMinutes(secTarget, speed) * DISINFO_TIME_MULT,
   );
 }
 
@@ -703,9 +800,11 @@ export function hackDurationMinutes(opts: {
   targetKind: TargetKind;
 }): number {
   const floor = hackTimeFloorMinutes(opts.targetKind);
-  // scam + disinfo: max(floor, steal_raw × 2.5); steal_data: max(floor, steal_raw)
-  if (opts.hackType === "scam" || opts.hackType === "disinfo") {
+  if (opts.hackType === "scam") {
     return scamMinutes(opts.secTarget, opts.speed, floor);
+  }
+  if (opts.hackType === "disinfo") {
+    return disinfoMinutes(opts.secTarget, opts.speed, floor);
   }
   return stealMinutes(opts.secTarget, opts.speed, floor);
 }
@@ -1084,23 +1183,39 @@ export const NPC_DATA_SALE_PRICE_PER_UNIT = 100;
 /** Inclusive steal yield range — independent of target difficulty/band */
 export const STEAL_QTY_MIN = 10;
 export const STEAL_QTY_MAX = 20;
-export const SCAM_MIN_TAKE = 500;
-/** Hard ceiling on scam take per successful hit (anti-inflation sink) */
-export const SCAM_SOFTCAP = 5_000;
 /**
- * Scam take fraction = min(SCAM_PCT_CAP, SCAM_PCT_PER_PACKET × N)
- * where N = usable packets held on that target (qty sum). Cap at 100 → 50%.
+ * @deprecated Scam v2: no floor payout. Kept so old clients reading
+ * `constants.scamMinTake` still parse; server ignores it for take math.
  */
-export const SCAM_PCT_PER_PACKET = 0.005;
-export const SCAM_PCT_CAP = 0.5;
-export const SCAM_PACKETS_FOR_CAP = 100;
+export const SCAM_MIN_TAKE = 0;
 /**
- * Legacy nation/state scam only (no packet patrimony formula).
- * @deprecated Prefer packet-based computeScamTake for money targets.
+ * @deprecated Removed in scam v2 — contradicted the 25% packet curve
+ * (e.g. 25% of a rich nation would exceed 5k). Always 0 / unused.
+ */
+export const SCAM_SOFTCAP = 0;
+/**
+ * Scam v2 logarithmic take on available victim money:
+ * `pct = SCAM_PCT_MIN + (SCAM_PCT_CAP - SCAM_PCT_MIN) × ln(n) / ln(SCAM_PACKETS_FOR_CAP)`
+ * with n clamped to 1..SCAM_PACKETS_FOR_CAP.
+ * → 1 packet = 1%, 1000 packets = 25%. N=0 → scam forbidden (not 0%).
+ */
+export const SCAM_PCT_MIN = 0.01;
+export const SCAM_PCT_CAP = 0.25;
+export const SCAM_PACKETS_FOR_CAP = 1000;
+/** @deprecated Linear 0.5%/pkt curve removed; scam uses {@link scamPctFromPackets}. */
+export const SCAM_PCT_PER_PACKET = SCAM_PCT_MIN;
+/**
+ * @deprecated Nation/state legacy flat % removed — nations use packet formula.
  */
 export const SCAM_PCT_NO_SERVER = 0.05;
-/** @deprecated Nation/state legacy only */
+/** @deprecated Nation/state legacy flat % removed */
 export const SCAM_PCT_FIRST_SERVER = 0.1;
+
+/**
+ * Nation daily recharge: floor(23% × Σ daily production of companies seated there).
+ * The 23% is **not** deducted from company cash.
+ */
+export const NATION_DAILY_FROM_COMPANY_PROD_FRAC = 0.23;
 export const NETWORK_TECH_SUCCESS_BONUS = 0.02;
 export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
 /** Newbie PvP: protected while total data &lt; this, until play-day cap */
@@ -1332,12 +1447,15 @@ export interface H4ckStatusResponse {
   targets: HackTarget[];
   constants: {
     npcSalePerUnit: number;
+    /** @deprecated Always 0 — scam v2 has no floor */
     scamMinTake: number;
-    /** Hard ceiling on scam take per hit */
+    /** @deprecated Always 0 — softcap removed (contradicted 25% curve) */
     scamSoftcap: number;
-    /** @deprecated Flat % removed; use scamPctPerPacket / scamPctCap */
+    /** @deprecated Use scamPctMin / scamPctCap */
     scamPct: number;
+    /** @deprecated Linear per-packet; prefer scamPctMin + log curve */
     scamPctPerPacket: number;
+    scamPctMin: number;
     scamPctCap: number;
     scamPacketsForCap: number;
     newbieDataThreshold: number;
@@ -1402,14 +1520,24 @@ export interface StartAiHookRequest {
   agentId?: string;
 }
 
-/** Expected scam take fraction from packets held on the target (capped). */
+/**
+ * Scam take fraction from packets held on the target (log curve).
+ * n=0 → 0 (scam must not start). n clamped to 1..1000:
+ * `1% + 24% × ln(n) / ln(1000)` → 1% at n=1, 25% at n=1000.
+ */
 export function scamPctFromPackets(packetQty: number): number {
-  const n = Math.max(0, Math.floor(packetQty));
-  return Math.min(SCAM_PCT_CAP, SCAM_PCT_PER_PACKET * n);
+  const raw = Math.max(0, Math.floor(packetQty));
+  if (raw <= 0) return 0;
+  const n = Math.min(SCAM_PACKETS_FOR_CAP, raw);
+  if (n <= 1) return SCAM_PCT_MIN;
+  const span = SCAM_PCT_CAP - SCAM_PCT_MIN;
+  const t = Math.log(n) / Math.log(SCAM_PACKETS_FOR_CAP);
+  return SCAM_PCT_MIN + span * t;
 }
 
 /**
  * How many packets a successful scam consumes: min(held, SCAM_PACKETS_FOR_CAP).
+ * All packets that counted toward the % are removed on success.
  */
 export function scamPacketsConsumed(packetQty: number): number {
   return Math.min(
@@ -1419,35 +1547,41 @@ export function scamPacketsConsumed(packetQty: number): number {
 }
 
 /**
- * Scam take from a victim balance: min(50%, 0.5%×N) of current money,
- * floor SCAM_MIN_TAKE (or the entire balance when it is below the floor),
- * then softcap at SCAM_SOFTCAP.
- * N=0 → floor only (scam still allowed).
+ * Scam take from victim **available** money (wallet / company cash /
+ * world_targets.money — not invested positions outside that balance):
+ * `floor(balance × scamPctFromPackets(N))`, no floor, no softcap.
+ * N=0 → 0 (caller must refuse start).
  */
 export function computeScamTake(
   victimBalance: number,
   packetQty: number,
 ): number {
   if (victimBalance <= 0) return 0;
-  if (victimBalance < SCAM_MIN_TAKE) return victimBalance;
+  if (packetQty <= 0) return 0;
   const pct = scamPctFromPackets(packetQty);
-  const raw = Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
-  return Math.min(raw, SCAM_SOFTCAP, victimBalance);
+  if (pct <= 0) return 0;
+  return Math.min(victimBalance, Math.floor(victimBalance * pct));
 }
 
 /**
- * Legacy nation/state scam take (flat % by attacker server). No packet formula.
- * Softcap still applies.
+ * @deprecated Nations use {@link computeScamTake} + packets. Kept for smoke
+ * compatibility; identical to packet formula with N=0 → 0.
  */
 export function computeScamTakeLegacy(
   victimBalance: number,
-  hasServer: boolean,
+  _hasServer: boolean,
 ): number {
-  if (victimBalance <= 0) return 0;
-  if (victimBalance < SCAM_MIN_TAKE) return victimBalance;
-  const pct = hasServer ? SCAM_PCT_FIRST_SERVER : SCAM_PCT_NO_SERVER;
-  const raw = Math.max(SCAM_MIN_TAKE, Math.floor(victimBalance * pct));
-  return Math.min(raw, SCAM_SOFTCAP, victimBalance);
+  void _hasServer;
+  return computeScamTake(victimBalance, 0);
+}
+
+/** Nation money added from seated company daily production (not deducted). */
+export function nationDailyRechargeFromCompanyProd(
+  companyDailyProductionSum: number,
+): number {
+  const sum = Math.max(0, Math.floor(companyDailyProductionSum));
+  if (sum <= 0) return 0;
+  return Math.floor(sum * NATION_DAILY_FROM_COMPANY_PROD_FRAC);
 }
 
 /**

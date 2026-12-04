@@ -3,6 +3,15 @@
 All notable changes to H4CK / Future Hackers are documented here.
 Format: version → date (UTC). Alpha builds are pre-releases.
 
+## [0.1.0-alpha.2] — 2026-12-04
+
+### Scam / steal / nations / AI Agents (design lock)
+
+- **Steal** duration ×**2** (`max(floor, 120×Sec/V×2)`)
+- **Scam v2:** requires ≥1 packet; log take `1% + 24%×ln(n)/ln(1000)` (n=1..1000 → 1%–25%) of available money; consumes packets on success **including nations**; duration **1–5 min**; **removed** floor 500 and softcap 5k (contradicted 25%)
+- **AI Agents** risk pick: easy/mid/hard vs attacker CPU Sec on **npc|company|state** (peer = 0.75–1.25×P; hard excludes steal ≥5 days / chance &lt;5%)
+- **Nations** daily recharge = **23%** of seated company production (not deducted from companies); watermark-locked midnight tick
+
 ## [0.1.0-alpha.1] — 2026-12-04
 
 Checkpoint after the **economy FINAL (no leveling)** package and related balance work since `v0.1.0-alpha` (2026-12-01).

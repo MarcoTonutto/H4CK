@@ -7,19 +7,23 @@ import {
   NEWBIE_DATA_THRESHOLD,
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
+  SCAM_DURATION_MAX_MINUTES,
+  SCAM_DURATION_MIN_MINUTES,
   SCAM_MIN_TAKE,
   SCAM_PACKETS_FOR_CAP,
   SCAM_PCT_CAP,
-  SCAM_PCT_PER_PACKET,
+  SCAM_PCT_MIN,
   SCAM_SOFTCAP,
   STEAL_QTY_MAX,
   STEAL_QTY_MIN,
   STEAL_SUCCESS_CHANCE_FLOOR,
+  STEAL_TIME_MULT,
   computeScamTake,
   hackDurationMinutes,
   hackSuccessChance,
   npcSalePrice,
   rollStealPacketQty,
+  scamMinutes,
   scamPacketsConsumed,
   scamPctFromPackets,
   statePowerFromSeed,
@@ -107,25 +111,29 @@ async function main() {
       "rng ~1 → qty max",
     );
   }
-  assert(SCAM_PCT_PER_PACKET === 0.005, "0.5% per packet");
-  assert(SCAM_PCT_CAP === 0.5, "50% cap");
-  assert(SCAM_PACKETS_FOR_CAP === 100, "100 packets for cap");
+  assert(SCAM_PCT_MIN === 0.01, "1% at n=1");
+  assert(SCAM_PCT_CAP === 0.25, "25% at n=1000");
+  assert(SCAM_PACKETS_FOR_CAP === 1000, "1000 packets for cap");
+  assert(SCAM_SOFTCAP === 0, "softcap removed (contradicted 25%)");
+  assert(SCAM_MIN_TAKE === 0, "no floor payout");
+  assert(STEAL_TIME_MULT === 2, "steal duration ×2");
   assert(scamPctFromPackets(0) === 0, "0 packets → 0%");
-  assert(scamPctFromPackets(10) === 0.05, "10 packets → 5%");
-  assert(scamPctFromPackets(100) === 0.5, "100 packets → 50%");
-  assert(scamPctFromPackets(150) === 0.5, "150 packets still 50%");
-  assert(scamPacketsConsumed(150) === 100, "consume caps at 100");
-  assert(SCAM_SOFTCAP === 5_000, "scam softcap 5k");
-  assert(computeScamTake(400, 0) === 400, "scam takes all if <500");
-  assert(computeScamTake(10_000, 0) === 500, "N=0 → floor 500");
-  assert(computeScamTake(10_000, 10) === 500, "10 pkt → 5% floored to 500");
-  assert(computeScamTake(100_000, 10) === 5000, "10 pkt → 5% of 100k");
-  assert(computeScamTake(10_000, 100) === 5000, "100 pkt → 50%");
-  assert(computeScamTake(10_000, 150) === 5000, "150 pkt → still 50%");
+  assert(scamPctFromPackets(1) === 0.01, "1 packet → 1%");
+  assert(Math.abs(scamPctFromPackets(1000) - 0.25) < 1e-12, "1000 → 25%");
+  {
+    const mid = scamPctFromPackets(10);
+    assert(mid > 0.01 && mid < 0.25, `log mid between 1–25% (got ${mid})`);
+  }
+  assert(scamPacketsConsumed(1500) === 1000, "consume caps at 1000");
+  assert(computeScamTake(10_000, 0) === 0, "N=0 → no take");
+  assert(computeScamTake(10_000, 1) === 100, "1 pkt → 1% of 10k");
+  assert(computeScamTake(1_000_000, 1000) === 250_000, "1000 pkt → 25% of 1M");
   assert(
-    computeScamTake(1_000_000, 100) === SCAM_SOFTCAP,
-    "softcap clips 50% of 1M",
+    scamMinutes(2, 25) >= SCAM_DURATION_MIN_MINUTES &&
+      scamMinutes(2, 25) <= SCAM_DURATION_MAX_MINUTES,
+    "scam duration in 1–5 min",
   );
+  assert(scamMinutes(500, 10) === SCAM_DURATION_MAX_MINUTES, "hard scam caps at 5");
 
   // --- Newbie shield ---
   {
@@ -349,30 +357,22 @@ async function main() {
     assert(meter?.qty === 10, "failed scam keeps packets");
   }
 
-  // --- N=0 scam still allowed (floor) ---
+  // --- N=0 scam forbidden ---
   {
-    // Soft NPC with no intel held → floor payout, no consume.
-    await pool.query(
-      `UPDATE world_targets SET money = 20_000 WHERE id = 'npc-library-wifi'`,
-    );
-    const beforeMoney = (await getH4ckStatus(attackerId)).money;
-    await startHack(attackerId, {
-      hackType: "scam",
-      targetId: "npc-library-wifi",
-      targetKind: "npc",
-    });
-    const zero = await forceCompleteJob(attackerId, "succeeded");
-    assert(zero.status === "succeeded", "N=0 scam allowed");
-    const amount = Number((zero.result as { amount?: number }).amount ?? 0);
-    assert(amount === SCAM_MIN_TAKE, "N=0 → floor 500");
-    assert(
-      Number(
-        (zero.result as { packetsConsumed?: number }).packetsConsumed ?? -1,
-      ) === 0,
-      "N=0 consumes nothing",
-    );
-    const after = await getH4ckStatus(attackerId);
-    assert(after.money === beforeMoney + amount, "N=0 floor credited");
+    let blocked = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "scam",
+        targetId: "npc-library-wifi",
+        targetKind: "npc",
+      });
+    } catch (err) {
+      blocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "SCAM_NEEDS_PACKETS";
+    }
+    assert(blocked, "N=0 scam refused");
   }
 
   // --- Concurrent consume: two lanes cannot double-spend same 100 ---
@@ -607,6 +607,21 @@ async function main() {
     );
     await forceCompleteJob(attackerId, "failed");
     await clearHeat();
+
+    // Scam v2 needs ≥1 packet on the nation target.
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'state', 'state-golia', 'Golia', 1, 'steal', TRUE, TRUE)`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = memory_used + 1, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
 
     const scamJob = await startHack(attackerId, {
       hackType: "scam",
