@@ -29,8 +29,14 @@ import {
   statePowerFromSeed,
   stateTargetSecurity,
   stealSuccessChance,
+  HARDENED_RACK_NPC_ID,
+  HARDENED_RACK_NPC_MONEY,
+  HARDENED_RACK_NPC_SEC,
+  axisStat,
+  isAiRiskTargetEligible,
   worldCompanyAvailableMoney,
   worldNpcAvailableMoney,
+  worldNpcTargetAvailableMoney,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -141,6 +147,54 @@ async function main() {
   assert(worldNpcAvailableMoney(2) > 1_000, "NPC Sec2 > floor");
   assert(worldCompanyAvailableMoney(100) === 100_000, "company Sec100 → 100k");
   assert(worldCompanyAvailableMoney(320) === 1_000_000, "company Sec320 → 1M");
+  assert(
+    Math.round(axisStat(true, 10)) === HARDENED_RACK_NPC_SEC,
+    "HardenedRack Sec = round(Firewall level 10)",
+  );
+  assert(
+    worldNpcTargetAvailableMoney(HARDENED_RACK_NPC_ID, HARDENED_RACK_NPC_SEC) ===
+      HARDENED_RACK_NPC_MONEY,
+    "HardenedRack fixed money 500k",
+  );
+  assert(
+    worldNpcTargetAvailableMoney("npc-cafe-wifi", 2) ===
+      worldNpcAvailableMoney(2),
+    "other NPCs still Sec-lerp money",
+  );
+  {
+    const p10 = axisStat(true, 10);
+    assert(
+      !isAiRiskTargetEligible({
+        risk: "easy",
+        secTarget: HARDENED_RACK_NPC_SEC,
+        attackerPower: p10,
+        attackerSpeed: p10,
+        targetKind: "npc",
+      }),
+      "HardenedRack never AI easy at level 10",
+    );
+    assert(
+      isAiRiskTargetEligible({
+        risk: "mid",
+        secTarget: HARDENED_RACK_NPC_SEC,
+        attackerPower: p10,
+        attackerSpeed: p10,
+        targetKind: "npc",
+      }),
+      "HardenedRack is AI mid peer at level 10",
+    );
+    const p5 = axisStat(true, 5);
+    assert(
+      isAiRiskTargetEligible({
+        risk: "hard",
+        secTarget: HARDENED_RACK_NPC_SEC,
+        attackerPower: p5,
+        attackerSpeed: p10,
+        targetKind: "npc",
+      }),
+      "HardenedRack is AI hard vs Power level 5 with Speed level 10",
+    );
+  }
 
   // --- Newbie shield ---
   {

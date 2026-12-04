@@ -4,7 +4,7 @@
  */
 import {
   worldCompanyAvailableMoney,
-  worldNpcAvailableMoney,
+  worldNpcTargetAvailableMoney,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
@@ -50,7 +50,7 @@ export async function syncWorldNpcCompanyMoney(
     for (const row of rows) {
       const money =
         row.kind === "npc"
-          ? worldNpcAvailableMoney(row.sec_rating)
+          ? worldNpcTargetAvailableMoney(row.id, row.sec_rating)
           : worldCompanyAvailableMoney(row.sec_rating);
       await client.query(`UPDATE world_targets SET money = $2 WHERE id = $1`, [
         row.id,

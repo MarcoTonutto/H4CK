@@ -53,6 +53,7 @@ function migrationFile(name: string): string {
  * 021 adds AI agent history fields (if present as SQL).
  * 022 sets NPC/company world_targets.money from sec_rating (10k–100k / 100k–1M).
  * 023 lowers NPC money floor to 1k–100k (companies unchanged).
+ * 024 adds HardenedRack_NPC (Sec 62, fixed money 500k — provisional strongest person).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -188,6 +189,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "023_npc_money_1k_floor",
     resolveSql: () => migrationFile("023_npc_money_1k_floor.sql"),
+  },
+  {
+    id: "024_hardened_rack_npc",
+    resolveSql: () => migrationFile("024_hardened_rack_npc.sql"),
   },
 ];
 

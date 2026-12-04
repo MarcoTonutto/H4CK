@@ -21,7 +21,7 @@ import {
   scamPacketsConsumed,
   scamPctFromPackets,
   worldCompanyAvailableMoney,
-  worldNpcAvailableMoney,
+  worldNpcTargetAvailableMoney,
   disinfoStrengthMult,
   SCAM_SOFTCAP,
   STEAL_SUCCESS_CHANCE_FLOOR,
@@ -473,7 +473,7 @@ export async function listTargetsFor(
       });
       const balance =
         t.kind === "npc"
-          ? worldNpcAvailableMoney(secTarget)
+          ? worldNpcTargetAvailableMoney(t.id, secTarget)
           : t.kind === "company"
             ? worldCompanyAvailableMoney(secTarget)
             : Number(t.money);
@@ -646,7 +646,7 @@ export async function searchTargetsFor(
       });
       base.estimates = estimateForTarget(attacker, "npc", secTarget, {
         packetsHeld: packetQty.get(`npc:${t.id}`) ?? 0,
-        victimBalance: worldNpcAvailableMoney(secTarget),
+        victimBalance: worldNpcTargetAvailableMoney(t.id, secTarget),
       });
       pushIfAllowed(base);
     }
@@ -1405,7 +1405,10 @@ async function applyScamSuccess(
       return { ok: false, reason: "Target gone", amount: 0 };
     }
     infiniteBalance = true;
-    victimBalanceBefore = worldNpcAvailableMoney(world.sec_rating);
+    victimBalanceBefore = worldNpcTargetAvailableMoney(
+      job.target_id,
+      world.sec_rating,
+    );
     take = computeScamTake(victimBalanceBefore, packetsHeld);
   } else {
     // Nation/state: available money depletes; daily recharge restores.

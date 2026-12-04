@@ -4,6 +4,9 @@
  */
 import "dotenv/config";
 import {
+  HARDENED_RACK_NPC_ID,
+  HARDENED_RACK_NPC_MONEY,
+  HARDENED_RACK_NPC_SEC,
   WORLD_NATION_IDS,
   isSecurityPyramid,
   securityBandForCompany,
@@ -14,6 +17,7 @@ import {
   type SecurityBandId,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
+import { syncWorldNpcCompanyMoney } from "../economy/worldTargetMoney.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -61,6 +65,42 @@ async function main() {
     isSecurityPyramid(companyCounts),
     `company pyramid ${JSON.stringify(companyCounts)}`,
   );
+  assert((npcCounts.elite ?? 0) === 2, "elite NPCs = IndustrialPLC + HardenedRack");
+
+  {
+    const { rows: rack } = await pool.query<{
+      sec_rating: number;
+      money: string;
+      label: string;
+    }>(
+      `SELECT sec_rating, money::text, label FROM world_targets WHERE id = $1`,
+      [HARDENED_RACK_NPC_ID],
+    );
+    assert(rack.length === 1, "HardenedRack_NPC seeded");
+    assert(rack[0]!.sec_rating === HARDENED_RACK_NPC_SEC, "HardenedRack sec 62");
+    assert(Number(rack[0]!.money) === HARDENED_RACK_NPC_MONEY, "HardenedRack money 500k");
+    assert(rack[0]!.label === "HardenedRack_NPC", "HardenedRack provisional label");
+
+    const { rows: halfM } = await pool.query<{ id: string }>(
+      `SELECT id FROM world_targets
+       WHERE kind = 'npc' AND money = $1`,
+      [HARDENED_RACK_NPC_MONEY],
+    );
+    assert(
+      halfM.length === 1 && halfM[0]!.id === HARDENED_RACK_NPC_ID,
+      "only HardenedRack has 500k among person NPCs",
+    );
+
+    await syncWorldNpcCompanyMoney();
+    const { rows: after } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = $1`,
+      [HARDENED_RACK_NPC_ID],
+    );
+    assert(
+      Number(after[0]!.money) === HARDENED_RACK_NPC_MONEY,
+      "sync keeps HardenedRack at 500k",
+    );
+  }
 
   // Soft Gambero targets stay in soft company band
   const civic = await resolveTargetSecurity({

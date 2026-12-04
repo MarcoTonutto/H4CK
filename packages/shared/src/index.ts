@@ -656,6 +656,22 @@ export const COMPANY_MONEY_SEC_MIN = COMPANY_SECURITY_BANDS.soft.minSec;
 /** Sec at company money ceiling (elite seed Aetherion = 320). */
 export const COMPANY_MONEY_SEC_MAX = 320;
 
+/**
+ * Strongest seeded person NPC (provisional label). Sec matches Firewall
+ * axis at server level 10 (`round(10 × 1.2^10)` ≈ 62). Fixed money 500k —
+ * the only person NPC outside the 1k–100k Sec lerp; still non-depletable.
+ */
+export const HARDENED_RACK_NPC_ID = "npc-hardened-rack";
+export const HARDENED_RACK_NPC_LABEL = "HardenedRack_NPC";
+/** Same as `Math.round(axisStat(true, 10))`. */
+export const HARDENED_RACK_NPC_SEC = 62;
+export const HARDENED_RACK_NPC_MONEY = 500_000;
+
+/** Per-id money overrides for seeded person NPCs (skip Sec lerp). */
+export const WORLD_NPC_MONEY_OVERRIDES: Readonly<Record<string, number>> = {
+  [HARDENED_RACK_NPC_ID]: HARDENED_RACK_NPC_MONEY,
+};
+
 function lerpIntClamped(
   sec: number,
   secMin: number,
@@ -669,7 +685,7 @@ function lerpIntClamped(
   return Math.round(moneyMin + t * (moneyMax - moneyMin));
 }
 
-/** Available money for a person NPC from absolute Sec (monotonic). */
+/** Available money for a person NPC from absolute Sec (monotonic lerp). */
 export function worldNpcAvailableMoney(secRating: number): number {
   return lerpIntClamped(
     secRating,
@@ -678,6 +694,21 @@ export function worldNpcAvailableMoney(secRating: number): number {
     NPC_AVAILABLE_MONEY_MIN,
     NPC_AVAILABLE_MONEY_MAX,
   );
+}
+
+/**
+ * Person NPC scam/sync balance: fixed override by id when present,
+ * otherwise Sec lerp. Never depletes on scam.
+ */
+export function worldNpcTargetAvailableMoney(
+  targetId: string,
+  secRating: number,
+): number {
+  const fixed = WORLD_NPC_MONEY_OVERRIDES[targetId];
+  if (typeof fixed === "number" && Number.isFinite(fixed)) {
+    return Math.floor(fixed);
+  }
+  return worldNpcAvailableMoney(secRating);
 }
 
 /** Available money for a seeded NPC company from Sec = 100+prod. */
