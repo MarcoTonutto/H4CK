@@ -1,0 +1,145 @@
+/**
+ * Store catalog ids, unlock prices, listings, and store status API types.
+ */
+
+import type { OsAppId } from "./os-apps.js";
+import type { MemoryStatus } from "./serverhub.js";
+
+/** Apps listed in the Store catalog (UserFaces is preinstalled; Store is system) */
+export const STORE_CATALOG_IDS = [
+  "moneybank",
+  "workworkwork",
+  "h4ck",
+  "serverhub",
+  "bitch",
+  "aiagents",
+  "bigblackmarket",
+  "entrepeniour",
+  "globalnews23",
+] as const;
+
+export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
+
+export interface StoreListing {
+  id: StoreCatalogId;
+  name: string;
+  blurb: string;
+  /** Base price in in-game money (0 = free) */
+  price: number;
+  free: boolean;
+}
+
+/** Store unlock — BigBlackMarket (P2P data market) */
+export const BIG_BLACK_MARKET_PRICE = 100_000;
+/** Buyer + seller each pay this fraction of list price (sink) */
+export const BIG_BLACK_MARKET_FEE_RATE = 0.02;
+/** Store unlock — AI Agents (parallel steal/scam bots) */
+export const AI_AGENTS_PRICE = 15_000;
+/** Store unlock — B.I.T.C.H. (Ban Invasive Trackers & Clear History) */
+export const BITCH_PRICE = 50_000;
+/** Continuous-delete daily fee while the switch stays ON */
+export const BITCH_CONTINUOUS_DELETE_FEE = 1_000;
+/** One-shot invalidate-all foreign copies */
+export const BITCH_CHANGE_ALL_COST = 100_000_000;
+/** Continuous delete removes 1–10 random foreign copies per hour */
+export const BITCH_DELETE_PER_HOUR_MIN = 1;
+export const BITCH_DELETE_PER_HOUR_MAX = 10;
+/** Store unlock — ServerHub */
+export const SERVERHUB_PRICE = 500;
+/** Store unlock — GlobalNews23 */
+export const GLOBALNEWS23_PRICE = 1_000;
+/**
+ * Store unlock — Entrepeniour (2M). Founding a company is free;
+ * this is the app unlock cost only.
+ */
+export const ENTREPENIOUR_PRICE = 2_000_000;
+
+export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
+  moneybank: {
+    id: "moneybank",
+    name: "MoneyBank",
+    blurb: "Official balance and ledger. Your money lives here.",
+    price: 0,
+    free: true,
+  },
+  workworkwork: {
+    id: "workworkwork",
+    name: "WorkWorkWork",
+    blurb: "Public jobs board. One job at a time. Daily salary.",
+    price: 0,
+    free: true,
+  },
+  h4ck: {
+    id: "h4ck",
+    name: "H4CK",
+    blurb: "Steal data, run scams, sell packets to NPC buyers.",
+    price: 0,
+    free: true,
+  },
+  serverhub: {
+    id: "serverhub",
+    name: "ServerHub",
+    blurb: "First server, Disk upgrades, and Backup snapshots.",
+    price: SERVERHUB_PRICE,
+    free: false,
+  },
+  bitch: {
+    id: "bitch",
+    name: "B.I.T.C.H.",
+    blurb: "Ban Invasive Trackers & Clear History. Scan holders, wipe foreign copies.",
+    price: BITCH_PRICE,
+    free: false,
+  },
+  aiagents: {
+    id: "aiagents",
+    name: "AI Agents",
+    blurb: "Hire bots for parallel steal and scam runs. Mid-game multiplier.",
+    price: AI_AGENTS_PRICE,
+    free: false,
+  },
+  bigblackmarket: {
+    id: "bigblackmarket",
+    name: "BigBlackMarket",
+    blurb: "Player data marketplace. 2% buyer + 2% seller fee on every sale.",
+    price: BIG_BLACK_MARKET_PRICE,
+    free: false,
+  },
+  entrepeniour: {
+    id: "entrepeniour",
+    name: "Entrepeniour",
+    blurb: "Found a company. Pick a nation and industry sector.",
+    price: ENTREPENIOUR_PRICE,
+    free: false,
+  },
+  globalnews23: {
+    id: "globalnews23",
+    name: "GlobalNews23",
+    blurb: "Read-only geopolitics desk. Nations, affinities, friends.",
+    price: GLOBALNEWS23_PRICE,
+    free: false,
+  },
+};
+
+export const STORE_CATALOG_LIST: StoreListing[] = STORE_CATALOG_IDS.map(
+  (id) => STORE_CATALOG[id],
+);
+
+export interface StoreAppStatus {
+  listing: StoreListing;
+  installed: boolean;
+  /** Price after Accountant discount (if any) */
+  priceNow: number;
+}
+
+export interface StoreStatusResponse {
+  catalog: StoreAppStatus[];
+  installedAppIds: OsAppId[];
+  money: number;
+  accountantDiscount: boolean;
+  memory: MemoryStatus;
+  gameDayUtc: string;
+}
+
+export interface InstallAppRequest {
+  appId: StoreCatalogId;
+}

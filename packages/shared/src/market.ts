@@ -1,0 +1,92 @@
+/**
+ * BigBlackMarket fees, listing lifetime, and marketplace API types.
+ */
+
+import { BIG_BLACK_MARKET_FEE_RATE } from "./store.js";
+import type { TargetKind } from "./hack-types.js";
+import type { MemoryStatus } from "./serverhub.js";
+
+/** Flat fee each side pays on a BigBlackMarket sale (floor of rate × price). */
+export function bigBlackMarketFee(price: number): number {
+  const p = Math.max(0, Math.floor(price));
+  return Math.floor(p * BIG_BLACK_MARKET_FEE_RATE);
+}
+
+/** Total debit from buyer wallet (list price + 2% fee). */
+export function bigBlackMarketBuyerTotal(price: number): number {
+  const p = Math.max(0, Math.floor(price));
+  return p + bigBlackMarketFee(p);
+}
+
+/** Credit to seller wallet (list price − 2% fee). */
+export function bigBlackMarketSellerPayout(price: number): number {
+  const p = Math.max(0, Math.floor(price));
+  return p - bigBlackMarketFee(p);
+}
+
+/** BigBlackMarket listing lifetime (clock-global) */
+export const MARKET_LISTING_TTL_DAYS = 7;
+
+export type MarketListingStatus = "active" | "sold" | "expired" | "cancelled";
+
+export interface MarketListing {
+  id: string;
+  sellerAccountId: string;
+  sellerNick: string;
+  packetId: string;
+  subjectKind: TargetKind;
+  subjectId: string;
+  subjectLabel: string;
+  dataQty: number;
+  price: number;
+  status: MarketListingStatus;
+  createdAt: string;
+  expiresAt: string;
+  /** True when the viewer owns this listing */
+  mine: boolean;
+}
+
+/** @deprecated Prefer MarketListing */
+export type MarketListingStub = MarketListing;
+
+export interface MarketPacketOption {
+  id: string;
+  subjectLabel: string;
+  subjectKind: TargetKind;
+  qty: number;
+  usableForScamSale: boolean;
+  /** Already listed on an active BM announcement */
+  listed: boolean;
+}
+
+export interface MarketStatusResponse {
+  installed: boolean;
+  listings: MarketListing[];
+  /** Packets the viewer can list (still in memory; not already listed) */
+  listablePackets: MarketPacketOption[];
+  money: number;
+  memory: MemoryStatus;
+  gameDayUtc: string;
+  listingTtlDays: number;
+  /** Buyer + seller fee rate (e.g. 0.02 = 2% each side) */
+  feeRate: number;
+  note: string;
+}
+
+export interface CreateMarketListingRequest {
+  packetId: string;
+  /** Free seller price in in-game money (integer ≥ 0) */
+  price: number;
+}
+
+export interface CancelMarketListingRequest {
+  listingId: string;
+}
+
+export interface StealDataHookRequest {
+  targetId?: string;
+}
+
+export interface BuyDataHookRequest {
+  listingId: string;
+}

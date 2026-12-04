@@ -1,0 +1,187 @@
+/**
+ * AI Agents purchase/run economy, agent view types, and /api/ai-agents payloads.
+ */
+
+import type { HackJobView } from "./hack.js";
+import type { MemoryStatus } from "./serverhub.js";
+
+/**
+ * No hard roster cap. Purchase cost for slot n≥2 is 100k×10^(n−2);
+ * beyond this n the cost exceeds Number.MAX_SAFE_INTEGER so buy is refused.
+ * n=12 → 100k×10^10 = 1e15 (safe); n=13 → 1e16 (unsafe).
+ */
+export const AI_AGENT_PURCHASE_COST_SAFE_MAX_N = 12;
+/**
+ * Cost of the 2nd agent. 1st is free with app unlock; n≥2 → base × radix^(n−2)
+ * → 100k, 1M, 10M, 100M, …
+ */
+export const AI_AGENT_BASE_COST = 100_000;
+/** Purchase cost growth radix for n≥2 (100k × 10^(n−2)) */
+export const AI_AGENT_COST_RADIX = 10;
+/** Prepaid run duration bounds (game/UTC days) */
+export const AI_AGENT_RUN_DAYS_MIN = 1;
+export const AI_AGENT_RUN_DAYS_MAX = 30;
+/** Prepaid run cost: day 1 (= 1k/day per agent) */
+export const AI_AGENT_RUN_COST_DAY1 = 1_000;
+/** Prepaid run cost: day 30 (= 1k × 30) */
+export const AI_AGENT_RUN_COST_DAY30 = 30_000;
+/**
+ * Agent fail heat multiplier vs manual. Aligned to 1 — same heat rules as
+ * manual hacks. Agents differ only by risk targeting and run cost.
+ */
+export const AI_AGENT_HEAT_SCALE = 1;
+
+export const AI_AGENT_ACTIONS = ["steal", "scam", "disinfo"] as const;
+export type AiAgentAction = (typeof AI_AGENT_ACTIONS)[number];
+
+export const AI_AGENT_RISK_BANDS = ["easy", "mid", "hard"] as const;
+export type AiAgentRiskBand = (typeof AI_AGENT_RISK_BANDS)[number];
+
+export type AiAgentStatus = "idle" | "active";
+
+/** Cap for per-agent objective history returned to the client. */
+export const AI_AGENT_HISTORY_CAP = 50;
+
+/** Settled objective/action entry for an AI agent (derived from hack_jobs). */
+export interface AiAgentHistoryEntry {
+  id: string;
+  action: AiAgentAction;
+  targetLabel: string;
+  /** ISO timestamp when the objective settled */
+  at: string;
+  /** True when the job succeeded with loot / shift */
+  ok: boolean;
+  /** Short English outcome line when available */
+  outcome: string | null;
+}
+
+/**
+ * Cost of the nth owned agent (1-indexed).
+ * Slot 1 = 0 (included with AI Agents unlock). Slot n≥2 = 100k × 10^(n−2).
+ * Throws when n &lt; 1 or when cost would exceed Number.MAX_SAFE_INTEGER.
+ */
+export function aiAgentPurchaseCost(nth: number): number {
+  const n = Math.floor(nth);
+  if (n < 1) {
+    throw new Error("Agent slot must be ≥ 1");
+  }
+  if (n === 1) return 0;
+  if (n > AI_AGENT_PURCHASE_COST_SAFE_MAX_N) {
+    throw new Error(
+      `Agent slot ${n} cost exceeds safe integer (max slot ${AI_AGENT_PURCHASE_COST_SAFE_MAX_N})`,
+    );
+  }
+  return Math.floor(AI_AGENT_BASE_COST * AI_AGENT_COST_RADIX ** (n - 2));
+}
+
+/** Next buy price, or null when the next slot would overflow safe integer. */
+export function aiAgentNextPurchaseCost(ownedCount: number): number | null {
+  const next = Math.floor(ownedCount) + 1;
+  if (next < 1 || next > AI_AGENT_PURCHASE_COST_SAFE_MAX_N) return null;
+  return aiAgentPurchaseCost(next);
+}
+
+/**
+ * Prepaid run cost for duration days (1–30), per agent.
+ * Linear ~1000/day: day1 = 1k, day30 = 30k.
+ */
+export function aiAgentRunCost(days: number): number {
+  const d = Math.floor(days);
+  if (d < AI_AGENT_RUN_DAYS_MIN || d > AI_AGENT_RUN_DAYS_MAX) {
+    throw new Error(
+      `Run duration must be ${AI_AGENT_RUN_DAYS_MIN}..${AI_AGENT_RUN_DAYS_MAX} days`,
+    );
+  }
+  if (d === 1) return AI_AGENT_RUN_COST_DAY1;
+  if (d === AI_AGENT_RUN_DAYS_MAX) return AI_AGENT_RUN_COST_DAY30;
+  const step =
+    (AI_AGENT_RUN_COST_DAY30 - AI_AGENT_RUN_COST_DAY1) /
+    (AI_AGENT_RUN_DAYS_MAX - 1);
+  return Math.round(AI_AGENT_RUN_COST_DAY1 + (d - 1) * step);
+}
+
+export interface AiAgentView {
+  id: string;
+  slotIndex: number;
+  status: AiAgentStatus;
+  action: AiAgentAction | null;
+  riskBand: AiAgentRiskBand | null;
+  durationDays: number | null;
+  prepaidCost: number | null;
+  runStartedAt: string | null;
+  runEndsAt: string | null;
+  stopReason: string | null;
+  /** Current running job for this agent, if any */
+  activeJob: HackJobView | null;
+  /** Scam follow-up after steal-easy when no intel existed */
+  pendingScamTargetLabel: string | null;
+  /**
+   * Successful loot events (data packets or scam money) during the current run.
+   * Drives per-agent working-viz density. Zero when idle.
+   * Disinfo successes also count (preference shifts).
+   */
+  runLootEvents: number;
+  /**
+   * Recent settled objectives for this agent (newest first), capped at
+   * AI_AGENT_HISTORY_CAP. Derived from completed hack_jobs.
+   */
+  history: AiAgentHistoryEntry[];
+  /** Fixed disinfo target nation (action=disinfo) */
+  disinfoNationId?: string | null;
+  /** Fixed disinfo product sector (action=disinfo) */
+  disinfoSectorId?: string | null;
+  /** Fixed disinfo direction (action=disinfo) */
+  disinfoDirection?: "up" | "down" | null;
+}
+
+export interface AiAgentsStatusResponse {
+  installed: boolean;
+  money: number;
+  memory: MemoryStatus;
+  agents: AiAgentView[];
+  ownedCount: number;
+  /**
+   * Soft numeric ceiling for purchase cost safety (no gameplay roster cap).
+   * null = treat as unlimited in UI.
+   */
+  maxAgents: number | null;
+  /** Cost to buy the next agent; null when next slot overflows safe int */
+  nextAgentCost: number | null;
+  constants: {
+    /** Same as maxAgents — overflow soft cap, not a gameplay max of 10 */
+    maxAgents: number | null;
+    heatScale: number;
+    runDaysMin: number;
+    runDaysMax: number;
+    runCostDay1: number;
+    runCostDay30: number;
+    costRadix: number;
+    /** Preview costs for slots 1..safeMax (slot 1 = 0) */
+    purchaseCosts: number[];
+  };
+  gameDayUtc: string;
+  policeLocked: boolean;
+}
+
+export interface BuyAiAgentRequest {
+  /** Ignored — server assigns next slot */
+  confirm?: boolean;
+}
+
+export interface ActivateAiAgentRequest {
+  agentId: string;
+  action: AiAgentAction;
+  /** Required for steal/scam; ignored for disinfo (stored as mid). */
+  riskBand?: AiAgentRiskBand;
+  durationDays: number;
+  /** Required when action=disinfo — nation id from world seed. */
+  nationId?: string;
+  /** Required when action=disinfo — industry sector id. */
+  sectorId?: string;
+  /** Required when action=disinfo — preference push. */
+  direction?: "up" | "down";
+}
+
+export interface StopAiAgentRequest {
+  agentId: string;
+}

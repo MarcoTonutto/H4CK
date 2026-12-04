@@ -1,0 +1,479 @@
+/**
+ * H4CK combat timing/success formulas, steal/scam economy, and H4CK API types.
+ */
+
+import type {
+  HackType,
+  TargetKind,
+  HackJobStatus,
+  HackTargetCategory,
+} from "./hack-types.js";
+import {
+  NO_SERVER_AXIS_STAT,
+  axisStat,
+  playerTargetSecurity,
+  type ServerAxesLevels,
+  type ServerAxesStats,
+  type MemoryStatus,
+} from "./serverhub.js";
+
+/** Base steal raw: minutes = 120 × Sec / V (before STEAL_TIME_MULT) */
+export const HACK_TIME_SEC_PER_SPEED = 120;
+/** Steal duration multiplier on raw minutes (design: ×2 vs original curve) */
+export const STEAL_TIME_MULT = 2;
+export const HACK_TIME_FLOOR_PLAYER_MIN = 15;
+export const HACK_TIME_FLOOR_HARD_MIN = 120;
+/**
+ * @deprecated Scam no longer uses this; kept for disinfo / legacy docs.
+ * Disinfo duration multiplier on base steal_raw (before floor).
+ */
+export const SCAM_TIME_MULT = 2.5;
+/** Alias: disinfo still uses steal_raw × 2.5 with hard floors */
+export const DISINFO_TIME_MULT = SCAM_TIME_MULT;
+/** Scam duration window (minutes), independent of steal floors */
+export const SCAM_DURATION_MIN_MINUTES = 1;
+export const SCAM_DURATION_MAX_MINUTES = 5;
+/**
+ * Map base steal_raw → short scam minutes before clamp:
+ * `clamp(ceil(steal_raw / SCAM_RAW_TO_MINUTES_DIVISOR), 1, 5)`.
+ */
+export const SCAM_RAW_TO_MINUTES_DIVISOR = 48;
+
+/** Success: p = 1 / (1 + (Sec / (k × P))^exp) */
+export const HACK_SUCCESS_SEC_DIVISOR = 2.3;
+export const HACK_SUCCESS_EXPONENT = 1.3;
+/**
+ * @deprecated Removed 2026-12-04 — steal uses raw {@link hackSuccessChance}.
+ * Kept at 0 so legacy imports do not reintroduce a floor.
+ */
+export const STEAL_SUCCESS_CHANCE_FLOOR = 0;
+
+/** @deprecated Legacy 8h / ÷3 placeholders — prefer {@link stealMinutes} */
+export const HACK_TIME_NO_SERVER_HOURS = 8;
+/** @deprecated */
+export const HACK_TIME_SERVER_DIVISOR = 3;
+/** @deprecated */
+export const HACK_TIME_WITH_SERVER_HOURS =
+  Math.round((HACK_TIME_NO_SERVER_HOURS / HACK_TIME_SERVER_DIVISOR) * 100) /
+  100;
+
+/**
+ * Manual/UI success chance for an action (no job perk).
+ * Steal / scam / disinfo share the raw formula (no steal floor).
+ */
+export function actionSuccessChance(
+  power: number,
+  secTarget: number,
+  _hackType: HackType,
+): number {
+  return hackSuccessChance(power, secTarget);
+}
+
+/** Rounded percent 0–100 as shown in the H4CK UI (`Math.round(chance × 100)`). */
+export function actionSuccessPercent(
+  power: number,
+  secTarget: number,
+  hackType: HackType,
+): number {
+  return Math.round(actionSuccessChance(power, secTarget, hackType) * 100);
+}
+
+export function hackTimeFloorMinutes(targetKind: TargetKind): number {
+  if (targetKind === "company" || targetKind === "state") {
+    return HACK_TIME_FLOOR_HARD_MIN;
+  }
+  return HACK_TIME_FLOOR_PLAYER_MIN;
+}
+
+/**
+ * Base steal raw minutes (no STEAL_TIME_MULT): 120 × Sec / V.
+ * Used by scam/disinfo duration curves; steal applies {@link STEAL_TIME_MULT} on top.
+ */
+export function stealRawMinutes(secTarget: number, speed: number): number {
+  const v = Math.max(NO_SERVER_AXIS_STAT, speed);
+  const sec = Math.max(0, secTarget);
+  return (HACK_TIME_SEC_PER_SPEED * sec) / v;
+}
+
+/**
+ * Steal duration in minutes: max(floor, steal_raw × {@link STEAL_TIME_MULT}).
+ */
+export function stealMinutes(
+  secTarget: number,
+  speed: number,
+  floorMinutes: number,
+): number {
+  return Math.max(
+    floorMinutes,
+    stealRawMinutes(secTarget, speed) * STEAL_TIME_MULT,
+  );
+}
+
+/**
+ * Scam duration in minutes: clamp(ceil(steal_raw / divisor), 1, 5).
+ * Short window (~1–5 min); floors for company/state do **not** apply.
+ * `floorMinutes` is ignored (kept for call-site compatibility).
+ */
+export function scamMinutes(
+  secTarget: number,
+  speed: number,
+  _floorMinutes?: number,
+): number {
+  const raw = stealRawMinutes(secTarget, speed);
+  const scaled = Math.ceil(raw / SCAM_RAW_TO_MINUTES_DIVISOR);
+  return Math.min(
+    SCAM_DURATION_MAX_MINUTES,
+    Math.max(SCAM_DURATION_MIN_MINUTES, scaled),
+  );
+}
+
+/**
+ * Disinfo duration: max(floor, steal_raw × {@link DISINFO_TIME_MULT}).
+ * Unchanged from the pre-scam-v2 curve (does not use the short scam window).
+ */
+export function disinfoMinutes(
+  secTarget: number,
+  speed: number,
+  floorMinutes: number,
+): number {
+  return Math.max(
+    floorMinutes,
+    stealRawMinutes(secTarget, speed) * DISINFO_TIME_MULT,
+  );
+}
+
+export function hackDurationMinutes(opts: {
+  hackType: HackType;
+  secTarget: number;
+  speed: number;
+  targetKind: TargetKind;
+}): number {
+  const floor = hackTimeFloorMinutes(opts.targetKind);
+  if (opts.hackType === "scam") {
+    return scamMinutes(opts.secTarget, opts.speed, floor);
+  }
+  if (opts.hackType === "disinfo") {
+    return disinfoMinutes(opts.secTarget, opts.speed, floor);
+  }
+  return stealMinutes(opts.secTarget, opts.speed, floor);
+}
+
+/**
+ * Base success chance from Power vs target Sec (no job perk).
+ * Peer (Sec≈P) ≈ 74–80%; asymptotes 0 / 1.
+ * Used by steal / scam / disinfo (steal floor removed 2026-12-04).
+ */
+export function hackSuccessChance(power: number, secTarget: number): number {
+  const p = Math.max(NO_SERVER_AXIS_STAT, power);
+  const sec = Math.max(0, secTarget);
+  const ratio = sec / (HACK_SUCCESS_SEC_DIVISOR * p);
+  const chance = 1 / (1 + Math.pow(ratio, HACK_SUCCESS_EXPONENT));
+  return Math.min(1, Math.max(0, chance));
+}
+
+/**
+ * Steal success chance — alias of {@link hackSuccessChance} (no floor).
+ */
+export function stealSuccessChance(power: number, secTarget: number): number {
+  return hackSuccessChance(power, secTarget);
+}
+
+/**
+ * Approx easy Steal hours vs a soft peer Sec (= own security).
+ * Replaces the old fixed 8h / ÷3 placeholders for UI.
+ */
+export function approxHackHours(opts: {
+  hasServer: boolean;
+  speedLevel?: number;
+  securityLevel?: number;
+}): number {
+  const speed = axisStat(opts.hasServer, opts.speedLevel ?? 0);
+  const sec = playerTargetSecurity(opts.hasServer, opts.securityLevel ?? 0);
+  const minutes = stealMinutes(sec, speed, HACK_TIME_FLOOR_PLAYER_MIN);
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+/** H4CK economy constants */
+export const NPC_DATA_SALE_PRICE_PER_UNIT = 100;
+/** Inclusive steal yield range — independent of target difficulty/band */
+export const STEAL_QTY_MIN = 10;
+export const STEAL_QTY_MAX = 20;
+/**
+ * @deprecated Scam v2: no floor payout. Kept so old clients reading
+ * `constants.scamMinTake` still parse; server ignores it for take math.
+ */
+export const SCAM_MIN_TAKE = 0;
+/**
+ * @deprecated Removed in scam v2 — contradicted the 25% packet curve
+ * (e.g. 25% of a rich nation would exceed 5k). Always 0 / unused.
+ */
+export const SCAM_SOFTCAP = 0;
+/**
+ * Scam v2 logarithmic take on available victim money:
+ * `pct = SCAM_PCT_MIN + (SCAM_PCT_CAP - SCAM_PCT_MIN) × ln(n) / ln(SCAM_PACKETS_FOR_CAP)`
+ * with n clamped to 1..SCAM_PACKETS_FOR_CAP.
+ * → 1 packet = 1%, 1000 packets = 25%. N=0 → scam forbidden (not 0%).
+ */
+export const SCAM_PCT_MIN = 0.01;
+export const SCAM_PCT_CAP = 0.25;
+export const SCAM_PACKETS_FOR_CAP = 1000;
+/** @deprecated Linear 0.5%/pkt curve removed; scam uses {@link scamPctFromPackets}. */
+export const SCAM_PCT_PER_PACKET = SCAM_PCT_MIN;
+/**
+ * @deprecated Nation/state legacy flat % removed — nations use packet formula.
+ */
+export const SCAM_PCT_NO_SERVER = 0.05;
+/** @deprecated Nation/state legacy flat % removed */
+export const SCAM_PCT_FIRST_SERVER = 0.1;
+
+/**
+ * Nation daily recharge: floor(23% × Σ daily production of companies seated there).
+ * The 23% is **not** deducted from company cash.
+ */
+export const NATION_DAILY_FROM_COMPANY_PROD_FRAC = 0.23;
+export const NETWORK_TECH_SUCCESS_BONUS = 0.02;
+export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
+/** Newbie PvP: protected while total data &lt; this, until play-day cap */
+export const NEWBIE_DATA_THRESHOLD = 50;
+export const NEWBIE_PROTECTION_DAYS = 30;
+
+export interface HackTargetEstimate {
+  successChance: number;
+  /** Planned job length from attacker Speed / target Sec (ms) */
+  durationMs: number;
+  /** Scam preview: usable packet qty held on this target */
+  packetsHeld?: number;
+  /** Scam preview: expected take fraction (0–SCAM_PCT_CAP) */
+  scamPct?: number;
+  /** Scam preview: estimated payout from current known balance */
+  estimatedPayout?: number;
+}
+
+export interface HackTarget {
+  id: string;
+  kind: TargetKind;
+  label: string;
+  /** Present for seeded world targets */
+  difficulty?: number;
+  /**
+   * Geopolitics temp power for nation/state targets
+   * (`alleati×5 + amici + aziende`). Used for nation list sort / UI meta.
+   */
+  power?: number;
+  /** Player-facing newbie shield */
+  protected?: boolean;
+  protectionReason?: string | null;
+  /** Whether attacker already holds a usable packet on this subject */
+  hasUsableIntel?: boolean;
+  /** Preview odds + duration for Steal / Scam / Disinfo (attacker stats applied) */
+  estimates?: {
+    steal_data: HackTargetEstimate;
+    scam: HackTargetEstimate;
+    disinfo?: HackTargetEstimate;
+  };
+}
+
+export interface H4ckTargetSearchResponse {
+  category: HackTargetCategory;
+  query: string;
+  results: HackTarget[];
+}
+
+export interface DataPacketView {
+  id: string;
+  subjectKind: TargetKind;
+  subjectId: string;
+  subjectLabel: string;
+  qty: number;
+  source: string;
+  usableForScamSale: boolean;
+  stillOccupiesMemory: boolean;
+  /** Protected from police confiscation by a Backup snapshot */
+  backedUp: boolean;
+  obtainedAt: string;
+  /** NPC sale quote = 100 × qty when usable */
+  npcSaleQuote: number;
+}
+
+export interface HackJobView {
+  id: string;
+  hackType: HackType;
+  targetKind: TargetKind;
+  targetId: string;
+  targetLabel: string;
+  status: HackJobStatus;
+  startedAt: string;
+  endsAt: string;
+  completedAt: string | null;
+  successChance: number;
+  result: Record<string, unknown> | null;
+  missionId: string | null;
+  /** Set when the job belongs to an AI agent (null = manual) */
+  agentId?: string | null;
+  /** Heat multiplier on fail (default 1; agents use AI_AGENT_HEAT_SCALE = 1) */
+  heatScale?: number;
+  /** Disinfo product sector (hackType=disinfo) */
+  disinfoSectorId?: string | null;
+  /** Disinfo push direction (hackType=disinfo) */
+  disinfoDirection?: "up" | "down" | null;
+}
+
+export interface H4ckStatusResponse {
+  installed: boolean;
+  money: number;
+  memory: MemoryStatus;
+  /** Heat / tracking bar 0–1 (decay applied) */
+  tracking: number;
+  /** ISO lock end when police raid is active */
+  policeLockUntil: string | null;
+  hasServer: boolean;
+  levels: ServerAxesLevels;
+  stats: ServerAxesStats;
+  /** Approx Steal hours vs peer Sec (= own security) */
+  approxEasyHackHours: number;
+  activeJob: HackJobView | null;
+  packets: DataPacketView[];
+  targets: HackTarget[];
+  constants: {
+    npcSalePerUnit: number;
+    /** @deprecated Always 0 — scam v2 has no floor */
+    scamMinTake: number;
+    /** @deprecated Always 0 — softcap removed (contradicted 25% curve) */
+    scamSoftcap: number;
+    /** @deprecated Use scamPctMin / scamPctCap */
+    scamPct: number;
+    /** @deprecated Linear per-packet; prefer scamPctMin + log curve */
+    scamPctPerPacket: number;
+    scamPctMin: number;
+    scamPctCap: number;
+    scamPacketsForCap: number;
+    newbieDataThreshold: number;
+    newbieProtectionDays: number;
+    /** @deprecated Equal-peer / NPC baseline; prefer heatFailRanges */
+    trackingFailBump: number;
+    /** Continuous fail-heat ranges by target kind (fraction of bar) */
+    heatFailRanges: {
+      player: { min: number; equal: number; max: number };
+      company: { min: number; equal: number; max: number };
+      state: { min: number; equal: number; max: number };
+      npc: number;
+    };
+    trackingDecayMs: number;
+    policeLockBaseMs: number;
+    policeLockCapMs: number;
+  };
+  /** Filled by Gambero slice — mission-only assigned target */
+  gamberoMissionTargetId: string | null;
+  /** Active post-onboarding daily job target (NPC), if any */
+  gamberoDailyTargetId: string | null;
+  gamberoDailyTargetLabel: string | null;
+  /** EN objective text for the active daily, e.g. "Steal data" */
+  gamberoDailyObjectiveLabel: string | null;
+  gameDayUtc: string;
+  playDays: number;
+  /**
+   * Present only when server DEV cheats are active
+   * (NODE_ENV=development or DEV_CHEATS=1; never in production).
+   * Enables force-complete / force-fail controls in the H4CK UI.
+   */
+  devCheats?: boolean;
+}
+
+export interface StartHackRequest {
+  hackType: HackType;
+  targetId: string;
+  targetKind: TargetKind;
+  /** Required for scam — which usable packet to leverage (not consumed) */
+  packetId?: string;
+  /** Required for disinfo — industry product sector */
+  sectorId?: string;
+  /** Required for disinfo — push preference up or down */
+  direction?: "up" | "down";
+}
+
+export interface SellNpcRequest {
+  packetId: string;
+}
+
+export interface StartAiHookRequest {
+  /** Optional agent id (legacy hook; prefer /api/ai-agents) */
+  agentId?: string;
+}
+
+/**
+ * Scam take fraction from packets held on the target (log curve).
+ * n=0 → 0 (scam must not start). n clamped to 1..1000:
+ * `1% + 24% × ln(n) / ln(1000)` → 1% at n=1, 25% at n=1000.
+ */
+export function scamPctFromPackets(packetQty: number): number {
+  const raw = Math.max(0, Math.floor(packetQty));
+  if (raw <= 0) return 0;
+  const n = Math.min(SCAM_PACKETS_FOR_CAP, raw);
+  if (n <= 1) return SCAM_PCT_MIN;
+  const span = SCAM_PCT_CAP - SCAM_PCT_MIN;
+  const t = Math.log(n) / Math.log(SCAM_PACKETS_FOR_CAP);
+  return SCAM_PCT_MIN + span * t;
+}
+
+/**
+ * How many packets a successful scam consumes: min(held, SCAM_PACKETS_FOR_CAP).
+ * All packets that counted toward the % are removed on success.
+ */
+export function scamPacketsConsumed(packetQty: number): number {
+  return Math.min(
+    SCAM_PACKETS_FOR_CAP,
+    Math.max(0, Math.floor(packetQty)),
+  );
+}
+
+/**
+ * Scam take from victim **available** money (wallet / company cash /
+ * world_targets.money — not invested positions outside that balance):
+ * `floor(balance × scamPctFromPackets(N))`, no floor, no softcap.
+ * N=0 → 0 (caller must refuse start).
+ */
+export function computeScamTake(
+  victimBalance: number,
+  packetQty: number,
+): number {
+  if (victimBalance <= 0) return 0;
+  if (packetQty <= 0) return 0;
+  const pct = scamPctFromPackets(packetQty);
+  if (pct <= 0) return 0;
+  return Math.min(victimBalance, Math.floor(victimBalance * pct));
+}
+
+/**
+ * @deprecated Nations use {@link computeScamTake} + packets. Kept for smoke
+ * compatibility; identical to packet formula with N=0 → 0.
+ */
+export function computeScamTakeLegacy(
+  victimBalance: number,
+  _hasServer: boolean,
+): number {
+  void _hasServer;
+  return computeScamTake(victimBalance, 0);
+}
+
+/** Nation money added from seated company daily production (not deducted). */
+export function nationDailyRechargeFromCompanyProd(
+  companyDailyProductionSum: number,
+): number {
+  const sum = Math.max(0, Math.floor(companyDailyProductionSum));
+  if (sum <= 0) return 0;
+  return Math.floor(sum * NATION_DAILY_FROM_COMPANY_PROD_FRAC);
+}
+
+export function npcSalePrice(qty: number): number {
+  return NPC_DATA_SALE_PRICE_PER_UNIT * qty;
+}
+
+/**
+ * Authoritative steal packet yield: uniform integer in
+ * [{@link STEAL_QTY_MIN}, {@link STEAL_QTY_MAX}] inclusive.
+ * Independent of target difficulty / seed `data_stock`.
+ */
+export function rollStealPacketQty(random: () => number = Math.random): number {
+  const span = STEAL_QTY_MAX - STEAL_QTY_MIN + 1;
+  return STEAL_QTY_MIN + Math.floor(random() * span);
+}
