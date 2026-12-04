@@ -1,0 +1,364 @@
+import {
+  INDUSTRY_SECTORS,
+  SEAT_DAILY_MANAGEMENT_COST,
+  WORLD_NATIONS,
+  companyDailyGrossIncomeFromSeats,
+  employeeCapForSeatCount,
+  isIndustrySectorId,
+  isWorldNationId,
+  seatDailyGrossIncome,
+  seatDailyManagementTotal,
+  sumEmployeeProductivity,
+  type CompanyApplicationView,
+  type CompanyCashLedgerEntry,
+  type CompanyFinanceView,
+  type CompanySeatView,
+  type IndustrySectorId,
+  type PlayerCompanyView,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { pool } from "../db/pool.js";
+import { getLiveAffinity, getLiveNationMod } from "./nationPrefs.js";
+import type {
+  CompanyLedgerRow,
+  CompanyRow,
+  EmployeeRow,
+  SeatRow,
+} from "./entrepeniourTypes.js";
+
+async function seatViews(
+  seats: SeatRow[],
+  sectorId: IndustrySectorId,
+  sumProd: number,
+  client?: PoolClient,
+): Promise<CompanySeatView[]> {
+  const out: CompanySeatView[] = [];
+  for (const s of seats) {
+    if (!isWorldNationId(s.nation_id)) {
+      throw Object.assign(new Error("Seat nation seed missing"), {
+        statusCode: 500,
+      });
+    }
+    const nationId = s.nation_id;
+    const nationMod = await getLiveNationMod(
+      nationId,
+      sectorId,
+      s.is_hq,
+      client,
+    );
+    out.push({
+      id: s.id,
+      nationId,
+      nationName: WORLD_NATIONS[nationId].name,
+      isHq: s.is_hq,
+      nationMod,
+      dailyIncome: seatDailyGrossIncome(sumProd, nationMod),
+      dailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
+      openedAt: s.opened_at.toISOString(),
+    });
+  }
+  return out;
+}
+
+function financeFromParts(
+  cash: number,
+  sumProd: number,
+  seatMods: readonly number[],
+  employees: EmployeeRow[],
+  seatCount: number,
+  ledger: CompanyLedgerRow[],
+): CompanyFinanceView {
+  const dailyIncome = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+  const dailySalaries = employees.reduce(
+    (sum, e) => sum + Math.max(0, e.daily_salary),
+    0,
+  );
+  const dailySeatManagement = seatDailyManagementTotal(seatCount);
+  const dailyExpenses = dailySalaries + dailySeatManagement;
+  return {
+    cash,
+    dailyIncome,
+    dailySalaries,
+    dailySeatManagement,
+    dailyExpenses,
+    dailyNet: dailyIncome - dailyExpenses,
+    recentLedger: ledger.map(
+      (row): CompanyCashLedgerEntry => ({
+        id: row.id,
+        amount: Number(row.amount),
+        balanceAfter: Number(row.balance_after),
+        kind: row.kind,
+        memo: row.memo,
+        gameDay: row.game_day,
+        createdAt: row.created_at.toISOString(),
+      }),
+    ),
+  };
+}
+
+async function viewFromRows(
+  company: CompanyRow,
+  employees: EmployeeRow[],
+  seats: SeatRow[],
+  ledger: CompanyLedgerRow[],
+  client?: PoolClient,
+): Promise<PlayerCompanyView> {
+  if (!isWorldNationId(company.hq_nation_id)) {
+    throw Object.assign(new Error("Company nation seed missing"), {
+      statusCode: 500,
+    });
+  }
+  if (!isIndustrySectorId(company.sector_id)) {
+    throw Object.assign(new Error("Company sector seed missing"), {
+      statusCode: 500,
+    });
+  }
+  const nationId = company.hq_nation_id;
+  const sectorId = company.sector_id;
+  const nation = WORLD_NATIONS[nationId];
+  const sector = INDUSTRY_SECTORS[sectorId];
+  const prods = employees.map((e) => e.productivity);
+  const sumProd = sumEmployeeProductivity(prods);
+  const affinity = await getLiveAffinity(nationId, sectorId, client);
+  const nationMod = await getLiveNationMod(nationId, sectorId, true, client);
+  const cash = Number(company.cash);
+  const seatCount = Math.max(1, seats.length);
+  const seatList = await seatViews(seats, sectorId, sumProd, client);
+  const seatMods = seatList.map((s) => s.nationMod);
+  return {
+    id: company.id,
+    name: company.name,
+    hqNationId: nationId,
+    hqNationName: nation.name,
+    sectorId,
+    sectorName: sector.name,
+    sectorSide: sector.side,
+    foundedAt: company.founded_at.toISOString(),
+    productivity: sumProd,
+    nationMod,
+    sectorAffinity: affinity,
+    cash,
+    employeeCap: employeeCapForSeatCount(seatCount),
+    employeeCount: employees.length,
+    seats: seatList,
+    employees: employees.map((e) => ({
+      accountId: e.account_id,
+      nick: e.nick,
+      productivity: e.productivity,
+      lastProdGameDay: e.last_prod_game_day,
+      isFounder: e.is_founder,
+      dailySalary: e.daily_salary,
+      absenceDays: e.absence_days,
+    })),
+    finance: financeFromParts(
+      cash,
+      sumProd,
+      seatMods,
+      employees,
+      seatCount,
+      ledger,
+    ),
+  };
+}
+
+async function loadSeats(
+  client: PoolClient | typeof pool,
+  companyId: string,
+): Promise<SeatRow[]> {
+  const { rows } = await client.query<SeatRow>(
+    `SELECT id, company_id, nation_id, is_hq, opened_at
+     FROM company_seats
+     WHERE company_id = $1
+     ORDER BY is_hq DESC, opened_at ASC`,
+    [companyId],
+  );
+  return rows;
+}
+
+async function loadLedger(
+  client: PoolClient | typeof pool,
+  companyId: string,
+  /** Enough rows for a multi-point balance line chart. */
+  limit = 60,
+): Promise<CompanyLedgerRow[]> {
+  const { rows } = await client.query<CompanyLedgerRow>(
+    `SELECT id, amount::text, balance_after::text, kind, memo,
+            game_day::text, created_at
+     FROM company_cash_ledger
+     WHERE company_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [companyId, limit],
+  );
+  return rows;
+}
+
+async function loadEmployees(
+  client: PoolClient | typeof pool,
+  companyId: string,
+): Promise<EmployeeRow[]> {
+  const { rows } = await client.query<EmployeeRow>(
+    `SELECT e.company_id, e.account_id, e.productivity,
+            e.last_prod_game_day::text, e.is_founder,
+            e.daily_salary, e.absence_days,
+            p.nick
+     FROM company_employees e
+     LEFT JOIN userfaces_profiles p ON p.account_id = e.account_id
+     WHERE e.company_id = $1
+     ORDER BY e.is_founder DESC, e.joined_at ASC`,
+    [companyId],
+  );
+  return rows;
+}
+
+async function materializeCompanyView(
+  company: CompanyRow,
+): Promise<PlayerCompanyView> {
+  const [employees, seats, ledger] = await Promise.all([
+    loadEmployees(pool, company.id),
+    loadSeats(pool, company.id),
+    loadLedger(pool, company.id),
+  ]);
+
+  // Ensure HQ seat exists for legacy rows (migration should cover; belt+suspenders)
+  if (seats.length === 0) {
+    await pool.query(
+      `INSERT INTO company_seats (company_id, nation_id, is_hq, opened_at)
+       VALUES ($1, $2, TRUE, $3)
+       ON CONFLICT (company_id, nation_id) DO NOTHING`,
+      [company.id, company.hq_nation_id, company.founded_at],
+    );
+    const refreshed = await loadSeats(pool, company.id);
+    return await viewFromRows(company, employees, refreshed, ledger);
+  }
+
+  return await viewFromRows(company, employees, seats, ledger);
+}
+
+export async function loadCompanyForOwner(
+  accountId: string,
+): Promise<PlayerCompanyView | null> {
+  const { rows: companies } = await pool.query<CompanyRow>(
+    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
+            cash::text
+     FROM player_companies WHERE owner_account_id = $1`,
+    [accountId],
+  );
+  const company = companies[0];
+  if (!company) return null;
+  return materializeCompanyView(company);
+}
+
+/**
+ * Prefer owned company (boss); else company where the account is an employee (read-only).
+ */
+export async function loadCompanyForViewer(
+  accountId: string,
+): Promise<{ company: PlayerCompanyView; canManage: boolean } | null> {
+  const owned = await loadCompanyForOwner(accountId);
+  if (owned) {
+    return { company: owned, canManage: true };
+  }
+
+  const { rows: companies } = await pool.query<CompanyRow>(
+    `SELECT c.id, c.owner_account_id, c.name, c.hq_nation_id, c.sector_id,
+            c.founded_at, c.cash::text
+     FROM company_employees e
+     JOIN player_companies c ON c.id = e.company_id
+     WHERE e.account_id = $1
+     ORDER BY e.joined_at ASC
+     LIMIT 1`,
+    [accountId],
+  );
+  const company = companies[0];
+  if (!company) return null;
+  return {
+    company: await materializeCompanyView(company),
+    canManage: company.owner_account_id === accountId,
+  };
+}
+
+export async function loadIncomingApplications(
+  companyId: string,
+): Promise<CompanyApplicationView[]> {
+  const { rows } = await pool.query<{
+    id: string;
+    company_id: string;
+    company_name: string;
+    applicant_account_id: string;
+    applicant_nick: string | null;
+    status: string;
+    created_at: Date;
+  }>(
+    `SELECT a.id, a.company_id, c.name AS company_name,
+            a.applicant_account_id, p.nick AS applicant_nick,
+            a.status, a.created_at
+     FROM company_job_applications a
+     JOIN player_companies c ON c.id = a.company_id
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.applicant_account_id
+     WHERE a.company_id = $1 AND a.status = 'pending'
+     ORDER BY a.created_at ASC`,
+    [companyId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    companyId: r.company_id,
+    companyName: r.company_name,
+    applicantAccountId: r.applicant_account_id,
+    applicantNick: r.applicant_nick,
+    status: "pending" as const,
+    createdAt: r.created_at.toISOString(),
+  }));
+}
+
+export async function loadMyApplications(
+  accountId: string,
+): Promise<CompanyApplicationView[]> {
+  const { rows } = await pool.query<{
+    id: string;
+    company_id: string;
+    company_name: string;
+    applicant_account_id: string;
+    applicant_nick: string | null;
+    status: string;
+    created_at: Date;
+  }>(
+    `SELECT a.id, a.company_id, c.name AS company_name,
+            a.applicant_account_id, p.nick AS applicant_nick,
+            a.status, a.created_at
+     FROM company_job_applications a
+     JOIN player_companies c ON c.id = a.company_id
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.applicant_account_id
+     WHERE a.applicant_account_id = $1 AND a.status = 'pending'
+     ORDER BY a.created_at ASC`,
+    [accountId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    companyId: r.company_id,
+    companyName: r.company_name,
+    applicantAccountId: r.applicant_account_id,
+    applicantNick: r.applicant_nick,
+    status: "pending" as const,
+    createdAt: r.created_at.toISOString(),
+  }));
+}
+
+export async function loadEmployeeMembershipSummary(
+  accountId: string,
+): Promise<{ companyName: string; isFounder: boolean } | null> {
+  const { rows } = await pool.query<{
+    company_name: string;
+    is_founder: boolean;
+  }>(
+    `SELECT c.name AS company_name, e.is_founder
+     FROM company_employees e
+     JOIN player_companies c ON c.id = e.company_id
+     WHERE e.account_id = $1
+     LIMIT 1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return { companyName: row.company_name, isFounder: row.is_founder };
+}
