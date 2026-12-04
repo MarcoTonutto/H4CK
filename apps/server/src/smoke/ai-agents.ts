@@ -4,7 +4,7 @@
 import "dotenv/config";
 import {
   AI_AGENT_HEAT_SCALE,
-  AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
+  AI_AGENT_MAX_OWNED,
   AI_AGENTS_PRICE,
   BIG_BLACK_MARKET_PRICE,
   aiAgentNextPurchaseCost,
@@ -59,28 +59,29 @@ async function makeAccount(tag: string): Promise<string> {
 async function main() {
   assert(AI_AGENTS_PRICE === 15_000, "AI Agents unlock 15k");
   assert(BIG_BLACK_MARKET_PRICE === 100_000, "BigBlackMarket unlock 100k");
+  assert(AI_AGENT_MAX_OWNED === 10, "roster max 10");
   assert(aiAgentPurchaseCost(1) === 0, "1st agent free");
   assert(aiAgentPurchaseCost(2) === 100_000, "2nd agent 100k");
   assert(aiAgentPurchaseCost(3) === 1_000_000, "3rd agent 1M");
   assert(aiAgentPurchaseCost(4) === 10_000_000, "4th agent 10M");
   assert(aiAgentPurchaseCost(5) === 100_000_000, "5th agent 100M");
   assert(
-    aiAgentPurchaseCost(AI_AGENT_PURCHASE_COST_SAFE_MAX_N) ===
-      100_000 * 10 ** (AI_AGENT_PURCHASE_COST_SAFE_MAX_N - 2),
-    "safe-max slot cost",
+    aiAgentPurchaseCost(AI_AGENT_MAX_OWNED) ===
+      100_000 * 10 ** (AI_AGENT_MAX_OWNED - 2),
+    "max-slot cost",
   );
-  let overflowed = false;
+  let capped = false;
   try {
-    aiAgentPurchaseCost(AI_AGENT_PURCHASE_COST_SAFE_MAX_N + 1);
+    aiAgentPurchaseCost(AI_AGENT_MAX_OWNED + 1);
   } catch {
-    overflowed = true;
+    capped = true;
   }
-  assert(overflowed, "slot past safe max throws");
+  assert(capped, "slot past max throws");
   assert(aiAgentNextPurchaseCost(0) === 0, "next from 0 = free");
   assert(aiAgentNextPurchaseCost(1) === 100_000, "next from 1 = 100k");
   assert(
-    aiAgentNextPurchaseCost(AI_AGENT_PURCHASE_COST_SAFE_MAX_N) === null,
-    "next past safe max = null",
+    aiAgentNextPurchaseCost(AI_AGENT_MAX_OWNED) === null,
+    "next past max = null",
   );
   assert(aiAgentRunCost(1) === 1_000, "run day1 = 1k");
   assert(aiAgentRunCost(30) === 30_000, "run day30 = 30k");
@@ -99,7 +100,7 @@ async function main() {
   assert(status.installed === true, "installed");
   assert(status.ownedCount === 0, "no agents yet");
   assert(status.nextAgentCost === 0, "next cost free");
-  assert(status.maxAgents === null, "no hard roster cap");
+  assert(status.maxAgents === AI_AGENT_MAX_OWNED, "hard roster cap 10");
   assert(
     !("yieldDecay" in status.constants),
     "yield decay removed — every agent full steal qty",
@@ -108,6 +109,10 @@ async function main() {
   assert(status.constants.runCostDay1 === 1_000, "API runCostDay1 1k");
   assert(status.constants.purchaseCosts[0] === 0, "preview slot1 free");
   assert(status.constants.purchaseCosts[1] === 100_000, "preview slot2 100k");
+  assert(
+    status.constants.purchaseCosts.length === AI_AGENT_MAX_OWNED,
+    "preview costs length = max",
+  );
 
   // First agent free (no funds needed beyond unlock)
   await fund(accountId, 0);
@@ -204,7 +209,7 @@ async function main() {
     "history persists after stop",
   );
 
-  // Buy agents 2..5 (100k, 1M, 10M, 100M) — no hard cap at 10
+  // Buy agents 2..5 (100k, 1M, 10M, 100M)
   await fund(accountId, 200_000_000);
   for (let i = 2; i <= 5; i += 1) {
     const b = await buyAiAgent(accountId);
@@ -214,16 +219,16 @@ async function main() {
   status = await getAiAgentsStatus(accountId);
   assert(status.ownedCount === 5, "owned 5");
   assert(status.nextAgentCost === 1_000_000_000, "next 1B (6th)");
-  assert(status.maxAgents === null, "still no hard cap after 5");
+  assert(status.maxAgents === AI_AGENT_MAX_OWNED, "cap still 10 after 5");
 
-  // 6th still allowed (no AGENT_CAP)
+  // 6th still allowed under the hard cap of 10
   await fund(accountId, 1_000_000_000);
   const sixth = await buyAiAgent(accountId);
   assert(sixth.agent.slotIndex === 6, "slot 6 ok");
   assert(sixth.paid === 1_000_000_000, "6th = 1B");
 
-  // Slots 7..12 stay within Number.MAX_SAFE_INTEGER; DB has no roster max.
-  for (let i = 7; i <= AI_AGENT_PURCHASE_COST_SAFE_MAX_N; i += 1) {
+  // Slots 7..10 fill the roster at documented prices.
+  for (let i = 7; i <= AI_AGENT_MAX_OWNED; i += 1) {
     const cost = aiAgentPurchaseCost(i);
     assert(Number.isSafeInteger(cost), `slot ${i} cost safe integer`);
     await fund(accountId, cost);
@@ -233,11 +238,23 @@ async function main() {
   }
   status = await getAiAgentsStatus(accountId);
   assert(
-    status.ownedCount === AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
-    `owned ${AI_AGENT_PURCHASE_COST_SAFE_MAX_N}`,
+    status.ownedCount === AI_AGENT_MAX_OWNED,
+    `owned ${AI_AGENT_MAX_OWNED}`,
   );
-  assert(status.nextAgentCost === null, "next past safe int = null");
-  assert(status.maxAgents === null, "still no hard roster cap at 12");
+  assert(status.nextAgentCost === null, "next past max = null");
+  assert(status.maxAgents === AI_AGENT_MAX_OWNED, "hard roster cap at 10");
+
+  // 11th agent must be refused with AGENT_CAP
+  let eleventhRejected = false;
+  let eleventhCode: string | undefined;
+  try {
+    await buyAiAgent(accountId);
+  } catch (err) {
+    eleventhRejected = true;
+    eleventhCode = (err as { code?: string }).code;
+  }
+  assert(eleventhRejected, "11th agent rejected");
+  assert(eleventhCode === "AGENT_CAP", "11th reject code AGENT_CAP");
 
   // Scam-without-data path: activate scam → steal same risk target, then scam
   const scamAgent = status.agents[1]!;
@@ -275,6 +292,7 @@ async function main() {
         bbm: BIG_BLACK_MARKET_PRICE,
         heatScale: AI_AGENT_HEAT_SCALE,
         owned: status.ownedCount,
+        maxAgents: AI_AGENT_MAX_OWNED,
         firstFree: true,
         costRadix: 10,
       },

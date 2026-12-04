@@ -11,7 +11,7 @@ import { writeFileSync } from "node:fs";
 import {
   AI_AGENT_BASE_COST,
   AI_AGENT_COST_RADIX,
-  AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
+  AI_AGENT_MAX_OWNED,
   AI_AGENT_RUN_COST_DAY1,
   AI_AGENT_RUN_COST_DAY30,
   AI_AGENT_RUN_DAYS_MAX,
@@ -151,7 +151,7 @@ const payload = {
     SCAM_PACKETS_FOR_CAP,
   },
   aiAgents: {
-    AI_AGENT_PURCHASE_COST_SAFE_MAX_N,
+    AI_AGENT_MAX_OWNED,
     AI_AGENT_BASE_COST,
     AI_AGENT_COST_RADIX,
     AI_AGENT_RUN_DAYS_MIN,
@@ -163,7 +163,7 @@ const payload = {
     AI_RISK_HARD_MIN_CHANCE,
     AI_HARD_STEAL_MAX_DAYS,
     purchaseCosts: Array.from(
-      { length: AI_AGENT_PURCHASE_COST_SAFE_MAX_N },
+      { length: AI_AGENT_MAX_OWNED },
       (_, i) => aiAgentPurchaseCost(i + 1),
     ),
     runCostDay1: aiAgentRunCost(1),
