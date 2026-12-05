@@ -162,12 +162,22 @@ Dettagli Capacitor: `apps/mobile/README.md` sul branch Android.
 
 ## Cosa deve fornire Marco (prima di spendere)
 
-1. **Scelta hosting VPS in UE** (es. Hetzner Cloud CX22/CX32, o equivalente) — regione UE, ~1–2 vCPU e 2–4 GB RAM bastano per l’alpha.
+1. **Scelta hosting VPS in UE** (es. Hetzner Cloud CX22/CX32, o equivalente) — regione UE. Per la beta: **2 vCPU e 2 GB RAM + 60 GB SSD bastano** con i default di memoria in `.env.production.example` (heap Node 512 MiB, `shared_buffers` 128 MB, `max_connections` 40, Redis `maxmemory` 128 MB). Preferisci **4 GB** se prevedi spesso più di ~500 giocatori connessi insieme o carico pesante (molti job AI Agents / aziende). Aggiungi **2 GB di swap** sul VPS come rete di sicurezza.
 2. **Dominio** (o sottodominio) con DNS gestibile; niente tunnel Cloudflare temporaneo.
 3. **Valori secret** generati da voi (`POSTGRES_PASSWORD`, `SESSION_SECRET`) — non condividere in chat pubbliche.
 4. Decisione se l’APK di debug punta già al dominio definitivo (dopo il primo certificato HTTPS verde).
 
 Questo repository **non** include account provider, carte di credito, né provisioning automatico del VPS.
+
+### Swap consigliato (2 GB host)
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
 
 ## Limiti noti
 
