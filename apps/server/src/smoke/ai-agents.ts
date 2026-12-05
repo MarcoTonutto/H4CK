@@ -58,7 +58,7 @@ async function makeAccount(tag: string): Promise<string> {
 
 async function main() {
   assert(AI_AGENTS_PRICE === 15_000, "AI Agents unlock 15k");
-  assert(BIG_BLACK_MARKET_PRICE === 100_000, "BigBlackMarket unlock 100k");
+  assert(BIG_BLACK_MARKET_PRICE === 800, "BigBlackMarket unlock 800");
   assert(AI_AGENT_MAX_OWNED === 10, "roster max 10");
   assert(aiAgentPurchaseCost(1) === 0, "1st agent free");
   assert(aiAgentPurchaseCost(2) === 100_000, "2nd agent 100k");

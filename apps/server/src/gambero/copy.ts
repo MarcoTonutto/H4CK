@@ -1,8 +1,10 @@
 import {
+  BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
   GAMBERO_MISSION_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_LABEL,
   H4CK_PRICE,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
   SERVERHUB_PRICE,
   WORKWORKWORK_PRICE,
   gamberoDailyObjectiveLabel,
@@ -28,10 +30,13 @@ const EN: Record<GamberoMessageKey, string> = {
     "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We're going to get along weirdly. Wait for my next ping.",
   "onb.steal.01": `First bite: Steal data on **${GAMBERO_STEAL_TARGET_LABEL}**. Softest soul on the map: ten seconds, a bark, then data. One hack at a time. Yes, I'm watching. No, I won't say how.`,
   "onb.steal.02":
-    "Data! It lives in your memory now, like clingy roommates who also make you stronger. Don't throw it out. Next trick needs it.",
+    "Data! It lives in your memory now, like clingy roommates who also make you stronger. Don't throw it out. Next trick needs a quiet desk.",
+  "onb.market.01": `You have data. Data wants a buyer. I slipped ${BIG_BLACK_MARKET_PRICE} into your wallet: Store, Get BigBlackMarket (${BIG_BLACK_MARKET_PRICE}). Instant NPC sale at ${NPC_DATA_SALE_PRICE_PER_UNIT} a unit, or list it for other players if you enjoy waiting and suspense. I enjoy suspense.`,
+  "onb.market.02":
+    "Nice alley. Sell to the quiet NPC counter, or publish a listing and hope a stranger is hungrier than you. Either way: money moves, I stay mysterious.",
   "onb.scam.01": `Same sleepy dog: **${GAMBERO_STEAL_TARGET_LABEL}**. Run Scam with that data. A tiny wallet jingles. Data stays home. Rude and efficient, my favorite combo.`,
   "onb.scam.02":
-    "Listen to that wallet jingle. Keep the data; sell later if you're feeling capitalist. From now on I drop one job a day: good money, mysterious sender, slightly cursed vibes. Don't ghost the shrimp. Empty memory is for people who trust strangers. Wait...",
+    "Listen to that wallet jingle. Keep the data; cash it in BigBlackMarket when the shrimp mood strikes. From now on I drop one job a day: good money, mysterious sender, slightly cursed vibes. Don't ghost the shrimp. Empty memory is for people who trust strangers. Wait...",
   // Legacy keys: kept for messages already delivered; mission step is auto-skipped.
   "onb.mission.01": `Ambitious job: Steal data on **${GAMBERO_MISSION_TARGET_LABEL}**. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
   "onb.mission.02":
@@ -43,7 +48,7 @@ const EN: Record<GamberoMessageKey, string> = {
   "onb.police.01":
     "Fail enough and a heat bar fills up like a bad mood. Full = they yoink unprotected data and lock your OS. Chat still works. Romantic, right? Clock keeps ticking. Cool off or enjoy the timeout.",
   "onb.police.02":
-    "Map's yours: work, hack, sell, don't paint yourself neon for the police. I'll whisper tomorrow's job. Or I won't. (I will.) Sleep suspicious.",
+    "Map's yours: work, hack, sell in BigBlackMarket, don't paint yourself neon for the police. I'll whisper tomorrow's job. Or I won't. (I will.) Sleep suspicious.",
 };
 
 export function gamberoMessage(

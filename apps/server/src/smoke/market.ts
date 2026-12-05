@@ -204,11 +204,45 @@ async function main() {
     "cancelled listing gone from active feed",
   );
 
+  // Immediate NPC sale after cancel
+  const quoteRow = afterCancel.listablePackets.find((p) => p.id === packet2);
+  assert(quoteRow?.npcSaleQuote === 300, "status exposes NPC quote");
+  const moneyBeforeNpc = Number(
+    (
+      await pool.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1`,
+        [sellerId],
+      )
+    ).rows[0]!.money,
+  );
+  const npcSale = await sellPacketToNpc(sellerId, packet2);
+  assert(npcSale.paid === 3 * 100, "NPC sale 100×qty");
+  assert(
+    npcSale.balanceAfter === moneyBeforeNpc + npcSale.paid,
+    "NPC sale credited",
+  );
+
+  // Gate: no BigBlackMarket → NPC sale refused
+  const noBmId = await makeAccount("C");
+  await fund(noBmId, H4CK_PRICE);
+  await installStoreApp(noBmId, "h4ck");
+  const orphanPacket = await seedPacket(noBmId, 2);
+  let gateBlocked = false;
+  try {
+    await sellPacketToNpc(noBmId, orphanPacket);
+  } catch (err) {
+    gateBlocked =
+      err instanceof Error &&
+      "code" in err &&
+      (err as { code: string }).code === "MARKET_NOT_INSTALLED";
+  }
+  assert(gateBlocked, "NPC sale requires BigBlackMarket");
+
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
-    [sellerId, buyerId],
+    [sellerId, buyerId, noBmId],
   ]);
 
-  console.log("SMOKE OK: bigblackmarket listing + buy");
+  console.log("SMOKE OK: bigblackmarket listing + buy + NPC sale");
   console.log(
     JSON.stringify(
       {

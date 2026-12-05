@@ -26,13 +26,16 @@ export const GAMBERO_MISSION_TARGET_ID = "company-civicnet-domo";
 export const GAMBERO_MISSION_TARGET_LABEL = "CivicNet Domo";
 export const GAMBERO_MISSION_TARGET_KIND = "company" as const;
 
-/** Work → ServerHub (+ first node) → H4CK → Steal → Scam → backup → police.
- * `mission` is legacy only (auto-skipped; was CivicNet Domo). */
+/**
+ * Work → ServerHub (+ first node) → H4CK → Steal → BigBlackMarket → Scam →
+ * backup → police. `mission` is legacy only (auto-skipped; was CivicNet Domo).
+ */
 export const GAMBERO_ONBOARDING_STEPS = [
   "work",
   "server",
   "hack_app",
   "steal",
+  "market",
   "scam",
   "mission",
   "backup",
@@ -50,6 +53,8 @@ export const GAMBERO_MESSAGE_KEYS = [
   "onb.hack_app.02",
   "onb.steal.01",
   "onb.steal.02",
+  "onb.market.01",
+  "onb.market.02",
   "onb.scam.01",
   "onb.scam.02",
   "onb.mission.01",

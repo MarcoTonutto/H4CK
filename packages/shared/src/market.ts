@@ -52,8 +52,10 @@ export interface MarketPacketOption {
   subjectKind: TargetKind;
   qty: number;
   usableForScamSale: boolean;
-  /** Already listed on an active BM announcement */
+  /** Already listed on an active BigBlackMarket announcement */
   listed: boolean;
+  /** Immediate NPC buyer quote (100 × qty) when usable and not listed */
+  npcSaleQuote: number;
 }
 
 export interface MarketStatusResponse {

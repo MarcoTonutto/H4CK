@@ -1,4 +1,5 @@
 import {
+  BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
   GAMBERO_ACCOUNT_ID,
   GAMBERO_MESSAGE_KEYS,
@@ -45,6 +46,10 @@ const ONBOARDING_CREDITS: Partial<
   "onb.hack_app.01": {
     amount: H4CK_PRICE,
     memo: "Gambero onboarding: H4CK unlock",
+  },
+  "onb.market.01": {
+    amount: BIG_BLACK_MARKET_PRICE,
+    memo: "Gambero onboarding: BigBlackMarket unlock",
   },
 };
 
@@ -251,6 +256,37 @@ async function hasH4ckInstalled(accountId: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+async function hasBigBlackMarketInstalled(accountId: string): Promise<boolean> {
+  const { rows } = await pool.query(
+    `SELECT 1 FROM installed_apps
+     WHERE account_id = $1 AND app_id = 'bigblackmarket'`,
+    [accountId],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Mid-onboarding / completed players who already passed Steal before the
+ * BigBlackMarket step existed still get the keyed credit once (no double pay).
+ * Does not force them back onto the market step.
+ */
+async function deliverMarketCatchUp(accountId: string): Promise<void> {
+  const progress = await getProgress(accountId);
+  if (!progress) return;
+  if (progress.step === "work" || progress.step === "server" || progress.step === "hack_app") {
+    return;
+  }
+  if (progress.step === "steal") {
+    if (!(await hasSucceededHack(accountId, "steal_data", GAMBERO_STEAL_TARGET_ID))) {
+      return;
+    }
+  }
+  await deliverMessage(accountId, "onb.market.01");
+  if (await hasBigBlackMarketInstalled(accountId)) {
+    await deliverMessage(accountId, "onb.market.02");
+  }
+}
+
 async function hasSucceededHack(
   accountId: string,
   hackType: "steal_data" | "scam",
@@ -347,9 +383,16 @@ async function withAdvanceLock(
 async function catchUpProgress(accountId: string): Promise<void> {
   await withAdvanceLock(accountId, async () => {
     let guard = 0;
-    while (guard++ < 12) {
+    while (guard++ < 14) {
       const progress = await getProgress(accountId);
-      if (!progress || progress.step === "done") return;
+      if (!progress) return;
+
+      // Existing players past Steal (incl. done) get BigBlackMarket credit once.
+      if (progress.step !== "work" && progress.step !== "server" && progress.step !== "hack_app") {
+        await deliverMarketCatchUp(accountId);
+      }
+
+      if (progress.step === "done") return;
 
       if (progress.step === "work") {
         if (!(await hasActiveJob(accountId))) return;
@@ -380,6 +423,14 @@ async function catchUpProgress(accountId: string): Promise<void> {
           return;
         }
         await deliverMessage(accountId, "onb.steal.02");
+        await deliverMessage(accountId, "onb.market.01");
+        await setProgress(accountId, { step: "market" });
+        continue;
+      }
+
+      if (progress.step === "market") {
+        if (!(await hasBigBlackMarketInstalled(accountId))) return;
+        await deliverMessage(accountId, "onb.market.02");
         await deliverMessage(accountId, "onb.scam.01");
         await setProgress(accountId, { step: "scam" });
         continue;
@@ -459,7 +510,12 @@ export async function onAppInstalled(
   accountId: string,
   appId: string,
 ): Promise<void> {
-  if (appId !== "h4ck" && appId !== "serverhub" && appId !== "workworkwork") {
+  if (
+    appId !== "h4ck" &&
+    appId !== "serverhub" &&
+    appId !== "workworkwork" &&
+    appId !== "bigblackmarket"
+  ) {
     return;
   }
   await ensureOnboardingStarted(accountId);

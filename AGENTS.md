@@ -63,7 +63,7 @@ Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):
 | `service.ts` | Re-export pubblici (status, target, vendita, gate AI, pacchetti, …) |
 | `jobs.ts` / `outcomes.ts` / `estimates.ts` | Avvio/completamento job; esiti furto/truffa/disinformazione; stime durata/successo |
 | `targets.ts` / `targetSecurity.ts` / `playerCompanyTarget.ts` | Risoluzione/lista/ricerca bersagli; livello di sicurezza; aziende giocatore |
-| `status.ts` / `sell.ts` / `packets.ts` / `guards.ts` / `aiGate.ts` | Status H4CK; vendita NPC; pacchetti; lock/guardie; avvio da AI Agents |
+| `status.ts` / `sell.ts` / `packets.ts` / `guards.ts` / `aiGate.ts` | Status H4CK; vendita NPC (gate BigBlackMarket); pacchetti; lock/guardie; avvio da AI Agents |
 | `types.ts` / `newbie.ts` | View job / anteprima attaccante; protezione principiante |
 
 Server `apps/server/src/economy/`: AI Agents e Entrepeniour (barrel + pezzi).

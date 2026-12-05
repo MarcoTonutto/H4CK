@@ -3,6 +3,7 @@
  */
 import "dotenv/config";
 import {
+  BIG_BLACK_MARKET_PRICE,
   DUNA_THE_DOG_NPC_MONEY,
   DUNA_THE_DOG_STEAL_DURATION_MS,
   FIRST_SERVER_COST,
@@ -305,7 +306,42 @@ async function main() {
   );
   const stealDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, stealDone);
+  await waitForStep(accountId, "market");
+  assert(
+    (await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.market.01",
+    ),
+    "BigBlackMarket nudge after first Steal",
+  );
+  const moneyBeforeMarket = await moneyOf(accountId);
+  assert(
+    moneyBeforeMarket >= BIG_BLACK_MARKET_PRICE,
+    "Gambero credited BigBlackMarket price",
+  );
+
+  await installStoreApp(accountId, "bigblackmarket");
+  await onAppInstalled(accountId, "bigblackmarket");
   await waitForStep(accountId, "scam");
+  assert(
+    (await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.market.02",
+    ),
+    "BigBlackMarket install ack",
+  );
+  assert(
+    (await moneyOf(accountId)) === moneyBeforeMarket - BIG_BLACK_MARKET_PRICE,
+    "BigBlackMarket spend clears stipend",
+  );
+  // Concurrent market credit must not double-pay.
+  await Promise.all([
+    onAppInstalled(accountId, "bigblackmarket"),
+    onHackFinished(accountId, stealDone),
+    ensureOnboardingStarted(accountId),
+  ]);
+  assert(
+    (await moneyOf(accountId)) === moneyBeforeMarket - BIG_BLACK_MARKET_PRICE,
+    "BigBlackMarket credit not doubled",
+  );
 
   await startHack(accountId, {
     hackType: "scam",
@@ -340,7 +376,8 @@ async function main() {
   await ensureOnboardingStarted(legacyId);
   await pool.query(
     `UPDATE gambero_onboarding
-     SET step = 'mission', mission_target_id = $2, messages_sent = '["onb.mission.01"]'::jsonb
+     SET step = 'mission', mission_target_id = $2,
+         messages_sent = '["onb.work.01","onb.mission.01"]'::jsonb
      WHERE account_id = $1`,
     [legacyId, GAMBERO_MISSION_TARGET_ID],
   );
@@ -352,6 +389,43 @@ async function main() {
   assert(
     legacyStatus?.messagesSent.includes("onb.backup.01"),
     "legacy backup nudge after skip",
+  );
+  assert(
+    legacyStatus?.messagesSent.includes("onb.market.01"),
+    "legacy mid-onboarding still gets BigBlackMarket credit once",
+  );
+  assert(
+    (await moneyOf(legacyId)) === WORKWORKWORK_PRICE + BIG_BLACK_MARKET_PRICE,
+    "legacy catch-up credits WorkWorkWork + BigBlackMarket only once each",
+  );
+
+  // Mid-onboarding on scam (pre-market step) stays on scam; credit is catch-up only.
+  const midId = await createAccount(`smoke-gambero-mid-${stamp}@example.com`);
+  await upsertMyProfile(midId, `Mid${stamp.toString(36).slice(-6)}`, "mid");
+  await ensureOnboardingStarted(midId);
+  const midMoneyBefore = await moneyOf(midId);
+  await pool.query(
+    `UPDATE gambero_onboarding
+     SET step = 'scam',
+         messages_sent = '["onb.work.01","onb.steal.01","onb.steal.02","onb.scam.01"]'::jsonb
+     WHERE account_id = $1`,
+    [midId],
+  );
+  await ensureOnboardingStarted(midId);
+  const midStatus = await getOnboardingStatus(midId);
+  assert(midStatus?.step === "scam", "mid-onboarding scam step not rewound");
+  assert(
+    midStatus?.messagesSent.includes("onb.market.01"),
+    "mid-onboarding receives BigBlackMarket credit without install gate",
+  );
+  assert(
+    (await moneyOf(midId)) === midMoneyBefore + BIG_BLACK_MARKET_PRICE,
+    "mid-onboarding BigBlackMarket credit is atomic once",
+  );
+  await ensureOnboardingStarted(midId);
+  assert(
+    (await moneyOf(midId)) === midMoneyBefore + BIG_BLACK_MARKET_PRICE,
+    "mid-onboarding BigBlackMarket credit not doubled",
   );
 
   // Backup costs 10000: top up from scam loot if needed

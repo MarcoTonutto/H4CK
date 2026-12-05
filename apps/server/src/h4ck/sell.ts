@@ -1,20 +1,30 @@
-/** Sell a held data packet to the NPC buyer for cash. */
+/**
+ * Immediate NPC data sale (100 × qty).
+ * Gate: BigBlackMarket install (sale UI lives there, not H4CK).
+ */
 import { npcSalePrice } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { isPacketListed } from "../economy/market.js";
+import { isAppInstalled } from "../economy/store.js";
 import { getPacketForOwner, markPacketSold } from "./packets.js";
-import {
-  assertNotPoliceLocked,
-  lockPlayer,
-  requireH4ckInstalled,
-} from "./guards.js";
+import { assertNotPoliceLocked, lockPlayer } from "./guards.js";
+
+async function requireMarketInstalled(accountId: string): Promise<void> {
+  const installed = await isAppInstalled(accountId, "bigblackmarket");
+  if (!installed) {
+    throw Object.assign(
+      new Error("BigBlackMarket is not installed. Buy it from Store"),
+      { statusCode: 403, code: "MARKET_NOT_INSTALLED" },
+    );
+  }
+}
 
 export async function sellPacketToNpc(
   accountId: string,
   packetId: string,
 ): Promise<{ paid: number; balanceAfter: number; qty: number }> {
-  await requireH4ckInstalled(accountId);
+  await requireMarketInstalled(accountId);
 
   const client = await pool.connect();
   try {

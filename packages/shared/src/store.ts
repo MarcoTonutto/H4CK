@@ -29,8 +29,8 @@ export interface StoreListing {
   free: boolean;
 }
 
-/** Store unlock — BigBlackMarket (P2P data market) */
-export const BIG_BLACK_MARKET_PRICE = 100_000;
+/** Store unlock — BigBlackMarket (NPC sale + P2P data market) */
+export const BIG_BLACK_MARKET_PRICE = 800;
 /** Buyer + seller each pay this fraction of list price (sink) */
 export const BIG_BLACK_MARKET_FEE_RATE = 0.02;
 /** Store unlock — AI Agents (parallel steal/scam bots) */
@@ -76,7 +76,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   h4ck: {
     id: "h4ck",
     name: "H4CK",
-    blurb: "Steal data, run scams, sell data to NPC buyers.",
+    blurb: "Steal data, run scams, spy, and disinfo. Sell in BigBlackMarket.",
     price: H4CK_PRICE,
     free: false,
   },
@@ -104,7 +104,8 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   bigblackmarket: {
     id: "bigblackmarket",
     name: "BigBlackMarket",
-    blurb: "Player data marketplace. 2% buyer + 2% seller fee on every sale.",
+    blurb:
+      "Sell data to an NPC buyer or list it for players. 2% buyer + 2% seller fee on player sales.",
     price: BIG_BLACK_MARKET_PRICE,
     free: false,
   },

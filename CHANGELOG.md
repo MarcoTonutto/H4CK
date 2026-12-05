@@ -3,6 +3,14 @@
 All notable changes to H4CK / Future Hackers are documented here.
 Format: version → date (UTC). Alpha builds are pre-releases.
 
+## Unreleased
+
+### BigBlackMarket data sale + early unlock (2026-12-06)
+
+- **BigBlackMarket** Store unlock **800** (was 100 000); Gambero funds it in onboarding after first Steal on DunaTheDog
+- Data sale removed from H4CK UI / `/api/h4ck/sell-npc`; NPC sale + player listings live in BigBlackMarket (`POST /api/market/sell-npc`)
+- NPC buyer still **100×qty**; existing BigBlackMarket installs stay installed
+
 ## [0.1.0-alpha.2] — 2026-12-04
 
 ### Scam / steal / nations / AI Agents (design lock)

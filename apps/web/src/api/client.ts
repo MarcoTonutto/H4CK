@@ -309,7 +309,7 @@ export function startHack(
 export function sellPacketNpc(
   packetId: string,
 ): Promise<{ ok: boolean; paid: number; balanceAfter: number; qty: number }> {
-  return request("/api/h4ck/sell-npc", {
+  return request("/api/market/sell-npc", {
     method: "POST",
     body: JSON.stringify({ packetId }),
   });
