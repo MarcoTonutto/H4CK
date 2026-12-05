@@ -41,6 +41,10 @@ import {
   matchDeepLinkTarget,
   type H4ckDeepLinkTarget,
 } from "../lib/h4ckDeepLink";
+import {
+  dataHeldOnTarget,
+  typeAvailability,
+} from "../lib/h4ckTypeAvailability";
 import { resolveLoadPhase } from "../lib/loadState";
 import { HackJobViz } from "./HackJobViz";
 import styles from "./H4CK.module.css";
@@ -62,89 +66,6 @@ function hackTypeLabel(t: HackType): string {
   if (t === "hidden_port") return "HIDDEN_PORT";
   if (t === "sabotage") return "SABOTAGE";
   return "DISINFO";
-}
-
-function dataHeldOnTarget(t: HackTarget): number {
-  return t.estimates?.scam?.packetsHeld ?? 0;
-}
-
-function typeAvailability(
-  hackType: HackType,
-  target: HackTarget,
-  status: H4ckStatusResponse,
-): { available: boolean; reason: string | null } {
-  const held = dataHeldOnTarget(target);
-  if (hackType === "steal_data") {
-    if (status.memory.blocks.stealData) {
-      return { available: false, reason: "Disk full. Free memory first." };
-    }
-    return { available: true, reason: null };
-  }
-  if (hackType === "scam") {
-    if (held < 1 && !target.hasUsableIntel) {
-      return {
-        available: false,
-        reason: "Need data on this target (Steal first).",
-      };
-    }
-    return { available: true, reason: null };
-  }
-  if (hackType === "spy") {
-    if (target.kind !== "player" && target.kind !== "npc") {
-      return {
-        available: false,
-        reason: "Spy works on players and person NPCs for now.",
-      };
-    }
-    return { available: true, reason: null };
-  }
-  if (hackType === "disinfo") {
-    if (target.kind !== "state") {
-      return {
-        available: false,
-        reason: "Disinfo only works on nations.",
-      };
-    }
-    return { available: true, reason: null };
-  }
-  if (hackType === "hidden_port") {
-    if (status.money < HIDDEN_PORT_COST) {
-      return {
-        available: false,
-        reason: `Need ${HIDDEN_PORT_COST.toLocaleString("en-US")} money.`,
-      };
-    }
-    return { available: true, reason: null };
-  }
-  if (hackType === "sabotage") {
-    if (target.kind !== "company") {
-      return {
-        available: false,
-        reason: "Sabotage only works on companies.",
-      };
-    }
-    if (status.money < SABOTAGE_COST) {
-      return {
-        available: false,
-        reason: `Need ${SABOTAGE_COST.toLocaleString("en-US")} money.`,
-      };
-    }
-    const held = dataHeldOnTarget(target);
-    if (held < SABOTAGE_PACKETS_CONSUMED && !target.hasUsableIntel) {
-      return {
-        available: false,
-        reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company.`,
-      };
-    }
-    if (held < SABOTAGE_PACKETS_CONSUMED) {
-      return {
-        available: false,
-        reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company (held ${held}).`,
-      };
-    }
-    return { available: true, reason: null };
-  }
-  return { available: false, reason: "Unknown hack type" };
 }
 
 const TARGET_CATEGORIES: Array<{

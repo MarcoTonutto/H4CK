@@ -146,19 +146,19 @@ async function main() {
   const selfView = await getPublicProfileForViewer(bobId, bobNick);
   assert(selfView.isSelf === true, "self view");
   assert(selfView.intel.unlocked === true, "self intel unlocked");
-  assert(selfView.intel.values?.money === 4242, "self money");
+  assert(selfView.intel.values?.money === "4242", "self money");
   assert(selfView.intel.values?.dataQty === 7, "self data");
   assert(selfView.intel.values?.hasServer === true, "self server");
 
   await upsertSpyIntelSnapshot(aliceId, "player", bobId, {
-    money: 4242,
+    money: "4242",
     hasServer: true,
     agentCount: 0,
     dataQty: 7,
   });
   const unlocked = await getPublicProfileForViewer(aliceId, bobNick);
   assert(unlocked.intel.unlocked === true, "unlock grants intel");
-  assert(unlocked.intel.values?.money === 4242, "unlocked money");
+  assert(unlocked.intel.values?.money === "4242", "unlocked money");
   assert(Boolean(unlocked.intel.snappedAt), "snapshot date present");
 
   // Live money change must not leak through an old snapshot
@@ -167,7 +167,7 @@ async function main() {
     [bobId],
   );
   const stillSnap = await getPublicProfileForViewer(aliceId, bobNick);
-  assert(stillSnap.intel.values?.money === 4242, "snapshot not live");
+  assert(stillSnap.intel.values?.money === "4242", "snapshot not live");
   const npcHits = await searchPublicProfiles("Duna");
   assert(
     npcHits.some((h) => h.nick === "DunaTheDog"),
@@ -187,6 +187,13 @@ async function main() {
      VALUES ($1, 'h4ck', 0)
      ON CONFLICT DO NOTHING`,
     [aliceId],
+  );
+  // Newbie shield must hide/disable Spy offer before startHack would 403.
+  const shieldedSpy = await getPublicProfileForViewer(aliceId, bobNick);
+  assert(shieldedSpy.spy.available === false, "spy offer blocked while newbie");
+  assert(
+    Boolean(shieldedSpy.spy.reason && /newbie/i.test(shieldedSpy.spy.reason)),
+    "spy offer shows newbie shield reason",
   );
   // Lift newbie shield so Spy can land (memory_used proxy ≥ threshold).
   await pool.query(
@@ -215,13 +222,36 @@ async function main() {
   assert(heldAfterSpy.rows[0]!.n === "0", "spy never creates or consumes data");
   const afterSpy = await getPublicProfileForViewer(aliceId, bobNick);
   assert(afterSpy.intel.unlocked === true, "spy unlocks");
-  assert(afterSpy.intel.values?.money === 99999, "spy refreshed snapshot");
+  assert(afterSpy.intel.values?.money === "99999", "spy refreshed snapshot");
   const { rows: spyNotes } = await pool.query(
     `SELECT id FROM os_notifications
      WHERE account_id = $1 AND kind = 'spy_probe'`,
     [bobId],
   );
   assert(spyNotes.length >= 1, "player target notified on spy");
+
+  // Spy snapshot must keep BIGINT money exact above Number.MAX_SAFE_INTEGER.
+  const hugeMoney = "9007199254740993";
+  assert(
+    String(Number(hugeMoney)) !== hugeMoney,
+    "fixture exceeds Number safe integer",
+  );
+  await pool.query(`UPDATE player_state SET money = $2::bigint WHERE account_id = $1`, [
+    bobId,
+    hugeMoney,
+  ]);
+  const spyHuge = await startHack(aliceId, {
+    hackType: "spy",
+    targetId: bobId,
+    targetKind: "player",
+  });
+  assert(spyHuge.hackType === "spy", "second spy job");
+  await forceCompleteJob(aliceId, "succeeded");
+  const hugeSnap = await getPublicProfileForViewer(aliceId, bobNick);
+  assert(
+    hugeSnap.intel.values?.money === hugeMoney,
+    "spy snapshot preserves BIGINT money as decimal string",
+  );
 
   // DM chat
   clearChatRateLimitsForTests();

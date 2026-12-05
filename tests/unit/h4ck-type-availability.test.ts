@@ -1,0 +1,52 @@
+/**
+ * H4CK type picker must honour target.protected (newbie shield) with a clear reason.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { H4ckStatusResponse, HackTarget } from "@h4ck/shared";
+import { typeAvailability } from "../../apps/web/src/lib/h4ckTypeAvailability.ts";
+
+const status = {
+  money: 1_000_000,
+  memory: { blocks: { stealData: false } },
+} as H4ckStatusResponse;
+
+describe("typeAvailability newbie shield", () => {
+  it("disables every hack type when target.protected is set", () => {
+    const target: HackTarget = {
+      id: "acct-1",
+      kind: "player",
+      label: "FreshMeat",
+      protected: true,
+      protectionReason:
+        "Newbie shield (<50 data, day 0/14, CPU 0/2)",
+      hasUsableIntel: false,
+    };
+    for (const hackType of [
+      "steal_data",
+      "scam",
+      "spy",
+      "disinfo",
+      "hidden_port",
+      "sabotage",
+    ] as const) {
+      const gate = typeAvailability(hackType, target, status);
+      assert.equal(gate.available, false);
+      assert.match(gate.reason ?? "", /Newbie shield/);
+    }
+  });
+
+  it("allows steal when target is not protected", () => {
+    const target: HackTarget = {
+      id: "acct-1",
+      kind: "player",
+      label: "Veteran",
+      protected: false,
+      protectionReason: null,
+      hasUsableIntel: true,
+    };
+    const gate = typeAvailability("steal_data", target, status);
+    assert.equal(gate.available, true);
+    assert.equal(gate.reason, null);
+  });
+});

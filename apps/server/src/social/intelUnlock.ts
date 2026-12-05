@@ -68,7 +68,8 @@ export async function getProfileIntelUnlock(
     snappedAt: row.snapped_at ? row.snapped_at.toISOString() : null,
     values: hasSnapshot
       ? {
-          money: Number(row.money),
+          // Decimal string from BIGINT::text — do not use Number().
+          money: row.money!,
           hasServer: row.has_server,
           agentCount: row.agent_count,
           dataQty: Math.max(0, Number(row.data_qty) || 0),

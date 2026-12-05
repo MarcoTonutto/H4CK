@@ -3,6 +3,8 @@
  */
 import "dotenv/config";
 import {
+  GAMBERO_ACCOUNT_ID,
+  GAMBERO_NICK,
   MEMORY_CAP_NO_SERVER,
   NEWBIE_DATA_THRESHOLD,
   NEWBIE_POWER_LEVEL_EXIT,
@@ -68,7 +70,12 @@ import {
   sellPacketToNpc,
   startHack,
 } from "../h4ck/service.js";
+import {
+  assertTargetAttackable,
+  resolvePlayerTarget,
+} from "../h4ck/targets.js";
 import { isNewbieProtected, playDaysSince } from "../h4ck/newbie.js";
+import { ensureGamberoSeeded } from "../gambero/service.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -297,6 +304,58 @@ async function main() {
         (err as { code: string }).code === "NEWBIE_PROTECTED";
     }
     assert(blocked, "cannot steal from newbie <50 data");
+  }
+
+  // Gambero system account must never resolve as a player H4CK target.
+  {
+    await ensureGamberoSeeded();
+    // Even with shield lifted, the mentor account stays non-attackable.
+    await pool.query(
+      `UPDATE accounts SET created_at = now() - interval '30 days'
+       WHERE id = $1`,
+      [GAMBERO_ACCOUNT_ID],
+    );
+    await pool.query(
+      `UPDATE player_state SET memory_used = 100, power_level = 5
+       WHERE account_id = $1`,
+      [GAMBERO_ACCOUNT_ID],
+    );
+    assert(
+      (await resolvePlayerTarget(GAMBERO_ACCOUNT_ID)) === null,
+      "Gambero UUID does not resolve as player target",
+    );
+    assert(
+      (await resolvePlayerTarget(GAMBERO_NICK)) === null,
+      "Gambero nick does not resolve as player target",
+    );
+    let systemBlocked = false;
+    try {
+      await assertTargetAttackable(
+        attackerId,
+        "player",
+        GAMBERO_ACCOUNT_ID,
+      );
+    } catch (err) {
+      systemBlocked =
+        err instanceof Error &&
+        "statusCode" in err &&
+        (err as { statusCode: number }).statusCode === 404;
+    }
+    assert(systemBlocked, "assertTargetAttackable rejects Gambero");
+    const personSearch = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "Gambero",
+      limit: 20,
+    });
+    assert(
+      !personSearch.results.some(
+        (t) =>
+          t.kind === "player" &&
+          (t.id === GAMBERO_ACCOUNT_ID ||
+            t.label.toLowerCase() === GAMBERO_NICK.toLowerCase()),
+      ),
+      "person search omits Gambero player account",
+    );
   }
 
   // Age the victim past protection window (14 play days)
