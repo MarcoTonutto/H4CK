@@ -161,9 +161,13 @@ async function main() {
     "HardenedRack fixed money 500k",
   );
   assert(
-    worldNpcTargetAvailableMoney("npc-cafe-wifi", 2) ===
-      worldNpcAvailableMoney(2),
-    "other NPCs still Sec-lerp money",
+    worldNpcTargetAvailableMoney("npc-cafe-wifi", 1) ===
+      worldNpcAvailableMoney(1),
+    "CafeWiFi still Sec-lerp money",
+  );
+  assert(
+    worldNpcTargetAvailableMoney("npc-duna-the-dog", 1) === 10,
+    "DunaTheDog fixed money 10",
   );
   assert(AI_RISK_EASY_MIN_CHANCE === 0.8, "AI easy ≥ 80%");
   assert(AI_RISK_MID_MIN_CHANCE === 0.5, "AI mid ≥ 50%");

@@ -23,8 +23,10 @@ import {
   upsertUserFacesProfile,
   wsUrl,
 } from "../api/client";
+import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
+import { renderEntityRichText } from "../lib/richText";
 import styles from "./UserFaces.module.css";
 
 interface Props {
@@ -607,7 +609,7 @@ export function UserFacesApp({
             <span className={styles.peerAvatar} aria-hidden="true">
               {avatarLetter(active.peerNick)}
             </span>
-            <strong>@{active.peerNick}</strong>
+            <EntityName prefix="@">{active.peerNick}</EntityName>
           </div>
         ) : (
           <button
@@ -670,7 +672,9 @@ export function UserFacesApp({
                 onClick={goHome}
                 aria-label={`@${me.profile.nick} home`}
               >
-                <strong className={styles.headerNick}>@{me.profile.nick}</strong>
+                <EntityName className={styles.headerNick} prefix="@">
+                  {me.profile.nick}
+                </EntityName>
                 <span className={styles.headerBio}>
                   {me.profile.bio || "No bio yet"}
                 </span>
@@ -698,7 +702,9 @@ export function UserFacesApp({
                 </button>
                 {menuOpen ? (
                   <div className={styles.menu} role="menu">
-                    <p className={styles.menuNick}>@{nick}</p>
+                    <p className={styles.menuNick}>
+                      <EntityName prefix="@">{nick}</EntityName>
+                    </p>
                     <button
                       type="button"
                       role="menuitem"
@@ -881,7 +887,9 @@ export function UserFacesApp({
                       <ul className={styles.list}>
                         {me.mutedNicks.map((n) => (
                           <li key={n} className={styles.relationRow}>
-                            <span>@{n}</span>
+                            <span>
+                              <EntityName prefix="@">{n}</EntityName>
+                            </span>
                             <button
                               type="button"
                               className={styles.linkish}
@@ -903,7 +911,9 @@ export function UserFacesApp({
                       <ul className={styles.list}>
                         {me.blockedNicks.map((n) => (
                           <li key={n} className={styles.relationRow}>
-                            <span>@{n}</span>
+                            <span>
+                              <EntityName prefix="@">{n}</EntityName>
+                            </span>
                             <button
                               type="button"
                               className={styles.linkish}
@@ -964,7 +974,7 @@ export function UserFacesApp({
                           {avatarLetter(r.nick)}
                         </span>
                         <div>
-                          <strong>@{r.nick}</strong>
+                          <EntityName prefix="@">{r.nick}</EntityName>
                           <p className={styles.resultBio}>
                             {r.bio || "No bio"} · fame {r.fame}
                           </p>
@@ -1031,12 +1041,14 @@ export function UserFacesApp({
                           </span>
                           <span className={styles.chatText}>
                             <span className={styles.chatNick}>
-                              @{c.peerNick}
+                              <EntityName prefix="@">{c.peerNick}</EntityName>
                               {isGambero ? " · ?" : ""}
                               {c.muted ? " · muted" : ""}
                             </span>
                             <span className={styles.chatPreview}>
-                              {c.lastMessage?.body ?? "No messages yet"}
+                              {c.lastMessage?.body
+                                ? renderEntityRichText(c.lastMessage.body)
+                                : "No messages yet"}
                             </span>
                           </span>
                         </button>
@@ -1138,9 +1150,15 @@ export function UserFacesApp({
                           className={styles.bubble}
                           data-mine={mine ? "true" : "false"}
                         >
-                          <p className={styles.bubbleBody}>{m.body}</p>
+                          <p className={styles.bubbleBody}>
+                            {renderEntityRichText(m.body)}
+                          </p>
                           <span className={styles.bubbleMeta}>
-                            {mine ? "You" : `@${m.senderNick}`}
+                            {mine ? (
+                              "You"
+                            ) : (
+                              <EntityName prefix="@">{m.senderNick}</EntityName>
+                            )}
                           </span>
                         </div>
                       );
@@ -1173,7 +1191,9 @@ export function UserFacesApp({
 
               {showReport ? (
                 <div className={styles.reportBox}>
-                  <h3 className={styles.subhead}>Report @{active.peerNick}</h3>
+                  <h3 className={styles.subhead}>
+                    Report <EntityName prefix="@">{active.peerNick}</EntityName>
+                  </h3>
                   <div className={styles.reportRow}>
                     <select
                       className={styles.select}

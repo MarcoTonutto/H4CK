@@ -15,6 +15,7 @@ import {
   createMarketListing,
   fetchMarket,
 } from "../api/client";
+import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./BigBlackMarket.module.css";
@@ -118,7 +119,7 @@ function PacketPicker({
                   }}
                 >
                   <span className={styles.pickerOptionTitle}>
-                    {p.subjectLabel}
+                    <EntityName>{p.subjectLabel}</EntityName>
                   </span>
                   <span className={styles.pickerOptionMeta}>
                     ×{p.qty} · {p.subjectKind}
@@ -319,10 +320,11 @@ export function BigBlackMarketApp({ onClose }: Props) {
                       <li key={row.id} className={styles.row}>
                         <div className={styles.rowInfo}>
                           <p className={styles.rowTitle}>
-                            {row.subjectLabel} · ×{row.dataQty}
+                            <EntityName>{row.subjectLabel}</EntityName> · ×
+                            {row.dataQty}
                           </p>
                           <p className={styles.rowMeta}>
-                            {row.sellerNick}
+                            <EntityName>{row.sellerNick}</EntityName>
                             {row.mine ? " (you)" : ""} ·{" "}
                             {formatMoney(row.price)} ·{" "}
                             {formatExpiry(row.expiresAt)}

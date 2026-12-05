@@ -9,6 +9,7 @@ import {
   hackSuccessChance,
   nationIdFromStateTargetId,
   statePowerFromSeed,
+  worldNpcStealDurationMsOverride,
   type HackTarget,
   type HackType,
   type TargetKind,
@@ -44,7 +45,13 @@ export function hackDurationMs(opts: {
   speed: number;
   targetKind: TargetKind;
   activeJobId: string | null;
+  /** When set, Steal may use a per-target fixed duration (e.g. DunaTheDog). */
+  targetId?: string | null;
 }): number {
+  if (opts.hackType === "steal_data") {
+    const fixed = worldNpcStealDurationMsOverride(opts.targetId);
+    if (fixed != null) return fixed;
+  }
   let minutes = hackDurationMinutes({
     hackType: opts.hackType,
     secTarget: opts.secTarget,
@@ -88,6 +95,7 @@ export function estimateForTarget(
     speed: attacker.speed,
     targetKind,
     activeJobId: attacker.activeJobId,
+    targetId: opts?.targetId,
   });
   const scamMs = hackDurationMs({
     hackType: "scam",
@@ -95,6 +103,7 @@ export function estimateForTarget(
     speed: attacker.speed,
     targetKind,
     activeJobId: attacker.activeJobId,
+    targetId: opts?.targetId,
   });
   const stealChance = successChance(
     attacker.power,
@@ -131,6 +140,7 @@ export function estimateForTarget(
       speed: attacker.speed,
       targetKind,
       activeJobId: attacker.activeJobId,
+      targetId: opts.targetId,
     });
     estimates.disinfo = {
       successChance: successChance(

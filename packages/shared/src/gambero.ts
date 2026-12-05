@@ -8,12 +8,11 @@ export const GAMBERO_NICK = "Gambero";
 export const GAMBERO_ACCOUNT_ID = "a0000000-0000-4000-8000-000000000001";
 
 /**
- * Early onboarding Steal/Scam target: softest seeded person NPC
- * (security rating 1). With starter server Bandwidth 10:
- * stealMinutes = max(15, 120×1/10×2) = 24 minutes.
+ * Early onboarding Steal/Scam target: DunaTheDog (security rating 1).
+ * Steal duration is fixed at 10 seconds for this id (see security-bands).
  */
-export const GAMBERO_STEAL_TARGET_ID = "npc-cafe-wifi";
-export const GAMBERO_STEAL_TARGET_LABEL = "CafeWiFi_NPC";
+export const GAMBERO_STEAL_TARGET_ID = "npc-duna-the-dog";
+export const GAMBERO_STEAL_TARGET_LABEL = "DunaTheDog";
 export const GAMBERO_STEAL_TARGET_KIND = "npc" as const;
 /** Seeded absolute security rating for {@link GAMBERO_STEAL_TARGET_ID} */
 export const GAMBERO_STEAL_TARGET_SEC = 1;

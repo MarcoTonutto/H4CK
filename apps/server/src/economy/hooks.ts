@@ -36,7 +36,7 @@ export async function attemptStealData(
     };
   }
 
-  const resolvedTargetId = targetId ?? "npc-cafe-wifi";
+  const resolvedTargetId = targetId ?? "npc-duna-the-dog";
   let targetKind: "npc" | "company" | "state" | "player" = "npc";
   if (resolvedTargetId.startsWith("company-")) targetKind = "company";
   else if (resolvedTargetId.startsWith("state-")) targetKind = "state";

@@ -93,6 +93,13 @@ describe("saldi NPC lineari", () => {
     );
   });
 
+  it("DunaTheDog saldo fisso 10 a livello di sicurezza 1", () => {
+    assert.equal(
+      worldNpcTargetAvailableMoney("npc-duna-the-dog", 1),
+      10,
+    );
+  });
+
   it("aziende 100000–1000000 su livello di sicurezza 100…320", () => {
     assert.equal(worldCompanyAvailableMoney(100), 100_000);
     assert.equal(worldCompanyAvailableMoney(320), 1_000_000);

@@ -12,25 +12,27 @@ import {
 
 const SERVER_ONBOARDING_STIPEND = SERVERHUB_PRICE + FIRST_SERVER_COST;
 
-/** EN placeholder copy; keys match docs/gambero-copy.md (plain chat, no markdown). */
+/**
+ * EN placeholder copy; keys match docs/gambero-copy.md.
+ * Entity names wrapped in **…** so the client can render them bold.
+ */
 const EN: Record<GamberoMessageKey, string> = {
   "onb.work.01": `Hi. Don't ask how I found you. The answer is boring and also classified (by me). I dropped ${WORKWORKWORK_PRICE} money in your wallet. Open Store, Get WorkWorkWork (${WORKWORKWORK_PRICE}), then grab any job. Looking employed is the oldest magic trick.`,
   "onb.work.02":
     "Congrats on your very legitimate career. Payday lands when you show up. Vanish for a day and the universe pays you in crumbs. I hate crumbs.",
-  "onb.server.01": `Before teeth, get a rack. I wired ${SERVER_ONBOARDING_STIPEND} money: Store Get ServerHub (${SERVERHUB_PRICE}), then buy your first server node (${FIRST_SERVER_COST}). More memory, less waiting. Big stacks like CivicNet Domo stay very hard without upgrades: don't confuse that wall with café Wi-Fi.`,
+  "onb.server.01": `Before teeth, get a rack. I wired ${SERVER_ONBOARDING_STIPEND} money: Store Get ServerHub (${SERVERHUB_PRICE}), then buy your first server node (${FIRST_SERVER_COST}). More memory, less waiting. Big stacks like **${GAMBERO_MISSION_TARGET_LABEL}** stay very hard without upgrades: don't confuse that wall with a sleepy dog.`,
   "onb.server.02":
     "Hear that? That's the sound of harder targets starting to take you seriously. Also your electricity bill in another life.",
   "onb.hack_app.01": `Cover is cute. Teeth cost ${H4CK_PRICE}. I paid. Store, then Get on H4CK. Suspicious sender, convenient cheque. Install it and wait for my next ping.`,
   "onb.hack_app.02":
     "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We're going to get along weirdly. Wait for my next ping.",
-  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Softest public Wi-Fi on the map: minutes, not a fortress. One hack at a time. Yes, I'm watching. No, I won't say how.`,
+  "onb.steal.01": `First bite: Steal data on **${GAMBERO_STEAL_TARGET_LABEL}**. Softest soul on the map: ten seconds, a bark, then packets. One hack at a time. Yes, I'm watching. No, I won't say how.`,
   "onb.steal.02":
     "Packets! They live in your memory now, like clingy roommates who also make you stronger. Don't throw them out. Next trick needs them.",
-  "onb.scam.01":
-    "Same target. Run Scam with those packets. Money walks over. Data stays home. It's rude and efficient, my favorite combo.",
+  "onb.scam.01": `Same sleepy dog: **${GAMBERO_STEAL_TARGET_LABEL}**. Run Scam with those packets. A tiny wallet jingles. Data stays home. Rude and efficient, my favorite combo.`,
   "onb.scam.02":
     "Listen to that wallet jingle. Keep the packets; sell later if you're feeling capitalist. Empty memory is for people who trust strangers. Wait...",
-  "onb.mission.01": `Ambitious job: Steal data on ${GAMBERO_MISSION_TARGET_LABEL}. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
+  "onb.mission.01": `Ambitious job: Steal data on **${GAMBERO_MISSION_TARGET_LABEL}**. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
   "onb.mission.02":
     "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don't ghost the shrimp.",
   "onb.backup.01":
@@ -59,7 +61,7 @@ export function gamberoDailyOfferMessage(opts: {
   targetLabel: string;
 }): string {
   const objective = gamberoDailyObjectiveLabel(opts.objective);
-  return `Today's whisper: ${objective} on ${opts.targetLabel}. Do the thing. I pay when it's done. Questions go unanswered on purpose.`;
+  return `Today's whisper: ${objective} on **${opts.targetLabel}**. Do the thing. I pay when it's done. Questions go unanswered on purpose.`;
 }
 
 export function gamberoDailyDoneMessage(rewardMoney: number): string {

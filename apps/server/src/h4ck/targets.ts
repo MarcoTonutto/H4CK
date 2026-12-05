@@ -298,6 +298,7 @@ export async function searchTargetsFor(
         targetId: t.id,
       });
       base.estimates = estimateForTarget(attacker, "npc", secTarget, {
+        targetId: t.id,
         packetsHeld: packetQty.get(`npc:${t.id}`) ?? 0,
         victimBalance: worldNpcTargetAvailableMoney(t.id, secTarget),
       });

@@ -209,6 +209,7 @@ export async function startHack(
       speed,
       targetKind: opts.targetKind,
       activeJobId: player.active_job_id,
+      targetId: target.resolvedId,
     });
     const endsAt = new Date(Date.now() + durationMs);
     const chanceSec =

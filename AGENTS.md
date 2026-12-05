@@ -21,7 +21,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 
 | Dominio | Shared | Server | Database |
 |---------|--------|--------|----------|
-| **Bersagli** (personaggi non giocanti, aziende seed, nazioni) | `world.ts`, fasce/saldi in `security-bands.ts` | `h4ck/targets.ts`, `h4ck/targetSecurity.ts`, seed in migrazioni `011`/`014`/`024` | `world_targets` |
+| **Bersagli** (personaggi non giocanti, aziende seed, nazioni) | `world.ts`, fasce/saldi in `security-bands.ts` | `h4ck/targets.ts`, `h4ck/targetSecurity.ts`, seed in migrazioni `011`/`014`/`024`/`028` | `world_targets` |
 | **H4CK** (furto / truffa / disinformazione) | `hack.ts`, `hack-types.ts` | `h4ck/` (barrel `service.ts` + moduli sotto), `routes/h4ck.ts` | `hack_jobs`, `data_packets` |
 | **AI Agents** | `ai-agents.ts`, `ai-risk.ts` | barrel `economy/aiAgents.ts` + moduli, `routes/aiAgents.ts` | `ai_agents` (+ `hack_jobs.agent_id`) |
 | **B.I.T.C.H.** | prezzi in `store.ts`, tipi in `bitch.ts` | `economy/bitch.ts`, `routes/bitch.ts` | `bitch_settings`, `bitch_holder_snapshots` |
@@ -48,7 +48,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `index.ts` | Solo re-export dei moduli sotto |
 | `hack.ts` / `hack-types.ts` | Tempi furto/truffa/disinformazione, probabilità di successo, loot, vendita NPC, tipi azione |
 | `ai-agents.ts` / `ai-risk.ts` | Costi acquisto/corsa agenti; fasce rischio per percentuale di successo |
-| `security-bands.ts` | Fasce di sicurezza NPC/azienda, saldi disponibili, HardenedRack |
+| `security-bands.ts` | Fasce di sicurezza NPC/azienda, saldi disponibili, HardenedRack, DunaTheDog |
 | `store.ts` / `economy.ts` / `market.ts` | Catalogo Store e prezzi app; sconto Accountant; commissioni BigBlackMarket |
 | `serverhub.ts` / `heat.ts` | Memoria, assi server, upkeep; tracking/heat polizia |
 | `entrepeniour.ts` / `sectors.ts` | Costi azienda/posti, produttività; settori industriali |

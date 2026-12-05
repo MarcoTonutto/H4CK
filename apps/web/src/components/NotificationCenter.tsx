@@ -7,6 +7,7 @@ import {
   resolveNotificationSkin,
   type NotificationSkinId,
 } from "../lib/notificationSkins";
+import { renderEntityRichText } from "../lib/richText";
 import { BusyLabel, LoadingBlock } from "./Loading";
 import styles from "./NotificationCenter.module.css";
 
@@ -190,7 +191,9 @@ export function NotificationBell({
                             {sourceLabel(n, skin)} · {n.title}
                           </span>
                           {n.body ? (
-                            <span className={styles.rowBody}>{n.body}</span>
+                            <span className={styles.rowBody}>
+                              {renderEntityRichText(n.body)}
+                            </span>
                           ) : null}
                           <span className={styles.rowMeta}>
                             {formatWhen(n.createdAt)}
@@ -266,7 +269,9 @@ export function NotificationBanner({
           </span>
           <span className={styles.bannerTitle}>{notification.title}</span>
           {notification.body ? (
-            <span className={styles.bannerBody}>{notification.body}</span>
+            <span className={styles.bannerBody}>
+              {renderEntityRichText(notification.body)}
+            </span>
           ) : null}
         </button>
         <button
