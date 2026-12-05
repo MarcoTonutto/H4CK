@@ -17,6 +17,8 @@ import {
   SCAM_PACKETS_FOR_CAP,
   SCAM_PCT_CAP,
   SCAM_PCT_MIN,
+  SPY_SUCCESS_BONUS,
+  SPY_SUCCESS_CHANCE_CAP,
 } from "@h4ck/shared";
 import {
   fetchH4ck,
@@ -31,16 +33,81 @@ import { resolveLoadPhase } from "../lib/loadState";
 import { HackJobViz } from "./HackJobViz";
 import styles from "./H4CK.module.css";
 
-interface Props {
-  onClose: () => void;
+export interface H4ckDeepLinkTarget {
+  targetId: string;
+  targetKind: TargetKind;
+  targetLabel: string;
 }
 
-type WizardStep = "type" | "target" | "product" | "confirm";
+interface Props {
+  onClose: () => void;
+  /** Prefill target from UserFaces Hack button; opens on type step. */
+  initialTarget?: H4ckDeepLinkTarget | null;
+}
+
+type WizardStep = "target" | "type" | "product" | "confirm";
 
 function hackTypeLabel(t: HackType): string {
   if (t === "steal_data") return "STEAL_DATA";
   if (t === "scam") return "SCAM";
+  if (t === "spy") return "SPY";
   return "DISINFO";
+}
+
+function dataHeldOnTarget(t: HackTarget): number {
+  return (
+    t.estimates?.scam?.packetsHeld ??
+    t.estimates?.spy?.packetsHeld ??
+    0
+  );
+}
+
+function typeAvailability(
+  hackType: HackType,
+  target: HackTarget,
+  status: H4ckStatusResponse,
+): { available: boolean; reason: string | null } {
+  const held = dataHeldOnTarget(target);
+  if (hackType === "steal_data") {
+    if (status.memory.blocks.stealData) {
+      return { available: false, reason: "Disk full. Free memory first." };
+    }
+    return { available: true, reason: null };
+  }
+  if (hackType === "scam") {
+    if (held < 1 && !target.hasUsableIntel) {
+      return {
+        available: false,
+        reason: "Need data on this target (Steal first).",
+      };
+    }
+    return { available: true, reason: null };
+  }
+  if (hackType === "spy") {
+    if (target.kind !== "player" && target.kind !== "npc") {
+      return {
+        available: false,
+        reason: "Spy works on players and person NPCs for now.",
+      };
+    }
+    if (held < 1 && !target.hasUsableIntel) {
+      return {
+        available: false,
+        reason: "Need data on this target (Steal first; data is not spent).",
+      };
+    }
+    return { available: true, reason: null };
+  }
+  if (hackType === "disinfo") {
+    if (target.kind !== "state") {
+      return {
+        available: false,
+        reason: "Disinfo only works on nations.",
+      };
+    }
+    return { available: true, reason: null };
+  }
+  return { available: false, reason: "Unknown hack type" };
 }
 
 const TARGET_CATEGORIES: Array<{
@@ -101,20 +168,25 @@ function progressPct(startedAt: string, endsAt: string): number {
   return Math.max(0, Math.min(100, Math.round(((now - start) / (end - start)) * 100)));
 }
 
-export function H4CKApp({ onClose }: Props) {
+export function H4CKApp({ onClose, initialTarget = null }: Props) {
   const [data, setData] = useState<H4ckStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<WizardStep>("type");
+  const [step, setStep] = useState<WizardStep>(
+    initialTarget ? "type" : "target",
+  );
   const [hackType, setHackType] = useState<HackType>("steal_data");
   const [target, setTarget] = useState<HackTarget | null>(null);
   const [targetCategory, setTargetCategory] =
     useState<HackTargetCategory>("person");
   const [targetQuery, setTargetQuery] = useState("");
   const [targetResults, setTargetResults] = useState<HackTarget[]>([]);
+  const [heldTargets, setHeldTargets] = useState<HackTarget[]>([]);
   const [targetSearchBusy, setTargetSearchBusy] = useState(false);
+  const [heldBusy, setHeldBusy] = useState(false);
   const [targetSearchSettled, setTargetSearchSettled] = useState(false);
+  const [heldSettled, setHeldSettled] = useState(false);
   const [sectorId, setSectorId] = useState<IndustrySectorId | "">("");
   const [direction, setDirection] = useState<DisinfoDirection>("up");
   const [tick, setTick] = useState(0);
@@ -122,6 +194,7 @@ export function H4CKApp({ onClose }: Props) {
     hackType: HackType;
     label: string;
   } | null>(null);
+  const deepLinkApplied = useState(() => ({ done: false }))[0];
 
   const reload = useCallback(async () => {
     const status = await fetchH4ck();
@@ -154,6 +227,63 @@ export function H4CKApp({ onClose }: Props) {
     };
   }, [reload]);
 
+  // Resolve UserFaces deep link into a full HackTarget (with estimates).
+  useEffect(() => {
+    if (!initialTarget || deepLinkApplied.done || data?.activeJob) return;
+    let cancelled = false;
+    deepLinkApplied.done = true;
+    const kind: HackTargetCategory =
+      initialTarget.targetKind === "state"
+        ? "nation"
+        : initialTarget.targetKind === "company"
+          ? "company"
+          : "person";
+    void searchH4ckTargets({
+      kind,
+      q:
+        kind === "nation"
+          ? initialTarget.targetLabel
+          : initialTarget.targetLabel.slice(0, 24),
+      limit: 40,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const match =
+          res.results.find(
+            (t) =>
+              t.id === initialTarget.targetId &&
+              t.kind === initialTarget.targetKind,
+          ) ?? null;
+        if (match) {
+          setTarget(match);
+          setTargetCategory(kind);
+          setStep("type");
+        } else {
+          setTarget({
+            id: initialTarget.targetId,
+            kind: initialTarget.targetKind,
+            label: initialTarget.targetLabel,
+            hasUsableIntel: false,
+          });
+          setTargetCategory(kind);
+          setStep("type");
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTarget({
+          id: initialTarget.targetId,
+          kind: initialTarget.targetKind,
+          label: initialTarget.targetLabel,
+          hasUsableIntel: false,
+        });
+        setStep("type");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTarget, data?.activeJob, deepLinkApplied]);
+
   useEffect(() => {
     if (!data?.activeJob) return;
     const tickId = window.setInterval(() => {
@@ -170,9 +300,37 @@ export function H4CKApp({ onClose }: Props) {
     };
   }, [data?.activeJob, reload]);
 
-  // Live target search / nation list for step 2.
+  // Held person data list (Scam/Spy) + search / nation list.
   useEffect(() => {
     if (step !== "target" || data?.activeJob) return;
+
+    let cancelled = false;
+
+    if (targetCategory === "person") {
+      setHeldBusy(true);
+      void searchH4ckTargets({
+        kind: "person",
+        usableOnly: true,
+        limit: 40,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setHeldTargets(res.results);
+          setHeldSettled(true);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setHeldTargets([]);
+          setHeldSettled(true);
+        })
+        .finally(() => {
+          if (!cancelled) setHeldBusy(false);
+        });
+    } else {
+      setHeldTargets([]);
+      setHeldSettled(true);
+      setHeldBusy(false);
+    }
 
     const needsQuery =
       targetCategory === "person" || targetCategory === "company";
@@ -181,17 +339,16 @@ export function H4CKApp({ onClose }: Props) {
       setTargetResults([]);
       setTargetSearchSettled(true);
       setTargetSearchBusy(false);
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
-    let cancelled = false;
     const handle = window.setTimeout(() => {
       setTargetSearchBusy(true);
       void searchH4ckTargets({
         kind: targetCategory,
         q: needsQuery ? q : q || undefined,
-        // Scam v2: needs ≥1 packet on the target.
-        usableOnly: hackType === "scam",
       })
         .then((res) => {
           if (cancelled) return;
@@ -215,17 +372,26 @@ export function H4CKApp({ onClose }: Props) {
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [
-    step,
-    data?.activeJob,
-    targetCategory,
-    targetQuery,
-    hackType,
-  ]);
+  }, [step, data?.activeJob, targetCategory, targetQuery]);
+
+  function selectTarget(t: HackTarget) {
+    setTarget(t);
+    setHackType("steal_data");
+    setSectorId("");
+    setDirection("up");
+    setStep("type");
+  }
 
   async function onStart() {
     if (!target || busy) return;
     if (hackType === "disinfo" && (!sectorId || !direction)) return;
+    if (data) {
+      const gate = typeAvailability(hackType, target, data);
+      if (!gate.available) {
+        setError(gate.reason ?? "Hack type unavailable");
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     try {
@@ -237,7 +403,7 @@ export function H4CKApp({ onClose }: Props) {
           ? { sectorId, direction }
           : {}),
       });
-      setStep("type");
+      setStep("target");
       resetTargetPicker();
       await reload();
     } catch (err) {
@@ -454,19 +620,19 @@ export function H4CKApp({ onClose }: Props) {
               <button
                 type="button"
                 className={styles.step}
-                data-active={step === "type"}
-                onClick={() => setStep("type")}
+                data-active={step === "target"}
+                onClick={() => setStep("target")}
               >
-                1 · Type
+                1 · Target
               </button>
               <button
                 type="button"
                 className={styles.step}
-                data-active={step === "target"}
-                disabled={!hackType}
-                onClick={() => setStep("target")}
+                data-active={step === "type"}
+                disabled={!target}
+                onClick={() => target && setStep("type")}
               >
-                2 · Target
+                2 · Type
               </button>
               <button
                 type="button"
@@ -491,61 +657,6 @@ export function H4CKApp({ onClose }: Props) {
               </button>
             </div>
 
-            {step === "type" ? (
-              <div className={styles.typeGrid}>
-                <button
-                  type="button"
-                  className={styles.typeBtn}
-                  data-selected={hackType === "steal_data"}
-                  disabled={Boolean(data?.memory.blocks.stealData)}
-                  onClick={() => {
-                    setHackType("steal_data");
-                    setTargetCategory("person");
-                    resetTargetPicker();
-                    setStep("target");
-                  }}
-                >
-                  <span className={styles.typeName}>Steal data</span>
-                  <span className={styles.typeHint}>
-                    Copy data. Victim stock stays. Blocked if memory full.
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.typeBtn}
-                  data-selected={hackType === "scam"}
-                  onClick={() => {
-                    setHackType("scam");
-                    setTargetCategory("person");
-                    resetTargetPicker();
-                    setStep("target");
-                  }}
-                >
-                  <span className={styles.typeName}>Scam</span>
-                  <span className={styles.typeHint}>
-                    {`Needs data on the target. Steals ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} units). Consumes data on success. ~${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} min.`}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.typeBtn}
-                  data-selected={hackType === "disinfo"}
-                  onClick={() => {
-                    setHackType("disinfo");
-                    setTargetCategory("nation");
-                    resetTargetPicker();
-                    setStep("target");
-                  }}
-                >
-                  <span className={styles.typeName}>Disinfo</span>
-                  <span className={styles.typeHint}>
-                    Nation × one product × up/down. Public preference push.
-                    Shift scales with data held on that nation.
-                  </span>
-                </button>
-              </div>
-            ) : null}
-
             {step === "target" ? (
               <div className={styles.targetPicker}>
                 <label className={styles.fieldLabel} htmlFor="h4ck-target-kind">
@@ -555,7 +666,6 @@ export function H4CKApp({ onClose }: Props) {
                   id="h4ck-target-kind"
                   className={styles.kindSelect}
                   value={targetCategory}
-                  disabled={hackType === "disinfo"}
                   onChange={(e) => {
                     const next = e.target.value as HackTargetCategory;
                     setTargetCategory(next);
@@ -563,26 +673,72 @@ export function H4CKApp({ onClose }: Props) {
                     setTargetQuery("");
                     setTargetResults([]);
                     setTargetSearchSettled(false);
+                    setHeldSettled(false);
                   }}
                 >
-                  {(hackType === "disinfo"
-                    ? TARGET_CATEGORIES.filter((c) => c.id === "nation")
-                    : TARGET_CATEGORIES
-                  ).map((c) => (
+                  {TARGET_CATEGORIES.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.label}
                     </option>
                   ))}
                 </select>
 
-                {targetCategory === "person" ||
-                targetCategory === "company" ? (
+                {targetCategory === "person" ? (
                   <>
+                    <p className={styles.fieldLabel}>
+                      Your data (Scam / Spy)
+                    </p>
+                    <p className={styles.searchHint}>
+                      People you already hold data on. Sorted by data quantity.
+                      Scam and Spy use this list (no search).
+                    </p>
+                    <div className={styles.targetList} aria-live="polite">
+                      {heldBusy && !heldSettled ? (
+                        <Skeleton lines={3} tone="row" />
+                      ) : null}
+                      {heldSettled && heldTargets.length === 0 ? (
+                        <p className={styles.empty}>
+                          No person data held yet. Steal data first, then Scam
+                          or Spy.
+                        </p>
+                      ) : null}
+                      {heldTargets.map((t) => {
+                        const qty = dataHeldOnTarget(t);
+                        return (
+                          <button
+                            key={`held:${t.kind}:${t.id}`}
+                            type="button"
+                            className={styles.targetRow}
+                            data-selected={
+                              target?.id === t.id && target?.kind === t.kind
+                            }
+                            disabled={Boolean(t.protected)}
+                            onClick={() => selectTarget(t)}
+                          >
+                            <span className={styles.targetLabel}>
+                              <EntityName>{t.label}</EntityName>
+                            </span>
+                            <span className={styles.targetMeta}>
+                              {kindUiLabel(t.kind)}
+                            </span>
+                            {t.protected ? (
+                              <span className={styles.badge}>Protected</span>
+                            ) : null}
+                            <span
+                              className={`${styles.badge} ${styles.badgeOk}`}
+                            >
+                              {qty} data
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     <label
                       className={styles.fieldLabel}
                       htmlFor="h4ck-target-search"
                     >
-                      Search {targetCategory}
+                      Search person (Steal)
                     </label>
                     <input
                       id="h4ck-target-search"
@@ -590,11 +746,7 @@ export function H4CKApp({ onClose }: Props) {
                       type="search"
                       autoComplete="off"
                       spellCheck={false}
-                      placeholder={
-                        targetCategory === "person"
-                          ? "Type a nick or NPC name…"
-                          : "Type a company name…"
-                      }
+                      placeholder="Type a nick or NPC name…"
                       value={targetQuery}
                       onChange={(e) => {
                         setTargetQuery(e.target.value);
@@ -602,64 +754,165 @@ export function H4CKApp({ onClose }: Props) {
                       }}
                     />
                   </>
-                ) : (
+                ) : null}
+
+                {targetCategory === "company" ? (
+                  <>
+                    <label
+                      className={styles.fieldLabel}
+                      htmlFor="h4ck-target-search"
+                    >
+                      Search company
+                    </label>
+                    <input
+                      id="h4ck-target-search"
+                      className={styles.searchInput}
+                      type="search"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="Type a company name…"
+                      value={targetQuery}
+                      onChange={(e) => {
+                        setTargetQuery(e.target.value);
+                        setTargetSearchSettled(false);
+                      }}
+                    />
+                  </>
+                ) : null}
+
+                {targetCategory === "nation" ? (
                   <p className={styles.searchHint}>
                     Nations ranked by power (strongest first).
                   </p>
-                )}
+                ) : null}
 
-                <div className={styles.targetList} aria-live="polite">
-                  {targetSearchBusy && !targetSearchSettled ? (
-                    <Skeleton lines={3} tone="row" />
-                  ) : null}
-                  {targetSearchSettled && targetResults.length === 0 ? (
-                    <p className={styles.empty}>
-                      {targetCategory === "nation"
-                        ? "No nations available."
-                        : targetQuery.trim().length < 1
-                          ? "Type to search targets."
-                          : "No matching targets."}
-                    </p>
-                  ) : null}
-                  {targetResults.map((t) => (
+                {targetCategory !== "person" ||
+                targetQuery.trim().length > 0 ? (
+                  <div className={styles.targetList} aria-live="polite">
+                    {targetSearchBusy && !targetSearchSettled ? (
+                      <Skeleton lines={3} tone="row" />
+                    ) : null}
+                    {targetSearchSettled && targetResults.length === 0 ? (
+                      <p className={styles.empty}>
+                        {targetCategory === "nation"
+                          ? "No nations available."
+                          : targetQuery.trim().length < 1
+                            ? "Type to search targets."
+                            : "No matching targets."}
+                      </p>
+                    ) : null}
+                    {targetResults.map((t) => (
+                      <button
+                        key={`${t.kind}:${t.id}`}
+                        type="button"
+                        className={styles.targetRow}
+                        data-selected={
+                          target?.id === t.id && target?.kind === t.kind
+                        }
+                        disabled={Boolean(t.protected)}
+                        onClick={() => selectTarget(t)}
+                      >
+                        <span className={styles.targetLabel}>
+                          <EntityName>{t.label}</EntityName>
+                        </span>
+                        <span className={styles.targetMeta}>
+                          {kindUiLabel(t.kind)}
+                          {t.power != null ? ` · power ${t.power}` : ""}
+                        </span>
+                        {t.protected ? (
+                          <span className={styles.badge}>Protected</span>
+                        ) : null}
+                        {dataHeldOnTarget(t) > 0 ? (
+                          <span
+                            className={`${styles.badge} ${styles.badgeOk}`}
+                          >
+                            {dataHeldOnTarget(t)} data
+                          </span>
+                        ) : t.hasUsableIntel ? (
+                          <span
+                            className={`${styles.badge} ${styles.badgeOk}`}
+                          >
+                            Intel
+                          </span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {step === "type" && target ? (
+              <div className={styles.typeGrid}>
+                <p className={styles.confirmLine}>
+                  Target: <EntityName>{target.label}</EntityName> (
+                  {kindUiLabel(target.kind)})
+                  {dataHeldOnTarget(target) > 0
+                    ? ` · ${dataHeldOnTarget(target)} data held`
+                    : ""}
+                </p>
+                {(
+                  [
+                    {
+                      id: "steal_data" as const,
+                      name: "Steal data",
+                      hint: "Copy data. Victim stock stays. Blocked if memory full.",
+                    },
+                    {
+                      id: "scam" as const,
+                      name: "Scam",
+                      hint: `Needs data on the target. Steals ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} units). Consumes data on success. ~${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} min.`,
+                    },
+                    {
+                      id: "spy" as const,
+                      name: "Spy",
+                      hint: `Unlock encrypted profile intel (snapshot). Same duration as Steal. Success = Steal + ${Math.round(SPY_SUCCESS_BONUS * 100)}pp, capped at ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. Needs data on the target; data is not spent.`,
+                    },
+                    {
+                      id: "disinfo" as const,
+                      name: "Disinfo",
+                      hint: "Nation × one product × up/down. Public preference push. Shift scales with data held on that nation.",
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const gate = typeAvailability(opt.id, target, data);
+                  return (
                     <button
-                      key={`${t.kind}:${t.id}`}
+                      key={opt.id}
                       type="button"
-                      className={styles.targetRow}
-                      data-selected={
-                        target?.id === t.id && target?.kind === t.kind
-                      }
-                      disabled={Boolean(t.protected)}
+                      className={styles.typeBtn}
+                      data-selected={hackType === opt.id}
+                      disabled={!gate.available}
+                      title={gate.reason ?? undefined}
                       onClick={() => {
-                        setTarget(t);
-                        setStep(hackType === "disinfo" ? "product" : "confirm");
+                        if (!gate.available) return;
+                        setHackType(opt.id);
+                        if (opt.id === "disinfo") {
+                          setStep("product");
+                        } else {
+                          setStep("confirm");
+                        }
                       }}
                     >
-                      <span className={styles.targetLabel}>
-                        <EntityName>{t.label}</EntityName>
+                      <span className={styles.typeName}>{opt.name}</span>
+                      <span className={styles.typeHint}>
+                        {gate.available
+                          ? opt.hint
+                          : (gate.reason ?? "Unavailable for this target.")}
                       </span>
-                      <span className={styles.targetMeta}>
-                        {kindUiLabel(t.kind)}
-                        {t.power != null ? ` · power ${t.power}` : ""}
-                      </span>
-                      {t.protected ? (
-                        <span className={styles.badge}>Protected</span>
-                      ) : null}
-                      {hackType === "scam" &&
-                      t.estimates?.scam?.packetsHeld != null ? (
-                        <span
-                          className={`${styles.badge} ${styles.badgeOk}`}
-                        >
-                          {t.estimates.scam.packetsHeld} data
-                        </span>
-                      ) : t.hasUsableIntel ? (
-                        <span className={`${styles.badge} ${styles.badgeOk}`}>
-                          Intel
-                        </span>
-                      ) : null}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => {
+                    resetTargetPicker();
+                    setStep("target");
+                  }}
+                >
+                  Change target
+                </button>
               </div>
             ) : null}
 
@@ -733,7 +986,9 @@ export function H4CKApp({ onClose }: Props) {
                         ? target.estimates?.disinfo
                         : hackType === "scam"
                           ? target.estimates?.scam
-                          : target.estimates?.steal_data;
+                          : hackType === "spy"
+                            ? target.estimates?.spy
+                            : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (
@@ -749,6 +1004,12 @@ export function H4CKApp({ onClose }: Props) {
                           line += `Success consumes that data (up to ${SCAM_PACKETS_FOR_CAP}). `;
                         }
                       }
+                      if (
+                        hackType === "spy" &&
+                        est.packetsHeld != null
+                      ) {
+                        line += `Data ${est.packetsHeld} (not spent on Spy). `;
+                      }
                       return line;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
@@ -756,30 +1017,33 @@ export function H4CKApp({ onClose }: Props) {
                   Server-authoritative. Continues if you close the app.
                   {hackType === "disinfo"
                     ? " Shift uses data held on this nation only (not consumed). Effects are public."
-                    : data.gamberoDailyTargetLabel
-                      ? (
-                          <>
-                            {" "}
-                            Gambero daily:{" "}
-                            {data.gamberoDailyObjectiveLabel ?? "Steal data"} on{" "}
-                            <EntityName>
-                              {data.gamberoDailyTargetLabel}
-                            </EntityName>
-                            .
-                          </>
-                        )
-                      : data.gamberoMissionTargetId
+                    : hackType === "spy"
+                      ? " Spy unlocks a snapshot of encrypted profile intel. Target players get a UserFaces probe notice."
+                      : data.gamberoDailyTargetLabel
                         ? (
                             <>
                               {" "}
-                              Gambero wants Steal data on{" "}
+                              Gambero daily:{" "}
+                              {data.gamberoDailyObjectiveLabel ?? "Steal data"}{" "}
+                              on{" "}
                               <EntityName>
-                                {GAMBERO_MISSION_TARGET_LABEL}
+                                {data.gamberoDailyTargetLabel}
                               </EntityName>
                               .
                             </>
                           )
-                        : " Free targeting. Gambero jobs arrive via UserFaces chat."}
+                        : data.gamberoMissionTargetId
+                          ? (
+                              <>
+                                {" "}
+                                Gambero wants Steal data on{" "}
+                                <EntityName>
+                                  {GAMBERO_MISSION_TARGET_LABEL}
+                                </EntityName>
+                                .
+                              </>
+                            )
+                          : " Free targeting. Gambero jobs arrive via UserFaces chat."}
                 </p>
                 <button
                   type="button"

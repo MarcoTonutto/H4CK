@@ -124,6 +124,20 @@ export function estimateForTarget(
   const isState = targetKind === "state";
   const scamPct = scamPctFromPackets(packetsHeld);
   const estimatedPayout = computeScamTake(victimBalance, packetsHeld);
+  const spyMs = hackDurationMs({
+    hackType: "spy",
+    secTarget,
+    speed: attacker.speed,
+    targetKind,
+    activeJobId: attacker.activeJobId,
+    targetId: opts?.targetId,
+  });
+  const spyChance = successChance(
+    attacker.power,
+    secTarget,
+    attacker.activeJobId,
+    "spy",
+  );
   const estimates: NonNullable<HackTarget["estimates"]> = {
     steal_data: { successChance: stealChance, durationMs: stealMs },
     scam: {
@@ -132,6 +146,11 @@ export function estimateForTarget(
       packetsHeld,
       scamPct,
       estimatedPayout,
+    },
+    spy: {
+      successChance: spyChance,
+      durationMs: spyMs,
+      packetsHeld,
     },
   };
   if (isState && opts?.targetId) {

@@ -236,7 +236,8 @@ async function loadAttackerPreview(
 
 /**
  * Target picker search / list.
- * - person: players + NPCs matching `q` (required non-empty)
+ * - person: players + NPCs matching `q`; with usableOnly and empty `q`,
+ *   returns every person subject you hold data on (Scam/Spy list)
  * - company: NPC + player companies matching `q` (required non-empty)
  * - nation: all states sorted by geopolitics power (strongest first); `q` optional
  */
@@ -245,7 +246,7 @@ export async function searchTargetsFor(
   opts: {
     category: HackTargetCategory;
     q?: string;
-    /** When true, only subjects with usable intel (Scam picker). */
+    /** When true, only subjects with usable intel (Scam/Spy held list). */
     usableOnly?: boolean;
     limit?: number;
   },
@@ -271,6 +272,82 @@ export async function searchTargetsFor(
   };
 
   if (opts.category === "person") {
+    // Held-data list for Scam/Spy: no search, players + NPCs only.
+    if (q.length < 1 && opts.usableOnly) {
+      const heldKeys = [...packetQty.entries()]
+        .filter(([key, qty]) => {
+          if (qty <= 0) return false;
+          return key.startsWith("npc:") || key.startsWith("player:");
+        })
+        .sort((a, b) => {
+          if (b[1] !== a[1]) return b[1] - a[1];
+          return a[0].localeCompare(b[0]);
+        })
+        .slice(0, limit);
+
+      for (const [key] of heldKeys) {
+        const sep = key.indexOf(":");
+        const kind = key.slice(0, sep) as "npc" | "player";
+        const id = key.slice(sep + 1);
+        if (kind === "npc") {
+          const world = await resolveWorldTarget(id);
+          if (!world || world.kind !== "npc") continue;
+          const secTarget = await resolveTargetSecurity({
+            targetKind: "npc",
+            targetId: id,
+          });
+          const base: HackTarget = {
+            id,
+            kind: "npc",
+            label: world.label,
+            difficulty: world.difficulty,
+            protected: false,
+            protectionReason: null,
+            hasUsableIntel: true,
+          };
+          base.estimates = estimateForTarget(attacker, "npc", secTarget, {
+            targetId: id,
+            packetsHeld: packetQty.get(key) ?? 0,
+            victimBalance: worldNpcTargetAvailableMoney(id, secTarget),
+          });
+          results.push(base);
+        } else {
+          const player = await resolvePlayerTarget(id);
+          if (!player || player.accountId === accountId) continue;
+          const shield = isNewbieProtected(
+            player.memoryUsed,
+            player.createdAt,
+            now,
+          );
+          const secTarget = await resolveTargetSecurity({
+            targetKind: "player",
+            targetId: player.accountId,
+            playerHasServer: player.hasServer,
+            playerSecurityLevel: player.securityLevel,
+          });
+          const base: HackTarget = {
+            id: player.accountId,
+            kind: "player",
+            label: player.label,
+            protected: shield.protected,
+            protectionReason: shield.reason,
+            hasUsableIntel: true,
+          };
+          base.estimates = estimateForTarget(
+            attacker,
+            "player",
+            secTarget,
+            {
+              packetsHeld: packetQty.get(key) ?? 0,
+              victimBalance: player.money,
+            },
+          );
+          results.push(base);
+        }
+      }
+      return { category: opts.category, query: q, results };
+    }
+
     if (q.length < 1) {
       return { category: opts.category, query: q, results: [] };
     }

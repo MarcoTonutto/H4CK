@@ -24,7 +24,7 @@ import { StoreApp } from "./apps/Store";
 import { ServerHubApp } from "./apps/ServerHub";
 import { BigBlackMarketApp } from "./apps/BigBlackMarket";
 import { UserFacesApp } from "./apps/UserFaces";
-import { H4CKApp } from "./apps/H4CK";
+import { H4CKApp, type H4ckDeepLinkTarget } from "./apps/H4CK";
 import { EntrepeniourApp } from "./apps/Entrepeniour";
 import { GlobalNews23App } from "./apps/GlobalNews23";
 import { AiAgentsApp } from "./apps/AiAgents";
@@ -48,6 +48,8 @@ export function App() {
     conversationId?: string;
     peerNick?: string;
   } | null>(null);
+  const [h4ckDeepLink, setH4ckDeepLink] =
+    useState<H4ckDeepLinkTarget | null>(null);
 
   useEffect(() => {
     if (openApp !== null) return;
@@ -96,6 +98,7 @@ export function App() {
       setUser(null);
       setOpenApp(null);
       setUfDeepLink(null);
+      setH4ckDeepLink(null);
       setHomeApps(DEFAULT_HOME);
       setLogoutBusy(false);
     }
@@ -115,6 +118,7 @@ export function App() {
     if (openApp && openApp !== "userfaces") {
       setOpenApp(null);
       setUfDeepLink(null);
+      setH4ckDeepLink(null);
     }
   }, [osStatus.policeLocked, openApp]);
 
@@ -152,6 +156,7 @@ export function App() {
     if (osStatus.policeLocked) return;
 
     setUfDeepLink(null);
+    setH4ckDeepLink(null);
     setOpenApp(href.app);
   }
 
@@ -166,6 +171,7 @@ export function App() {
           }}
           onOpenApp={(appId) => {
             setUfDeepLink(null);
+            setH4ckDeepLink(null);
             setOpenApp(appId);
           }}
         />
@@ -197,11 +203,29 @@ export function App() {
           }}
           initialConversationId={ufDeepLink?.conversationId ?? null}
           initialPeerNick={ufDeepLink?.peerNick ?? null}
+          onOpenH4ck={(target) => {
+            setUfDeepLink(null);
+            setH4ckDeepLink(target);
+            setOpenApp("h4ck");
+          }}
         />
       );
     }
     if (openApp === "h4ck") {
-      return <H4CKApp onClose={() => setOpenApp(null)} />;
+      return (
+        <H4CKApp
+          key={
+            h4ckDeepLink
+              ? `h4ck-${h4ckDeepLink.targetKind}-${h4ckDeepLink.targetId}`
+              : "h4ck-default"
+          }
+          onClose={() => {
+            setOpenApp(null);
+            setH4ckDeepLink(null);
+          }}
+          initialTarget={h4ckDeepLink}
+        />
+      );
     }
     if (openApp === "entrepeniour") {
       return <EntrepeniourApp onClose={() => setOpenApp(null)} />;
@@ -281,6 +305,7 @@ export function App() {
                 onOpenApp={(id) => {
                   if (osStatus.policeLocked && id !== "userfaces") return;
                   setUfDeepLink(null);
+                  setH4ckDeepLink(null);
                   setOpenApp(id);
                 }}
               />

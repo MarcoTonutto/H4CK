@@ -20,7 +20,6 @@ import {
   reportNick,
   searchUserFaces,
   sendChatMessageHttp,
-  startUserFacesSpy,
   unblockNick,
   unmuteNick,
   upsertUserFacesProfile,
@@ -31,6 +30,7 @@ import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { renderEntityRichText } from "../lib/richText";
+import type { H4ckDeepLinkTarget } from "./H4CK";
 import styles from "./UserFaces.module.css";
 
 interface Props {
@@ -38,6 +38,8 @@ interface Props {
   /** Deep-link from OS notification → open this conversation */
   initialConversationId?: string | null;
   initialPeerNick?: string | null;
+  /** Open H4CK with this profile prefilled as target */
+  onOpenH4ck?: (target: H4ckDeepLinkTarget) => void;
 }
 
 /** Icon-driven screens — no tabs */
@@ -166,6 +168,7 @@ export function UserFacesApp({
   onClose,
   initialConversationId = null,
   initialPeerNick = null,
+  onOpenH4ck,
 }: Props) {
   const [me, setMe] = useState<UserFacesMeResponse | null>(null);
   const [screen, setScreen] = useState<Screen>("home");
@@ -478,29 +481,13 @@ export function UserFacesApp({
     await startChatWith(viewedProfile.nick);
   }
 
-  async function onSpyFromProfile() {
-    if (!viewedProfile || viewedProfile.isSelf || actionBusy) return;
-    setActionBusy(true);
-    setError(null);
-    try {
-      const { job } = await startUserFacesSpy(viewedProfile.nick);
-      setFlash(
-        `Spy started vs @${viewedProfile.nick}. Ends ${new Date(job.endsAt).toLocaleTimeString()}.`,
-      );
-      const refreshed = await fetchUserFacesProfile(viewedProfile.nick);
-      setViewedProfile(refreshed.profile);
-      const ends = new Date(job.endsAt).getTime();
-      const waitMs = Math.max(500, ends - Date.now() + 400);
-      window.setTimeout(() => {
-        void fetchUserFacesProfile(viewedProfile.nick)
-          .then((res) => setViewedProfile(res.profile))
-          .catch(() => undefined);
-      }, waitMs);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start Spy");
-    } finally {
-      setActionBusy(false);
-    }
+  function onHackFromProfile() {
+    if (!viewedProfile || viewedProfile.isSelf || !onOpenH4ck) return;
+    onOpenH4ck({
+      targetId: viewedProfile.id,
+      targetKind: viewedProfile.kind,
+      targetLabel: viewedProfile.nick,
+    });
   }
 
   async function onSend(e: React.FormEvent) {
@@ -988,33 +975,14 @@ export function UserFacesApp({
                         Edit profile
                       </button>
                     ) : null}
-                    {!viewedProfile.isSelf &&
-                    viewedProfile.spy.available ? (
+                    {!viewedProfile.isSelf && onOpenH4ck ? (
                       <button
                         type="button"
                         className={styles.primary}
-                        disabled={actionBusy}
-                        onClick={() => void onSpyFromProfile()}
+                        onClick={() => onHackFromProfile()}
                       >
-                        <BusyLabel
-                          busy={actionBusy}
-                          idle={
-                            viewedProfile.intel.unlocked
-                              ? "Spy again"
-                              : `Spy${
-                                  viewedProfile.spy.successChance != null
-                                    ? ` · ${Math.round(viewedProfile.spy.successChance * 100)}%`
-                                    : ""
-                                }`
-                          }
-                          pending="Starting…"
-                        />
+                        Hack
                       </button>
-                    ) : null}
-                    {!viewedProfile.isSelf &&
-                    !viewedProfile.spy.available &&
-                    viewedProfile.spy.reason ? (
-                      <p className={styles.meta}>{viewedProfile.spy.reason}</p>
                     ) : null}
                     {viewedProfile.canMessage ? (
                       <button
