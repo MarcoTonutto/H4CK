@@ -817,12 +817,12 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     {
                       id: "sabotage" as const,
                       name: "Sabotage",
-                      hint: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start and consumes ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success stacks −${SABOTAGE_INCOME_REDUCTION_PCT}% daily income for 24 hours (no cap). Seed companies also cut nation recharge by the same amount.`,
+                      hint: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start and consumes ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success compounds −${SABOTAGE_INCOME_REDUCTION_PCT}% on current daily income for 24 hours (×${(1 - SABOTAGE_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Seed companies also cut nation recharge the same way.`,
                     },
                     {
                       id: "block_services" as const,
                       name: "Block Services",
-                      hint: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. Each success stacks −${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% seat income in that nation (and nation recharge) for 24 hours. Manual only. Founders with a seat there are notified.`,
+                      hint: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. Each success compounds −${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% on current seat income in that nation (and nation recharge) for 24 hours (×${(1 - BLOCK_SERVICES_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Manual only. Founders with a seat there are notified.`,
                     },
                   ] as const
                 ).map((opt) => {
@@ -982,9 +982,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       : hackType === "hidden_port"
                         ? " Plants a 24h backdoor for your later hits and AI Agents on this target. Players are notified only if the plant fails."
                         : hackType === "sabotage"
-                          ? " Stacks −5% daily company income for 24 hours. Founders are notified. Seed companies also cut nation recharge."
+                          ? " Compounds −5% on current daily company income for 24 hours (×0.95 per effect). Founders are notified. Seed companies also cut nation recharge."
                           : hackType === "block_services"
-                            ? " Stacks −10% seat income in that nation for 24 hours (also cuts nation recharge). Founders with a seat there are notified."
+                            ? " Compounds −10% on current seat income in that nation for 24 hours (×0.90 per effect; also cuts nation recharge). Founders with a seat there are notified."
                         : data.gamberoDailyTargetLabel
                           ? (
                               <>

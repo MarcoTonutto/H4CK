@@ -61,8 +61,9 @@ export const HIDDEN_PORT_SUCCESS_CHANCE_CAP = 0.95;
 /**
  * Production sabotage (companies only): Steal-like timing/chance.
  * 10 000 money at start; consumes 100 company data on success.
- * Each success stacks −5% daily income for 24 real hours (additive, no cap).
- * Seed companies: same mult on that company's nation-recharge contribution.
+ * Each success compounds −5% on current daily income for 24 real hours
+ * (×0.95 per effect, no sum of points, no cap). Seed companies: same mult
+ * on that company's nation-recharge contribution.
  */
 export const SABOTAGE_COST = 10_000;
 export const SABOTAGE_EFFECT_MS = 24 * 60 * 60 * 1000;
@@ -72,9 +73,10 @@ export const SABOTAGE_INCOME_REDUCTION_PCT = 5;
 
 /**
  * Block Services (nations only): Steal-like timing/chance.
- * 100 000 money at start. Each success stacks −10% daily income of seats
- * in that nation for 24 real hours (additive, no cap). Also cuts the
- * seed company contribution to that nation’s money recharge.
+ * 100 000 money at start. Each success compounds −10% on current daily
+ * income of seats in that nation for 24 real hours (×0.90 per effect, no
+ * sum of points, no cap). Also cuts the seed company contribution to that
+ * nation’s money recharge the same way.
  */
 export const BLOCK_SERVICES_COST = 100_000;
 export const BLOCK_SERVICES_EFFECT_MS = 24 * 60 * 60 * 1000;

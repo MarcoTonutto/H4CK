@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
@@ -9,6 +10,7 @@ import {
 import {
   applyTemporaryEffectsToEstimate,
   assertTemporaryEffectInsert,
+  blockServicesIncomeMultiplier,
   isTemporaryEffectType,
   sabotageIncomeMultiplier,
   sanitizeTemporaryEffectPayload,
@@ -159,7 +161,7 @@ describe("applyTemporaryEffectsToEstimate", () => {
 });
 
 describe("sabotageIncomeMultiplier", () => {
-  it("stacks additive reductions without a cap", () => {
+  it("compounds per-effect reductions without a cap", () => {
     const mult = sabotageIncomeMultiplier([
       {
         effectType: "sabotage",
@@ -170,6 +172,38 @@ describe("sabotageIncomeMultiplier", () => {
         payload: { incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT },
       },
     ]);
-    assert.equal(mult, 0.9);
+    // 100_000 × 0.95 × 0.95 = 90_250 → mult 0.9025 (not additive 0.90)
+    assert.equal(mult, 0.95 * 0.95);
+    assert.equal(Math.floor(100_000 * mult), 90_250);
+  });
+});
+
+describe("blockServicesIncomeMultiplier", () => {
+  it("compounds per-effect reductions without a cap", () => {
+    const one = blockServicesIncomeMultiplier([
+      {
+        effectType: "block_services",
+        payload: {
+          incomeReductionPct: BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+        },
+      },
+    ]);
+    assert.equal(one, 0.9);
+    const two = blockServicesIncomeMultiplier([
+      {
+        effectType: "block_services",
+        payload: {
+          incomeReductionPct: BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+        },
+      },
+      {
+        effectType: "block_services",
+        payload: {
+          incomeReductionPct: BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+        },
+      },
+    ]);
+    assert.equal(two, 0.9 * 0.9);
+    assert.equal(Math.floor(100_000 * two), 81_000);
   });
 });
