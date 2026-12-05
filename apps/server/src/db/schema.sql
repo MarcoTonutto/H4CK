@@ -410,8 +410,8 @@ CREATE TABLE IF NOT EXISTS gambero_onboarding (
   account_id          UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   step                TEXT NOT NULL DEFAULT 'work'
     CHECK (step IN (
-      'work', 'hack_app', 'steal', 'scam', 'mission',
-      'server', 'backup', 'police', 'done'
+      'work', 'server', 'hack_app', 'steal', 'market', 'scam', 'mission',
+      'backup', 'police', 'done'
     )),
   messages_sent       JSONB NOT NULL DEFAULT '[]'::jsonb,
   mission_target_id   TEXT,

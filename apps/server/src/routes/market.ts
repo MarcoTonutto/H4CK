@@ -7,6 +7,7 @@ import {
   createMarketListing,
   getMarketStatus,
 } from "../economy/market.js";
+import { sellPacketToNpc } from "../h4ck/sell.js";
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -37,6 +38,10 @@ const cancelSchema = z.object({
 
 const buySchema = z.object({
   listingId: z.string().uuid(),
+});
+
+const sellNpcSchema = z.object({
+  packetId: z.string().uuid(),
 });
 
 export async function marketRoutes(app: FastifyInstance) {
@@ -102,6 +107,25 @@ export async function marketRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Buy data blocked"));
+    }
+  });
+
+  app.post("/api/market/sell-npc", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = sellNpcSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid data id" });
+    }
+
+    try {
+      const result = await sellPacketToNpc(user.id, parsed.data.packetId);
+      return { ok: true, ...result };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not sell data"));
     }
   });
 }

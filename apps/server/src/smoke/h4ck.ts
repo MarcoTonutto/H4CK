@@ -3,6 +3,7 @@
  */
 import "dotenv/config";
 import {
+  BIG_BLACK_MARKET_PRICE,
   GAMBERO_ACCOUNT_ID,
   GAMBERO_NICK,
   MEMORY_CAP_NO_SERVER,
@@ -727,8 +728,13 @@ async function main() {
     assert(Number(rows[0]!.money) === 3000, "victim money unchanged after steal");
   }
 
-  // --- NPC sale 100×qty frees memory ---
+  // --- NPC sale 100×qty frees memory (via BigBlackMarket gate) ---
   {
+    await pool.query(
+      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+      [attackerId, BIG_BLACK_MARKET_PRICE],
+    );
+    await installStoreApp(attackerId, "bigblackmarket");
     const status = await getH4ckStatus(attackerId);
     // Parking-meter intel survived the failed scam above.
     const packet = status.packets.find(

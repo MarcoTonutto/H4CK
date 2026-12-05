@@ -6,9 +6,11 @@ import {
   BIG_BLACK_MARKET_FEE_RATE,
   BIG_BLACK_MARKET_PRICE,
   MARKET_LISTING_TTL_DAYS,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
   bigBlackMarketBuyerTotal,
   bigBlackMarketFee,
   bigBlackMarketSellerPayout,
+  npcSalePrice,
   type MarketListing,
   type MarketPacketOption,
   type MarketStatusResponse,
@@ -138,6 +140,8 @@ async function listablePacketsFor(
     qty: row.qty,
     usableForScamSale: row.usable_for_scam_sale,
     listed: row.listed,
+    npcSaleQuote:
+      row.usable_for_scam_sale && !row.listed ? npcSalePrice(row.qty) : 0,
   }));
 }
 
@@ -158,7 +162,7 @@ export async function getMarketStatus(
       gameDayUtc: clock.gameDayUtc,
       listingTtlDays: MARKET_LISTING_TTL_DAYS,
       feeRate: BIG_BLACK_MARKET_FEE_RATE,
-      note: `Install BigBlackMarket from Store (${BIG_BLACK_MARKET_PRICE}) to unlock P2P listings.`,
+      note: `Install BigBlackMarket from Store (${BIG_BLACK_MARKET_PRICE}) to sell data to an NPC buyer or list it for players.`,
     };
   }
 
@@ -180,7 +184,10 @@ export async function getMarketStatus(
     gameDayUtc: clock.gameDayUtc,
     listingTtlDays: MARKET_LISTING_TTL_DAYS,
     feeRate: BIG_BLACK_MARKET_FEE_RATE,
-    note: `Listings last ${MARKET_LISTING_TTL_DAYS} days. Listed data stays in your memory until sold. Free seller price. Buyer and seller each pay a ${feePct}% fee on sale.`,
+    note:
+      `NPC buyer pays ${NPC_DATA_SALE_PRICE_PER_UNIT} per data unit. ` +
+      `Player listings last ${MARKET_LISTING_TTL_DAYS} days; listed data stays in your memory until sold. ` +
+      `Buyer and seller each pay a ${feePct}% fee on player sales.`,
   };
 }
 

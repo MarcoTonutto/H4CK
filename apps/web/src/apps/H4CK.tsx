@@ -26,7 +26,6 @@ import {
   SABOTAGE_INCOME_REDUCTION_PCT,
   SABOTAGE_PACKETS_CONSUMED,
   INDUSTRY_SECTOR_LIST,
-  NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_DURATION_MAX_MINUTES,
   SCAM_DURATION_MIN_MINUTES,
   SCAM_PACKETS_FOR_CAP,
@@ -39,7 +38,6 @@ import {
   fetchH4ck,
   forceCompleteHack,
   searchH4ckTargets,
-  sellPacketNpc,
   startHack,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
@@ -355,20 +353,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not start hack");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onSell(packetId: string) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await sellPacketNpc(packetId);
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sale failed");
     } finally {
       setBusy(false);
     }
@@ -1064,18 +1048,17 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             {data.memory.full ? (
               <p className={styles.note}>
                 Disk full. Steal data, new Backup, buy data, and Start AI are
-                blocked until you free space (sell data to an NPC buyer).
+                blocked until you free space (sell data in BigBlackMarket).
               </p>
             ) : null}
           </section>
         ) : null}
 
         <section className={styles.panel}>
-          <h2 className={styles.panelTitle}>
-            Data · NPC sale{" "}
-            {data?.constants.npcSalePerUnit ?? NPC_DATA_SALE_PRICE_PER_UNIT}
-            ×qty
-          </h2>
+          <h2 className={styles.panelTitle}>Data in memory</h2>
+          <p className={styles.note}>
+            Sell data in BigBlackMarket (NPC buyer or player listing).
+          </p>
           {packetsPhase === "loading" || packetsPhase === "idle" ? (
             <Skeleton lines={3} tone="row" />
           ) : null}
@@ -1095,19 +1078,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       {p.backedUp ? " · backed up" : " · at risk"} · no TTL
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    disabled={busy || !p.usableForScamSale}
-                    aria-busy={busy}
-                    onClick={() => void onSell(p.id)}
-                  >
-                    <BusyLabel
-                      busy={busy}
-                      idle={`Sell NPC · ${p.npcSaleQuote}`}
-                      pending="Selling…"
-                    />
-                  </button>
                 </div>
               ))
             : null}

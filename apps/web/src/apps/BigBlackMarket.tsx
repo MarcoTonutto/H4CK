@@ -7,6 +7,7 @@ import type {
 import {
   BIG_BLACK_MARKET_FEE_RATE,
   BIG_BLACK_MARKET_PRICE,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
   bigBlackMarketBuyerTotal,
 } from "@h4ck/shared";
 import {
@@ -14,6 +15,7 @@ import {
   cancelMarketListing,
   createMarketListing,
   fetchMarket,
+  sellPacketNpc,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
@@ -221,6 +223,19 @@ export function BigBlackMarketApp({ onClose }: Props) {
     }
   }
 
+  async function onSellNpc(id: string) {
+    setBusy(`npc:${id}`);
+    setError(null);
+    try {
+      await sellPacketNpc(id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "NPC sale failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const phase = resolveLoadPhase({
     loading,
     error: null,
@@ -269,7 +284,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
           <section className={styles.panel}>
             <p className={styles.note}>{data.note}</p>
             <p className={styles.meta}>
-              {`Unlock from Store for ${formatMoney(BIG_BLACK_MARKET_PRICE)}. Buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee on every sale.`}
+              {`Unlock from Store for ${formatMoney(BIG_BLACK_MARKET_PRICE)}. NPC buyer pays ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data unit. Player sales: buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee.`}
             </p>
           </section>
         ) : null}
@@ -369,60 +384,109 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 )}
               </section>
             ) : (
-              <section className={styles.panel}>
-                <h2 className={styles.panelTitle}>List data</h2>
-                <p className={styles.hint}>
-                  Data stays in your memory until someone buys. Announcements
-                  expire after {data.listingTtlDays} days. Free list price:
-                  buyer and seller each pay a{" "}
-                  {Math.round(
-                    (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
-                  )}
-                  % fee on sale.
-                </p>
-                {listable.length === 0 ? (
-                  <p className={styles.empty}>
-                    No listable data. Steal data in H4CK first (and cancel
-                    any active listing).
+              <>
+                <section className={styles.panel}>
+                  <h2 className={styles.panelTitle}>
+                    Sell to NPC · {formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)}
+                    /unit
+                  </h2>
+                  <p className={styles.hint}>
+                    Instant sale. Data leaves your memory. Cancel a listing
+                    first if that stack is published.
                   </p>
-                ) : (
-                  <>
-                    <div className={styles.label}>
-                      <span id="bbm-packet-label">Data</span>
-                      <PacketPicker
-                        options={listable}
-                        value={packetId}
-                        onChange={setPacketId}
+                  {listable.length === 0 ? (
+                    <p className={styles.empty}>
+                      No sellable data. Steal data in H4CK first (and cancel
+                      any active listing).
+                    </p>
+                  ) : (
+                    <ul className={styles.list}>
+                      {listable.map((p) => (
+                        <li key={p.id} className={styles.row}>
+                          <div className={styles.rowInfo}>
+                            <p className={styles.rowTitle}>
+                              <EntityName>{p.subjectLabel}</EntityName> · ×
+                              {p.qty}
+                            </p>
+                            <p className={styles.rowMeta}>
+                              {p.subjectKind} · NPC quote{" "}
+                              {formatMoney(p.npcSaleQuote)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.primary}
+                            disabled={busy !== null || p.npcSaleQuote <= 0}
+                            aria-busy={busy === `npc:${p.id}`}
+                            onClick={() => void onSellNpc(p.id)}
+                          >
+                            <BusyLabel
+                              busy={busy === `npc:${p.id}`}
+                              idle={`Sell NPC · ${formatMoney(p.npcSaleQuote)}`}
+                              pending="Selling…"
+                            />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                <section className={styles.panel}>
+                  <h2 className={styles.panelTitle}>List for players</h2>
+                  <p className={styles.hint}>
+                    Data stays in your memory until someone buys. Announcements
+                    expire after {data.listingTtlDays} days. Free list price:
+                    buyer and seller each pay a{" "}
+                    {Math.round(
+                      (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
+                    )}
+                    % fee on sale.
+                  </p>
+                  {listable.length === 0 ? (
+                    <p className={styles.empty}>
+                      No listable data. Steal data in H4CK first (and cancel
+                      any active listing).
+                    </p>
+                  ) : (
+                    <>
+                      <div className={styles.label}>
+                        <span id="bbm-packet-label">Data</span>
+                        <PacketPicker
+                          options={listable}
+                          value={packetId}
+                          onChange={setPacketId}
+                          disabled={busy !== null}
+                        />
+                      </div>
+                      <label className={styles.label}>
+                        Price
+                        <input
+                          className={styles.input}
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={price}
+                          onChange={(e) => setPrice(e.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className={styles.primary}
                         disabled={busy !== null}
-                      />
-                    </div>
-                    <label className={styles.label}>
-                      Price
-                      <input
-                        className={styles.input}
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={price}
-                        onChange={(e) => setPrice(e.target.value)}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className={styles.primary}
-                      disabled={busy !== null}
-                      aria-busy={busy === "list"}
-                      onClick={() => void onList()}
-                    >
-                      <BusyLabel
-                        busy={busy === "list"}
-                        idle="Publish listing"
-                        pending="Publishing…"
-                      />
-                    </button>
-                  </>
-                )}
-              </section>
+                        aria-busy={busy === "list"}
+                        onClick={() => void onList()}
+                      >
+                        <BusyLabel
+                          busy={busy === "list"}
+                          idle="Publish listing"
+                          pending="Publishing…"
+                        />
+                      </button>
+                    </>
+                  )}
+                </section>
+              </>
             )}
           </>
         ) : null}

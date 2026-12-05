@@ -7,7 +7,6 @@ import {
   forceCompleteJob,
   getH4ckStatus,
   searchTargetsFor,
-  sellPacketToNpc,
   startHack,
 } from "../h4ck/service.js";
 
@@ -47,10 +46,6 @@ const startSchema = z.object({
   missionId: z.string().min(1).optional(),
   sectorId: z.string().min(1).optional(),
   direction: z.enum(["up", "down"]).optional(),
-});
-
-const sellSchema = z.object({
-  packetId: z.string().uuid(),
 });
 
 const startAiSchema = z.object({
@@ -123,25 +118,6 @@ export async function h4ckRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not start hack"));
-    }
-  });
-
-  app.post("/api/h4ck/sell-npc", async (request, reply) => {
-    const user = await requireUser(request, reply);
-    if (!user) return;
-
-    const parsed = sellSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.status(400).send({ error: "Invalid data id" });
-    }
-
-    try {
-      const result = await sellPacketToNpc(user.id, parsed.data.packetId);
-      return { ok: true, ...result };
-    } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not sell data"));
     }
   });
 
