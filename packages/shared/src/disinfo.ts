@@ -1,7 +1,8 @@
 /**
  * Disinformation MVP (Marco 2026-12-03).
  * Shift from held nation-state packets; fail heat like other hacks (×≤1.5 Sec soft on strong nations).
- * Hit duration matches scam-on-state: max(120m, steal_raw × 2.5), steal_raw = 120×Sec/V.
+ * Hit duration: max(120m, steal_raw × DISINFO_TIME_MULT), steal_raw = 120×Sec/V.
+ * (DISINFO_TIME_MULT lives in hack.ts; value 2.5.)
  */
 
 import {
