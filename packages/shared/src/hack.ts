@@ -242,10 +242,11 @@ export interface HackTarget {
   protectionReason?: string | null;
   /** Whether attacker already holds a usable packet on this subject */
   hasUsableIntel?: boolean;
-  /** Preview odds + duration for Steal / Scam / Disinfo (attacker stats applied) */
+  /** Preview odds + duration (attacker stats applied) */
   estimates?: {
     steal_data: HackTargetEstimate;
     scam: HackTargetEstimate;
+    spy?: HackTargetEstimate;
     disinfo?: HackTargetEstimate;
   };
 }

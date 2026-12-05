@@ -358,6 +358,31 @@ async function main() {
     assert(status.memory.used === stolenQty, "memory used += qty");
     assert(status.activeJob === null, "no running job");
 
+    const held = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "",
+      usableOnly: true,
+    });
+    assert(
+      held.results.some((t) => t.id === "npc-cafe-wifi" && t.kind === "npc"),
+      "usableOnly held list includes CafeWiFi after steal",
+    );
+    const cafeHeld = held.results.find((t) => t.id === "npc-cafe-wifi");
+    assert(
+      cafeHeld?.estimates?.scam?.packetsHeld === stolenQty,
+      "held list shows scam packetsHeld",
+    );
+    assert(
+      cafeHeld?.estimates?.spy?.packetsHeld === stolenQty,
+      "held list shows spy packetsHeld",
+    );
+    assert(
+      cafeHeld?.estimates?.spy != null &&
+        cafeHeld.estimates.spy.successChance >
+          (cafeHeld.estimates.steal_data?.successChance ?? 0),
+      "spy estimate higher than steal",
+    );
+
     // Victim NPC stock unchanged (seed stock is independent of steal yield)
     const { rows } = await pool.query<{ data_stock: number }>(
       `SELECT data_stock FROM world_targets WHERE id = 'npc-cafe-wifi'`,
@@ -634,6 +659,17 @@ async function main() {
       q: "",
     });
     assert(emptyPerson.results.length === 0, "person empty q → no results");
+
+    const heldEmpty = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "",
+      usableOnly: true,
+    });
+    // May be empty early; after steal smoke below we re-check when possible.
+    assert(
+      Array.isArray(heldEmpty.results),
+      "usableOnly empty q returns results array",
+    );
 
     const cafe = await searchTargetsFor(attackerId, {
       category: "person",
