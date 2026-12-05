@@ -1,33 +1,42 @@
 /**
  * Privacy-aware UserFaces profile views (players + person NPCs).
- * Hidden intel values are omitted unless viewer is self or has spy unlock.
+ * Spy unlocks expose a frozen snapshot, never live foreign values.
  */
 import {
+  axisStat,
   findNpcPersonaByNick,
   GAMBERO_NICK,
   npcAvatarUrl,
   NPC_PERSONA_PROFILES,
   playerAvatarUrl,
+  spySuccessChanceFromSteal,
+  worldNpcTargetAvailableMoney,
   type ProfileHiddenIntel,
   type ProfileSearchHit,
+  type ProfileSpyOffer,
   type PublicProfileView,
-  worldNpcTargetAvailableMoney,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
-import { SocialError } from "./errors.js";
-import { hasProfileIntelUnlock } from "./intelUnlock.js";
-import { getProfileByNick, normalizeNick } from "./profile.js";
+import { isAppInstalled } from "../economy/store.js";
+import { findUsablePacketOnSubject } from "../h4ck/packets.js";
+import { hackDurationMs, successChance } from "../h4ck/estimates.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
+import { SocialError } from "./errors.js";
+import { getProfileIntelUnlock } from "./intelUnlock.js";
+import { getProfileByNick, normalizeNick } from "./profile.js";
 
 function lockedIntel(): PublicProfileView["intel"] {
   return { unlocked: false };
 }
 
-function openIntel(values: ProfileHiddenIntel): PublicProfileView["intel"] {
-  return { unlocked: true, values };
+function openIntel(
+  values: ProfileHiddenIntel,
+  snappedAt: string | null,
+): PublicProfileView["intel"] {
+  return { unlocked: true, values, snappedAt };
 }
 
-async function loadPlayerHiddenIntel(
+export async function loadPlayerHiddenIntel(
   accountId: string,
 ): Promise<ProfileHiddenIntel> {
   const { rows } = await pool.query<{
@@ -59,15 +68,13 @@ async function loadPlayerHiddenIntel(
   };
 }
 
-async function loadNpcHiddenIntel(
+export async function loadNpcHiddenIntel(
   npcId: string,
 ): Promise<ProfileHiddenIntel> {
   const { rows } = await pool.query<{
-    money: string;
     data_stock: number;
-    sec_rating: number | null;
   }>(
-    `SELECT money::text, data_stock, sec_rating
+    `SELECT data_stock
      FROM world_targets
      WHERE id = $1 AND kind = 'npc'`,
     [npcId],
@@ -93,6 +100,126 @@ async function loadNpcHiddenIntel(
   };
 }
 
+async function buildSpyOffer(
+  viewerAccountId: string,
+  opts: {
+    isSelf: boolean;
+    kind: "player" | "npc";
+    targetId: string;
+  },
+): Promise<ProfileSpyOffer> {
+  if (opts.isSelf) {
+    return { available: false, reason: "Cannot spy on yourself" };
+  }
+  // Gambero / non-world NPC personas are not spy targets yet.
+  if (opts.kind === "npc" && opts.targetId === "npc-gambero") {
+    return {
+      available: false,
+      reason: "Spy is not available on this profile yet",
+    };
+  }
+
+  const installed = await isAppInstalled(viewerAccountId, "h4ck");
+  if (!installed) {
+    return { available: false, reason: "Install H4CK from Store first" };
+  }
+
+  const held = await findUsablePacketOnSubject(
+    viewerAccountId,
+    opts.kind,
+    opts.targetId,
+  );
+  if (!held) {
+    return {
+      available: false,
+      reason: "Need data on this target (Steal first; data is not spent)",
+    };
+  }
+
+  const { rows: jobRows } = await pool.query<{ id: string }>(
+    `SELECT id FROM hack_jobs
+     WHERE attacker_id = $1 AND status = 'running' AND hack_type = 'spy'
+       AND target_kind = $2 AND target_id = $3
+     LIMIT 1`,
+    [viewerAccountId, opts.kind, opts.targetId],
+  );
+  if (jobRows[0]) {
+    return {
+      available: false,
+      reason: "Spy already running on this target",
+      activeJobId: jobRows[0].id,
+    };
+  }
+
+  const { rows: attackerRows } = await pool.query<{
+    has_server: boolean;
+    power_level: number;
+    speed_level: number;
+    active_job_id: string | null;
+  }>(
+    `SELECT has_server, power_level, speed_level, active_job_id
+     FROM player_state WHERE account_id = $1`,
+    [viewerAccountId],
+  );
+  const attacker = attackerRows[0];
+  if (!attacker) {
+    return { available: false, reason: "Player state missing" };
+  }
+
+  let secTarget: number;
+  try {
+    if (opts.kind === "player") {
+      const { rows } = await pool.query<{
+        has_server: boolean;
+        security_level: number;
+      }>(
+        `SELECT has_server, security_level FROM player_state WHERE account_id = $1`,
+        [opts.targetId],
+      );
+      const t = rows[0];
+      secTarget = await resolveTargetSecurity({
+        targetKind: "player",
+        targetId: opts.targetId,
+        playerHasServer: t?.has_server,
+        playerSecurityLevel: t?.security_level,
+      });
+    } else {
+      secTarget = await resolveTargetSecurity({
+        targetKind: "npc",
+        targetId: opts.targetId,
+      });
+    }
+  } catch {
+    return { available: false, reason: "Target not attackable" };
+  }
+
+  const power = axisStat(attacker.has_server, attacker.power_level);
+  const speed = axisStat(attacker.has_server, attacker.speed_level);
+  const stealChance = successChance(
+    power,
+    secTarget,
+    attacker.active_job_id,
+    "steal_data",
+  );
+  const chance = spySuccessChanceFromSteal(stealChance);
+  const durationMs = hackDurationMs({
+    hackType: "spy",
+    secTarget,
+    speed,
+    targetKind: opts.kind,
+    activeJobId: attacker.active_job_id,
+    targetId: opts.targetId,
+  });
+
+  return {
+    available: true,
+    reason: null,
+    successChance: chance,
+    durationMs,
+    activeJobId: null,
+  };
+}
+
 export async function getPublicProfileForViewer(
   viewerAccountId: string,
   nickRaw: string,
@@ -100,8 +227,16 @@ export async function getPublicProfileForViewer(
   const nick = normalizeNick(nickRaw);
   const npc = findNpcPersonaByNick(nick);
   if (npc) {
-    const unlocked =
-      (await hasProfileIntelUnlock(viewerAccountId, "npc", npc.id)) === true;
+    const unlock = await getProfileIntelUnlock(
+      viewerAccountId,
+      "npc",
+      npc.id,
+    );
+    const spy = await buildSpyOffer(viewerAccountId, {
+      isSelf: false,
+      kind: "npc",
+      targetId: npc.id,
+    });
     const view: PublicProfileView = {
       kind: "npc",
       id: npc.id,
@@ -110,12 +245,12 @@ export async function getPublicProfileForViewer(
       avatarUrl: npcAvatarUrl(npc),
       fame: null,
       isSelf: false,
-      canMessage:
-        npc.nick.toLowerCase() === GAMBERO_NICK.toLowerCase(),
+      canMessage: npc.nick.toLowerCase() === GAMBERO_NICK.toLowerCase(),
       intel: lockedIntel(),
+      spy,
     };
-    if (unlocked) {
-      view.intel = openIntel(await loadNpcHiddenIntel(npc.id));
+    if (unlock?.values) {
+      view.intel = openIntel(unlock.values, unlock.snappedAt);
     }
     return view;
   }
@@ -126,13 +261,19 @@ export async function getPublicProfileForViewer(
   }
 
   const isSelf = profile.accountId === viewerAccountId;
-  const unlocked =
-    isSelf ||
-    (await hasProfileIntelUnlock(
-      viewerAccountId,
-      "player",
-      profile.accountId,
-    ));
+  const unlock = isSelf
+    ? null
+    : await getProfileIntelUnlock(
+        viewerAccountId,
+        "player",
+        profile.accountId,
+      );
+
+  const spy = await buildSpyOffer(viewerAccountId, {
+    isSelf,
+    kind: "player",
+    targetId: profile.accountId,
+  });
 
   const view: PublicProfileView = {
     kind: "player",
@@ -144,10 +285,18 @@ export async function getPublicProfileForViewer(
     isSelf,
     canMessage: !isSelf,
     intel: lockedIntel(),
+    spy,
   };
-  if (unlocked) {
-    view.intel = openIntel(await loadPlayerHiddenIntel(profile.accountId));
+
+  if (isSelf) {
+    view.intel = openIntel(
+      await loadPlayerHiddenIntel(profile.accountId),
+      null,
+    );
+  } else if (unlock?.values) {
+    view.intel = openIntel(unlock.values, unlock.snappedAt);
   }
+
   return view;
 }
 

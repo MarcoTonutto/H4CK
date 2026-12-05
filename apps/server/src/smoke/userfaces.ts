@@ -26,7 +26,8 @@ import {
   getPublicProfileForViewer,
   searchPublicProfiles,
 } from "../social/profileView.js";
-import { grantProfileIntelUnlock } from "../social/intelUnlock.js";
+import { upsertSpyIntelSnapshot } from "../social/intelUnlock.js";
+import { startHack, forceCompleteJob } from "../h4ck/service.js";
 import {
   blockNick,
   isBlockedEitherWay,
@@ -98,12 +99,15 @@ async function main() {
   const aliceId = await createAccount(`smoke-uf-a-${stamp}@example.com`);
   const bobId = await createAccount(`smoke-uf-b-${stamp}@example.com`);
 
+  const aliceNick = `Alice_UF_${stamp}`;
+  const bobNick = `Bob_UF_${stamp}`;
+
   // Nick claim + uniqueness
-  const alice = await upsertMyProfile(aliceId, "Alice_UF", "hi from alice");
-  assert(alice.nick === "Alice_UF", "alice nick");
+  const alice = await upsertMyProfile(aliceId, aliceNick, "hi from alice");
+  assert(alice.nick === aliceNick, "alice nick");
   let taken = false;
   try {
-    await upsertMyProfile(bobId, "alice_uf", "clash");
+    await upsertMyProfile(bobId, aliceNick.toLowerCase(), "clash");
   } catch (err) {
     taken =
       err instanceof Error &&
@@ -112,11 +116,14 @@ async function main() {
   }
   assert(taken, "case-insensitive nick UNIQUE");
 
-  const bob = await upsertMyProfile(bobId, "Bob_UF", "bob here");
-  assert((await getProfileByNick("bob_uf"))?.accountId === bobId, "lookup nick");
+  const bob = await upsertMyProfile(bobId, bobNick, "bob here");
+  assert(
+    (await getProfileByNick(bobNick.toLowerCase()))?.accountId === bobId,
+    "lookup nick",
+  );
 
   const me = await getMeStatus(aliceId);
-  assert(me.profile?.nick === "Alice_UF", "me profile");
+  assert(me.profile?.nick === aliceNick, "me profile");
   assert(me.feedAvailable === false, "no feed in alpha");
   assert(Boolean(me.profile?.avatarUrl), "avatar url on me");
 
@@ -126,23 +133,36 @@ async function main() {
      WHERE account_id = $1`,
     [bobId],
   );
-  const locked = await getPublicProfileForViewer(aliceId, "Bob_UF");
+  const locked = await getPublicProfileForViewer(aliceId, bobNick);
   assert(locked.kind === "player", "peer profile kind");
   assert(locked.intel.unlocked === false, "peer intel locked");
   assert(locked.intel.values == null, "peer intel values omitted");
 
-  const selfView = await getPublicProfileForViewer(bobId, "Bob_UF");
+  const selfView = await getPublicProfileForViewer(bobId, bobNick);
   assert(selfView.isSelf === true, "self view");
   assert(selfView.intel.unlocked === true, "self intel unlocked");
   assert(selfView.intel.values?.money === 4242, "self money");
   assert(selfView.intel.values?.dataQty === 7, "self data");
   assert(selfView.intel.values?.hasServer === true, "self server");
 
-  await grantProfileIntelUnlock(aliceId, "player", bobId);
-  const unlocked = await getPublicProfileForViewer(aliceId, "Bob_UF");
+  await upsertSpyIntelSnapshot(aliceId, "player", bobId, {
+    money: 4242,
+    hasServer: true,
+    agentCount: 0,
+    dataQty: 7,
+  });
+  const unlocked = await getPublicProfileForViewer(aliceId, bobNick);
   assert(unlocked.intel.unlocked === true, "unlock grants intel");
   assert(unlocked.intel.values?.money === 4242, "unlocked money");
+  assert(Boolean(unlocked.intel.snappedAt), "snapshot date present");
 
+  // Live money change must not leak through an old snapshot
+  await pool.query(
+    `UPDATE player_state SET money = 99999 WHERE account_id = $1`,
+    [bobId],
+  );
+  const stillSnap = await getPublicProfileForViewer(aliceId, bobNick);
+  assert(stillSnap.intel.values?.money === 4242, "snapshot not live");
   const npcHits = await searchPublicProfiles("Duna");
   assert(
     npcHits.some((h) => h.nick === "DunaTheDog"),
@@ -152,11 +172,60 @@ async function main() {
   assert(duna.kind === "npc", "npc profile");
   assert(duna.intel.unlocked === false, "npc intel locked by default");
   assert(duna.bio.length > 0, "npc bio");
+  assert(duna.spy != null, "spy offer on npc");
+
+  // Spy job: needs H4CK + data on target; success writes snapshot; notifies peer
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'h4ck', 0)
+     ON CONFLICT DO NOTHING`,
+    [aliceId],
+  );
+  // Lift newbie shield so Spy can land (memory_used proxy ≥ threshold).
+  await pool.query(
+    `UPDATE player_state SET memory_used = 50 WHERE account_id = $1`,
+    [bobId],
+  );
+  await pool.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, 'player', $2, $3, 3, 'steal', true, true)`,
+    [aliceId, bobId, bobNick],
+  );
+  const spyJob = await startHack(aliceId, {
+    hackType: "spy",
+    targetId: bobId,
+    targetKind: "player",
+  });
+  assert(spyJob.hackType === "spy", "spy job type");
+  assert(spyJob.successChance <= 0.95, "spy chance capped");
+  const beforeQty = await pool.query<{ n: string }>(
+    `SELECT COALESCE(SUM(qty),0)::text AS n FROM data_packets
+     WHERE owner_account_id = $1 AND still_occupies_memory`,
+    [aliceId],
+  );
+  await forceCompleteJob(aliceId, "succeeded");
+  const afterQty = await pool.query<{ n: string }>(
+    `SELECT COALESCE(SUM(qty),0)::text AS n FROM data_packets
+     WHERE owner_account_id = $1 AND still_occupies_memory`,
+    [aliceId],
+  );
+  assert(beforeQty.rows[0]!.n === afterQty.rows[0]!.n, "spy does not consume data");
+  const afterSpy = await getPublicProfileForViewer(aliceId, bobNick);
+  assert(afterSpy.intel.unlocked === true, "spy unlocks");
+  assert(afterSpy.intel.values?.money === 99999, "spy refreshed snapshot");
+  const { rows: spyNotes } = await pool.query(
+    `SELECT id FROM os_notifications
+     WHERE account_id = $1 AND kind = 'spy_probe'`,
+    [bobId],
+  );
+  assert(spyNotes.length >= 1, "player target notified on spy");
 
   // DM chat
   clearChatRateLimitsForTests();
-  const conv = await openConversationWithNick(aliceId, "Bob_UF");
-  assert(conv.peerNick === "Bob_UF", "open DM peer");
+  const conv = await openConversationWithNick(aliceId, bobNick);
+  assert(conv.peerNick === bobNick, "open DM peer");
   const sent = await sendMessage(aliceId, conv.id, "Hello Bob");
   assert(sent.message.body === "Hello Bob", "send body");
   assert(sent.peerId === bobId, "peer id");
@@ -181,7 +250,7 @@ async function main() {
   assert(aliceMsgs.length === 2, `alice sees 2 msgs, got ${aliceMsgs.length}`);
 
   // Mute hides peer messages for muted viewer
-  await muteNick(aliceId, "Bob_UF");
+  await muteNick(aliceId, bobNick);
   clearChatRateLimitsForTests();
   await sendMessage(bobId, conv.id, "you should not see this");
   const mutedView = await listMessages(aliceId, conv.id);
@@ -193,10 +262,10 @@ async function main() {
     mutedView.some((m) => m.body === "Hello Bob"),
     "own messages still visible",
   );
-  await unmuteNick(aliceId, "Bob_UF");
+  await unmuteNick(aliceId, bobNick);
 
   // Block blocks messaging both ways
-  await blockNick(aliceId, "Bob_UF");
+  await blockNick(aliceId, bobNick);
   assert(await isBlockedEitherWay(aliceId, bobId), "blocked either way");
   clearChatRateLimitsForTests();
   let blockedSend = false;
@@ -211,14 +280,13 @@ async function main() {
   assert(blockedSend, "blocked peer cannot send");
 
   // Report logs
-  const report = await reportNick(aliceId, "Bob_UF", "spam", "smoke report");
+  const report = await reportNick(aliceId, bobNick, "spam", "smoke report");
   assert(Boolean(report.id), "report id");
   const { rows: reportRows } = await pool.query(
     `SELECT id FROM userfaces_reports WHERE id = $1`,
     [report.id],
   );
   assert(reportRows.length === 1, "report persisted");
-
   // WebSocket delivery smoke (in-process hub + real ws client)
   const httpServer = createServer();
   await new Promise<void>((resolve) => httpServer.listen(0, resolve));

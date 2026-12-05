@@ -39,6 +39,19 @@ export const HACK_SUCCESS_SEC_DIVISOR = 2.3;
 export const HACK_SUCCESS_EXPONENT = 1.3;
 
 /**
+ * Spy success: steal chance + {@link SPY_SUCCESS_BONUS}, capped at
+ * {@link SPY_SUCCESS_CHANCE_CAP}. Duration matches steal (same curve).
+ */
+export const SPY_SUCCESS_BONUS = 0.2;
+export const SPY_SUCCESS_CHANCE_CAP = 0.95;
+
+/** Spy chance from an already-computed steal success probability. */
+export function spySuccessChanceFromSteal(stealChance: number): number {
+  const base = Math.min(1, Math.max(0, stealChance));
+  return Math.min(SPY_SUCCESS_CHANCE_CAP, base + SPY_SUCCESS_BONUS);
+}
+
+/**
  * Manual/UI success chance for an action (no job perk).
  * Steal / scam / disinfo share the raw formula (no steal floor).
  */
@@ -136,6 +149,7 @@ export function hackDurationMinutes(opts: {
   if (opts.hackType === "disinfo") {
     return disinfoMinutes(opts.secTarget, opts.speed, floor);
   }
+  // steal_data and spy share the steal duration curve (and fixed overrides).
   return stealMinutes(opts.secTarget, opts.speed, floor);
 }
 

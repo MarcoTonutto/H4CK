@@ -187,7 +187,9 @@ export async function notifyHackComplete(
       ? "Scam"
       : opts.hackType === "disinfo"
         ? "Disinfo"
-        : "Steal data";
+        : opts.hackType === "spy"
+          ? "Spy"
+          : "Steal data";
   let title = `${verb} finished`;
   let body = `vs ${opts.targetLabel}`;
 
@@ -195,6 +197,8 @@ export async function notifyHackComplete(
     title = `${verb} succeeded`;
     if (opts.hackType === "steal_data" && typeof opts.result?.qty === "number") {
       body = `Copied ${opts.result.qty} data from ${opts.targetLabel}`;
+    } else if (opts.hackType === "spy") {
+      body = `Snapshot locked for ${opts.targetLabel}. Refresh by spying again.`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"
@@ -230,11 +234,37 @@ export async function notifyHackComplete(
     kind: "hack_complete",
     title,
     body,
-    href: { app: "h4ck" },
+    href: opts.hackType === "spy" ? { app: "userfaces" } : { app: "h4ck" },
     meta: {
       jobId: opts.jobId,
       status: opts.status,
       hackType: opts.hackType,
+    },
+  });
+}
+
+/** Always fire for player spy targets (success or fail). NPCs: do not call. */
+export async function notifySpyProbe(
+  targetAccountId: string,
+  opts: {
+    observerNick: string;
+    succeeded: boolean;
+    jobId: string;
+  },
+): Promise<OsNotification> {
+  const title = opts.succeeded ? "You were spied on" : "Spy attempt failed on you";
+  const body = opts.succeeded
+    ? `@${opts.observerNick} pulled a snapshot of your hidden intel.`
+    : `@${opts.observerNick} tried to spy on you and failed.`;
+  return createNotification(targetAccountId, {
+    kind: "spy_probe",
+    title,
+    body,
+    href: { app: "userfaces" },
+    meta: {
+      jobId: opts.jobId,
+      observerNick: opts.observerNick,
+      succeeded: opts.succeeded,
     },
   });
 }

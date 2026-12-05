@@ -4,6 +4,18 @@ import styles from "./CipherIntel.module.css";
 
 const GLYPHS = "01ABCDEF#@$%*+/=?█▓▒░";
 
+function formatSnap(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function scramble(len: number, seed: number): string {
   let out = "";
   let x = seed >>> 0;
@@ -62,9 +74,12 @@ function CipherLine({
 export function CipherIntel({
   unlocked,
   values,
+  snappedAt,
 }: {
   unlocked: boolean;
   values?: ProfileHiddenIntel;
+  /** ISO snapshot time from Spy; omitted for live self-view. */
+  snappedAt?: string | null;
 }) {
   const reduced = usePrefersReducedMotion();
   const [tick, setTick] = useState(0);
@@ -113,8 +128,10 @@ export function CipherIntel({
       </h3>
       <p className={styles.hint}>
         {unlocked
-          ? "Unlocked for your eyes only."
-          : "Locked until spy access. Values never leave the server sealed."}
+          ? snappedAt
+            ? `Spy snapshot from ${formatSnap(snappedAt)}. Run Spy again to refresh.`
+            : "Live view of your own intel."
+          : "Locked until Spy succeeds. Server never sends sealed values."}
       </p>
       <div className={styles.grid}>
         <CipherLine
