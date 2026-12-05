@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
+import { moneyIsNegative } from "./moneySafe.js";
 
 export interface LedgerRow {
   id: string;
@@ -30,7 +31,7 @@ export async function applyMoneyDelta(
      SET money = money + $2,
          updated_at = now()
      WHERE account_id = $1
-     RETURNING money`,
+     RETURNING money::text AS money`,
     [accountId, amount],
   );
   const row = rows[0];
@@ -38,18 +39,18 @@ export async function applyMoneyDelta(
     throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
   }
 
-  const balanceAfter = Number(row.money);
-  if (balanceAfter < 0) {
+  const moneyText = row.money;
+  if (moneyIsNegative(moneyText)) {
     throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
   }
 
   await client.query(
     `INSERT INTO money_ledger (account_id, amount, balance_after, kind, memo)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [accountId, amount, balanceAfter, kind, memo],
+     VALUES ($1, $2, $3::bigint, $4, $5)`,
+    [accountId, amount, moneyText, kind, memo],
   );
 
-  return { balanceAfter };
+  return { balanceAfter: Number(moneyText) };
 }
 
 export async function listLedger(

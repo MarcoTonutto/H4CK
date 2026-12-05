@@ -19,6 +19,7 @@ import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { addGameDays } from "./salary.js";
 import { applyMoneyDelta } from "./ledger.js";
+import { moneyBigInt, moneyLessThan } from "./moneySafe.js";
 import {
   assertMemoryNotFull,
   lockMemoryRow,
@@ -266,7 +267,7 @@ export async function upgradeServerAxis(
     }
 
     const price = purchasePrice(listPrice, accountantDiscount);
-    if (Number(row.money) < price) {
+    if (moneyLessThan(row.money, price)) {
       throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
     }
 
@@ -364,7 +365,7 @@ export async function createBackup(
 
     const accountantDiscount = row.active_job_id === "accountant";
     const price = purchasePrice(BACKUP_COST, accountantDiscount);
-    if (Number(row.money) < price) {
+    if (moneyLessThan(row.money, price)) {
       throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
     }
 
@@ -479,9 +480,12 @@ async function settleServerUpkeepDay(
       securityLevel: row.security_level,
     });
     if (due <= 0) continue;
-    const wallet = Number(row.money);
-    const charge = Math.min(wallet, due);
-    if (charge <= 0) continue;
+    const walletBig = moneyBigInt(row.money);
+    const dueBig = BigInt(due);
+    const chargeBig = walletBig < dueBig ? walletBig : dueBig;
+    if (chargeBig <= 0n) continue;
+    // `due` is a small daily upkeep, so charge fits Number safely.
+    const charge = Number(chargeBig);
     await applyMoneyDelta(
       client,
       row.account_id,

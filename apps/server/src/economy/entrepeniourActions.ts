@@ -23,6 +23,7 @@ import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { createNotification } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
+import { moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
 import { applyCompanyCashDelta } from "./entrepeniourCash.js";
@@ -172,7 +173,7 @@ export async function foundCompany(
     const accountantDiscount = state.active_job_id === "accountant";
     const price = purchasePrice(COMPANY_FOUNDING_COST, accountantDiscount);
     if (price > 0) {
-      if (Number(state.money) < price) {
+      if (moneyLessThan(state.money, price)) {
         throw Object.assign(new Error("Insufficient funds"), {
           statusCode: 400,
         });
@@ -854,7 +855,7 @@ export async function openCompanySeat(
     }
     const accountantDiscount = state.active_job_id === "accountant";
     const price = purchasePrice(listPrice, accountantDiscount);
-    if (Number(state.money) < price) {
+    if (moneyLessThan(state.money, price)) {
       throw Object.assign(
         new Error(
           `Insufficient funds (need ${price.toLocaleString("en-US")} for next seat)`,
