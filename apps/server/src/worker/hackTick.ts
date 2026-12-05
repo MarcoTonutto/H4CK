@@ -1,8 +1,12 @@
 import { tickAiAgents } from "../economy/aiAgents.js";
 import { tickBitch } from "../economy/bitch.js";
 import { completeAllDueHackJobs } from "../h4ck/service.js";
+import { withDistributedLock } from "./distributedLock.js";
 
 const TICK_MS = 15_000;
+const LOCK_KEY = "h4ck:lock:hack-tick";
+/** Slightly above the interval so a slow tick blocks overlap. */
+const LOCK_TTL_MS = 45_000;
 
 /**
  * Completes hack jobs whose ends_at has passed, then feeds AI agent runs
@@ -10,11 +14,15 @@ const TICK_MS = 15_000;
  */
 export function startHackTick(log: {
   info: (obj: unknown, msg?: string) => void;
+  warn?: (obj: unknown, msg?: string) => void;
   error: (obj: unknown, msg?: string) => void;
 }): NodeJS.Timeout {
   const run = () => {
-    void completeAllDueHackJobs()
-      .then(async (n) => {
+    void withDistributedLock(
+      LOCK_KEY,
+      LOCK_TTL_MS,
+      async () => {
+        const n = await completeAllDueHackJobs();
         if (n > 0) {
           log.info({ completed: n }, "Hack jobs completed");
         }
@@ -34,10 +42,11 @@ export function startHackTick(log: {
         } catch (err) {
           log.error({ err }, "B.I.T.C.H. tick failed");
         }
-      })
-      .catch((err) => {
-        log.error({ err }, "Hack tick failed");
-      });
+      },
+      log,
+    ).catch((err) => {
+      log.error({ err }, "Hack tick failed");
+    });
   };
 
   run();
