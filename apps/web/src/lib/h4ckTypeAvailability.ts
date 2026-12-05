@@ -21,7 +21,8 @@ export function typeAvailability(
   target: HackTarget,
   status: H4ckStatusResponse,
 ): { available: boolean; reason: string | null } {
-  if (target.protected) {
+  // Counter-hack is a shield service: allowed even on newbie-protected targets.
+  if (target.protected && hackType !== "counter_hack") {
     return {
       available: false,
       reason:
@@ -127,6 +128,22 @@ export function typeAvailability(
       };
     }
     return { available: true, reason: null };
+  }
+  if (hackType === "counter_hack") {
+    if (target.kind === "player") {
+      return { available: true, reason: null };
+    }
+    if (target.kind === "company") {
+      return {
+        available: true,
+        reason: null,
+      };
+    }
+    return {
+      available: false,
+      reason:
+        "Counter-hack only works on yourself, your company, or other players.",
+    };
   }
   return { available: false, reason: "Unknown hack type" };
 }

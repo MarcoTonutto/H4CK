@@ -43,8 +43,14 @@ import {
   worldNpcAvailableMoney,
   worldNpcTargetAvailableMoney,
   applyTemporaryEffectsToEstimate,
+  sanitizeTemporaryEffectPayload,
   BLOCK_SERVICES_COST,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  COUNTER_HACK_DURATION_ADD,
+  COUNTER_HACK_JOB_MS,
+  COUNTER_HACK_SUCCESS_CHANCE,
+  COUNTER_HACK_SUCCESS_DELTA_PP,
+  COUNTER_HACK_SUCCESS_FLOOR,
   ELECTORAL_DISINFO_SHIFT_MULT,
   ELECTORAL_INTERFERENCE_COST,
   HIDDEN_PORT_COST,
@@ -1549,13 +1555,125 @@ async function main() {
     );
   }
 
+  // Counter-hack: free shield, stack −15pp / +0.25 duration, no heat on fail.
+  {
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE subject_id = $1 AND effect_type = 'counter_hack'`,
+      [victimId],
+    );
+    const job = await startHack(attackerId, {
+      hackType: "counter_hack",
+      targetId: victimId,
+      targetKind: "player",
+    });
+    assert(job.hackType === "counter_hack", "counter_hack job starts");
+    assert(
+      job.successChance === COUNTER_HACK_SUCCESS_CHANCE,
+      "counter_hack fixed 80%",
+    );
+    assert(
+      Math.abs(
+        new Date(job.endsAt).getTime() -
+          new Date(job.startedAt).getTime() -
+          COUNTER_HACK_JOB_MS,
+      ) < 2_000,
+      "counter_hack fixed 15 minutes",
+    );
+    const done = await forceCompleteJob(attackerId, "succeeded");
+    assert(
+      done.status === "succeeded" && done.result?.ok === true,
+      "counter_hack ok",
+    );
+    const shields = (
+      await listActiveTemporaryEffects("player", victimId)
+    ).filter((e) => e.effectType === "counter_hack");
+    assert(shields.length >= 1, "counter_hack effect active");
+    assert(
+      shields[0]!.payload.successChanceDeltaPp ===
+        COUNTER_HACK_SUCCESS_DELTA_PP &&
+        shields[0]!.payload.successChanceFloor ===
+          COUNTER_HACK_SUCCESS_FLOOR &&
+        shields[0]!.payload.durationAdd === COUNTER_HACK_DURATION_ADD,
+      "counter_hack payload sanitized",
+    );
+
+    let cooldownHit = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "counter_hack",
+        targetId: victimId,
+        targetKind: "player",
+      });
+    } catch (err) {
+      cooldownHit =
+        err instanceof Error &&
+        (err as { code?: string }).code === "COUNTER_HACK_COOLDOWN";
+    }
+    assert(cooldownHit, "same planter hits 12h cooldown");
+
+    // Second source can stack (insert directly; victim may lack H4CK).
+    await insertTemporaryEffect({
+      subjectKind: "player",
+      subjectId: victimId,
+      effectType: "counter_hack",
+      sourceAccountId: victimId,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    const stacked = (
+      await listActiveTemporaryEffects("player", victimId)
+    ).filter((e) => e.effectType === "counter_hack");
+    assert(stacked.length >= 2, "counter_hack shields stack from different sources");
+
+    const boosted = applyTemporaryEffectsToEstimate({
+      successChance: 0.747,
+      durationMs: 100_000,
+      attackerAccountId: attackerId,
+      effects: stacked.map((e) => ({
+        effectType: e.effectType,
+        sourceAccountId: e.sourceAccountId,
+        payload: e.payload,
+      })),
+    });
+    assert(boosted.successChance === 0.447, "two shields −15pp each");
+    assert(boosted.durationMs === 150_000, "two shields +0.25 duration each");
+
+    // Fail: no heat.
+    await pool.query(
+      `UPDATE player_state SET tracking = 0 WHERE account_id = $1`,
+      [attackerId],
+    );
+    // Bypass cooldown by clearing recent rows for a throwaway shield test.
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE source_account_id = $1 AND effect_type = 'counter_hack'`,
+      [attackerId],
+    );
+    await startHack(attackerId, {
+      hackType: "counter_hack",
+      targetId: victimId,
+      targetKind: "player",
+    });
+    const failed = await forceCompleteJob(attackerId, "failed");
+    assert(failed.status === "failed", "counter_hack can fail");
+    const track = await pool.query<{ tracking: number }>(
+      `SELECT tracking FROM player_state WHERE account_id = $1`,
+      [attackerId],
+    );
+    assert(Number(track.rows[0]!.tracking) === 0, "counter_hack fail has no heat");
+
+    await pool.query(
+      `DELETE FROM temporary_effects WHERE effect_type = 'counter_hack'`,
+    );
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack",
   );
   console.log(
     JSON.stringify(

@@ -1,5 +1,7 @@
 /** Duration, success chance, and target estimate helpers for H4CK attacks. */
 import {
+  COUNTER_HACK_JOB_MS,
+  COUNTER_HACK_SUCCESS_CHANCE,
   NETWORK_TECH_SUCCESS_BONUS,
   SOFTWARE_ENGINEER_TIME_FACTOR,
   computeScamTake,
@@ -321,6 +323,13 @@ export function estimateForTarget(
     estimates.electoral_interference = {
       successChance: electoralBase.successChance,
       durationMs: electoralBase.durationMs,
+    };
+  }
+  if (targetKind === "player" || targetKind === "company") {
+    // Fixed service job; shields do not alter planting odds.
+    estimates.counter_hack = {
+      successChance: COUNTER_HACK_SUCCESS_CHANCE,
+      durationMs: COUNTER_HACK_JOB_MS,
     };
   }
   return estimates;

@@ -36,6 +36,12 @@ describe("typeAvailability newbie shield", () => {
       assert.equal(gate.available, false);
       assert.match(gate.reason ?? "", /Newbie shield/);
     }
+    const shield = typeAvailability("counter_hack", target, status);
+    assert.equal(
+      shield.available,
+      true,
+      "Counter-hack remains available on newbie-protected targets",
+    );
   });
 
   it("allows steal when target is not protected", () => {

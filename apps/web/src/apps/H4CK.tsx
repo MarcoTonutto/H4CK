@@ -12,6 +12,11 @@ import {
   GAMBERO_MISSION_TARGET_LABEL,
   BLOCK_SERVICES_COST,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  COUNTER_HACK_DURATION_ADD,
+  COUNTER_HACK_JOB_MS,
+  COUNTER_HACK_SUCCESS_CHANCE,
+  COUNTER_HACK_SUCCESS_DELTA_PP,
+  COUNTER_HACK_SUCCESS_FLOOR,
   ELECTORAL_DISINFO_SHIFT_MULT,
   ELECTORAL_INTERFERENCE_COST,
   HIDDEN_PORT_COST,
@@ -71,6 +76,7 @@ function hackTypeLabel(t: HackType): string {
   if (t === "sabotage") return "SABOTAGE";
   if (t === "block_services") return "BLOCK_SERVICES";
   if (t === "electoral_interference") return "ELECTORAL_INTERFERENCE";
+  if (t === "counter_hack") return "COUNTER_HACK";
   return "DISINFO";
 }
 
@@ -832,6 +838,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       name: "Electoral Interference",
                       hint: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation get ×${ELECTORAL_DISINFO_SHIFT_MULT} preference shift for 24 hours. Manual only; refresh replaces your prior buff.`,
                     },
+                    {
+                      id: "counter_hack" as const,
+                      name: "Counter-hack",
+                      hint: `Free shield service. Self, your company, or other players. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min / ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}% — no heat on fail. Each success stacks ${COUNTER_HACK_SUCCESS_DELTA_PP}pp success (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and +${COUNTER_HACK_DURATION_ADD} duration mult for 24 hours. One plant per person per target every 12 hours.`,
+                    },
                   ] as const
                 ).map((opt) => {
                   const gate = typeAvailability(opt.id, target, data);
@@ -938,6 +949,16 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     : ""}
                   .
                 </p>
+                {target.counterHackUntil && hackType !== "counter_hack" ? (
+                  <p className={styles.note}>
+                    Protected by counter-hack until{" "}
+                    {new Date(target.counterHackUntil)
+                      .toISOString()
+                      .slice(0, 16)
+                      .replace("T", " ")}{" "}
+                    UTC.
+                  </p>
+                ) : null}
                 <p className={styles.note}>
                   {(() => {
                     const est =
@@ -955,7 +976,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                                   ? target.estimates?.block_services
                                   : hackType === "electoral_interference"
                                     ? target.estimates?.electoral_interference
-                                    : target.estimates?.steal_data;
+                                    : hackType === "counter_hack"
+                                      ? target.estimates?.counter_hack
+                                      : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (
@@ -983,6 +1006,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       if (hackType === "electoral_interference") {
                         line += `Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. `;
                       }
+                      if (hackType === "counter_hack") {
+                        line += "Free service. ";
+                      }
                       return line;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
@@ -1000,6 +1026,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                             ? " Compounds −10% on current seat income in that nation for 24 hours (×0.90 per effect; also cuts nation recharge). Founders with a seat there are notified."
                             : hackType === "electoral_interference"
                               ? " Primes ×2 Disinfo preference shifts for you and your AI Agents on this nation for 24 hours."
+                              : hackType === "counter_hack"
+                                ? " Free 15-minute / 80% service. Stacked shields sum −15pp and +0.25 duration each. No heat on fail."
                         : data.gamberoDailyTargetLabel
                           ? (
                               <>

@@ -92,6 +92,21 @@ export const ELECTORAL_INTERFERENCE_COST = 50_000;
 export const ELECTORAL_INTERFERENCE_EFFECT_MS = 24 * 60 * 60 * 1000;
 export const ELECTORAL_DISINFO_SHIFT_MULT = 2;
 
+/**
+ * Counter-hack (service): free. Self, own company, or other players.
+ * Fixed 15-minute job at 80% success; no heat on fail. On success, a 24h
+ * shield: each active shield stacks −15pp success (floor 5%) and +0.25 on
+ * the duration multiplier (1 + 0.25×n). Same planter may place at most one
+ * shield on a given subject every 12 real hours. Manual only.
+ */
+export const COUNTER_HACK_EFFECT_MS = 24 * 60 * 60 * 1000;
+export const COUNTER_HACK_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+export const COUNTER_HACK_JOB_MS = 15 * 60 * 1000;
+export const COUNTER_HACK_SUCCESS_CHANCE = 0.8;
+export const COUNTER_HACK_SUCCESS_DELTA_PP = -15;
+export const COUNTER_HACK_SUCCESS_FLOOR = 0.05;
+export const COUNTER_HACK_DURATION_ADD = 0.25;
+
 /** Spy chance from an already-computed steal success probability. */
 export function spySuccessChanceFromSteal(stealChance: number): number {
   const base = Math.min(1, Math.max(0, stealChance));
@@ -192,6 +207,9 @@ export function hackDurationMinutes(opts: {
   const floor = hackTimeFloorMinutes(opts.targetKind);
   if (opts.hackType === "scam") {
     return scamMinutes(opts.secTarget, opts.speed, floor);
+  }
+  if (opts.hackType === "counter_hack") {
+    return COUNTER_HACK_JOB_MS / 60_000;
   }
   if (
     opts.hackType === "disinfo" ||
@@ -301,6 +319,11 @@ export interface HackTarget {
   /** Player-facing newbie shield */
   protected?: boolean;
   protectionReason?: string | null;
+  /**
+   * Soonest active Counter-hack shield expiry on this subject (ISO), if any.
+   * Attack estimates already fold stacked shields into chance/duration.
+   */
+  counterHackUntil?: string | null;
   /** Whether attacker already holds a usable packet on this subject */
   hasUsableIntel?: boolean;
   /** Preview odds + duration (attacker stats applied) */
@@ -313,6 +336,7 @@ export interface HackTarget {
     sabotage?: HackTargetEstimate;
     block_services?: HackTargetEstimate;
     electoral_interference?: HackTargetEstimate;
+    counter_hack?: HackTargetEstimate;
   };
 }
 

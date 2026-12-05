@@ -150,6 +150,53 @@ export async function cancelActiveTemporaryEffectsOfType(
   return rowCount ?? 0;
 }
 
+/**
+ * True when this account already planted `effectType` on the subject
+ * within `cooldownMs` (used by Counter-hack’s 12h per-person gate).
+ */
+export async function hasRecentTemporaryEffectFromSource(
+  opts: {
+    subjectKind: TargetKind;
+    subjectId: string;
+    effectType: string;
+    sourceAccountId: string;
+    cooldownMs: number;
+  },
+  client?: Queryable,
+): Promise<boolean> {
+  const runner = client ?? pool;
+  const since = new Date(Date.now() - opts.cooldownMs).toISOString();
+  const { rows } = await runner.query<{ id: string }>(
+    `SELECT id
+     FROM temporary_effects
+     WHERE subject_kind = $1
+       AND subject_id = $2
+       AND effect_type = $3
+       AND source_account_id = $4
+       AND created_at > $5::timestamptz
+     LIMIT 1`,
+    [
+      opts.subjectKind,
+      opts.subjectId,
+      opts.effectType,
+      opts.sourceAccountId,
+      since,
+    ],
+  );
+  return rows.length > 0;
+}
+
+export function soonestEffectExpiry(
+  effects: TemporaryEffectView[],
+  effectType: string,
+): string | null {
+  const times = effects
+    .filter((e) => e.effectType === effectType)
+    .map((e) => e.expiresAt)
+    .sort();
+  return times[0] ?? null;
+}
+
 export async function insertTemporaryEffect(
   opts: {
     subjectKind: TargetKind;

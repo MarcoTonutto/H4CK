@@ -24,6 +24,7 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   company_sabotage: "entrepeniour",
   company_income_reduced: "entrepeniour",
   nation_services_blocked: "entrepeniour",
+  counter_hack_active: "h4ck",
 }
 
 /**
