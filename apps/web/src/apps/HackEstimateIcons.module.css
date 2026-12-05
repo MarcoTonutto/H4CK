@@ -1,0 +1,36 @@
+.row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid currentColor;
+  background: #06140d;
+  color: inherit;
+}
+
+.icon[data-band="green"] {
+  color: #8fd9ae;
+  border-color: #2a5a40;
+}
+
+.icon[data-band="yellow"] {
+  color: #e0c35a;
+  border-color: #6a5a1e;
+}
+
+.icon[data-band="red"] {
+  color: #ffb4b4;
+  border-color: #7a2f2f;
+}
+
+.glyph {
+  display: block;
+}
