@@ -41,6 +41,7 @@ export const HACK_SUCCESS_EXPONENT = 1.3;
 /**
  * Spy success: steal chance + {@link SPY_SUCCESS_BONUS}, capped at
  * {@link SPY_SUCCESS_CHANCE_CAP}. Duration matches steal (same curve).
+ * No held-data prerequisite; Spy never consumes data.
  */
 export const SPY_SUCCESS_BONUS = 0.2;
 export const SPY_SUCCESS_CHANCE_CAP = 0.95;

@@ -150,7 +150,6 @@ export function estimateForTarget(
     spy: {
       successChance: spyChance,
       durationMs: spyMs,
-      packetsHeld,
     },
   };
   if (isState && opts?.targetId) {

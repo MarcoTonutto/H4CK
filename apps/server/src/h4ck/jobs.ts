@@ -137,29 +137,18 @@ export async function startHack(
       if (free < 1) {
         assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
       }
-    } else if (opts.hackType === "scam" || opts.hackType === "spy") {
-      // Scam: needs usable data on target; consumes on success.
-      // Spy: same presence gate; data is NOT consumed (packet_id left null).
-      if (opts.hackType === "spy") {
-        if (opts.targetKind !== "npc" && opts.targetKind !== "player") {
-          throw Object.assign(
-            new Error("Spy works on players and person NPCs for now"),
-            { statusCode: 400, code: "SPY_KIND_UNSUPPORTED" },
-          );
-        }
-        const found = await findUsablePacketOnSubject(
-          accountId,
-          opts.targetKind,
-          target.resolvedId,
+    } else if (opts.hackType === "spy") {
+      // No held-data gate: Spy is free, never consumes packets.
+      if (opts.targetKind !== "npc" && opts.targetKind !== "player") {
+        throw Object.assign(
+          new Error("Spy works on players and person NPCs for now"),
+          { statusCode: 400, code: "SPY_KIND_UNSUPPORTED" },
         );
-        if (!found) {
-          throw Object.assign(
-            new Error("Spy needs at least 1 data unit on that target"),
-            { statusCode: 400, code: "SPY_NEEDS_DATA" },
-          );
-        }
-        packetId = null;
-      } else if (opts.packetId) {
+      }
+      packetId = null;
+    } else if (opts.hackType === "scam") {
+      // Scam: needs usable data on target; consumes on success.
+      if (opts.packetId) {
         const packet = await getPacketForOwner(
           client,
           accountId,

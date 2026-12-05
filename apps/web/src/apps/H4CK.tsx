@@ -56,11 +56,7 @@ function hackTypeLabel(t: HackType): string {
 }
 
 function dataHeldOnTarget(t: HackTarget): number {
-  return (
-    t.estimates?.scam?.packetsHeld ??
-    t.estimates?.spy?.packetsHeld ??
-    0
-  );
+  return t.estimates?.scam?.packetsHeld ?? 0;
 }
 
 function typeAvailability(
@@ -89,12 +85,6 @@ function typeAvailability(
       return {
         available: false,
         reason: "Spy works on players and person NPCs for now.",
-      };
-    }
-    if (held < 1 && !target.hasUsableIntel) {
-      return {
-        available: false,
-        reason: "Need data on this target (Steal first; data is not spent).",
       };
     }
     return { available: true, reason: null };
@@ -279,7 +269,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     };
   }, [data?.activeJob, reload]);
 
-  // Held person data list (Scam/Spy) + search / nation list.
+  // Held person data list (Scam) + search (Steal / Spy) / nation list.
   useEffect(() => {
     if (step !== "target" || data?.activeJob) return;
 
@@ -664,12 +654,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
                 {targetCategory === "person" ? (
                   <>
-                    <p className={styles.fieldLabel}>
-                      Your data (Scam / Spy)
-                    </p>
+                    <p className={styles.fieldLabel}>Your data (Scam)</p>
                     <p className={styles.searchHint}>
                       People you already hold data on. Sorted by data quantity.
-                      Scam and Spy use this list (no search).
+                      Scam uses this list (no search).
                     </p>
                     <div className={styles.targetList} aria-live="polite">
                       {heldBusy && !heldSettled ? (
@@ -677,8 +665,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       ) : null}
                       {heldSettled && heldTargets.length === 0 ? (
                         <p className={styles.empty}>
-                          No person data held yet. Steal data first, then Scam
-                          or Spy.
+                          No person data held yet. Steal data first, then Scam.
                         </p>
                       ) : null}
                       {heldTargets.map((t) => {
@@ -717,7 +704,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       className={styles.fieldLabel}
                       htmlFor="h4ck-target-search"
                     >
-                      Search person (Steal)
+                      Search person (Steal / Spy)
                     </label>
                     <input
                       id="h4ck-target-search"
@@ -845,7 +832,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     {
                       id: "spy" as const,
                       name: "Spy",
-                      hint: `Unlock encrypted profile intel (snapshot). Same duration as Steal. Success = Steal + ${Math.round(SPY_SUCCESS_BONUS * 100)}pp, capped at ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. Needs data on the target; data is not spent.`,
+                      hint: `Unlock encrypted profile intel (snapshot). Free. Same duration as Steal. Success = Steal + ${Math.round(SPY_SUCCESS_BONUS * 100)}pp, capped at ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. No data required or spent.`,
                     },
                     {
                       id: "disinfo" as const,
@@ -982,12 +969,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                         } else {
                           line += `Success consumes that data (up to ${SCAM_PACKETS_FOR_CAP}). `;
                         }
-                      }
-                      if (
-                        hackType === "spy" &&
-                        est.packetsHeld != null
-                      ) {
-                        line += `Data ${est.packetsHeld} (not spent on Spy). `;
                       }
                       return line;
                     }

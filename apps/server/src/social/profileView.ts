@@ -18,7 +18,6 @@ import {
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { isAppInstalled } from "../economy/store.js";
-import { findUsablePacketOnSubject } from "../h4ck/packets.js";
 import { hackDurationMs, successChance } from "../h4ck/estimates.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { SocialError } from "./errors.js";
@@ -123,18 +122,6 @@ async function buildSpyOffer(
   const installed = await isAppInstalled(viewerAccountId, "h4ck");
   if (!installed) {
     return { available: false, reason: "Install H4CK from Store first" };
-  }
-
-  const held = await findUsablePacketOnSubject(
-    viewerAccountId,
-    opts.kind,
-    opts.targetId,
-  );
-  if (!held) {
-    return {
-      available: false,
-      reason: "Need data on this target (Steal first; data is not spent)",
-    };
   }
 
   const { rows: jobRows } = await pool.query<{ id: string }>(
