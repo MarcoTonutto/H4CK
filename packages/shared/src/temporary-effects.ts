@@ -6,6 +6,7 @@
 
 import type { TargetKind } from "./hack-types.js";
 import {
+  BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
@@ -19,7 +20,11 @@ export type TemporaryEffectStatus = "active" | "expired" | "cancelled";
  * Known production effect types.
  * DB stores free TEXT; server validates against this set when inserting.
  */
-export const TEMPORARY_EFFECT_TYPES = ["hidden_port", "sabotage"] as const;
+export const TEMPORARY_EFFECT_TYPES = [
+  "hidden_port",
+  "sabotage",
+  "block_services",
+] as const;
 
 export type TemporaryEffectType = (typeof TEMPORARY_EFFECT_TYPES)[number];
 
@@ -76,6 +81,10 @@ export function sanitizeTemporaryEffectPayload(
       return {
         incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT,
       };
+    case "block_services":
+      return {
+        incomeReductionPct: BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+      };
     default: {
       const _exhaustive: never = effectType;
       throw new Error(`Unknown temporary effect type: ${String(_exhaustive)}`);
@@ -112,16 +121,21 @@ export function assertTemporaryEffectInsert(opts: {
  * Income multiplier from stacked sabotage effects.
  * Additive −pct per effect, floored at 0 (no negative income from sabotage).
  */
-export function sabotageIncomeMultiplier(
+/**
+ * Additive income reduction for stacked effects of one type.
+ * Floored at 0 (no negative income from these effects alone).
+ */
+export function stackedIncomeReductionMultiplier(
   effects: ReadonlyArray<{
     effectType: string;
     payload: TemporaryEffectPayload;
   }>,
-  reductionPctPerEffect = SABOTAGE_INCOME_REDUCTION_PCT,
+  effectType: TemporaryEffectType,
+  reductionPctPerEffect: number,
 ): number {
   let reduction = 0;
   for (const effect of effects) {
-    if (effect.effectType !== "sabotage") continue;
+    if (effect.effectType !== effectType) continue;
     const pct =
       typeof effect.payload.incomeReductionPct === "number"
         ? effect.payload.incomeReductionPct
@@ -129,6 +143,34 @@ export function sabotageIncomeMultiplier(
     if (Number.isFinite(pct) && pct > 0) reduction += pct;
   }
   return Math.max(0, 1 - reduction / 100);
+}
+
+export function sabotageIncomeMultiplier(
+  effects: ReadonlyArray<{
+    effectType: string;
+    payload: TemporaryEffectPayload;
+  }>,
+  reductionPctPerEffect = SABOTAGE_INCOME_REDUCTION_PCT,
+): number {
+  return stackedIncomeReductionMultiplier(
+    effects,
+    "sabotage",
+    reductionPctPerEffect,
+  );
+}
+
+export function blockServicesIncomeMultiplier(
+  effects: ReadonlyArray<{
+    effectType: string;
+    payload: TemporaryEffectPayload;
+  }>,
+  reductionPctPerEffect = BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+): number {
+  return stackedIncomeReductionMultiplier(
+    effects,
+    "block_services",
+    reductionPctPerEffect,
+  );
 }
 
 export interface TemporaryEffectView {
@@ -168,8 +210,13 @@ export function applyTemporaryEffectsToEstimate(opts: {
 
   for (const effect of opts.effects) {
     if (!isTemporaryEffectType(effect.effectType)) continue;
-    // Sabotage (and future non-combat types) never touch hack estimates.
-    if (effect.effectType === "sabotage") continue;
+    // Non-combat types never touch hack estimates.
+    if (
+      effect.effectType === "sabotage" ||
+      effect.effectType === "block_services"
+    ) {
+      continue;
+    }
 
     const payload = sanitizeTemporaryEffectPayload(
       effect.effectType,

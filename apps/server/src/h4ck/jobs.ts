@@ -2,6 +2,7 @@
 import {
   assertSectorId,
   axisStat,
+  BLOCK_SERVICES_COST,
   HIDDEN_PORT_COST,
   SABOTAGE_COST,
   SABOTAGE_PACKETS_CONSUMED,
@@ -27,6 +28,7 @@ import {
   notifyCompanySabotage,
   notifyHackComplete,
   notifyHiddenPortProbe,
+  notifyNationServicesBlocked,
   notifyPoliceLock,
   notifySpyProbe,
 } from "../notifications/service.js";
@@ -60,6 +62,7 @@ import {
   listActiveTemporaryEffects,
 } from "./temporaryEffects.js";
 import {
+  applyBlockServicesSuccess,
   applyDisinfoSuccess,
   applyHiddenPortSuccess,
   applySabotageSuccess,
@@ -286,6 +289,32 @@ export async function startHack(
         "sabotage",
         `Sabotage vs ${target.label}`,
       );
+    } else if (opts.hackType === "block_services") {
+      if (agentId) {
+        throw Object.assign(
+          new Error("Block Services is manual only (not AI Agents)"),
+          { statusCode: 400, code: "BLOCK_SERVICES_MANUAL_ONLY" },
+        );
+      }
+      if (opts.targetKind !== "state") {
+        throw Object.assign(new Error("Block Services only works on nations"), {
+          statusCode: 400,
+          code: "BLOCK_SERVICES_NATION_ONLY",
+        });
+      }
+      if (moneyLessThan(player.money, BLOCK_SERVICES_COST)) {
+        throw Object.assign(
+          new Error(`Need ${BLOCK_SERVICES_COST} money to Block Services`),
+          { statusCode: 400, code: "BLOCK_SERVICES_NEEDS_MONEY" },
+        );
+      }
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -BLOCK_SERVICES_COST,
+        "block_services",
+        `Block Services vs ${target.label}`,
+      );
     } else {
       throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
     }
@@ -449,6 +478,8 @@ async function finishJob(
         );
         return { view: jobToView(rows[0]!), policeRaid: null };
       }
+    } else if (job.hack_type === "block_services") {
+      result = await applyBlockServicesSuccess(client, job);
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
       if (job.agent_id && result.ok) {
@@ -618,6 +649,49 @@ async function pushHackIdleEvents(
       }
     } catch {
       /* seed companies have no founder */
+    }
+  }
+
+  // Block Services: notify every founder with a seat in that nation.
+  if (
+    view.hackType === "block_services" &&
+    view.targetKind === "state" &&
+    (view.status === "succeeded" || view.status === "failed")
+  ) {
+    try {
+      const nationId = nationIdFromStateTargetId(view.targetId);
+      if (nationId) {
+        const { rows: nickRows } = await query<{ nick: string | null }>(
+          `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+          [accountId],
+        );
+        const observerNick = nickRows[0]?.nick ?? "Someone";
+        const { rows: founders } = await query<{
+          owner_account_id: string;
+          name: string;
+        }>(
+          `SELECT DISTINCT c.owner_account_id::text, c.name
+           FROM company_seats s
+           JOIN player_companies c ON c.id = s.company_id
+           WHERE s.nation_id = $1`,
+          [nationId],
+        );
+        for (const founder of founders) {
+          try {
+            await notifyNationServicesBlocked(founder.owner_account_id, {
+              nationLabel: view.targetLabel,
+              companyName: founder.name,
+              observerNick,
+              succeeded: view.status === "succeeded",
+              jobId: view.id,
+            });
+          } catch {
+            /* ignore per-founder */
+          }
+        }
+      }
+    } catch {
+      /* ignore */
     }
   }
 

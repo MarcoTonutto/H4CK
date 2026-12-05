@@ -193,7 +193,9 @@ export async function notifyHackComplete(
             ? "Hidden Port"
             : opts.hackType === "sabotage"
               ? "Sabotage"
-              : "Steal data";
+              : opts.hackType === "block_services"
+                ? "Block Services"
+                : "Steal data";
   let title = `${verb} finished`;
   let body = `vs ${opts.targetLabel}`;
 
@@ -207,6 +209,8 @@ export async function notifyHackComplete(
       body = `Backdoor planted on ${opts.targetLabel} for 24 hours.`;
     } else if (opts.hackType === "sabotage") {
       body = `Production disrupted at ${opts.targetLabel} for 24 hours.`;
+    } else if (opts.hackType === "block_services") {
+      body = `National services blocked in ${opts.targetLabel} for 24 hours.`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"
@@ -301,6 +305,38 @@ export async function notifyCompanySabotage(
     meta: {
       jobId: opts.jobId,
       observerNick: opts.observerNick,
+      companyName: opts.companyName,
+      succeeded: opts.succeeded,
+    },
+  });
+}
+
+/** Founders with a seat in the nation learn about a Block Services attempt. */
+export async function notifyNationServicesBlocked(
+  founderAccountId: string,
+  opts: {
+    nationLabel: string;
+    companyName: string;
+    observerNick: string;
+    succeeded: boolean;
+    jobId: string;
+  },
+): Promise<OsNotification> {
+  const title = opts.succeeded
+    ? "National services blocked"
+    : "Block Services attempt failed";
+  const body = opts.succeeded
+    ? `@${opts.observerNick} blocked services in ${opts.nationLabel}. Seat income for ${opts.companyName} is reduced for 24 hours.`
+    : `@${opts.observerNick} tried to block services in ${opts.nationLabel} and failed.`;
+  return createNotification(founderAccountId, {
+    kind: "nation_services_blocked",
+    title,
+    body,
+    href: { app: "entrepeniour" },
+    meta: {
+      jobId: opts.jobId,
+      observerNick: opts.observerNick,
+      nationLabel: opts.nationLabel,
       companyName: opts.companyName,
       succeeded: opts.succeeded,
     },

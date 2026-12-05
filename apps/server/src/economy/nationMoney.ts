@@ -9,6 +9,7 @@ import {
   isIndustrySectorId,
   isWorldNationId,
   nationDailyRechargeFromCompanyProd,
+  blockServicesIncomeMultiplier,
   sabotageIncomeMultiplier,
   seatDailyGrossIncome,
   stateWorldTargetId,
@@ -26,6 +27,7 @@ const WATERMARK_KEY = "nation_money_last_settled_game_day";
 async function npcCompanyDailyProd(
   client: PoolClient,
   companyId: string,
+  nationId: WorldNationId,
 ): Promise<number> {
   const { rows } = await client.query<{ sec_rating: number }>(
     `SELECT sec_rating FROM world_targets WHERE id = $1 AND kind = 'company'`,
@@ -37,7 +39,16 @@ async function npcCompanyDailyProd(
   const sabotageEffects = (
     await listActiveTemporaryEffects("company", companyId, client)
   ).filter((e) => e.effectType === "sabotage");
-  const mult = sabotageIncomeMultiplier(sabotageEffects);
+  const blockEffects = (
+    await listActiveTemporaryEffects(
+      "state",
+      stateWorldTargetId(nationId),
+      client,
+    )
+  ).filter((e) => e.effectType === "block_services");
+  const mult =
+    sabotageIncomeMultiplier(sabotageEffects) *
+    blockServicesIncomeMultiplier(blockEffects);
   return Math.floor(gross * mult);
 }
 
@@ -54,7 +65,7 @@ export async function sumNationCompanyDailyProduction(
 
   const npcCompanyId = NPC_COMPANY_BY_NATION[nationId];
   if (npcCompanyId) {
-    sum += await npcCompanyDailyProd(client, npcCompanyId);
+    sum += await npcCompanyDailyProd(client, npcCompanyId, nationId);
   }
 
   const { rows: seats } = await client.query<{
@@ -68,6 +79,15 @@ export async function sumNationCompanyDailyProduction(
      WHERE s.nation_id = $1`,
     [nationId],
   );
+
+  const nationBlockEffects = (
+    await listActiveTemporaryEffects(
+      "state",
+      stateWorldTargetId(nationId),
+      client,
+    )
+  ).filter((e) => e.effectType === "block_services");
+  const nationBlockMult = blockServicesIncomeMultiplier(nationBlockEffects);
 
   for (const seat of seats) {
     if (!isIndustrySectorId(seat.sector_id)) continue;
@@ -84,7 +104,9 @@ export async function sumNationCompanyDailyProduction(
       seat.is_hq,
       client,
     );
-    sum += seatDailyGrossIncome(sumProd, nationMod);
+    sum += Math.floor(
+      seatDailyGrossIncome(sumProd, nationMod) * nationBlockMult,
+    );
   }
 
   return sum;

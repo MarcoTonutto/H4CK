@@ -338,6 +338,18 @@ export function GlobalNews23Nations({ nations, note }: Props) {
         {selected.axes.economy} · {selected.axes.power} ·{" "}
         {selected.axes.foreign}
       </p>
+      {selected.servicesBlock ? (
+        <p className={styles.detailAxes}>
+          Services blocked · {selected.servicesBlock.activeCount} active · ×
+          {selected.servicesBlock.incomeMult}
+          {selected.servicesBlock.expiresAt
+            ? ` · until ${new Date(selected.servicesBlock.expiresAt)
+                .toISOString()
+                .slice(0, 16)
+                .replace("T", " ")} UTC`
+            : ""}
+        </p>
+      ) : null}
       <div className={styles.detailCols}>
         <div>
           <p className={styles.colTitle}>

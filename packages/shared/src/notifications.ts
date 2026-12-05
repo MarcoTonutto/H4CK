@@ -15,6 +15,7 @@ export const OS_NOTIFICATION_KINDS = [
   "hidden_port_probe",
   "company_sabotage",
   "company_income_reduced",
+  "nation_services_blocked",
 ] as const;
 
 export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];

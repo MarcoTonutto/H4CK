@@ -6,6 +6,8 @@ import {
   HIDDEN_PORT_EFFECT_MS,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
+  BLOCK_SERVICES_EFFECT_MS,
+  BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   SABOTAGE_EFFECT_MS,
   SABOTAGE_INCOME_REDUCTION_PCT,
   SABOTAGE_PACKETS_CONSUMED,
@@ -33,6 +35,37 @@ import {
   insertTemporaryEffect,
 } from "./temporaryEffects.js";
 import type { HackJobRow } from "./types.js";
+
+/** Stack a Block Services effect on a nation (state target). */
+export async function applyBlockServicesSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+): Promise<Record<string, unknown>> {
+  if (job.target_kind !== "state") {
+    return { ok: false, reason: "Block Services only works on nations" };
+  }
+  const expiresAt = new Date(Date.now() + BLOCK_SERVICES_EFFECT_MS);
+  const effect = await insertTemporaryEffect(
+    {
+      subjectKind: "state",
+      subjectId: job.target_id,
+      effectType: "block_services",
+      sourceAccountId: job.attacker_id,
+      sourceJobId: job.id,
+      payload: {
+        incomeReductionPct: BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+      },
+      expiresAt,
+    },
+    client,
+  );
+  return {
+    ok: true,
+    effectId: effect.id,
+    effectExpiresAt: effect.expiresAt,
+    incomeReductionPct: BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  };
+}
 
 /** Plant / refresh an attacker-scoped Hidden Port buff on the subject. */
 export async function applyHiddenPortSuccess(

@@ -10,6 +10,8 @@ import type {
 } from "@h4ck/shared";
 import {
   GAMBERO_MISSION_TARGET_LABEL,
+  BLOCK_SERVICES_COST,
+  BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   HIDDEN_PORT_COST,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
@@ -65,6 +67,7 @@ function hackTypeLabel(t: HackType): string {
   if (t === "spy") return "SPY";
   if (t === "hidden_port") return "HIDDEN_PORT";
   if (t === "sabotage") return "SABOTAGE";
+  if (t === "block_services") return "BLOCK_SERVICES";
   return "DISINFO";
 }
 
@@ -816,6 +819,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       name: "Sabotage",
                       hint: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start and consumes ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success stacks −${SABOTAGE_INCOME_REDUCTION_PCT}% daily income for 24 hours (no cap). Seed companies also cut nation recharge by the same amount.`,
                     },
+                    {
+                      id: "block_services" as const,
+                      name: "Block Services",
+                      hint: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. Each success stacks −${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% seat income in that nation (and nation recharge) for 24 hours. Manual only. Founders with a seat there are notified.`,
+                    },
                   ] as const
                 ).map((opt) => {
                   const gate = typeAvailability(opt.id, target, data);
@@ -935,7 +943,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                               ? target.estimates?.hidden_port
                               : hackType === "sabotage"
                                 ? target.estimates?.sabotage
-                                : target.estimates?.steal_data;
+                                : hackType === "block_services"
+                                  ? target.estimates?.block_services
+                                  : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (
@@ -957,6 +967,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       if (hackType === "sabotage") {
                         line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start; consumes ${SABOTAGE_PACKETS_CONSUMED} data on success. `;
                       }
+                      if (hackType === "block_services") {
+                        line += `Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. `;
+                      }
                       return line;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
@@ -970,6 +983,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                         ? " Plants a 24h backdoor for your later hits and AI Agents on this target. Players are notified only if the plant fails."
                         : hackType === "sabotage"
                           ? " Stacks −5% daily company income for 24 hours. Founders are notified. Seed companies also cut nation recharge."
+                          : hackType === "block_services"
+                            ? " Stacks −10% seat income in that nation for 24 hours (also cuts nation recharge). Founders with a seat there are notified."
                         : data.gamberoDailyTargetLabel
                           ? (
                               <>
