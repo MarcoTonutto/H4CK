@@ -1,0 +1,40 @@
+# Production reverse proxy: HTTPS (Let's Encrypt) + static web + API/WebSocket.
+# Set DOMAIN in .env.production (example: play.futurehackers.example).
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# API
+	handle /api/* {
+		reverse_proxy server:3001
+	}
+
+	# Health probe (used by uptime checks and compose healthcheck via Caddy)
+	handle /health {
+		reverse_proxy server:3001
+	}
+
+	# WebSocket (Caddy upgrades automatically)
+	handle /ws {
+		reverse_proxy server:3001
+	}
+
+	# SPA / PWA static assets from the web image
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		# Basic hardening; tighten further when you add a Content Security Policy
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
