@@ -31,10 +31,17 @@ import { startHackTick } from "./worker/hackTick.js";
 async function main() {
   const app = Fastify({
     logger: config.nodeEnv !== "test",
+    trustProxy: config.trustProxy,
   });
 
   await app.register(cors, {
-    origin: config.corsOrigin,
+    origin(origin, callback) {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      callback(null, config.corsOrigins.includes(origin));
+    },
     credentials: true,
   });
 

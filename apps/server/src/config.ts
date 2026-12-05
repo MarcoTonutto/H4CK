@@ -34,7 +34,25 @@ export const config = {
     "SESSION_SECRET",
     "dev-only-session-secret-change-me",
   ),
-  corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+  corsOrigins: (
+    process.env.CORS_ORIGIN ??
+    "http://localhost:5173,http://localhost,https://localhost,capacitor://localhost"
+  )
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0),
+  sessionCookieSameSite:
+    (process.env.SESSION_COOKIE_SAME_SITE as "lax" | "strict" | "none") ??
+    "lax",
+  sessionCookieSecure:
+    process.env.SESSION_COOKIE_SECURE == null
+      ? process.env.NODE_ENV === "production"
+      : process.env.SESSION_COOKIE_SECURE === "1",
+  /** Trust X-Forwarded-* when behind a reverse proxy (Caddy, etc.) */
+  trustProxy:
+    process.env.TRUST_PROXY == null
+      ? process.env.NODE_ENV === "production"
+      : process.env.TRUST_PROXY === "1",
   /** Session cookie max age (7 days) */
   sessionTtlSeconds: 60 * 60 * 24 * 7,
   /** Explicit money grant helpers — never true in production builds */
