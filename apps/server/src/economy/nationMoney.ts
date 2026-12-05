@@ -9,6 +9,7 @@ import {
   isIndustrySectorId,
   isWorldNationId,
   nationDailyRechargeFromCompanyProd,
+  sabotageIncomeMultiplier,
   seatDailyGrossIncome,
   stateWorldTargetId,
   type WorldNationId,
@@ -16,6 +17,7 @@ import {
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
+import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
 import { addGameDays } from "./salary.js";
 import { getLiveNationMod } from "./nationPrefs.js";
 
@@ -31,7 +33,12 @@ async function npcCompanyDailyProd(
   );
   const sec = Number(rows[0]?.sec_rating ?? 0);
   const prod = Math.max(0, Math.floor(sec) - 100);
-  return seatDailyGrossIncome(prod, 1);
+  const gross = seatDailyGrossIncome(prod, 1);
+  const sabotageEffects = (
+    await listActiveTemporaryEffects("company", companyId, client)
+  ).filter((e) => e.effectType === "sabotage");
+  const mult = sabotageIncomeMultiplier(sabotageEffects);
+  return Math.floor(gross * mult);
 }
 
 /**

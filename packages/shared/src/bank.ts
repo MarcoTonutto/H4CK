@@ -25,6 +25,7 @@ export type LedgerKind =
   | "bitch_continuous_delete"
   | "bitch_change_all"
   | "hidden_port"
+  | "sabotage"
   | "dev_cheat";
 
 /**

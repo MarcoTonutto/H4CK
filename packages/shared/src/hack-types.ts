@@ -7,7 +7,8 @@ export type HackType =
   | "scam"
   | "disinfo"
   | "spy"
-  | "hidden_port";
+  | "hidden_port"
+  | "sabotage";
 export type TargetKind = "npc" | "player" | "company" | "state";
 
 /** Spy unlock kinds live today; company/state reserved for a later pass. */

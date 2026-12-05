@@ -1,6 +1,62 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyTemporaryEffectsToEstimate } from "../../packages/shared/src/temporary-effects.ts";
+import {
+  HIDDEN_PORT_DURATION_MULT,
+  HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+  HIDDEN_PORT_SUCCESS_DELTA_PP,
+  SABOTAGE_INCOME_REDUCTION_PCT,
+} from "../../packages/shared/src/hack.ts";
+import {
+  applyTemporaryEffectsToEstimate,
+  assertTemporaryEffectInsert,
+  isTemporaryEffectType,
+  sabotageIncomeMultiplier,
+  sanitizeTemporaryEffectPayload,
+} from "../../packages/shared/src/temporary-effects.ts";
+
+describe("temporary effect allowlist", () => {
+  it("accepts declared types only", () => {
+    assert.equal(isTemporaryEffectType("hidden_port"), true);
+    assert.equal(isTemporaryEffectType("sabotage"), true);
+    assert.equal(isTemporaryEffectType("infra_probe"), false);
+  });
+
+  it("rejects unknown types on insert assert", () => {
+    assert.throws(
+      () => assertTemporaryEffectInsert({ effectType: "infra_probe" }),
+      (err: unknown) =>
+        err instanceof Error &&
+        (err as { code?: string }).code === "TEMP_EFFECT_TYPE_UNKNOWN",
+    );
+  });
+
+  it("forces hidden_port payload to shared constants", () => {
+    const payload = sanitizeTemporaryEffectPayload("hidden_port", {
+      successChanceDeltaPp: 80,
+      durationMult: 0.1,
+      attackerScoped: false,
+      successChanceCap: 1,
+      incomeReductionPct: 99,
+    });
+    assert.deepEqual(payload, {
+      successChanceDeltaPp: HIDDEN_PORT_SUCCESS_DELTA_PP,
+      durationMult: HIDDEN_PORT_DURATION_MULT,
+      attackerScoped: true,
+      successChanceCap: HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+    });
+  });
+
+  it("forces sabotage payload to income reduction only", () => {
+    const payload = sanitizeTemporaryEffectPayload("sabotage", {
+      successChanceDeltaPp: 50,
+      durationMult: 0.5,
+      incomeReductionPct: 99,
+    });
+    assert.deepEqual(payload, {
+      incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT,
+    });
+  });
+});
 
 describe("applyTemporaryEffectsToEstimate", () => {
   it("leaves estimates unchanged with no effects", () => {
@@ -14,7 +70,35 @@ describe("applyTemporaryEffectsToEstimate", () => {
     assert.equal(out.durationMs, 60_000);
   });
 
-  it("adds chance deltas and multiplies duration", () => {
+  it("applies hidden_port constants and ignores forged payload numbers", () => {
+    const out = applyTemporaryEffectsToEstimate({
+      successChance: 0.5,
+      durationMs: 100_000,
+      attackerAccountId: "a1",
+      effects: [
+        {
+          effectType: "hidden_port",
+          sourceAccountId: "a1",
+          payload: {
+            successChanceDeltaPp: 80,
+            durationMult: 0.1,
+            attackerScoped: true,
+            successChanceCap: 1,
+          },
+        },
+      ],
+    });
+    assert.equal(
+      out.successChance,
+      Math.round((0.5 + HIDDEN_PORT_SUCCESS_DELTA_PP / 100) * 1000) / 1000,
+    );
+    assert.equal(
+      out.durationMs,
+      Math.max(1_000, Math.round(100_000 * HIDDEN_PORT_DURATION_MULT)),
+    );
+  });
+
+  it("ignores unknown effect types even with combat payload", () => {
     const out = applyTemporaryEffectsToEstimate({
       successChance: 0.5,
       durationMs: 100_000,
@@ -24,29 +108,7 @@ describe("applyTemporaryEffectsToEstimate", () => {
           effectType: "infra_probe",
           sourceAccountId: "a1",
           payload: {
-            successChanceDeltaPp: 10,
-            durationMult: 0.5,
-            attackerScoped: true,
-            successChanceCap: 0.95,
-          },
-        },
-      ],
-    });
-    assert.equal(out.successChance, 0.6);
-    assert.equal(out.durationMs, 50_000);
-  });
-
-  it("skips attacker-scoped effects for other attackers", () => {
-    const out = applyTemporaryEffectsToEstimate({
-      successChance: 0.5,
-      durationMs: 100_000,
-      attackerAccountId: "other",
-      effects: [
-        {
-          effectType: "infra_probe",
-          sourceAccountId: "a1",
-          payload: {
-            successChanceDeltaPp: 10,
+            successChanceDeltaPp: 80,
             durationMult: 0.5,
             attackerScoped: true,
           },
@@ -57,25 +119,57 @@ describe("applyTemporaryEffectsToEstimate", () => {
     assert.equal(out.durationMs, 100_000);
   });
 
-  it("stacks chance deltas and duration mults", () => {
+  it("does not let sabotage change combat estimates", () => {
     const out = applyTemporaryEffectsToEstimate({
       successChance: 0.5,
       durationMs: 100_000,
       attackerAccountId: "a1",
       effects: [
         {
-          effectType: "a",
-          sourceAccountId: null,
-          payload: { successChanceDeltaPp: -15, durationMult: 1.25 },
-        },
-        {
-          effectType: "b",
-          sourceAccountId: null,
-          payload: { successChanceDeltaPp: -15, durationMult: 1.25 },
+          effectType: "sabotage",
+          sourceAccountId: "a1",
+          payload: {
+            successChanceDeltaPp: 40,
+            durationMult: 0.5,
+            incomeReductionPct: 5,
+          },
         },
       ],
     });
-    assert.equal(out.successChance, 0.2);
-    assert.equal(out.durationMs, 156_250);
+    assert.equal(out.successChance, 0.5);
+    assert.equal(out.durationMs, 100_000);
+  });
+
+  it("skips attacker-scoped hidden_port for other attackers", () => {
+    const out = applyTemporaryEffectsToEstimate({
+      successChance: 0.5,
+      durationMs: 100_000,
+      attackerAccountId: "other",
+      effects: [
+        {
+          effectType: "hidden_port",
+          sourceAccountId: "a1",
+          payload: sanitizeTemporaryEffectPayload("hidden_port"),
+        },
+      ],
+    });
+    assert.equal(out.successChance, 0.5);
+    assert.equal(out.durationMs, 100_000);
+  });
+});
+
+describe("sabotageIncomeMultiplier", () => {
+  it("stacks additive reductions without a cap", () => {
+    const mult = sabotageIncomeMultiplier([
+      {
+        effectType: "sabotage",
+        payload: { incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT },
+      },
+      {
+        effectType: "sabotage",
+        payload: { incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT },
+      },
+    ]);
+    assert.equal(mult, 0.9);
   });
 });

@@ -58,6 +58,18 @@ export const HIDDEN_PORT_SUCCESS_DELTA_PP = 10;
 export const HIDDEN_PORT_DURATION_MULT = 0.5;
 export const HIDDEN_PORT_SUCCESS_CHANCE_CAP = 0.95;
 
+/**
+ * Production sabotage (companies only): Steal-like timing/chance.
+ * 10 000 money at start; consumes 100 company data on success.
+ * Each success stacks −5% daily income for 24 real hours (additive, no cap).
+ * Seed companies: same mult on that company's nation-recharge contribution.
+ */
+export const SABOTAGE_COST = 10_000;
+export const SABOTAGE_EFFECT_MS = 24 * 60 * 60 * 1000;
+export const SABOTAGE_PACKETS_CONSUMED = 100;
+/** Percentage points of daily income removed per active sabotage effect. */
+export const SABOTAGE_INCOME_REDUCTION_PCT = 5;
+
 /** Spy chance from an already-computed steal success probability. */
 export function spySuccessChanceFromSteal(stealChance: number): number {
   const base = Math.min(1, Math.max(0, stealChance));
@@ -162,7 +174,7 @@ export function hackDurationMinutes(opts: {
   if (opts.hackType === "disinfo") {
     return disinfoMinutes(opts.secTarget, opts.speed, floor);
   }
-  // steal_data, spy, and hidden_port share the steal duration curve
+  // steal_data, spy, hidden_port, and sabotage share the steal duration curve
   // (and fixed Steal overrides such as DunaTheDog).
   return stealMinutes(opts.secTarget, opts.speed, floor);
 }
@@ -273,6 +285,7 @@ export interface HackTarget {
     spy?: HackTargetEstimate;
     disinfo?: HackTargetEstimate;
     hidden_port?: HackTargetEstimate;
+    sabotage?: HackTargetEstimate;
   };
 }
 

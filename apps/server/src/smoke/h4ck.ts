@@ -45,6 +45,9 @@ import {
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
+  SABOTAGE_COST,
+  SABOTAGE_INCOME_REDUCTION_PCT,
+  SABOTAGE_PACKETS_CONSUMED,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -836,26 +839,51 @@ async function main() {
     const baseChance = before.estimates.steal_data.successChance;
     const baseMs = before.estimates.steal_data.durationMs;
 
+    let rejectedUnknown = false;
+    try {
+      await insertTemporaryEffect({
+        subjectKind: "npc",
+        subjectId: probeTargetId,
+        effectType: "infra_probe",
+        sourceAccountId: attackerId,
+        payload: { successChanceDeltaPp: 80, durationMult: 0.5 },
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+    } catch (err) {
+      rejectedUnknown =
+        err instanceof Error &&
+        (err as { code?: string }).code === "TEMP_EFFECT_TYPE_UNKNOWN";
+    }
+    assert(rejectedUnknown, "insert rejects unknown effect types");
+
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
     const inserted = await insertTemporaryEffect({
       subjectKind: "npc",
       subjectId: probeTargetId,
-      effectType: "infra_probe",
+      effectType: "hidden_port",
       sourceAccountId: attackerId,
+      // Forged numbers must be overwritten by shared constants.
       payload: {
-        successChanceDeltaPp: 10,
-        durationMult: 0.5,
-        attackerScoped: true,
-        successChanceCap: 0.95,
+        successChanceDeltaPp: 80,
+        durationMult: 0.1,
+        attackerScoped: false,
+        successChanceCap: 1,
       },
       expiresAt,
     });
     assert(inserted.status === "active", "inserted effect active");
+    assert(
+      inserted.payload.successChanceDeltaPp === HIDDEN_PORT_SUCCESS_DELTA_PP &&
+        inserted.payload.durationMult === HIDDEN_PORT_DURATION_MULT &&
+        inserted.payload.attackerScoped === true &&
+        inserted.payload.successChanceCap === HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+      "insert sanitizes hidden_port payload to shared constants",
+    );
 
     const active = await listActiveTemporaryEffects("npc", probeTargetId);
     assert(
       active.some((e) => e.id === inserted.id),
-      "listActive sees infra_probe",
+      "listActive sees hidden_port",
     );
 
     const expected = applyTemporaryEffectsToEstimate({
@@ -864,14 +892,9 @@ async function main() {
       attackerAccountId: attackerId,
       effects: [
         {
-          effectType: "infra_probe",
+          effectType: "hidden_port",
           sourceAccountId: attackerId,
-          payload: {
-            successChanceDeltaPp: 10,
-            durationMult: 0.5,
-            attackerScoped: true,
-            successChanceCap: 0.95,
-          },
+          payload: inserted.payload,
         },
       ],
     });
@@ -1060,13 +1083,107 @@ async function main() {
     );
   }
 
+  // Sabotage: debit, consume 100 company data, stack income reduction.
+  {
+    const companyId = "company-civicnet-domo";
+    await pool.query(
+      `UPDATE player_state
+       SET money = $2, tracking = 0, police_lock_until = NULL, memory_used = 120
+       WHERE account_id = $1`,
+      [attackerId, SABOTAGE_COST + 20_000],
+    );
+    await pool.query(
+      `DELETE FROM data_packets WHERE owner_account_id = $1 AND subject_id = $2`,
+      [attackerId, companyId],
+    );
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'company', $2, 'CivicNet Domo', 100, 'steal', TRUE, TRUE)`,
+      [attackerId, companyId],
+    );
+
+    const moneyBefore = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    const job = await startHack(attackerId, {
+      hackType: "sabotage",
+      targetId: companyId,
+      targetKind: "company",
+    });
+    assert(job.hackType === "sabotage", "sabotage job starts");
+    const moneyAfterStart = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    assert(
+      moneyAfterStart === moneyBefore - SABOTAGE_COST,
+      "sabotage debits at start",
+    );
+    const done = await forceCompleteJob(attackerId, "succeeded");
+    assert(done.status === "succeeded" && done.result?.ok === true, "sabotage ok");
+    assert(
+      done.result?.packetsConsumed === SABOTAGE_PACKETS_CONSUMED,
+      "sabotage consumes 100 data",
+    );
+    const effects = await listActiveTemporaryEffects("company", companyId);
+    const sab = effects.filter((e) => e.effectType === "sabotage");
+    assert(sab.length >= 1, "sabotage effect active");
+    assert(
+      sab[0]!.payload.incomeReductionPct === SABOTAGE_INCOME_REDUCTION_PCT,
+      "sabotage payload sanitized",
+    );
+
+    // Stack a second sabotage.
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'company', $2, 'CivicNet Domo', 100, 'steal', TRUE, TRUE)`,
+      [attackerId, companyId],
+    );
+    await pool.query(
+      `UPDATE player_state SET money = money + $2, memory_used = memory_used + 100 WHERE account_id = $1`,
+      [attackerId, SABOTAGE_COST + 1],
+    );
+    await startHack(attackerId, {
+      hackType: "sabotage",
+      targetId: companyId,
+      targetKind: "company",
+    });
+    await forceCompleteJob(attackerId, "succeeded");
+    const stacked = (
+      await listActiveTemporaryEffects("company", companyId)
+    ).filter((e) => e.effectType === "sabotage");
+    assert(stacked.length >= 2, "sabotage effects stack");
+
+    await pool.query(
+      `DELETE FROM temporary_effects WHERE subject_id = $1 AND effect_type = 'sabotage'`,
+      [companyId],
+    );
+    await pool.query(
+      `DELETE FROM data_packets WHERE owner_account_id = $1 AND subject_id = $2`,
+      [attackerId, companyId],
+    );
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage",
   );
   console.log(
     JSON.stringify(

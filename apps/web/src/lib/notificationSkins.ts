@@ -21,6 +21,8 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   system: "system",
   spy_probe: "userfaces",
   hidden_port_probe: "h4ck",
+  company_sabotage: "entrepeniour",
+  company_income_reduced: "entrepeniour",
 }
 
 /**

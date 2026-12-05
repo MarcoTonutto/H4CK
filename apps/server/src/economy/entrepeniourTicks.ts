@@ -6,6 +6,7 @@ import {
   companyDailyGrossIncomeFromSeats,
   isIndustrySectorId,
   isWorldNationId,
+  sabotageIncomeMultiplier,
   seatDailyManagementTotal,
   sumEmployeeProductivity,
   type IndustrySectorId,
@@ -13,6 +14,8 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
+import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
+import { notifyCompanyIncomeReduced } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { getLiveNationMod } from "./nationPrefs.js";
 import { applyCompanyCashDelta } from "./entrepeniourCash.js";
@@ -280,7 +283,12 @@ async function settleCompanyFinanceDay(
         await getLiveNationMod(s.nation_id, sectorId, s.is_hq, client),
       );
     }
-    const income = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+    const grossIncome = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+    const sabotageEffects = (
+      await listActiveTemporaryEffects("company", company.id, client)
+    ).filter((e) => e.effectType === "sabotage");
+    const incomeMult = sabotageIncomeMultiplier(sabotageEffects);
+    const income = Math.floor(grossIncome * incomeMult);
     let cash = Number(company.cash);
 
     if (income > 0) {
@@ -289,10 +297,27 @@ async function settleCompanyFinanceDay(
         company.id,
         income,
         "income",
-        `Daily income (Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+        incomeMult < 1
+          ? `Daily income (Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"}; sabotage ×${incomeMult})`
+          : `Daily income (Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"})`,
         gameDay,
       );
       cash = balanceAfter;
+    }
+
+    if (incomeMult < 1 && grossIncome > 0) {
+      try {
+        await notifyCompanyIncomeReduced(company.owner_account_id, {
+          companyName: company.name,
+          incomeBefore: grossIncome,
+          incomeAfter: income,
+          incomeMult,
+          activeCount: sabotageEffects.length,
+          gameDay,
+        });
+      } catch {
+        /* midnight notify must not fail finance */
+      }
     }
 
     const management = seatDailyManagementTotal(seatCount);
