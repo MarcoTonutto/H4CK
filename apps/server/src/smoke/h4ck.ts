@@ -41,6 +41,10 @@ import {
   worldNpcAvailableMoney,
   worldNpcTargetAvailableMoney,
   applyTemporaryEffectsToEstimate,
+  HIDDEN_PORT_COST,
+  HIDDEN_PORT_DURATION_MULT,
+  HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+  HIDDEN_PORT_SUCCESS_DELTA_PP,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -926,13 +930,143 @@ async function main() {
     ]);
   }
 
+  // Hidden Port: debit at start, plant buff, later Steal boosted for planter only.
+  {
+    await pool.query(
+      `UPDATE player_state
+       SET money = $2, tracking = 0, police_lock_until = NULL
+       WHERE account_id = $1`,
+      [attackerId, HIDDEN_PORT_COST + 5_000],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET tracking = 0, police_lock_until = NULL
+       WHERE account_id = $1`,
+      [victimId],
+    );
+
+    const probeTargetId = "npc-duna-the-dog";
+    const beforeMoney = await pool.query<{ money: string }>(
+      `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+      [attackerId],
+    );
+    const moneyBefore = Number(beforeMoney.rows[0]!.money);
+
+    const plant = await startHack(attackerId, {
+      hackType: "hidden_port",
+      targetId: probeTargetId,
+      targetKind: "npc",
+    });
+    const afterDebit = await pool.query<{ money: string }>(
+      `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+      [attackerId],
+    );
+    assert(
+      Number(afterDebit.rows[0]!.money) === moneyBefore - HIDDEN_PORT_COST,
+      "Hidden Port debits cost at start",
+    );
+    const planted = await forceCompleteJob(attackerId, "succeeded");
+    assert(planted.status === "succeeded", "Hidden Port plant succeeds");
+    assert(
+      planted.result && planted.result.ok === true,
+      "Hidden Port result ok",
+    );
+
+    const effects = await listActiveTemporaryEffects("npc", probeTargetId);
+    const mine = effects.find(
+      (e) =>
+        e.effectType === "hidden_port" && e.sourceAccountId === attackerId,
+    );
+    assert(mine, "hidden_port effect active for planter");
+    assert(
+      mine.payload.successChanceDeltaPp === HIDDEN_PORT_SUCCESS_DELTA_PP &&
+        mine.payload.durationMult === HIDDEN_PORT_DURATION_MULT &&
+        mine.payload.successChanceCap === HIDDEN_PORT_SUCCESS_CHANCE_CAP &&
+        mine.payload.attackerScoped === true,
+      "hidden_port payload matches shared constants",
+    );
+
+    const boosted = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "Duna",
+      limit: 5,
+    });
+    const boostedTarget = boosted.results.find((t) => t.id === probeTargetId);
+    assert(
+      boostedTarget?.estimates?.steal_data &&
+        boostedTarget.estimates.hidden_port,
+      "estimates include steal + hidden_port",
+    );
+
+    // Fresh victim account has no port: their steal estimate must be lower / longer.
+    await installStoreApp(victimId, "h4ck");
+    await pool.query(
+      `UPDATE player_state SET money = 50_000 WHERE account_id = $1`,
+      [victimId],
+    );
+    const otherView = await searchTargetsFor(victimId, {
+      category: "person",
+      q: "Duna",
+      limit: 5,
+    });
+    const otherTarget = otherView.results.find((t) => t.id === probeTargetId);
+    assert(otherTarget?.estimates?.steal_data, "other attacker baseline");
+    assert(
+      boostedTarget!.estimates!.steal_data.successChance >
+        otherTarget!.estimates!.steal_data.successChance ||
+        boostedTarget!.estimates!.steal_data.durationMs <
+          otherTarget!.estimates!.steal_data.durationMs,
+      "planter sees Hidden Port buff; other attacker does not",
+    );
+
+    // Fail-only probe on player target.
+    await pool.query(
+      `UPDATE player_state
+       SET money = $2, tracking = 0, police_lock_until = NULL
+       WHERE account_id = $1`,
+      [attackerId, HIDDEN_PORT_COST + 1_000],
+    );
+    // Age victim past newbie shield.
+    await pool.query(
+      `UPDATE accounts SET created_at = now() - interval '20 days' WHERE id = $1`,
+      [victimId],
+    );
+    await pool.query(
+      `UPDATE player_state SET memory_used = 60 WHERE account_id = $1`,
+      [victimId],
+    );
+    const failPlant = await startHack(attackerId, {
+      hackType: "hidden_port",
+      targetId: victimId,
+      targetKind: "player",
+    });
+    assert(failPlant.hackType === "hidden_port", "player Hidden Port starts");
+    await forceCompleteJob(attackerId, "failed");
+    const probes = await pool.query<{ kind: string; title: string }>(
+      `SELECT kind, title FROM os_notifications
+       WHERE account_id = $1 AND kind = 'hidden_port_probe'
+       ORDER BY created_at DESC LIMIT 1`,
+      [victimId],
+    );
+    assert(
+      probes.rows[0]?.kind === "hidden_port_probe",
+      "failed Hidden Port notifies player target",
+    );
+
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE source_account_id = $1 OR subject_id = $2`,
+      [attackerId, probeTargetId],
+    );
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port",
   );
   console.log(
     JSON.stringify(

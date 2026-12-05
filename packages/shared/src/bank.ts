@@ -24,6 +24,7 @@ export type LedgerKind =
   | "server_upkeep"
   | "bitch_continuous_delete"
   | "bitch_change_all"
+  | "hidden_port"
   | "dev_cheat";
 
 /**

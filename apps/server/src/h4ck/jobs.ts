@@ -2,6 +2,7 @@
 import {
   assertSectorId,
   axisStat,
+  HIDDEN_PORT_COST,
   isIndustrySectorId,
   nationIdFromStateTargetId,
   type DisinfoDirection,
@@ -13,13 +14,16 @@ import {
 import type { PoolClient } from "pg";
 import { pool, query } from "../db/pool.js";
 import { resolveHeatFailBump } from "../economy/heatTarget.js";
+import { applyMoneyDelta } from "../economy/ledger.js";
 import { assertMemoryNotFull } from "../economy/memory.js";
+import { moneyLessThan } from "../economy/moneySafe.js";
 import {
   bumpTrackingOnFail,
   type PoliceRaidResult,
 } from "../economy/police.js";
 import {
   notifyHackComplete,
+  notifyHiddenPortProbe,
   notifyPoliceLock,
   notifySpyProbe,
 } from "../notifications/service.js";
@@ -52,6 +56,7 @@ import {
 } from "./temporaryEffects.js";
 import {
   applyDisinfoSuccess,
+  applyHiddenPortSuccess,
   applyScamSuccess,
   applyStealSuccess,
 } from "./outcomes.js";
@@ -215,6 +220,26 @@ export async function startHack(
       }
       disinfoSectorId = assertSectorId(opts.sectorId);
       disinfoDirection = opts.direction;
+    } else if (opts.hackType === "hidden_port") {
+      if (agentId) {
+        throw Object.assign(
+          new Error("Hidden Port is manual only (not AI Agents)"),
+          { statusCode: 400, code: "HIDDEN_PORT_MANUAL_ONLY" },
+        );
+      }
+      if (moneyLessThan(player.money, HIDDEN_PORT_COST)) {
+        throw Object.assign(
+          new Error(`Need ${HIDDEN_PORT_COST} money to plant a Hidden Port`),
+          { statusCode: 400, code: "HIDDEN_PORT_NEEDS_MONEY" },
+        );
+      }
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -HIDDEN_PORT_COST,
+        "hidden_port",
+        `Hidden Port vs ${target.label}`,
+      );
     } else {
       throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
     }
@@ -361,6 +386,8 @@ async function finishJob(
         agentCount: values.agentCount,
         dataQty: values.dataQty,
       };
+    } else if (job.hack_type === "hidden_port") {
+      result = await applyHiddenPortSuccess(client, job);
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
       if (job.agent_id && result.ok) {
@@ -481,6 +508,26 @@ async function pushHackIdleEvents(
       await notifySpyProbe(view.targetId, {
         observerNick: rows[0]?.nick ?? "Someone",
         succeeded: view.status === "succeeded",
+        jobId: view.id,
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+
+  // Hidden Port: alert the player target only when the plant attempt fails.
+  if (
+    view.hackType === "hidden_port" &&
+    view.targetKind === "player" &&
+    view.status === "failed"
+  ) {
+    try {
+      const { rows } = await query<{ nick: string | null }>(
+        `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+        [accountId],
+      );
+      await notifyHiddenPortProbe(view.targetId, {
+        observerNick: rows[0]?.nick ?? "Someone",
         jobId: view.id,
       });
     } catch {

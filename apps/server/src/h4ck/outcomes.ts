@@ -1,7 +1,11 @@
-/** Apply steal, scam, and disinfo success outcomes inside an open transaction. */
+/** Apply steal, scam, disinfo, and hidden-port success outcomes inside an open transaction. */
 import {
   assertSectorId,
   computeScamTake,
+  HIDDEN_PORT_DURATION_MULT,
+  HIDDEN_PORT_EFFECT_MS,
+  HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+  HIDDEN_PORT_SUCCESS_DELTA_PP,
   isIndustrySectorId,
   nationIdFromStateTargetId,
   rollStealPacketQty,
@@ -21,7 +25,53 @@ import {
   lockUsableScamPacketsOnSubject,
   sumHeldDataQtyOnSubject,
 } from "./packets.js";
+import {
+  cancelActiveTemporaryEffectsOfType,
+  insertTemporaryEffect,
+} from "./temporaryEffects.js";
 import type { HackJobRow } from "./types.js";
+
+/** Plant / refresh an attacker-scoped Hidden Port buff on the subject. */
+export async function applyHiddenPortSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+): Promise<Record<string, unknown>> {
+  await cancelActiveTemporaryEffectsOfType(
+    {
+      subjectKind: job.target_kind,
+      subjectId: job.target_id,
+      effectType: "hidden_port",
+      sourceAccountId: job.attacker_id,
+    },
+    client,
+  );
+  const expiresAt = new Date(Date.now() + HIDDEN_PORT_EFFECT_MS);
+  const effect = await insertTemporaryEffect(
+    {
+      subjectKind: job.target_kind,
+      subjectId: job.target_id,
+      effectType: "hidden_port",
+      sourceAccountId: job.attacker_id,
+      sourceJobId: job.id,
+      payload: {
+        successChanceDeltaPp: HIDDEN_PORT_SUCCESS_DELTA_PP,
+        durationMult: HIDDEN_PORT_DURATION_MULT,
+        attackerScoped: true,
+        successChanceCap: HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+      },
+      expiresAt,
+    },
+    client,
+  );
+  return {
+    ok: true,
+    effectId: effect.id,
+    effectExpiresAt: effect.expiresAt,
+    successChanceDeltaPp: HIDDEN_PORT_SUCCESS_DELTA_PP,
+    durationMult: HIDDEN_PORT_DURATION_MULT,
+    successChanceCap: HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+  };
+}
 
 export async function applyDisinfoSuccess(
   client: PoolClient,

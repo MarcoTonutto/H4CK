@@ -2,7 +2,12 @@
  * Core H4CK action and target kind discriminators shared across modules.
  */
 
-export type HackType = "steal_data" | "scam" | "disinfo" | "spy";
+export type HackType =
+  | "steal_data"
+  | "scam"
+  | "disinfo"
+  | "spy"
+  | "hidden_port";
 export type TargetKind = "npc" | "player" | "company" | "state";
 
 /** Spy unlock kinds live today; company/state reserved for a later pass. */
