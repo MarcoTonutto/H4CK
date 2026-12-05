@@ -30,7 +30,14 @@ function errorPayload(err: unknown, fallback: string) {
 }
 
 const startSchema = z.object({
-  hackType: z.enum(["steal_data", "scam", "disinfo", "spy", "hidden_port"]),
+  hackType: z.enum([
+    "steal_data",
+    "scam",
+    "disinfo",
+    "spy",
+    "hidden_port",
+    "sabotage",
+  ]),
   targetId: z.string().min(1),
   targetKind: z.enum(["npc", "player", "company", "state"]),
   packetId: z.string().uuid().optional(),

@@ -191,7 +191,9 @@ export async function notifyHackComplete(
           ? "Spy"
           : opts.hackType === "hidden_port"
             ? "Hidden Port"
-            : "Steal data";
+            : opts.hackType === "sabotage"
+              ? "Sabotage"
+              : "Steal data";
   let title = `${verb} finished`;
   let body = `vs ${opts.targetLabel}`;
 
@@ -203,6 +205,8 @@ export async function notifyHackComplete(
       body = `Snapshot locked for ${opts.targetLabel}. Refresh by spying again.`;
     } else if (opts.hackType === "hidden_port") {
       body = `Backdoor planted on ${opts.targetLabel} for 24 hours.`;
+    } else if (opts.hackType === "sabotage") {
+      body = `Production disrupted at ${opts.targetLabel} for 24 hours.`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"
@@ -269,6 +273,65 @@ export async function notifySpyProbe(
       jobId: opts.jobId,
       observerNick: opts.observerNick,
       succeeded: opts.succeeded,
+    },
+  });
+}
+
+/** Founder notice when someone attempts Sabotage on their company. */
+export async function notifyCompanySabotage(
+  founderAccountId: string,
+  opts: {
+    companyName: string;
+    observerNick: string;
+    succeeded: boolean;
+    jobId: string;
+  },
+): Promise<OsNotification> {
+  const title = opts.succeeded
+    ? "Your company was sabotaged"
+    : "Sabotage attempt failed on your company";
+  const body = opts.succeeded
+    ? `@${opts.observerNick} disrupted production at ${opts.companyName} for 24 hours.`
+    : `@${opts.observerNick} tried to sabotage ${opts.companyName} and failed.`;
+  return createNotification(founderAccountId, {
+    kind: "company_sabotage",
+    title,
+    body,
+    href: { app: "entrepeniour" },
+    meta: {
+      jobId: opts.jobId,
+      observerNick: opts.observerNick,
+      companyName: opts.companyName,
+      succeeded: opts.succeeded,
+    },
+  });
+}
+
+/** Midnight notice when sabotage reduced that day's company income. */
+export async function notifyCompanyIncomeReduced(
+  founderAccountId: string,
+  opts: {
+    companyName: string;
+    incomeBefore: number;
+    incomeAfter: number;
+    incomeMult: number;
+    activeCount: number;
+    gameDay: string;
+  },
+): Promise<OsNotification> {
+  const pct = Math.round((1 - opts.incomeMult) * 1000) / 10;
+  return createNotification(founderAccountId, {
+    kind: "company_income_reduced",
+    title: "Daily income reduced by sabotage",
+    body: `${opts.companyName}: income ${opts.incomeBefore} → ${opts.incomeAfter} (−${pct}% from ${opts.activeCount} active sabotage${opts.activeCount === 1 ? "" : "s"}).`,
+    href: { app: "entrepeniour" },
+    meta: {
+      companyName: opts.companyName,
+      incomeBefore: opts.incomeBefore,
+      incomeAfter: opts.incomeAfter,
+      incomeMult: opts.incomeMult,
+      activeCount: opts.activeCount,
+      gameDay: opts.gameDay,
     },
   });
 }

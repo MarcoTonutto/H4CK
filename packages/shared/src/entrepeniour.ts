@@ -289,6 +289,15 @@ export interface CompanyFinanceView {
   recentLedger: CompanyCashLedgerEntry[];
 }
 
+/** Active production sabotage on the viewer's company (Entrepeniour). */
+export interface CompanySabotageStatus {
+  activeCount: number;
+  /** Multiplier already applied to {@link CompanyFinanceView.dailyIncome}. */
+  incomeMult: number;
+  /** Soonest expiry among active sabotage effects (ISO), or null. */
+  expiresAt: string | null;
+}
+
 export interface PlayerCompanyView {
   id: string;
   name: string;
@@ -312,6 +321,8 @@ export interface PlayerCompanyView {
   seats: CompanySeatView[];
   employees: CompanyEmployeeView[];
   finance: CompanyFinanceView;
+  /** Present when at least one production sabotage is active. */
+  sabotage: CompanySabotageStatus | null;
 }
 
 export interface CompanyEmployeeView {

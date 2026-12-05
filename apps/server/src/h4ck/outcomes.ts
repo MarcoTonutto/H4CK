@@ -6,6 +6,9 @@ import {
   HIDDEN_PORT_EFFECT_MS,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
+  SABOTAGE_EFFECT_MS,
+  SABOTAGE_INCOME_REDUCTION_PCT,
+  SABOTAGE_PACKETS_CONSUMED,
   isIndustrySectorId,
   nationIdFromStateTargetId,
   rollStealPacketQty,
@@ -70,6 +73,73 @@ export async function applyHiddenPortSuccess(
     successChanceDeltaPp: HIDDEN_PORT_SUCCESS_DELTA_PP,
     durationMult: HIDDEN_PORT_DURATION_MULT,
     successChanceCap: HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+  };
+}
+
+/**
+ * Stack a production sabotage effect on a company (player or seed).
+ * Consumes {@link SABOTAGE_PACKETS_CONSUMED} usable data on that company.
+ */
+export async function applySabotageSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+  attacker: MemoryRow,
+): Promise<Record<string, unknown>> {
+  if (job.target_kind !== "company") {
+    return { ok: false, reason: "Sabotage only works on companies" };
+  }
+
+  const lockedPackets = await lockUsableScamPacketsOnSubject(
+    client,
+    job.attacker_id,
+    "company",
+    job.target_id,
+  );
+  const packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
+  if (packetsHeld < SABOTAGE_PACKETS_CONSUMED) {
+    return {
+      ok: false,
+      reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company`,
+      packetsHeld,
+    };
+  }
+
+  const packetsConsumed = await consumeScamPacketsLocked(
+    client,
+    job.attacker_id,
+    lockedPackets,
+    SABOTAGE_PACKETS_CONSUMED,
+  );
+
+  // Keep attacker memory row roughly in sync for callers that reuse it.
+  attacker.memory_used = Math.max(
+    0,
+    Number(attacker.memory_used) - packetsConsumed,
+  );
+
+  const expiresAt = new Date(Date.now() + SABOTAGE_EFFECT_MS);
+  const effect = await insertTemporaryEffect(
+    {
+      subjectKind: "company",
+      subjectId: job.target_id,
+      effectType: "sabotage",
+      sourceAccountId: job.attacker_id,
+      sourceJobId: job.id,
+      payload: {
+        incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT,
+      },
+      expiresAt,
+    },
+    client,
+  );
+
+  return {
+    ok: true,
+    effectId: effect.id,
+    effectExpiresAt: effect.expiresAt,
+    incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT,
+    packetsConsumed,
+    packetsHeld,
   };
 }
 

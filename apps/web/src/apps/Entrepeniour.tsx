@@ -800,6 +800,21 @@ function CompanyDashboard({
               <dt>Daily income</dt>
               <dd>+{formatMoney(finance.dailyIncome)}</dd>
             </div>
+            {company.sabotage ? (
+              <div>
+                <dt>Sabotage</dt>
+                <dd>
+                  {company.sabotage.activeCount} active · ×
+                  {company.sabotage.incomeMult}
+                  {company.sabotage.expiresAt
+                    ? ` · until ${new Date(company.sabotage.expiresAt)
+                        .toISOString()
+                        .slice(0, 16)
+                        .replace("T", " ")} UTC`
+                    : ""}
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt>Salaries</dt>
               <dd>-{formatMoney(finance.dailySalaries)}</dd>

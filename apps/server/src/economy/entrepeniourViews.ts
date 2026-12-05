@@ -6,6 +6,7 @@ import {
   employeeCapForSeatCount,
   isIndustrySectorId,
   isWorldNationId,
+  sabotageIncomeMultiplier,
   seatDailyGrossIncome,
   seatDailyManagementTotal,
   sumEmployeeProductivity,
@@ -18,6 +19,7 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
+import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
 import { getLiveAffinity, getLiveNationMod } from "./nationPrefs.js";
 import type {
   CompanyLedgerRow,
@@ -67,8 +69,10 @@ function financeFromParts(
   employees: EmployeeRow[],
   seatCount: number,
   ledger: CompanyLedgerRow[],
+  incomeMult = 1,
 ): CompanyFinanceView {
-  const dailyIncome = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+  const gross = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+  const dailyIncome = Math.floor(gross * incomeMult);
   const dailySalaries = employees.reduce(
     (sum, e) => sum + Math.max(0, e.daily_salary),
     0,
@@ -125,6 +129,21 @@ async function viewFromRows(
   const seatCount = Math.max(1, seats.length);
   const seatList = await seatViews(seats, sectorId, sumProd, client);
   const seatMods = seatList.map((s) => s.nationMod);
+  const sabotageEffects = (
+    await listActiveTemporaryEffects("company", company.id, client ?? pool)
+  ).filter((e) => e.effectType === "sabotage");
+  const incomeMult = sabotageIncomeMultiplier(sabotageEffects);
+  const sabotage =
+    sabotageEffects.length > 0
+      ? {
+          activeCount: sabotageEffects.length,
+          incomeMult,
+          expiresAt:
+            sabotageEffects
+              .map((e) => e.expiresAt)
+              .sort()[0] ?? null,
+        }
+      : null;
   return {
     id: company.id,
     name: company.name,
@@ -157,7 +176,9 @@ async function viewFromRows(
       employees,
       seatCount,
       ledger,
+      incomeMult,
     ),
+    sabotage,
   };
 }
 

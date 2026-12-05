@@ -3,6 +3,7 @@
  */
 import {
   applyTemporaryEffectsToEstimate,
+  assertTemporaryEffectInsert,
   type TemporaryEffectPayload,
   type TemporaryEffectStatus,
   type TemporaryEffectView,
@@ -162,6 +163,10 @@ export async function insertTemporaryEffect(
   },
   client?: Queryable,
 ): Promise<TemporaryEffectView> {
+  const validated = assertTemporaryEffectInsert({
+    effectType: opts.effectType,
+    payload: opts.payload,
+  });
   const runner = client ?? pool;
   const { rows } = await runner.query<TemporaryEffectRow>(
     `INSERT INTO temporary_effects (
@@ -172,10 +177,10 @@ export async function insertTemporaryEffect(
     [
       opts.subjectKind,
       opts.subjectId,
-      opts.effectType,
+      validated.effectType,
       opts.sourceAccountId ?? null,
       opts.sourceJobId ?? null,
-      JSON.stringify(opts.payload ?? {}),
+      JSON.stringify(validated.payload),
       opts.expiresAt.toISOString(),
     ],
   );

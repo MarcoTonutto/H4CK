@@ -3,6 +3,8 @@ import {
   assertSectorId,
   axisStat,
   HIDDEN_PORT_COST,
+  SABOTAGE_COST,
+  SABOTAGE_PACKETS_CONSUMED,
   isIndustrySectorId,
   nationIdFromStateTargetId,
   type DisinfoDirection,
@@ -22,6 +24,7 @@ import {
   type PoliceRaidResult,
 } from "../economy/police.js";
 import {
+  notifyCompanySabotage,
   notifyHackComplete,
   notifyHiddenPortProbe,
   notifyPoliceLock,
@@ -41,7 +44,9 @@ import {
 import {
   findUsablePacketOnSubject,
   getPacketForOwner,
+  sumUsableScamQtyOnSubject,
 } from "./packets.js";
+import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
 import { disinfoEffectiveSec, hackDurationMs, successChance } from "./estimates.js";
 import {
   assertNotPoliceLocked,
@@ -57,6 +62,7 @@ import {
 import {
   applyDisinfoSuccess,
   applyHiddenPortSuccess,
+  applySabotageSuccess,
   applyScamSuccess,
   applyStealSuccess,
 } from "./outcomes.js";
@@ -240,6 +246,46 @@ export async function startHack(
         "hidden_port",
         `Hidden Port vs ${target.label}`,
       );
+    } else if (opts.hackType === "sabotage") {
+      if (agentId) {
+        throw Object.assign(
+          new Error("Sabotage is manual only (not AI Agents)"),
+          { statusCode: 400, code: "SABOTAGE_MANUAL_ONLY" },
+        );
+      }
+      if (opts.targetKind !== "company") {
+        throw Object.assign(new Error("Sabotage only works on companies"), {
+          statusCode: 400,
+          code: "SABOTAGE_COMPANY_ONLY",
+        });
+      }
+      if (moneyLessThan(player.money, SABOTAGE_COST)) {
+        throw Object.assign(
+          new Error(`Need ${SABOTAGE_COST} money to start Sabotage`),
+          { statusCode: 400, code: "SABOTAGE_NEEDS_MONEY" },
+        );
+      }
+      const held = await sumUsableScamQtyOnSubject(
+        accountId,
+        "company",
+        target.resolvedId,
+        client,
+      );
+      if (held < SABOTAGE_PACKETS_CONSUMED) {
+        throw Object.assign(
+          new Error(
+            `Sabotage needs ${SABOTAGE_PACKETS_CONSUMED} data on that company`,
+          ),
+          { statusCode: 400, code: "SABOTAGE_NEEDS_PACKETS" },
+        );
+      }
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -SABOTAGE_COST,
+        "sabotage",
+        `Sabotage vs ${target.label}`,
+      );
     } else {
       throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
     }
@@ -388,6 +434,21 @@ async function finishJob(
       };
     } else if (job.hack_type === "hidden_port") {
       result = await applyHiddenPortSuccess(client, job);
+    } else if (job.hack_type === "sabotage") {
+      result = await applySabotageSuccess(client, job, player);
+      if (!result.ok) {
+        await client.query(
+          `UPDATE hack_jobs
+           SET status = 'failed', completed_at = now(), result_json = $2::jsonb
+           WHERE id = $1`,
+          [job.id, JSON.stringify(result)],
+        );
+        const { rows } = await client.query<HackJobRow>(
+          `SELECT * FROM hack_jobs WHERE id = $1`,
+          [job.id],
+        );
+        return { view: jobToView(rows[0]!), policeRaid: null };
+      }
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
       if (job.agent_id && result.ok) {
@@ -532,6 +593,31 @@ async function pushHackIdleEvents(
       });
     } catch {
       /* ignore */
+    }
+  }
+
+  // Sabotage: notify the player-company founder on success or fail.
+  if (
+    view.hackType === "sabotage" &&
+    view.targetKind === "company" &&
+    (view.status === "succeeded" || view.status === "failed")
+  ) {
+    try {
+      const company = await resolvePlayerCompanyTarget(view.targetId);
+      if (company) {
+        const { rows } = await query<{ nick: string | null }>(
+          `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+          [accountId],
+        );
+        await notifyCompanySabotage(company.ownerAccountId, {
+          companyName: company.label,
+          observerNick: rows[0]?.nick ?? "Someone",
+          succeeded: view.status === "succeeded",
+          jobId: view.id,
+        });
+      }
+    } catch {
+      /* seed companies have no founder */
     }
   }
 

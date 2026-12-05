@@ -1,10 +1,16 @@
 /**
  * Temporary buffs/debuffs on attackable subjects (H4CK infrastructure).
- * Production effect types and game numbers land in later PRs; this module
- * owns the shared shapes and the estimate-modifier pipeline.
+ * Inserts must use {@link TEMPORARY_EFFECT_TYPES}; payloads are sanitized
+ * per type so free-form JSON cannot invent combat modifiers.
  */
 
 import type { TargetKind } from "./hack-types.js";
+import {
+  HIDDEN_PORT_DURATION_MULT,
+  HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+  HIDDEN_PORT_SUCCESS_DELTA_PP,
+  SABOTAGE_INCOME_REDUCTION_PCT,
+} from "./hack.js";
 
 /** Lifecycle of a temporary_effects row. */
 export type TemporaryEffectStatus = "active" | "expired" | "cancelled";
@@ -13,14 +19,21 @@ export type TemporaryEffectStatus = "active" | "expired" | "cancelled";
  * Known production effect types.
  * DB stores free TEXT; server validates against this set when inserting.
  */
-export const TEMPORARY_EFFECT_TYPES = ["hidden_port"] as const;
+export const TEMPORARY_EFFECT_TYPES = ["hidden_port", "sabotage"] as const;
 
 export type TemporaryEffectType = (typeof TEMPORARY_EFFECT_TYPES)[number];
 
+const TEMPORARY_EFFECT_TYPE_SET = new Set<string>(TEMPORARY_EFFECT_TYPES);
+
+export function isTemporaryEffectType(
+  value: string,
+): value is TemporaryEffectType {
+  return TEMPORARY_EFFECT_TYPE_SET.has(value);
+}
+
 /**
- * Type-specific JSON payload. Infrastructure reads the optional estimate
- * fields below so smoke / future hacks can drive chance and duration
- * without a per-type code path on day one.
+ * Type-specific JSON payload after sanitization.
+ * Callers must not rely on arbitrary keys: only fields listed per type.
  */
 export interface TemporaryEffectPayload {
   /** Additive success chance in percentage points (10 = +10pp). */
@@ -36,8 +49,86 @@ export interface TemporaryEffectPayload {
   successChanceCap?: number;
   /** Optional lower clamp on success chance after this effect's delta. */
   successChanceFloor?: number;
-  /** Free-form fields for later effect types. */
-  [key: string]: unknown;
+  /**
+   * Sabotage: percentage points of daily income removed (5 = −5%).
+   * Multiple active sabotages add these together (no cap).
+   */
+  incomeReductionPct?: number;
+}
+
+/**
+ * Build the only legal payload for a known effect type.
+ * Design numbers come from shared constants; raw input cannot override them.
+ */
+export function sanitizeTemporaryEffectPayload(
+  effectType: TemporaryEffectType,
+  _raw?: TemporaryEffectPayload | Record<string, unknown> | null,
+): TemporaryEffectPayload {
+  switch (effectType) {
+    case "hidden_port":
+      return {
+        successChanceDeltaPp: HIDDEN_PORT_SUCCESS_DELTA_PP,
+        durationMult: HIDDEN_PORT_DURATION_MULT,
+        attackerScoped: true,
+        successChanceCap: HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+      };
+    case "sabotage":
+      return {
+        incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT,
+      };
+    default: {
+      const _exhaustive: never = effectType;
+      throw new Error(`Unknown temporary effect type: ${String(_exhaustive)}`);
+    }
+  }
+}
+
+/**
+ * Validate effect type allowlist and return a sanitized payload.
+ * Throws with statusCode 400 when the type is not declared.
+ */
+export function assertTemporaryEffectInsert(opts: {
+  effectType: string;
+  payload?: TemporaryEffectPayload | Record<string, unknown> | null;
+}): {
+  effectType: TemporaryEffectType;
+  payload: TemporaryEffectPayload;
+} {
+  if (!isTemporaryEffectType(opts.effectType)) {
+    throw Object.assign(
+      new Error(
+        `Unknown temporary effect type "${opts.effectType}". Allowed: ${TEMPORARY_EFFECT_TYPES.join(", ") || "(none)"}`,
+      ),
+      { statusCode: 400, code: "TEMP_EFFECT_TYPE_UNKNOWN" },
+    );
+  }
+  return {
+    effectType: opts.effectType,
+    payload: sanitizeTemporaryEffectPayload(opts.effectType, opts.payload),
+  };
+}
+
+/**
+ * Income multiplier from stacked sabotage effects.
+ * Additive −pct per effect, floored at 0 (no negative income from sabotage).
+ */
+export function sabotageIncomeMultiplier(
+  effects: ReadonlyArray<{
+    effectType: string;
+    payload: TemporaryEffectPayload;
+  }>,
+  reductionPctPerEffect = SABOTAGE_INCOME_REDUCTION_PCT,
+): number {
+  let reduction = 0;
+  for (const effect of effects) {
+    if (effect.effectType !== "sabotage") continue;
+    const pct =
+      typeof effect.payload.incomeReductionPct === "number"
+        ? effect.payload.incomeReductionPct
+        : reductionPctPerEffect;
+    if (Number.isFinite(pct) && pct > 0) reduction += pct;
+  }
+  return Math.max(0, 1 - reduction / 100);
 }
 
 export interface TemporaryEffectView {
@@ -60,9 +151,9 @@ export type TemporaryEffectModifierInput = {
 
 /**
  * Apply active temporary effects to a H4CK success chance and duration.
+ * Only allowlisted combat types contribute; unknown rows are ignored.
  * Chance deltas stack additively; duration multipliers multiply.
  * Attacker-scoped effects skip when the viewer is not the source.
- * Technical clamp is [0, 1]; per-effect floor/cap from payload are design.
  */
 export function applyTemporaryEffectsToEstimate(opts: {
   successChance: number;
@@ -76,7 +167,14 @@ export function applyTemporaryEffectsToEstimate(opts: {
   let cap: number | null = null;
 
   for (const effect of opts.effects) {
-    const payload = effect.payload ?? {};
+    if (!isTemporaryEffectType(effect.effectType)) continue;
+    // Sabotage (and future non-combat types) never touch hack estimates.
+    if (effect.effectType === "sabotage") continue;
+
+    const payload = sanitizeTemporaryEffectPayload(
+      effect.effectType,
+      effect.payload,
+    );
     if (payload.attackerScoped) {
       if (
         !opts.attackerAccountId ||

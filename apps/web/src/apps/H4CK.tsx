@@ -14,6 +14,9 @@ import {
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
+  SABOTAGE_COST,
+  SABOTAGE_INCOME_REDUCTION_PCT,
+  SABOTAGE_PACKETS_CONSUMED,
   INDUSTRY_SECTOR_LIST,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_DURATION_MAX_MINUTES,
@@ -57,6 +60,7 @@ function hackTypeLabel(t: HackType): string {
   if (t === "scam") return "SCAM";
   if (t === "spy") return "SPY";
   if (t === "hidden_port") return "HIDDEN_PORT";
+  if (t === "sabotage") return "SABOTAGE";
   return "DISINFO";
 }
 
@@ -108,6 +112,34 @@ function typeAvailability(
       return {
         available: false,
         reason: `Need ${HIDDEN_PORT_COST.toLocaleString("en-US")} money.`,
+      };
+    }
+    return { available: true, reason: null };
+  }
+  if (hackType === "sabotage") {
+    if (target.kind !== "company") {
+      return {
+        available: false,
+        reason: "Sabotage only works on companies.",
+      };
+    }
+    if (status.money < SABOTAGE_COST) {
+      return {
+        available: false,
+        reason: `Need ${SABOTAGE_COST.toLocaleString("en-US")} money.`,
+      };
+    }
+    const held = dataHeldOnTarget(target);
+    if (held < SABOTAGE_PACKETS_CONSUMED && !target.hasUsableIntel) {
+      return {
+        available: false,
+        reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company.`,
+      };
+    }
+    if (held < SABOTAGE_PACKETS_CONSUMED) {
+      return {
+        available: false,
+        reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company (held ${held}).`,
       };
     }
     return { available: true, reason: null };
@@ -858,6 +890,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       name: "Hidden Port",
                       hint: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. On success, your later hits (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP}pp chance (cap ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and ×${HIDDEN_PORT_DURATION_MULT} duration for 24 hours. Target players are notified only if the plant fails.`,
                     },
+                    {
+                      id: "sabotage" as const,
+                      name: "Sabotage",
+                      hint: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start and consumes ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success stacks −${SABOTAGE_INCOME_REDUCTION_PCT}% daily income for 24 hours (no cap). Seed companies also cut nation recharge by the same amount.`,
+                    },
                   ] as const
                 ).map((opt) => {
                   const gate = typeAvailability(opt.id, target, data);
@@ -975,7 +1012,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                             ? target.estimates?.spy
                             : hackType === "hidden_port"
                               ? target.estimates?.hidden_port
-                              : target.estimates?.steal_data;
+                              : hackType === "sabotage"
+                                ? target.estimates?.sabotage
+                                : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (
@@ -994,6 +1033,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       if (hackType === "hidden_port") {
                         line += `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. `;
                       }
+                      if (hackType === "sabotage") {
+                        line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start; consumes ${SABOTAGE_PACKETS_CONSUMED} data on success. `;
+                      }
                       return line;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
@@ -1005,6 +1047,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       ? " Spy unlocks a snapshot of encrypted profile intel. Target players get a UserFaces probe notice."
                       : hackType === "hidden_port"
                         ? " Plants a 24h backdoor for your later hits and AI Agents on this target. Players are notified only if the plant fails."
+                        : hackType === "sabotage"
+                          ? " Stacks −5% daily company income for 24 hours. Founders are notified. Seed companies also cut nation recharge."
                         : data.gamberoDailyTargetLabel
                           ? (
                               <>
