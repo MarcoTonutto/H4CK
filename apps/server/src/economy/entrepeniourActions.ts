@@ -120,7 +120,7 @@ export async function foundCompany(
   ) {
     throw Object.assign(
       new Error(
-        `Company name must be ${COMPANY_NAME_MIN}–${COMPANY_NAME_MAX} characters`,
+        `Company name must be ${COMPANY_NAME_MIN} to ${COMPANY_NAME_MAX} characters`,
       ),
       { statusCode: 400 },
     );

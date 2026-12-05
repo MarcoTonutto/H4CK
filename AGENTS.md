@@ -1,4 +1,4 @@
-# Guida per agenti di programmazione — H4CK / Future Hackers
+# Guida per agenti di programmazione, H4CK / Future Hackers
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
@@ -66,7 +66,7 @@ Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):
 | `status.ts` / `sell.ts` / `packets.ts` / `guards.ts` / `aiGate.ts` | Status H4CK; vendita NPC; pacchetti; lock/guardie; avvio da AI Agents |
 | `types.ts` / `newbie.ts` | View job / anteprima attaccante; protezione principiante |
 
-Server `apps/server/src/economy/` — AI Agents e Entrepeniour (barrel + pezzi):
+Server `apps/server/src/economy/`: AI Agents e Entrepeniour (barrel + pezzi).
 
 | File | Contenuto |
 |------|-----------|

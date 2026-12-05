@@ -114,7 +114,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   globalnews23: {
     id: "globalnews23",
     name: "GlobalNews23",
-    blurb: "Read-only geopolitics desk. Nations, affinities, friends.",
+    blurb: "Read-only geopolitics desk. Nations atlas, affinities, friends.",
     price: GLOBALNEWS23_PRICE,
     free: false,
   },

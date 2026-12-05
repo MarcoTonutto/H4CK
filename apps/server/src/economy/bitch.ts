@@ -317,7 +317,7 @@ export async function setBitchContinuousDelete(
       accountId,
       -BITCH_CONTINUOUS_DELETE_FEE,
       "bitch_continuous_delete",
-      "B.I.T.C.H. continuous delete — started",
+      "B.I.T.C.H. continuous delete: started",
     );
     const now = new Date();
     await client.query(
@@ -359,7 +359,7 @@ export async function bitchChangeAll(
       accountId,
       -BITCH_CHANGE_ALL_COST,
       "bitch_change_all",
-      "B.I.T.C.H. change-all — invalidate foreign copies",
+      "B.I.T.C.H. change-all: invalidate foreign copies",
     );
     const { rows } = await client.query<{ id: string }>(
       `UPDATE data_packets
@@ -481,7 +481,7 @@ async function tickOneAccount(
             accountId,
             -BITCH_CONTINUOUS_DELETE_FEE,
             "bitch_continuous_delete",
-            "B.I.T.C.H. continuous delete — daily fee",
+            "B.I.T.C.H. continuous delete: daily fee",
           );
           billed = true;
         } catch (err) {

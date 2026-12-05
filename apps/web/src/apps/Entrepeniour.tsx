@@ -671,7 +671,7 @@ function CompanyDashboard({
               <p className={styles.kicker}>Applications</p>
               <p className={styles.panelHint}>
                 Players apply from WorkWorkWork. You can only accept or reject
-                applicants — no hire by nick. One company job per player.
+                applicants (no hire by nick). One company job per player.
               </p>
               {data.incomingApplications.length > 0 ? (
                 <ul className={styles.applyList}>
@@ -713,8 +713,8 @@ function CompanyDashboard({
           <p className={styles.panelHint}>
             {canManage ? (
               <>
-                Daily pay from company cash. Any non-negative integer — floor{" "}
-                {MIN_EMPLOYEE_DAILY_SALARY}, no max.
+                Daily pay from company cash. Any non-negative integer (floor{" "}
+                {MIN_EMPLOYEE_DAILY_SALARY}, no max).
               </>
             ) : (
               <>Daily pay set by the owner (read-only).</>

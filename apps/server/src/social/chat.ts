@@ -288,7 +288,7 @@ export async function sendMessage(
   const body = bodyRaw.trim();
   if (body.length < 1 || body.length > CHAT_MESSAGE_MAX) {
     throw new SocialError(
-      `Message must be 1–${CHAT_MESSAGE_MAX} characters`,
+      `Message must be 1 to ${CHAT_MESSAGE_MAX} characters`,
       400,
       "INVALID_BODY",
     );

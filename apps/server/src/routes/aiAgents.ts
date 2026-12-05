@@ -63,7 +63,7 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     if (!user) return;
     const parsed = quoteSchema.safeParse(request.query);
     if (!parsed.success) {
-      return reply.status(400).send({ error: "durationDays 1–30 required" });
+      return reply.status(400).send({ error: "durationDays 1 to 30 required" });
     }
     try {
       return {

@@ -24,6 +24,7 @@ function kindLabel(kind: string): string {
   if (kind === "store_install") return "Store install";
   if (kind === "server_purchase") return "Server";
   if (kind === "server_upgrade") return "Server upgrade";
+  if (kind === "server_upkeep") return "Server upkeep";
   if (kind === "backup") return "Backup";
   if (kind === "scam_loot") return "Scam loot";
   if (kind === "scam_loss") return "Scam loss";
@@ -36,8 +37,11 @@ function kindLabel(kind: string): string {
   if (kind === "company_salary") return "Company salary";
   if (kind === "ai_agent_buy") return "AI agent buy";
   if (kind === "ai_agent_run") return "AI agent run";
+  if (kind === "gambero_daily") return "Gambero daily";
+  if (kind === "bitch_continuous_delete") return "B.I.T.C.H. continuous delete";
+  if (kind === "bitch_change_all") return "B.I.T.C.H. change-all";
   if (kind === "dev_cheat") return "DEV grant";
-  return kind;
+  return kind.replaceAll("_", " ");
 }
 
 export function MoneyBankApp({ onClose }: Props) {
@@ -140,7 +144,7 @@ export function MoneyBankApp({ onClose }: Props) {
             <p className={styles.devBadge}>DEV</p>
             <p className={styles.devCopy}>
               Cheats on. Each click adds{" "}
-              {formatMoney(data.devMoneyGrant ?? 0)} — no auto top-up.
+              {formatMoney(data.devMoneyGrant ?? 0)} (no auto top-up).
               Production builds never enable this.
             </p>
             <button

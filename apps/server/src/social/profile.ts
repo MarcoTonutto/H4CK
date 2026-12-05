@@ -43,7 +43,7 @@ export function validateNick(nick: string): string {
     !USERFACES_NICK_PATTERN.test(value)
   ) {
     throw new SocialError(
-      `Nick must be ${USERFACES_NICK_MIN}–${USERFACES_NICK_MAX} chars: letters, numbers, underscore`,
+      `Nick must be ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} chars: letters, numbers, underscore`,
       400,
       "INVALID_NICK",
     );

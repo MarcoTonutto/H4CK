@@ -371,7 +371,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 <h2 className={styles.panelTitle}>List a packet</h2>
                 <p className={styles.hint}>
                   Data stays in your memory until someone buys. Announcements
-                  expire after {data.listingTtlDays} days. Free list price —
+                  expire after {data.listingTtlDays} days. Free list price:
                   buyer and seller each pay a{" "}
                   {Math.round(
                     (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
