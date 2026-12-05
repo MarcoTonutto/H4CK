@@ -61,18 +61,18 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 ## What’s in this slice
 
 1. **Monorepo** workspaces: `apps/web`, `apps/server`, `packages/shared`
-2. **Postgres** schema + migrations `001` to `024` + **Redis** client ready
+2. **Postgres** schema + migrations `001` to `027` + **Redis** client ready
 3. **Auth stub**: email + password (httpOnly session cookie); OAuth Google/Apple routes return `501` hooks
 4. **Global game clock** at `GET /api/clock` (shared server epoch; game midnight = `00:00` on that timeline). Status bar shows `HH:MM` only, no UTC/timezone label
 5. **WorkWorkWork**: 5 NPC jobs, one active public job, server-side salary (full on login day / 30% absence at midnight UTC, cap 30 days); player-company **search / best+new rankings / apply**; when employed at a player company the public jobs section is replaced in-place by the employee RO desk (+ 2 oldschool charts); public NPC job and player-company employment are mutually exclusive
 6. **MoneyBank**: balance + ledger movements; **DEV** click grant **+1_000_000** (no auto floor) when `NODE_ENV=development` or `DEV_CHEATS=1` (hard-off in production)
-7. **Store**: free MVP installs (MoneyBank, WorkWorkWork, H4CK); **UserFaces** preinstalled; paid unlocks: **ServerHub** **500**, **GlobalNews23** **1000**, **AI Agents** **15_000**, **B.I.T.C.H.** **50_000**, **BigBlackMarket** **100_000**, **Entrepeniour** **2_000_000**
-8. **ServerHub**: Store unlock **500**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level; first upgrade **2200**; CPU/Firewall cost ×**1.82**/level, Bandwidth ×**1.50**/level). Daily upkeep `floor(45 × 1.2^avgCombatLevel)`. API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
+7. **Store**: **MoneyBank** free; paid unlocks: **WorkWorkWork** **50**, **ServerHub** **100**, **H4CK** **200**, **GlobalNews23** **1000**, **AI Agents** **15_000**, **B.I.T.C.H.** **50_000**, **BigBlackMarket** **100_000**, **Entrepeniour** **2_000_000**; **UserFaces** preinstalled
+8. **ServerHub**: Store unlock **100**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level; first upgrade **2200**; CPU/Firewall cost ×**1.82**/level, Bandwidth ×**1.50**/level). Daily upkeep `floor(45 × 1.2^avgCombatLevel)`. API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
 9. **Disk full** blocks Steal data / new Backup / buy data / AI Agents steal runs
 10. **UserFaces**: unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
 11. **H4CK**: Steal data (persistent copies, victim stock untouched, no TTL; yield uniform **10 to 20** packets; duration `max(floor, 120×Sec/V × **2**)` ) · Scam (**requires ≥1 packet**; take `1% + 24%×ln(n)/ln(1000)` of **available** money → **1% to 25%**; consumes packets on success; duration **1 to 5 min**) · Seeded **NPC people** money **1k to 100k** from Sec (never depletes on scam), plus provisional **HardenedRack_NPC** (Sec 62 / Firewall level 10, fixed **500k**, sole person at that balance); **NPC companies** **100k to 1M** from Sec (same infinite assumption) · Players / player companies / nations still lose money; nations recharge **23%** of seated production · **Disinfo** (nation × product × up|down; `max(floor, steal_raw×2.5)`) · NPC sale **100×qty** · security-band pyramid + 23 nations + player companies · newbie shield · **1 manual job** at a time
 12. **AI Agents**: unlock **15_000**; **no max** agents (1st **free**, then **100k × 10^(n−2)** → 100k, 1M, 10M…; soft stop when cost exceeds safe int ~slot 12); every agent full steal qty **10 to 20** (no yield decay); prepaid runs **1 to 30** days (linear **1k→30k**, **1k**/day/agent, 24h offline); action steal|scam|disinfo; steal/scam risk **easy|mid|hard** by manual UI success % (easy ≥80%; mid 50 to 79%; hard 30 to 49% + steal &lt;5 days; &lt;30% discarded; steal/scam share raw success formula) on **npc|company|state**; scam without intel → steal **that same risk target** then scam (packets must match subject, like manual); fail heat **×1** (same as manual); stop on disk full / police / run end. Crawler = **B.I.T.C.H.**
-13. **Gambero**: mysterious + funny UserFaces NPC; keyed EN onboarding (work → H4CK → Steal → Scam → mission → server → backup → police); progress persisted in `gambero_onboarding` (no reset every login); after `done`, **1 NPC daily job / UTC game day** (no peer matching, money reward only; fame on hold)
+13. **Gambero**: mysterious + funny UserFaces NPC; keyed EN onboarding (work → ServerHub → H4CK → Steal on CafeWiFi_NPC → Scam → mission → backup → police); explicit wallet credits for WorkWorkWork / ServerHub+first node / H4CK; progress persisted in `gambero_onboarding` (no reset every login); after `done`, **1 NPC daily job / UTC game day** (no peer matching, money reward only; fame on hold)
 14. **BigBlackMarket**: unlock **100_000** from Store; P2P listings (free seller price, **7-day** TTL); **2% buyer + 2% seller** fee on sale; listed data stays in seller memory until sold; buy needs free memory ≥ qty
 15. **Police / heat**: fail heat is a **continuous gradient** by target (player ~**5 to 30%** vs data-level, company **20 to 50%** avg-employee proxy, state **50 to 100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
 16. **OS shell** status bar: `[game clock] … [fake wifi][heat battery]`; no game-name brand; wires UserFaces, Store, ServerHub, H4CK, AI Agents, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23; home shows installed apps only
@@ -120,9 +120,9 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 ### Verify Gambero (manual)
 
-1. Register → open **UserFaces** → claim nick. Gambero DMs you (`onb.work.01`).
-2. Install **WorkWorkWork**, take any job → Gambero nudges **Store → H4CK**.
-3. Install **H4CK** → follow Steal on **CivicNet Domo**, then Scam, then mission target.
+1. Register → open **UserFaces** → claim nick. Gambero DMs you (`onb.work.01`) and credits **50** for WorkWorkWork.
+2. Install **WorkWorkWork**, take any job → Gambero credits ServerHub + first server money, nudges **Store → ServerHub**, then first server node.
+3. After the rack: Gambero credits **200**, nudges **H4CK** → Steal on **CafeWiFi_NPC** (~**24** min with starter Bandwidth), then Scam, then mission **CivicNet Domo**.
 4. Re-login: onboarding step stays where you left it (no reset).
 5. Smoke: `npm run test:smoke` (includes `gambero`).
 
@@ -138,7 +138,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/bank` | Balance + recent ledger (no auto DEV top-up) |
 | `POST` | `/api/bank/dev/top-up` | DEV-only grant **+1_000_000** per call; **404** in production |
 | `GET` | `/api/store` | Catalog + install state + money/memory |
-| `POST` | `/api/store/install` | `{ appId }` — free core or paid unlocks (ServerHub 500, GlobalNews23 1000, AI Agents 15000, B.I.T.C.H. 50000, BigBlackMarket 100000, Entrepeniour 2M) |
+| `POST` | `/api/store/install` | `{ appId }` — MoneyBank free; paid unlocks (WorkWorkWork 50, ServerHub 100, H4CK 200, GlobalNews23 1000, AI Agents 15000, B.I.T.C.H. 50000, BigBlackMarket 100000, Entrepeniour 2M) |
 | `GET` | `/api/serverhub` | Rack status (requires ServerHub installed) |
 | `POST` | `/api/serverhub/buy-server` | Disk (memory) L0→1 (first server 1000) |
 | `POST` | `/api/serverhub/upgrade` | `{ axis: memory\|power\|speed\|security }` |

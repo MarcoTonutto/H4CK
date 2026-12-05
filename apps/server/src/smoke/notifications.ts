@@ -209,12 +209,12 @@ async function main() {
   }
 
   // --- Hack complete notification ---
-  await installStoreApp(a, "h4ck");
-  await installStoreApp(a, "moneybank");
   await pool.query(
     `UPDATE player_state SET money = 5000 WHERE account_id = $1`,
     [a],
   );
+  await installStoreApp(a, "h4ck");
+  await installStoreApp(a, "moneybank");
   const job = await startHack(a, {
     hackType: "steal_data",
     targetId: "npc-cafe-wifi",

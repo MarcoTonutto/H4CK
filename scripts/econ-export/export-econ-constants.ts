@@ -76,6 +76,8 @@ import {
   SERVER_UPKEEP_BASE,
   SERVER_UPKEEP_GROWTH,
   SERVERHUB_PRICE,
+  WORKWORKWORK_PRICE,
+  H4CK_PRICE,
   SOFTWARE_ENGINEER_TIME_FACTOR,
   SPEED_UPGRADE_COST_MULT,
   STEAL_QTY_MAX,
@@ -104,6 +106,8 @@ const payload = {
   exportedAt: new Date().toISOString(),
   source: "packages/shared",
   store: {
+    WORKWORKWORK_PRICE,
+    H4CK_PRICE,
     SERVERHUB_PRICE,
     GLOBALNEWS23_PRICE,
     BITCH_PRICE,

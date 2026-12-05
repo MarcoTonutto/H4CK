@@ -38,6 +38,7 @@ function kindLabel(kind: string): string {
   if (kind === "ai_agent_buy") return "AI agent buy";
   if (kind === "ai_agent_run") return "AI agent run";
   if (kind === "gambero_daily") return "Gambero daily";
+  if (kind === "gambero_onboarding") return "Gambero onboarding";
   if (kind === "bitch_continuous_delete") return "B.I.T.C.H. continuous delete";
   if (kind === "bitch_change_all") return "B.I.T.C.H. change-all";
   if (kind === "dev_cheat") return "DEV grant";

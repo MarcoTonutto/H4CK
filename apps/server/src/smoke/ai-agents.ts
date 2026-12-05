@@ -88,6 +88,7 @@ async function main() {
   assert(AI_AGENT_HEAT_SCALE === 1, "agent heat same as manual");
 
   const accountId = await makeAccount("main");
+  await fund(accountId, 1000);
   await installStoreApp(accountId, "h4ck");
   await installStoreApp(accountId, "moneybank");
 

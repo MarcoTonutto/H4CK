@@ -7,25 +7,32 @@ export const GAMBERO_NICK = "Gambero";
 /** Stable system account id for Gambero (seeded by migration 007) */
 export const GAMBERO_ACCOUNT_ID = "a0000000-0000-4000-8000-000000000001";
 
-/** Early onboarding Steal/Scam target — soft NPC (Sec 2, ~4 h Steal without server) */
+/**
+ * Early onboarding Steal/Scam target: softest seeded person NPC
+ * (security rating 1). With starter server Bandwidth 10:
+ * stealMinutes = max(15, 120×1/10×2) = 24 minutes.
+ */
 export const GAMBERO_STEAL_TARGET_ID = "npc-cafe-wifi";
 export const GAMBERO_STEAL_TARGET_LABEL = "CafeWiFi_NPC";
 export const GAMBERO_STEAL_TARGET_KIND = "npc" as const;
+/** Seeded absolute security rating for {@link GAMBERO_STEAL_TARGET_ID} */
+export const GAMBERO_STEAL_TARGET_SEC = 1;
 
 /**
- * Onboarding mission after first server — ambitious company.
+ * Onboarding mission after first Steal/Scam — ambitious company.
  * CivicNet Domo (Sec 100) is intentionally hard without upgrades; not a "soft" bite.
  */
 export const GAMBERO_MISSION_TARGET_ID = "company-civicnet-domo";
 export const GAMBERO_MISSION_TARGET_LABEL = "CivicNet Domo";
 export const GAMBERO_MISSION_TARGET_KIND = "company" as const;
 
+/** Work → ServerHub (+ first node) → H4CK → Steal → Scam → mission → backup → police */
 export const GAMBERO_ONBOARDING_STEPS = [
   "work",
+  "server",
   "hack_app",
   "steal",
   "scam",
-  "server",
   "mission",
   "backup",
   "police",

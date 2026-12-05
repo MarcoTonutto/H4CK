@@ -85,6 +85,10 @@ async function main() {
   const attackerId = await makeAccount(`smoke-h4ck-a-${stamp}@example.com`);
   const victimId = await makeAccount(`smoke-h4ck-v-${stamp}@example.com`);
 
+  await pool.query(
+    `UPDATE player_state SET money = 1000 WHERE account_id = $1`,
+    [attackerId],
+  );
   await installStoreApp(attackerId, "h4ck");
   await installStoreApp(attackerId, "moneybank");
 
@@ -311,8 +315,8 @@ async function main() {
     assert(job.status === "running", "steal job running");
     assert(job.hackType === "steal_data", "type steal");
 
-    // CafeWiFi soft band: sec_rating 2 (seeded)
-    const cafeSec = 2;
+    // CafeWiFi soft band: sec_rating 1 (seeded)
+    const cafeSec = 1;
     const expectedChance = stealSuccessChance(1, cafeSec); // no server → P=1
     assert(
       Math.abs(job.successChance - expectedChance) < 0.002,

@@ -4,6 +4,7 @@
 import "dotenv/config";
 import {
   BIG_BLACK_MARKET_PRICE,
+  H4CK_PRICE,
   MARKET_LISTING_TTL_DAYS,
   bigBlackMarketBuyerTotal,
   bigBlackMarketSellerPayout,
@@ -89,7 +90,7 @@ async function main() {
   const buyerId = await makeAccount("B");
 
   // Unlock BigBlackMarket for both
-  await fund(sellerId, BIG_BLACK_MARKET_PRICE);
+  await fund(sellerId, BIG_BLACK_MARKET_PRICE + H4CK_PRICE);
   await fund(buyerId, BIG_BLACK_MARKET_PRICE + 5000);
   await installStoreApp(sellerId, "bigblackmarket");
   await installStoreApp(buyerId, "bigblackmarket");

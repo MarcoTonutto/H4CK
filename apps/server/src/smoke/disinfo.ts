@@ -91,11 +91,11 @@ async function main() {
 
   const stamp = Date.now();
   const accountId = await makeAccount(`smoke-disinfo-${stamp}@example.com`);
-  await installStoreApp(accountId, "h4ck");
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
-    [accountId, SERVERHUB_PRICE],
+    [accountId, 1000 + SERVERHUB_PRICE],
   );
+  await installStoreApp(accountId, "h4ck");
   await installStoreApp(accountId, "serverhub");
   await pool.query(
     `UPDATE player_state
