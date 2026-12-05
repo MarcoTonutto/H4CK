@@ -26,6 +26,11 @@ import { findNpcPersonaByNick } from "@h4ck/shared";
 import { startHack } from "../h4ck/service.js";
 import { getProfileByNick } from "../social/profile.js";
 import {
+  addToPersonList,
+  listPersonList,
+  removeFromPersonList,
+} from "../social/personLists.js";
+import {
   blockNick,
   isReportReason,
   muteNick,
@@ -357,6 +362,79 @@ export async function userFacesRoutes(app: FastifyInstance) {
         parsed.data.messageId,
       );
       return { ok: true, reportId: result.id };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  // Owner-private person lists (friends = one-way direct add; attack targets private).
+  app.get("/api/userfaces/friends", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const results = await listPersonList(user.id, "friends");
+    return { results };
+  });
+
+  app.post("/api/userfaces/friends", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = nickBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid nick" });
+    }
+    try {
+      const entry = await addToPersonList(user.id, "friends", parsed.data.nick);
+      return { ok: true, entry };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.delete("/api/userfaces/friends/:nick", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const { nick } = request.params as { nick: string };
+    try {
+      await removeFromPersonList(user.id, "friends", nick);
+      return { ok: true };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.get("/api/userfaces/targets", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const results = await listPersonList(user.id, "attack_targets");
+    return { results };
+  });
+
+  app.post("/api/userfaces/targets", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = nickBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid nick" });
+    }
+    try {
+      const entry = await addToPersonList(
+        user.id,
+        "attack_targets",
+        parsed.data.nick,
+      );
+      return { ok: true, entry };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.delete("/api/userfaces/targets/:nick", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const { nick } = request.params as { nick: string };
+    try {
+      await removeFromPersonList(user.id, "attack_targets", nick);
+      return { ok: true };
     } catch (err) {
       return sendSocialError(reply, err);
     }

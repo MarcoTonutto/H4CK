@@ -29,6 +29,11 @@ import {
 import { upsertSpyIntelSnapshot } from "../social/intelUnlock.js";
 import { startHack, forceCompleteJob } from "../h4ck/service.js";
 import {
+  addToPersonList,
+  listPersonList,
+  removeFromPersonList,
+} from "../social/personLists.js";
+import {
   blockNick,
   isBlockedEitherWay,
   muteNick,
@@ -332,12 +337,68 @@ async function main() {
   wss.close();
   await new Promise<void>((resolve) => httpServer.close(() => resolve()));
 
+  // Friends (one-way direct add) + private attack targets
+  const friendHit = await addToPersonList(aliceId, "friends", bobNick);
+  assert(friendHit.nick === bobNick, "friend add returns bob");
+  const friends = await listPersonList(aliceId, "friends");
+  assert(
+    friends.some((f) => f.id === bobId && f.kind === "player"),
+    "alice friends list includes bob",
+  );
+  const bobSeesAliceFriend = await getPublicProfileForViewer(bobId, aliceNick);
+  assert(
+    bobSeesAliceFriend.isFriend === false,
+    "bob does not inherit alice friend flag",
+  );
+  const aliceSeesBobFriend = await getPublicProfileForViewer(aliceId, bobNick);
+  assert(aliceSeesBobFriend.isFriend === true, "alice profile flag isFriend");
+  await addToPersonList(aliceId, "friends", "DunaTheDog");
+  assert(
+    (await listPersonList(aliceId, "friends")).some(
+      (f) => f.nick === "DunaTheDog",
+    ),
+    "can friend NPC persona",
+  );
+  await removeFromPersonList(aliceId, "friends", bobNick);
+  assert(
+    !(await listPersonList(aliceId, "friends")).some((f) => f.id === bobId),
+    "friend removed",
+  );
+
+  await addToPersonList(aliceId, "attack_targets", bobNick);
+  await addToPersonList(aliceId, "attack_targets", "CafeWiFi_NPC");
+  const targets = await listPersonList(aliceId, "attack_targets");
+  assert(
+    targets.some((t) => t.id === bobId) &&
+      targets.some((t) => t.nick === "CafeWiFi_NPC"),
+    "private targets hold player + NPC",
+  );
+  const bobProfileTargets = await getPublicProfileForViewer(bobId, aliceNick);
+  assert(
+    bobProfileTargets.isAttackTarget === false,
+    "targets list never leaks to other viewers",
+  );
+  const aliceOnBob = await getPublicProfileForViewer(aliceId, bobNick);
+  assert(aliceOnBob.isAttackTarget === true, "owner sees isAttackTarget");
+  // Privacy: bob's list stays empty (owner-only rows)
+  assert(
+    (await listPersonList(bobId, "attack_targets")).length === 0,
+    "bob has empty private targets",
+  );
+  await removeFromPersonList(aliceId, "attack_targets", bobNick);
+  assert(
+    !(await listPersonList(aliceId, "attack_targets")).some(
+      (t) => t.id === bobId,
+    ),
+    "target removed",
+  );
+
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [aliceId, bobId],
   ]);
 
   console.log(
-    "SMOKE OK: userfaces nick + profiles + privacy + chat + mute/block/report + ws hub",
+    "SMOKE OK: userfaces nick + profiles + privacy + chat + mute/block/report + friends/targets + ws hub",
   );
   console.log(
     JSON.stringify(
@@ -347,6 +408,8 @@ async function main() {
         npcProfiles: true,
         chatDm: true,
         mute: true,
+        friendsDirectAdd: true,
+        privateTargets: true,
         block: true,
         report: true,
         wsHub: true,

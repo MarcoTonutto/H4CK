@@ -35,6 +35,8 @@ import type {
   StartHackRequest,
   StoreStatusResponse,
   UpsertProfileRequest,
+  PersonListResponse,
+  ProfileSearchHit,
   UserFacesMeResponse,
   UserFacesProfile,
   PublicProfileView,
@@ -493,6 +495,44 @@ export function sendChatMessageHttp(
   return request(`/api/userfaces/conversations/${conversationId}/messages`, {
     method: "POST",
     body: JSON.stringify({ body }),
+  });
+}
+
+export function fetchUserFacesFriends(): Promise<PersonListResponse> {
+  return request<PersonListResponse>("/api/userfaces/friends");
+}
+
+export function addUserFacesFriend(
+  nick: string,
+): Promise<{ ok: boolean; entry: ProfileSearchHit }> {
+  return request("/api/userfaces/friends", {
+    method: "POST",
+    body: JSON.stringify({ nick }),
+  });
+}
+
+export function removeUserFacesFriend(nick: string): Promise<{ ok: boolean }> {
+  return request(`/api/userfaces/friends/${encodeURIComponent(nick)}`, {
+    method: "DELETE",
+  });
+}
+
+export function fetchUserFacesTargets(): Promise<PersonListResponse> {
+  return request<PersonListResponse>("/api/userfaces/targets");
+}
+
+export function addUserFacesTarget(
+  nick: string,
+): Promise<{ ok: boolean; entry: ProfileSearchHit }> {
+  return request("/api/userfaces/targets", {
+    method: "POST",
+    body: JSON.stringify({ nick }),
+  });
+}
+
+export function removeUserFacesTarget(nick: string): Promise<{ ok: boolean }> {
+  return request(`/api/userfaces/targets/${encodeURIComponent(nick)}`, {
+    method: "DELETE",
   });
 }
 

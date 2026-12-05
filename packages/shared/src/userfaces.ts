@@ -83,6 +83,22 @@ export interface MuteBlockRequest {
   nick: string;
 }
 
+/** Nick body for friend / attack-target add/remove (same shape as mute/block). */
+export interface PersonListNickRequest {
+  nick: string;
+}
+
+export interface PersonListResponse {
+  results: Array<{
+    kind: "player" | "npc";
+    id: string;
+    nick: string;
+    bio: string;
+    avatarUrl: string;
+    fame: number | null;
+  }>;
+}
+
 export interface ReportRequest {
   nick: string;
   reason: ReportReason;
