@@ -174,6 +174,27 @@ async function main() {
     "WorkWorkWork credit not doubled",
   );
 
+  // Concurrent ensureOnboardingStarted must not double-pay WorkWorkWork credit.
+  const raceId = await createAccount(`smoke-gambero-race-${stamp}@example.com`);
+  await upsertMyProfile(raceId, `Race_${stamp % 100000}`, "race");
+  await Promise.all([
+    ensureOnboardingStarted(raceId),
+    ensureOnboardingStarted(raceId),
+    ensureOnboardingStarted(raceId),
+    ensureOnboardingStarted(raceId),
+  ]);
+  assert(
+    (await moneyOf(raceId)) === WORKWORKWORK_PRICE,
+    "concurrent onboarding credits WorkWorkWork once",
+  );
+  const { rows: raceLedger } = await pool.query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM money_ledger
+     WHERE account_id = $1 AND kind = 'gambero_onboarding'
+       AND memo LIKE '%WorkWorkWork%'`,
+    [raceId],
+  );
+  assert(raceLedger[0]!.n === 1, "one WorkWorkWork ledger row under concurrency");
+
   const { rows: conv } = await pool.query<{ id: string }>(
     `SELECT c.id
      FROM chat_conversations c

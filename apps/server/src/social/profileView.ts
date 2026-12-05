@@ -5,6 +5,7 @@
 import {
   axisStat,
   findNpcPersonaByNick,
+  GAMBERO_ACCOUNT_ID,
   GAMBERO_NICK,
   npcAvatarUrl,
   NPC_PERSONA_PROFILES,
@@ -16,9 +17,11 @@ import {
   type ProfileSpyOffer,
   type PublicProfileView,
 } from "@h4ck/shared";
+import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import { isAppInstalled } from "../economy/store.js";
 import { hackDurationMs, successChance } from "../h4ck/estimates.js";
+import { isNewbieProtected } from "../h4ck/newbie.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { SocialError } from "./errors.js";
 import { getProfileIntelUnlock } from "./intelUnlock.js";
@@ -54,14 +57,15 @@ export async function loadPlayerHiddenIntel(
   const row = rows[0];
   if (!row) {
     return {
-      money: 0,
+      money: "0",
       hasServer: false,
       agentCount: 0,
       dataQty: 0,
     };
   }
   return {
-    money: Number(row.money),
+    // Keep BIGINT as decimal string (never Number()) so Spy snapshots stay exact.
+    money: row.money,
     hasServer: Boolean(row.has_server),
     agentCount: Number(row.agent_count) || 0,
     dataQty: Math.max(0, Number(row.memory_used) || 0),
@@ -82,7 +86,7 @@ export async function loadNpcHiddenIntel(
   const row = rows[0];
   if (!row) {
     return {
-      money: 0,
+      money: "0",
       hasServer: null,
       agentCount: null,
       dataQty: 0,
@@ -93,7 +97,7 @@ export async function loadNpcHiddenIntel(
     targetId: npcId,
   });
   return {
-    money: worldNpcTargetAvailableMoney(npcId, sec),
+    money: String(worldNpcTargetAvailableMoney(npcId, sec)),
     hasServer: null,
     agentCount: null,
     dataQty: Math.max(0, Number(row.data_stock) || 0),
@@ -118,10 +122,45 @@ async function buildSpyOffer(
       reason: "Spy is not available on this profile yet",
     };
   }
+  if (opts.kind === "player" && opts.targetId === GAMBERO_ACCOUNT_ID) {
+    return {
+      available: false,
+      reason: "System account is not attackable",
+    };
+  }
 
   const installed = await isAppInstalled(viewerAccountId, "h4ck");
   if (!installed) {
     return { available: false, reason: "Install H4CK from Store first" };
+  }
+
+  if (opts.kind === "player") {
+    const { rows: shieldRows } = await pool.query<{
+      memory_used: number;
+      power_level: number;
+      created_at: Date;
+    }>(
+      `SELECT ps.memory_used, ps.power_level, a.created_at
+       FROM player_state ps
+       JOIN accounts a ON a.id = ps.account_id
+       WHERE ps.account_id = $1`,
+      [opts.targetId],
+    );
+    const shieldRow = shieldRows[0];
+    if (shieldRow) {
+      const shield = isNewbieProtected({
+        totalData: shieldRow.memory_used,
+        accountCreatedAt: shieldRow.created_at,
+        powerLevel: shieldRow.power_level,
+        now: new Date(getGlobalClock().nowUtc),
+      });
+      if (shield.protected) {
+        return {
+          available: false,
+          reason: shield.reason ?? "Target is under newbie protection",
+        };
+      }
+    }
   }
 
   const { rows: jobRows } = await pool.query<{ id: string }>(

@@ -1,6 +1,7 @@
 /** Resolve, list, and search H4CK attack targets (world, players, companies). */
 import {
   axisStat,
+  GAMBERO_ACCOUNT_ID,
   nationIdFromStateTargetId,
   statePowerFromSeed,
   worldCompanyAvailableMoney,
@@ -72,6 +73,8 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
   );
   const row = rows[0];
   if (!row) return null;
+  // System mentor account is not a PvP target (UserFaces persona is separate).
+  if (row.account_id === GAMBERO_ACCOUNT_ID) return null;
   return {
     accountId: row.account_id,
     label: row.nick ?? `player:${row.account_id.slice(0, 8)}`,
@@ -194,9 +197,10 @@ export async function listTargetsFor(
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
      WHERE uf.account_id <> $1
+       AND uf.account_id <> $2::uuid
      ORDER BY uf.nick_lower
      LIMIT 40`,
-    [accountId],
+    [accountId, GAMBERO_ACCOUNT_ID],
   );
 
   for (const p of players) {
@@ -438,10 +442,11 @@ export async function searchTargetsFor(
          JOIN player_state ps ON ps.account_id = uf.account_id
          JOIN accounts a ON a.id = uf.account_id
          WHERE uf.account_id <> $1
+           AND uf.account_id <> $4::uuid
            AND uf.nick_lower LIKE lower($2) || '%'
          ORDER BY uf.nick_lower
          LIMIT $3`,
-        [accountId, q, remaining],
+        [accountId, q, remaining, GAMBERO_ACCOUNT_ID],
       );
       for (const p of players) {
         const shield = isNewbieProtected({
@@ -601,6 +606,7 @@ export async function assertTargetAttackable(
 }> {
   if (targetKind === "player") {
     const player = await resolvePlayerTarget(targetId);
+    // resolvePlayerTarget already excludes the Gambero system account.
     if (!player) {
       throw Object.assign(new Error("Player target not found"), {
         statusCode: 404,

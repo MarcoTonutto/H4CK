@@ -166,42 +166,71 @@ async function setProgress(
   return rows[0]!;
 }
 
-async function creditOnboardingMoney(
-  accountId: string,
-  amount: number,
-  memo: string,
-): Promise<void> {
+/**
+ * Deliver one keyed onboarding nudge at most once.
+ * Wallet credit + messages_sent update run in one Postgres transaction with
+ * row lock, so concurrent hooks cannot double-pay.
+ * Chat is sent after commit (missed chat on crash is better than double credit).
+ */
+async function deliverMessage(
+  playerId: string,
+  key: GamberoMessageKey,
+  vars?: { target?: string },
+): Promise<boolean> {
+  const credit = ONBOARDING_CREDITS[key];
   const client = await pool.connect();
+  let delivered = false;
   try {
     await client.query("BEGIN");
-    await applyMoneyDelta(client, accountId, amount, "gambero_onboarding", memo);
+    const { rows } = await client.query<ProgressRow>(
+      `SELECT account_id, step, messages_sent, mission_target_id,
+              started_at, updated_at, completed_at
+       FROM gambero_onboarding
+       WHERE account_id = $1
+       FOR UPDATE`,
+      [playerId],
+    );
+    const progress = rows[0];
+    if (!progress) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+    const sent = asMessageKeys(progress.messages_sent);
+    if (sent.includes(key)) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+
+    if (credit) {
+      await applyMoneyDelta(
+        client,
+        playerId,
+        credit.amount,
+        "gambero_onboarding",
+        credit.memo,
+      );
+    }
+
+    const nextSent = [...sent, key];
+    await client.query(
+      `UPDATE gambero_onboarding
+       SET messages_sent = $2::jsonb, updated_at = now()
+       WHERE account_id = $1`,
+      [playerId, JSON.stringify(nextSent)],
+    );
     await client.query("COMMIT");
+    delivered = true;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   } finally {
     client.release();
   }
-}
 
-async function deliverMessage(
-  playerId: string,
-  key: GamberoMessageKey,
-  vars?: { target?: string },
-): Promise<boolean> {
-  const progress = await getProgress(playerId);
-  if (!progress) return false;
-  const sent = asMessageKeys(progress.messages_sent);
-  if (sent.includes(key)) return false;
-
-  const credit = ONBOARDING_CREDITS[key];
-  if (credit) {
-    await creditOnboardingMoney(playerId, credit.amount, credit.memo);
+  if (delivered) {
+    await deliverGamberoBody(playerId, gamberoMessage(key, vars));
   }
-
-  await deliverGamberoBody(playerId, gamberoMessage(key, vars));
-  await setProgress(playerId, { messagesSent: [...sent, key] });
-  return true;
+  return delivered;
 }
 
 async function hasActiveJob(accountId: string): Promise<boolean> {
@@ -290,7 +319,9 @@ export async function ensureOnboardingStarted(
   }
   if (!progress) return null;
 
-  await deliverMessage(accountId, "onb.work.01");
+  await withAdvanceLock(accountId, async () => {
+    await deliverMessage(accountId, "onb.work.01");
+  });
   await catchUpProgress(accountId);
   await ensureDailyJob(accountId);
   const latest = await getProgress(accountId);

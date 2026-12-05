@@ -117,6 +117,8 @@ describe("deep link helpers", () => {
       kind: "player",
       label: "AliceLongNickNameExtraXX",
       hasUsableIntel: false,
+      protected: false,
+      protectionReason: null,
     });
 
     const results: HackTarget[] = [

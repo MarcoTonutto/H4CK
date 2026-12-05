@@ -20,7 +20,11 @@ export type ProfileSubjectKind = "player" | "npc";
 
 /** Hidden stats: never sent unless viewer is self or has spy unlock. */
 export interface ProfileHiddenIntel {
-  money: number;
+  /**
+   * Wallet / available money as a decimal string (Postgres BIGINT safe).
+   * Never coerce through Number() on the Spy snapshot path.
+   */
+  money: string;
   /** Player server presence; null for NPCs without a player rack. */
   hasServer: boolean | null;
   /** Owned AI Agents count; null when not applicable (NPC). */

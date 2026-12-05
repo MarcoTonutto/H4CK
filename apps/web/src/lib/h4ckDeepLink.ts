@@ -28,6 +28,10 @@ export function fallbackHackTargetFromDeepLink(
     kind: link.targetKind,
     label: link.targetLabel,
     hasUsableIntel: false,
+    // Unknown until search enrich; type step treats missing as unprotected.
+    // Enrich overwrites with server `protected` / `protectionReason`.
+    protected: false,
+    protectionReason: null,
   };
 }
 
