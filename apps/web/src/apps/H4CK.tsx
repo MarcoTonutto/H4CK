@@ -9,7 +9,6 @@ import type {
   TargetKind,
 } from "@h4ck/shared";
 import {
-  GAMBERO_MISSION_TARGET_LABEL,
   BLOCK_SERVICES_COST,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   HIDDEN_PORT_COST,
@@ -998,18 +997,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                                 .
                               </>
                             )
-                          : data.gamberoMissionTargetId
-                            ? (
-                                <>
-                                  {" "}
-                                  Gambero wants Steal data on{" "}
-                                  <EntityName>
-                                    {GAMBERO_MISSION_TARGET_LABEL}
-                                  </EntityName>
-                                  .
-                                </>
-                              )
-                            : " Free targeting. Gambero jobs arrive via UserFaces chat."}
+                          : " Free targeting. Gambero jobs arrive via UserFaces chat."}
                 </p>
                 <button
                   type="button"

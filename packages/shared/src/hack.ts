@@ -391,7 +391,7 @@ export interface H4ckStatusResponse {
     policeLockBaseMs: number;
     policeLockCapMs: number;
   };
-  /** Filled by Gambero slice — mission-only assigned target */
+  /** Legacy onboarding mission target; unused after CivicNet Domo left the required path */
   gamberoMissionTargetId: string | null;
   /** Active post-onboarding daily job target (NPC), if any */
   gamberoDailyTargetId: string | null;

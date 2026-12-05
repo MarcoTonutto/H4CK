@@ -8,7 +8,6 @@ import {
   FIRST_SERVER_COST,
   GAMBERO_DAILY_TEMPLATES,
   GAMBERO_MISSION_TARGET_ID,
-  GAMBERO_MISSION_TARGET_KIND,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
   GAMBERO_STEAL_TARGET_KIND,
@@ -315,28 +314,45 @@ async function main() {
   });
   const scamDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, scamDone);
-  await waitForStep(accountId, "mission");
+  await waitForStep(accountId, "backup");
 
   const h4ck = await getH4ckStatus(accountId);
   assert(
-    h4ck.gamberoMissionTargetId === GAMBERO_MISSION_TARGET_ID,
-    "mission target exposed",
+    h4ck.gamberoMissionTargetId === null,
+    "CivicNet Domo is not an onboarding mission target",
+  );
+  assert(
+    !(await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.mission.01",
+    ),
+    "no CivicNet Domo mission nudge after first scam",
   );
   assert(
     (await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.mission.01",
+      "onb.backup.01",
     ),
-    "ambitious CivicNet mission after first scam",
+    "backup nudge after DunaTheDog scam",
   );
 
-  await startHack(accountId, {
-    hackType: "steal_data",
-    targetId: GAMBERO_MISSION_TARGET_ID,
-    targetKind: GAMBERO_MISSION_TARGET_KIND,
-  });
-  const missionDone = await forceCompleteJob(accountId, "succeeded");
-  await onHackFinished(accountId, missionDone);
-  await waitForStep(accountId, "backup");
+  // Legacy rows stuck on the old CivicNet Domo mission step skip without that steal.
+  const legacyId = await createAccount(`smoke-gambero-legacy-${stamp}@example.com`);
+  await upsertMyProfile(legacyId, `Leg${stamp.toString(36).slice(-6)}`, "legacy");
+  await ensureOnboardingStarted(legacyId);
+  await pool.query(
+    `UPDATE gambero_onboarding
+     SET step = 'mission', mission_target_id = $2, messages_sent = '["onb.mission.01"]'::jsonb
+     WHERE account_id = $1`,
+    [legacyId, GAMBERO_MISSION_TARGET_ID],
+  );
+  await ensureOnboardingStarted(legacyId);
+  await waitForStep(legacyId, "backup");
+  const legacyStatus = await getOnboardingStatus(legacyId);
+  assert(legacyStatus?.step === "backup", "legacy mission auto-skips to backup");
+  assert(legacyStatus?.missionTargetId === null, "legacy mission target cleared");
+  assert(
+    legacyStatus?.messagesSent.includes("onb.backup.01"),
+    "legacy backup nudge after skip",
+  );
 
   // Backup costs 10000: top up from scam loot if needed
   const bal = await moneyOf(accountId);

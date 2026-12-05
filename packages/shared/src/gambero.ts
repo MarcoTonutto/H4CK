@@ -18,14 +18,16 @@ export const GAMBERO_STEAL_TARGET_KIND = "npc" as const;
 export const GAMBERO_STEAL_TARGET_SEC = 1;
 
 /**
- * Onboarding mission after first Steal/Scam — ambitious company.
- * CivicNet Domo (Sec 100) is intentionally hard without upgrades; not a "soft" bite.
+ * Hard company seed (security rating 100). Flavor in early Gambero copy and
+ * optional daily.01 only — not an onboarding gate (Marco 2026-12-05).
+ * `mission` remains a legacy step value for rows already mid-progress.
  */
 export const GAMBERO_MISSION_TARGET_ID = "company-civicnet-domo";
 export const GAMBERO_MISSION_TARGET_LABEL = "CivicNet Domo";
 export const GAMBERO_MISSION_TARGET_KIND = "company" as const;
 
-/** Work → ServerHub (+ first node) → H4CK → Steal → Scam → mission → backup → police */
+/** Work → ServerHub (+ first node) → H4CK → Steal → Scam → backup → police.
+ * `mission` is legacy only (auto-skipped; was CivicNet Domo). */
 export const GAMBERO_ONBOARDING_STEPS = [
   "work",
   "server",
