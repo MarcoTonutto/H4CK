@@ -70,6 +70,16 @@ export const SABOTAGE_PACKETS_CONSUMED = 100;
 /** Percentage points of daily income removed per active sabotage effect. */
 export const SABOTAGE_INCOME_REDUCTION_PCT = 5;
 
+/**
+ * Block Services (nations only): Steal-like timing/chance.
+ * 100 000 money at start. Each success stacks −10% daily income of seats
+ * in that nation for 24 real hours (additive, no cap). Also cuts the
+ * seed company contribution to that nation’s money recharge.
+ */
+export const BLOCK_SERVICES_COST = 100_000;
+export const BLOCK_SERVICES_EFFECT_MS = 24 * 60 * 60 * 1000;
+export const BLOCK_SERVICES_INCOME_REDUCTION_PCT = 10;
+
 /** Spy chance from an already-computed steal success probability. */
 export function spySuccessChanceFromSteal(stealChance: number): number {
   const base = Math.min(1, Math.max(0, stealChance));
@@ -174,8 +184,8 @@ export function hackDurationMinutes(opts: {
   if (opts.hackType === "disinfo") {
     return disinfoMinutes(opts.secTarget, opts.speed, floor);
   }
-  // steal_data, spy, hidden_port, and sabotage share the steal duration curve
-  // (and fixed Steal overrides such as DunaTheDog).
+  // steal_data, spy, hidden_port, sabotage, and block_services share the
+  // steal duration curve (and fixed Steal overrides such as DunaTheDog).
   return stealMinutes(opts.secTarget, opts.speed, floor);
 }
 
@@ -286,6 +296,7 @@ export interface HackTarget {
     disinfo?: HackTargetEstimate;
     hidden_port?: HackTargetEstimate;
     sabotage?: HackTargetEstimate;
+    block_services?: HackTargetEstimate;
   };
 }
 

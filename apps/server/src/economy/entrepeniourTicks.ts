@@ -3,18 +3,24 @@ import {
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
   combatLevel,
-  companyDailyGrossIncomeFromSeats,
   isIndustrySectorId,
   isWorldNationId,
+  blockServicesIncomeMultiplier,
   sabotageIncomeMultiplier,
+  seatDailyGrossIncome,
   seatDailyManagementTotal,
+  stateWorldTargetId,
   sumEmployeeProductivity,
   type IndustrySectorId,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
-import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
+import {
+  listActiveTemporaryEffects,
+  listAllActiveTemporaryEffectsGrouped,
+  temporaryEffectSubjectKey,
+} from "../h4ck/temporaryEffects.js";
 import { notifyCompanyIncomeReduced } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { getLiveNationMod } from "./nationPrefs.js";
@@ -244,6 +250,7 @@ async function settleCompanyFinanceDay(
      FOR UPDATE`,
   );
 
+  const effectsBySubject = await listAllActiveTemporaryEffectsGrouped(client);
   let settled = 0;
   for (const company of companies) {
     if (!isWorldNationId(company.hq_nation_id)) continue;
@@ -273,43 +280,59 @@ async function settleCompanyFinanceDay(
     const sumProd = sumEmployeeProductivity(
       employees.map((e) => e.productivity),
     );
-    const seatMods: number[] = [];
+    let seatGross = 0;
     for (const s of seatRows) {
-      if (!isWorldNationId(s.nation_id)) {
-        seatMods.push(0);
-        continue;
-      }
-      seatMods.push(
-        await getLiveNationMod(s.nation_id, sectorId, s.is_hq, client),
+      if (!isWorldNationId(s.nation_id)) continue;
+      const nationMod = await getLiveNationMod(
+        s.nation_id,
+        sectorId,
+        s.is_hq,
+        client,
       );
+      let seatIncome = seatDailyGrossIncome(sumProd, nationMod);
+      const stateId = stateWorldTargetId(s.nation_id);
+      const blockEffects = (
+        effectsBySubject.get(temporaryEffectSubjectKey("state", stateId)) ?? []
+      ).filter((e) => e.effectType === "block_services");
+      seatIncome = Math.floor(
+        seatIncome * blockServicesIncomeMultiplier(blockEffects),
+      );
+      seatGross += seatIncome;
     }
-    const grossIncome = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
     const sabotageEffects = (
-      await listActiveTemporaryEffects("company", company.id, client)
+      effectsBySubject.get(temporaryEffectSubjectKey("company", company.id)) ??
+      []
     ).filter((e) => e.effectType === "sabotage");
     const incomeMult = sabotageIncomeMultiplier(sabotageEffects);
-    const income = Math.floor(grossIncome * incomeMult);
+    const income = Math.floor(seatGross * incomeMult);
     let cash = Number(company.cash);
 
     if (income > 0) {
+      const notes: string[] = [
+        `Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"}`,
+      ];
+      if (incomeMult < 1) notes.push(`sabotage ×${incomeMult}`);
+      if (income < seatGross && incomeMult >= 1) {
+        notes.push("nation services block");
+      } else if (income < seatGross) {
+        notes.push("nation services block");
+      }
       const { balanceAfter } = await applyCompanyCashDelta(
         client,
         company.id,
         income,
         "income",
-        incomeMult < 1
-          ? `Daily income (Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"}; sabotage ×${incomeMult})`
-          : `Daily income (Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+        `Daily income (${notes.join("; ")})`,
         gameDay,
       );
       cash = balanceAfter;
     }
 
-    if (incomeMult < 1 && grossIncome > 0) {
+    if (incomeMult < 1 && seatGross > 0) {
       try {
         await notifyCompanyIncomeReduced(company.owner_account_id, {
           companyName: company.name,
-          incomeBefore: grossIncome,
+          incomeBefore: seatGross,
           incomeAfter: income,
           incomeMult,
           activeCount: sabotageEffects.length,

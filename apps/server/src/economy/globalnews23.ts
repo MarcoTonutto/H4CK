@@ -1,12 +1,15 @@
 import {
   WORLD_NATION_LIST,
   WORLD_NATIONS,
+  blockServicesIncomeMultiplier,
+  stateWorldTargetId,
   type GlobalNews23StatusResponse,
   type GlobalNewsHeadline,
   type GlobalNewsNationCard,
   type WorldNationId,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
+import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
 import {
   deriveLiveFriends,
   ensureNationPrefsSeeded,
@@ -23,6 +26,17 @@ async function nationCard(
   const products = await listNationProductPrefs(id);
   const topSectors = await topLiveSectorsForNation(id, 5);
   const friendIds = friendsMap.get(id) ?? [];
+  const blockEffects = (
+    await listActiveTemporaryEffects("state", stateWorldTargetId(id))
+  ).filter((e) => e.effectType === "block_services");
+  const servicesBlock =
+    blockEffects.length > 0
+      ? {
+          activeCount: blockEffects.length,
+          incomeMult: blockServicesIncomeMultiplier(blockEffects),
+          expiresAt: blockEffects.map((e) => e.expiresAt).sort()[0] ?? null,
+        }
+      : null;
   return {
     id: n.id,
     name: n.name,
@@ -41,6 +55,7 @@ async function nationCard(
       id: rid,
       name: WORLD_NATIONS[rid].name,
     })),
+    servicesBlock,
   };
 }
 

@@ -4,6 +4,7 @@ import type {
   HackType,
 } from "@h4ck/shared";
 import {
+  BLOCK_SERVICES_COST,
   HIDDEN_PORT_COST,
   SABOTAGE_COST,
   SABOTAGE_PACKETS_CONSUMED,
@@ -92,6 +93,21 @@ export function typeAvailability(
       return {
         available: false,
         reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company (held ${held}).`,
+      };
+    }
+    return { available: true, reason: null };
+  }
+  if (hackType === "block_services") {
+    if (target.kind !== "state") {
+      return {
+        available: false,
+        reason: "Block Services only works on nations.",
+      };
+    }
+    if (status.money < BLOCK_SERVICES_COST) {
+      return {
+        available: false,
+        reason: `Need ${BLOCK_SERVICES_COST.toLocaleString("en-US")} money.`,
       };
     }
     return { available: true, reason: null };

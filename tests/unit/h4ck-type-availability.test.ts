@@ -29,6 +29,7 @@ describe("typeAvailability newbie shield", () => {
       "disinfo",
       "hidden_port",
       "sabotage",
+      "block_services",
     ] as const) {
       const gate = typeAvailability(hackType, target, status);
       assert.equal(gate.available, false);
@@ -48,5 +49,33 @@ describe("typeAvailability newbie shield", () => {
     const gate = typeAvailability("steal_data", target, status);
     assert.equal(gate.available, true);
     assert.equal(gate.reason, null);
+  });
+
+  it("allows Block Services on nations with enough money", () => {
+    const target: HackTarget = {
+      id: "state-golia",
+      kind: "state",
+      label: "Golia",
+      protected: false,
+      protectionReason: null,
+      hasUsableIntel: false,
+    };
+    const gate = typeAvailability("block_services", target, status);
+    assert.equal(gate.available, true);
+    assert.equal(gate.reason, null);
+  });
+
+  it("rejects Block Services on non-nation targets", () => {
+    const target: HackTarget = {
+      id: "company-civicnet-domo",
+      kind: "company",
+      label: "CivicNet Domo",
+      protected: false,
+      protectionReason: null,
+      hasUsableIntel: true,
+    };
+    const gate = typeAvailability("block_services", target, status);
+    assert.equal(gate.available, false);
+    assert.match(gate.reason ?? "", /nations/i);
   });
 });

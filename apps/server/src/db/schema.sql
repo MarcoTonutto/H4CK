@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–034)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–035)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
@@ -314,7 +314,7 @@ CREATE INDEX IF NOT EXISTS ai_agents_active_ends_idx
 CREATE TABLE IF NOT EXISTS hack_jobs (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   attacker_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam', 'disinfo', 'spy', 'hidden_port', 'sabotage')),
+  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam', 'disinfo', 'spy', 'hidden_port', 'sabotage', 'block_services')),
   target_kind        TEXT NOT NULL
     CHECK (target_kind IN ('npc', 'player', 'company', 'state')),
   target_id          TEXT NOT NULL,
@@ -386,7 +386,8 @@ CREATE TABLE IF NOT EXISTS os_notifications (
       'spy_probe',
       'hidden_port_probe',
       'company_sabotage',
-      'company_income_reduced'
+      'company_income_reduced',
+      'nation_services_blocked'
     )),
   title           TEXT NOT NULL,
   body            TEXT NOT NULL DEFAULT '',

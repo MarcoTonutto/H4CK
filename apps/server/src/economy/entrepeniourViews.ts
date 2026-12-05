@@ -2,13 +2,14 @@ import {
   INDUSTRY_SECTORS,
   SEAT_DAILY_MANAGEMENT_COST,
   WORLD_NATIONS,
-  companyDailyGrossIncomeFromSeats,
+  blockServicesIncomeMultiplier,
   employeeCapForSeatCount,
   isIndustrySectorId,
   isWorldNationId,
   sabotageIncomeMultiplier,
   seatDailyGrossIncome,
   seatDailyManagementTotal,
+  stateWorldTargetId,
   sumEmployeeProductivity,
   type CompanyApplicationView,
   type CompanyCashLedgerEntry,
@@ -16,10 +17,14 @@ import {
   type CompanySeatView,
   type IndustrySectorId,
   type PlayerCompanyView,
+  type TemporaryEffectView,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
-import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
+import {
+  listAllActiveTemporaryEffectsGrouped,
+  temporaryEffectSubjectKey,
+} from "../h4ck/temporaryEffects.js";
 import { getLiveAffinity, getLiveNationMod } from "./nationPrefs.js";
 import type {
   CompanyLedgerRow,
@@ -32,6 +37,7 @@ async function seatViews(
   seats: SeatRow[],
   sectorId: IndustrySectorId,
   sumProd: number,
+  effectsBySubject: Map<string, TemporaryEffectView[]>,
   client?: PoolClient,
 ): Promise<CompanySeatView[]> {
   const out: CompanySeatView[] = [];
@@ -48,13 +54,21 @@ async function seatViews(
       s.is_hq,
       client,
     );
+    const blockEffects = (
+      effectsBySubject.get(
+        temporaryEffectSubjectKey("state", stateWorldTargetId(nationId)),
+      ) ?? []
+    ).filter((e) => e.effectType === "block_services");
+    const seatGross = seatDailyGrossIncome(sumProd, nationMod);
     out.push({
       id: s.id,
       nationId,
       nationName: WORLD_NATIONS[nationId].name,
       isHq: s.is_hq,
       nationMod,
-      dailyIncome: seatDailyGrossIncome(sumProd, nationMod),
+      dailyIncome: Math.floor(
+        seatGross * blockServicesIncomeMultiplier(blockEffects),
+      ),
       dailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
       openedAt: s.opened_at.toISOString(),
     });
@@ -64,14 +78,13 @@ async function seatViews(
 
 function financeFromParts(
   cash: number,
-  sumProd: number,
-  seatMods: readonly number[],
+  seatDailyIncomes: readonly number[],
   employees: EmployeeRow[],
   seatCount: number,
   ledger: CompanyLedgerRow[],
   incomeMult = 1,
 ): CompanyFinanceView {
-  const gross = companyDailyGrossIncomeFromSeats(sumProd, seatMods);
+  const gross = seatDailyIncomes.reduce((sum, n) => sum + n, 0);
   const dailyIncome = Math.floor(gross * incomeMult);
   const dailySalaries = employees.reduce(
     (sum, e) => sum + Math.max(0, e.daily_salary),
@@ -127,10 +140,19 @@ async function viewFromRows(
   const nationMod = await getLiveNationMod(nationId, sectorId, true, client);
   const cash = Number(company.cash);
   const seatCount = Math.max(1, seats.length);
-  const seatList = await seatViews(seats, sectorId, sumProd, client);
-  const seatMods = seatList.map((s) => s.nationMod);
+  const effectsBySubject = await listAllActiveTemporaryEffectsGrouped(
+    client ?? pool,
+  );
+  const seatList = await seatViews(
+    seats,
+    sectorId,
+    sumProd,
+    effectsBySubject,
+    client,
+  );
   const sabotageEffects = (
-    await listActiveTemporaryEffects("company", company.id, client ?? pool)
+    effectsBySubject.get(temporaryEffectSubjectKey("company", company.id)) ??
+    []
   ).filter((e) => e.effectType === "sabotage");
   const incomeMult = sabotageIncomeMultiplier(sabotageEffects);
   const sabotage =
@@ -171,8 +193,7 @@ async function viewFromRows(
     })),
     finance: financeFromParts(
       cash,
-      sumProd,
-      seatMods,
+      seatList.map((s) => s.dailyIncome),
       employees,
       seatCount,
       ledger,

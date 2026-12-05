@@ -55,7 +55,8 @@ export function hackDurationMs(opts: {
     opts.hackType === "steal_data" ||
     opts.hackType === "spy" ||
     opts.hackType === "hidden_port" ||
-    opts.hackType === "sabotage"
+    opts.hackType === "sabotage" ||
+    opts.hackType === "block_services"
   ) {
     const fixed = worldNpcStealDurationMsOverride(opts.targetId);
     if (fixed != null) return fixed;
@@ -248,6 +249,30 @@ export function estimateForTarget(
     };
   }
   if (isState && opts?.targetId) {
+    const blockBase = withTemporaryEffects(
+      {
+        successChance: successChance(
+          attacker.power,
+          secTarget,
+          attacker.activeJobId,
+          "block_services",
+        ),
+        durationMs: hackDurationMs({
+          hackType: "block_services",
+          secTarget,
+          speed: attacker.speed,
+          targetKind,
+          activeJobId: attacker.activeJobId,
+          targetId: opts.targetId,
+        }),
+      },
+      attacker,
+      effects,
+    );
+    estimates.block_services = {
+      successChance: blockBase.successChance,
+      durationMs: blockBase.durationMs,
+    };
     const disinfoSec = disinfoEffectiveSec(opts.targetId, secTarget);
     const disinfoBase = withTemporaryEffects(
       {

@@ -43,6 +43,8 @@ import {
   worldNpcAvailableMoney,
   worldNpcTargetAvailableMoney,
   applyTemporaryEffectsToEstimate,
+  BLOCK_SERVICES_COST,
+  BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   HIDDEN_PORT_COST,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
@@ -50,6 +52,7 @@ import {
   SABOTAGE_COST,
   SABOTAGE_INCOME_REDUCTION_PCT,
   SABOTAGE_PACKETS_CONSUMED,
+  blockServicesIncomeMultiplier,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -1236,13 +1239,131 @@ async function main() {
     );
   }
 
+  // Block Services: debit, stack nation income reduction, sanitize payload.
+  {
+    const nationId = "state-golia";
+    await pool.query(
+      `UPDATE player_state
+       SET money = $2, tracking = 0, police_lock_until = NULL
+       WHERE account_id = $1`,
+      [attackerId, BLOCK_SERVICES_COST * 3],
+    );
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE subject_id = $1 AND effect_type = 'block_services'`,
+      [nationId],
+    );
+
+    let rejectedPerson = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "block_services",
+        targetId: "npc-duna-the-dog",
+        targetKind: "npc",
+      });
+    } catch (err) {
+      rejectedPerson =
+        err instanceof Error &&
+        (err as { code?: string }).code === "BLOCK_SERVICES_NATION_ONLY";
+    }
+    assert(rejectedPerson, "Block Services rejects non-nation targets");
+
+    const moneyBefore = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    const job = await startHack(attackerId, {
+      hackType: "block_services",
+      targetId: nationId,
+      targetKind: "state",
+    });
+    assert(job.hackType === "block_services", "block_services job starts");
+    const moneyAfterStart = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    assert(
+      moneyAfterStart === moneyBefore - BLOCK_SERVICES_COST,
+      "block_services debits at start",
+    );
+    const done = await forceCompleteJob(attackerId, "succeeded");
+    assert(
+      done.status === "succeeded" && done.result?.ok === true,
+      "block_services ok",
+    );
+    const effects = await listActiveTemporaryEffects("state", nationId);
+    const blocks = effects.filter((e) => e.effectType === "block_services");
+    assert(blocks.length >= 1, "block_services effect active");
+    assert(
+      blocks[0]!.payload.incomeReductionPct ===
+        BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+      "block_services payload sanitized",
+    );
+    assert(
+      blockServicesIncomeMultiplier(blocks) ===
+        1 - BLOCK_SERVICES_INCOME_REDUCTION_PCT / 100,
+      "block_services multiplier matches −10%",
+    );
+
+    // Stack a second block.
+    await pool.query(
+      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+      [attackerId, BLOCK_SERVICES_COST + 1],
+    );
+    await startHack(attackerId, {
+      hackType: "block_services",
+      targetId: nationId,
+      targetKind: "state",
+    });
+    await forceCompleteJob(attackerId, "succeeded");
+    const stacked = (
+      await listActiveTemporaryEffects("state", nationId)
+    ).filter((e) => e.effectType === "block_services");
+    assert(stacked.length >= 2, "block_services effects stack");
+    assert(
+      blockServicesIncomeMultiplier(stacked) ===
+        1 - (2 * BLOCK_SERVICES_INCOME_REDUCTION_PCT) / 100,
+      "stacked block_services multiplier is additive",
+    );
+
+    // Forged insert payload must be overwritten by shared constants.
+    const forged = await insertTemporaryEffect({
+      subjectKind: "state",
+      subjectId: nationId,
+      effectType: "block_services",
+      sourceAccountId: attackerId,
+      payload: { incomeReductionPct: 99, successChanceDeltaPp: 50 },
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    assert(
+      forged.payload.incomeReductionPct ===
+        BLOCK_SERVICES_INCOME_REDUCTION_PCT &&
+        forged.payload.successChanceDeltaPp === undefined,
+      "insert sanitizes block_services payload",
+    );
+
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE subject_id = $1 AND effect_type = 'block_services'`,
+      [nationId],
+    );
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services",
   );
   console.log(
     JSON.stringify(

@@ -64,6 +64,7 @@ function migrationFile(name: string): string {
  * 032 adds temporary_effects (generic timed buffs/debuffs on attack subjects).
  * 033 adds hidden_port hack type + hidden_port_probe notification kind.
  * 034 adds sabotage hack type + company_sabotage / company_income_reduced kinds.
+ * 035 adds block_services hack type + nation_services_blocked notification kind.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -243,6 +244,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "034_sabotage",
     resolveSql: () => migrationFile("034_sabotage.sql"),
+  },
+  {
+    id: "035_block_services",
+    resolveSql: () => migrationFile("035_block_services.sql"),
   },
 ];
 

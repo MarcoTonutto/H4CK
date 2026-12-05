@@ -34,6 +34,15 @@ export interface GlobalNewsNationCard {
   products?: GlobalNewsProductPref[];
   friends: Array<{ id: WorldNationId; name: string }>;
   rivals: Array<{ id: WorldNationId; name: string }>;
+  /**
+   * Active Block Services effects on this nation (H4CK).
+   * Null when none; used for a simple atlas indicator.
+   */
+  servicesBlock?: {
+    activeCount: number;
+    incomeMult: number;
+    expiresAt: string | null;
+  } | null;
 }
 
 export interface GlobalNewsHeadline {
