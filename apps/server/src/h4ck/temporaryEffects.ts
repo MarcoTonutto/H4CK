@@ -110,6 +110,45 @@ export function temporaryEffectSubjectKey(
   return `${subjectKind}:${subjectId}`;
 }
 
+/**
+ * Cancel active effects of one type for a subject (optionally scoped to
+ * one source account). Used to refresh rather than stack attacker buffs.
+ */
+export async function cancelActiveTemporaryEffectsOfType(
+  opts: {
+    subjectKind: TargetKind;
+    subjectId: string;
+    effectType: string;
+    sourceAccountId?: string | null;
+  },
+  client?: Queryable,
+): Promise<number> {
+  const runner = client ?? pool;
+  const params: unknown[] = [
+    opts.subjectKind,
+    opts.subjectId,
+    opts.effectType,
+  ];
+  let sourceClause = "";
+  if (opts.sourceAccountId != null) {
+    params.push(opts.sourceAccountId);
+    sourceClause = ` AND source_account_id = $${params.length}`;
+  }
+  const { rowCount } = await runner.query(
+    `UPDATE temporary_effects
+     SET status = 'cancelled',
+         ended_at = COALESCE(ended_at, now())
+     WHERE status = 'active'
+       AND expires_at > now()
+       AND subject_kind = $1
+       AND subject_id = $2
+       AND effect_type = $3
+       ${sourceClause}`,
+    params,
+  );
+  return rowCount ?? 0;
+}
+
 export async function insertTemporaryEffect(
   opts: {
     subjectKind: TargetKind;

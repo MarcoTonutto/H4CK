@@ -15,5 +15,6 @@ export {
   listActiveTemporaryEffects,
   listAllActiveTemporaryEffectsGrouped,
   insertTemporaryEffect,
+  cancelActiveTemporaryEffectsOfType,
   applyLoadedTemporaryEffects,
 } from "./temporaryEffects.js";

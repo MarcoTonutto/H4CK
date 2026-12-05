@@ -46,6 +46,18 @@ export const HACK_SUCCESS_EXPONENT = 1.3;
 export const SPY_SUCCESS_BONUS = 0.2;
 export const SPY_SUCCESS_CHANCE_CAP = 0.95;
 
+/**
+ * Hidden Port: plant a 24h real-time backdoor on any target.
+ * Cost is charged at job start. Duration and success chance match Steal.
+ * On success, the attacker (and their AI Agents) get +10pp / ×0.5 duration
+ * on later hits against the same subject (cap 95%). Manual only.
+ */
+export const HIDDEN_PORT_COST = 10_000;
+export const HIDDEN_PORT_EFFECT_MS = 24 * 60 * 60 * 1000;
+export const HIDDEN_PORT_SUCCESS_DELTA_PP = 10;
+export const HIDDEN_PORT_DURATION_MULT = 0.5;
+export const HIDDEN_PORT_SUCCESS_CHANCE_CAP = 0.95;
+
 /** Spy chance from an already-computed steal success probability. */
 export function spySuccessChanceFromSteal(stealChance: number): number {
   const base = Math.min(1, Math.max(0, stealChance));
@@ -150,7 +162,8 @@ export function hackDurationMinutes(opts: {
   if (opts.hackType === "disinfo") {
     return disinfoMinutes(opts.secTarget, opts.speed, floor);
   }
-  // steal_data and spy share the steal duration curve (and fixed overrides).
+  // steal_data, spy, and hidden_port share the steal duration curve
+  // (and fixed Steal overrides such as DunaTheDog).
   return stealMinutes(opts.secTarget, opts.speed, floor);
 }
 
@@ -259,6 +272,7 @@ export interface HackTarget {
     scam: HackTargetEstimate;
     spy?: HackTargetEstimate;
     disinfo?: HackTargetEstimate;
+    hidden_port?: HackTargetEstimate;
   };
 }
 

@@ -20,6 +20,7 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   police_lock: "system",
   system: "system",
   spy_probe: "userfaces",
+  hidden_port_probe: "h4ck",
 }
 
 /**

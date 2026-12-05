@@ -10,6 +10,10 @@ import type {
 } from "@h4ck/shared";
 import {
   GAMBERO_MISSION_TARGET_LABEL,
+  HIDDEN_PORT_COST,
+  HIDDEN_PORT_DURATION_MULT,
+  HIDDEN_PORT_SUCCESS_CHANCE_CAP,
+  HIDDEN_PORT_SUCCESS_DELTA_PP,
   INDUSTRY_SECTOR_LIST,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_DURATION_MAX_MINUTES,
@@ -52,6 +56,7 @@ function hackTypeLabel(t: HackType): string {
   if (t === "steal_data") return "STEAL_DATA";
   if (t === "scam") return "SCAM";
   if (t === "spy") return "SPY";
+  if (t === "hidden_port") return "HIDDEN_PORT";
   return "DISINFO";
 }
 
@@ -94,6 +99,15 @@ function typeAvailability(
       return {
         available: false,
         reason: "Disinfo only works on nations.",
+      };
+    }
+    return { available: true, reason: null };
+  }
+  if (hackType === "hidden_port") {
+    if (status.money < HIDDEN_PORT_COST) {
+      return {
+        available: false,
+        reason: `Need ${HIDDEN_PORT_COST.toLocaleString("en-US")} money.`,
       };
     }
     return { available: true, reason: null };
@@ -839,6 +853,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       name: "Disinfo",
                       hint: "Nation × one product × up/down. Public preference push. Shift scales with data held on that nation.",
                     },
+                    {
+                      id: "hidden_port" as const,
+                      name: "Hidden Port",
+                      hint: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. On success, your later hits (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP}pp chance (cap ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and ×${HIDDEN_PORT_DURATION_MULT} duration for 24 hours. Target players are notified only if the plant fails.`,
+                    },
                   ] as const
                 ).map((opt) => {
                   const gate = typeAvailability(opt.id, target, data);
@@ -954,7 +973,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                           ? target.estimates?.scam
                           : hackType === "spy"
                             ? target.estimates?.spy
-                            : target.estimates?.steal_data;
+                            : hackType === "hidden_port"
+                              ? target.estimates?.hidden_port
+                              : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (
@@ -970,6 +991,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                           line += `Success consumes that data (up to ${SCAM_PACKETS_FOR_CAP}). `;
                         }
                       }
+                      if (hackType === "hidden_port") {
+                        line += `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. `;
+                      }
                       return line;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
@@ -979,31 +1003,33 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     ? " Shift uses data held on this nation only (not consumed). Effects are public."
                     : hackType === "spy"
                       ? " Spy unlocks a snapshot of encrypted profile intel. Target players get a UserFaces probe notice."
-                      : data.gamberoDailyTargetLabel
-                        ? (
-                            <>
-                              {" "}
-                              Gambero daily:{" "}
-                              {data.gamberoDailyObjectiveLabel ?? "Steal data"}{" "}
-                              on{" "}
-                              <EntityName>
-                                {data.gamberoDailyTargetLabel}
-                              </EntityName>
-                              .
-                            </>
-                          )
-                        : data.gamberoMissionTargetId
+                      : hackType === "hidden_port"
+                        ? " Plants a 24h backdoor for your later hits and AI Agents on this target. Players are notified only if the plant fails."
+                        : data.gamberoDailyTargetLabel
                           ? (
                               <>
                                 {" "}
-                                Gambero wants Steal data on{" "}
+                                Gambero daily:{" "}
+                                {data.gamberoDailyObjectiveLabel ?? "Steal data"}{" "}
+                                on{" "}
                                 <EntityName>
-                                  {GAMBERO_MISSION_TARGET_LABEL}
+                                  {data.gamberoDailyTargetLabel}
                                 </EntityName>
                                 .
                               </>
                             )
-                          : " Free targeting. Gambero jobs arrive via UserFaces chat."}
+                          : data.gamberoMissionTargetId
+                            ? (
+                                <>
+                                  {" "}
+                                  Gambero wants Steal data on{" "}
+                                  <EntityName>
+                                    {GAMBERO_MISSION_TARGET_LABEL}
+                                  </EntityName>
+                                  .
+                                </>
+                              )
+                            : " Free targeting. Gambero jobs arrive via UserFaces chat."}
                 </p>
                 <button
                   type="button"

@@ -11,10 +11,9 @@ export type TemporaryEffectStatus = "active" | "expired" | "cancelled";
 
 /**
  * Known production effect types.
- * Empty until the first concrete hack (hidden port, sabotage, …) ships.
  * DB stores free TEXT; server validates against this set when inserting.
  */
-export const TEMPORARY_EFFECT_TYPES = [] as const;
+export const TEMPORARY_EFFECT_TYPES = ["hidden_port"] as const;
 
 export type TemporaryEffectType = (typeof TEMPORARY_EFFECT_TYPES)[number];
 

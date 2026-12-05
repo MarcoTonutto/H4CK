@@ -51,7 +51,11 @@ export function hackDurationMs(opts: {
   /** When set, Steal may use a per-target fixed duration (e.g. DunaTheDog). */
   targetId?: string | null;
 }): number {
-  if (opts.hackType === "steal_data" || opts.hackType === "spy") {
+  if (
+    opts.hackType === "steal_data" ||
+    opts.hackType === "spy" ||
+    opts.hackType === "hidden_port"
+  ) {
     const fixed = worldNpcStealDurationMsOverride(opts.targetId);
     if (fixed != null) return fixed;
   }
@@ -175,6 +179,26 @@ export function estimateForTarget(
     attacker,
     effects,
   );
+  const hiddenPortBase = withTemporaryEffects(
+    {
+      successChance: successChance(
+        attacker.power,
+        secTarget,
+        attacker.activeJobId,
+        "hidden_port",
+      ),
+      durationMs: hackDurationMs({
+        hackType: "hidden_port",
+        secTarget,
+        speed: attacker.speed,
+        targetKind,
+        activeJobId: attacker.activeJobId,
+        targetId: opts?.targetId,
+      }),
+    },
+    attacker,
+    effects,
+  );
   const estimates: NonNullable<HackTarget["estimates"]> = {
     steal_data: {
       successChance: stealBase.successChance,
@@ -190,6 +214,10 @@ export function estimateForTarget(
     spy: {
       successChance: spyBase.successChance,
       durationMs: spyBase.durationMs,
+    },
+    hidden_port: {
+      successChance: hiddenPortBase.successChance,
+      durationMs: hiddenPortBase.durationMs,
     },
   };
   if (isState && opts?.targetId) {

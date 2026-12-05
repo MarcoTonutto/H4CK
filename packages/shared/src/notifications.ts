@@ -12,6 +12,7 @@ export const OS_NOTIFICATION_KINDS = [
   "police_lock",
   "system",
   "spy_probe",
+  "hidden_port_probe",
 ] as const;
 
 export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];

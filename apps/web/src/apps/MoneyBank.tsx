@@ -41,6 +41,7 @@ function kindLabel(kind: string): string {
   if (kind === "gambero_onboarding") return "Gambero onboarding";
   if (kind === "bitch_continuous_delete") return "B.I.T.C.H. continuous delete";
   if (kind === "bitch_change_all") return "B.I.T.C.H. change-all";
+  if (kind === "hidden_port") return "Hidden Port";
   if (kind === "dev_cheat") return "DEV grant";
   return kind.replaceAll("_", " ");
 }

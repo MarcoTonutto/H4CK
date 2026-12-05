@@ -189,7 +189,9 @@ export async function notifyHackComplete(
         ? "Disinfo"
         : opts.hackType === "spy"
           ? "Spy"
-          : "Steal data";
+          : opts.hackType === "hidden_port"
+            ? "Hidden Port"
+            : "Steal data";
   let title = `${verb} finished`;
   let body = `vs ${opts.targetLabel}`;
 
@@ -199,6 +201,8 @@ export async function notifyHackComplete(
       body = `Copied ${opts.result.qty} data from ${opts.targetLabel}`;
     } else if (opts.hackType === "spy") {
       body = `Snapshot locked for ${opts.targetLabel}. Refresh by spying again.`;
+    } else if (opts.hackType === "hidden_port") {
+      body = `Backdoor planted on ${opts.targetLabel} for 24 hours.`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"
@@ -265,6 +269,27 @@ export async function notifySpyProbe(
       jobId: opts.jobId,
       observerNick: opts.observerNick,
       succeeded: opts.succeeded,
+    },
+  });
+}
+
+/** Fail-only: player target learns a Hidden Port plant attempt failed. */
+export async function notifyHiddenPortProbe(
+  targetAccountId: string,
+  opts: {
+    observerNick: string;
+    jobId: string;
+  },
+): Promise<OsNotification> {
+  return createNotification(targetAccountId, {
+    kind: "hidden_port_probe",
+    title: "Hidden Port attempt failed on you",
+    body: `@${opts.observerNick} tried to plant a Hidden Port on you and failed.`,
+    href: { app: "h4ck" },
+    meta: {
+      jobId: opts.jobId,
+      observerNick: opts.observerNick,
+      succeeded: false,
     },
   });
 }
