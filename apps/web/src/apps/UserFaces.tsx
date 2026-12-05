@@ -10,13 +10,19 @@ import type {
 } from "@h4ck/shared";
 import { GAMBERO_NICK, REPORT_REASONS, playerAvatarUrl } from "@h4ck/shared";
 import {
+  addUserFacesFriend,
+  addUserFacesTarget,
   blockNick,
   fetchConversations,
+  fetchUserFacesFriends,
   fetchUserFacesMe,
   fetchUserFacesMessages,
   fetchUserFacesProfile,
+  fetchUserFacesTargets,
   muteNick,
   openConversation,
+  removeUserFacesFriend,
+  removeUserFacesTarget,
   reportNick,
   searchUserFaces,
   sendChatMessageHttp,
@@ -42,14 +48,16 @@ interface Props {
   onOpenH4ck?: (target: H4ckDeepLinkTarget) => void;
 }
 
-/** Icon-driven screens — no tabs */
+/** Icon-driven screens, no tabs */
 type Screen =
   | "home"
   | "search"
   | "inbox"
   | "thread"
   | "profile"
-  | "viewProfile";
+  | "viewProfile"
+  | "friends"
+  | "targets";
 
 function IconSearch({ className }: { className?: string }) {
   return (
@@ -128,6 +136,49 @@ function IconMore({ className }: { className?: string }) {
   );
 }
 
+function IconFriends({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+      <circle cx="17" cy="9" r="2.4" />
+      <path d="M14.2 19c.4-2.2 1.8-3.5 3.8-3.5 1.4 0 2.5.6 3.2 1.7" />
+    </svg>
+  );
+}
+
+function IconTargets({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 function avatarLetter(nick: string): string {
   return (nick.trim()[0] ?? "?").toUpperCase();
 }
@@ -195,6 +246,9 @@ export function UserFacesApp({
   const [draft, setDraft] = useState("");
   const [searchQ, setSearchQ] = useState("");
   const [searchResults, setSearchResults] = useState<ProfileSearchHit[]>([]);
+  const [friends, setFriends] = useState<ProfileSearchHit[]>([]);
+  const [targets, setTargets] = useState<ProfileSearchHit[]>([]);
+  const [listLoading, setListLoading] = useState(false);
   const [viewedProfile, setViewedProfile] = useState<PublicProfileView | null>(
     null,
   );
@@ -488,6 +542,114 @@ export function UserFacesApp({
       targetKind: viewedProfile.kind,
       targetLabel: viewedProfile.nick,
     });
+  }
+
+  async function loadFriends() {
+    setListLoading(true);
+    try {
+      const res = await fetchUserFacesFriends();
+      setFriends(res.results);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load friends");
+    } finally {
+      setListLoading(false);
+    }
+  }
+
+  async function loadTargets() {
+    setListLoading(true);
+    try {
+      const res = await fetchUserFacesTargets();
+      setTargets(res.results);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load targets");
+    } finally {
+      setListLoading(false);
+    }
+  }
+
+  function goFriends() {
+    setScreen("friends");
+    setMenuOpen(false);
+    void loadFriends();
+  }
+
+  function goTargets() {
+    setScreen("targets");
+    setMenuOpen(false);
+    void loadTargets();
+  }
+
+  async function onToggleFriend() {
+    if (!viewedProfile || viewedProfile.isSelf || actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      if (viewedProfile.isFriend) {
+        await removeUserFacesFriend(viewedProfile.nick);
+        setViewedProfile({ ...viewedProfile, isFriend: false });
+        setFlash(`Removed @${viewedProfile.nick} from friends`);
+      } else {
+        await addUserFacesFriend(viewedProfile.nick);
+        setViewedProfile({ ...viewedProfile, isFriend: true });
+        setFlash(`Added @${viewedProfile.nick} as friend`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Friend update failed");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function onToggleAttackTarget() {
+    if (!viewedProfile || viewedProfile.isSelf || actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      if (viewedProfile.isAttackTarget) {
+        await removeUserFacesTarget(viewedProfile.nick);
+        setViewedProfile({ ...viewedProfile, isAttackTarget: false });
+        setFlash(`Removed @${viewedProfile.nick} from targets`);
+      } else {
+        await addUserFacesTarget(viewedProfile.nick);
+        setViewedProfile({ ...viewedProfile, isAttackTarget: true });
+        setFlash(`Added @${viewedProfile.nick} to targets`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Target update failed");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function onRemoveFriendFromList(nick: string) {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      await removeUserFacesFriend(nick);
+      setFriends((prev) => prev.filter((f) => f.nick !== nick));
+      setFlash(`Removed @${nick} from friends`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove friend");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function onRemoveTargetFromList(nick: string) {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      await removeUserFacesTarget(nick);
+      setTargets((prev) => prev.filter((t) => t.nick !== nick));
+      setFlash(`Removed @${nick} from targets`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove target");
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   async function onSend(e: React.FormEvent) {
@@ -827,6 +989,28 @@ export function UserFacesApp({
                     >
                       Messages
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={goFriends}
+                    >
+                      <span className={styles.menuIconInline}>
+                        <IconFriends />
+                      </span>
+                      Friends
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
+                      onClick={goTargets}
+                    >
+                      <span className={styles.menuIconInline}>
+                        <IconTargets />
+                      </span>
+                      Targets
+                    </button>
                     <p className={styles.menuMeta}>
                       {wsState === "on" ? "Live" : "Offline"} · fame{" "}
                       {me.profile.fame}
@@ -984,18 +1168,52 @@ export function UserFacesApp({
                         Hack
                       </button>
                     ) : null}
-                    {viewedProfile.canMessage ? (
+                    {!viewedProfile.isSelf ? (
                       <button
                         type="button"
                         className={styles.secondary}
-                        disabled={busy}
-                        onClick={() => void messageFromProfile()}
+                        disabled={actionBusy}
+                        onClick={() => void onToggleFriend()}
                       >
                         <BusyLabel
-                          busy={busy}
-                          idle="Message"
-                          pending="Opening…"
+                          busy={actionBusy}
+                          idle={
+                            viewedProfile.isFriend
+                              ? "Unfriend"
+                              : "Add friend"
+                          }
+                          pending="Saving…"
                         />
+                      </button>
+                    ) : null}
+                    {!viewedProfile.isSelf ? (
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={actionBusy}
+                        onClick={() => void onToggleAttackTarget()}
+                      >
+                        <BusyLabel
+                          busy={actionBusy}
+                          idle={
+                            viewedProfile.isAttackTarget
+                              ? "Remove target"
+                              : "Add target"
+                          }
+                          pending="Saving…"
+                        />
+                      </button>
+                    ) : null}
+                    {viewedProfile.canMessage ? (
+                      <button
+                        type="button"
+                        className={styles.iconAction}
+                        disabled={busy}
+                        aria-label={`Message @${viewedProfile.nick}`}
+                        title="Message"
+                        onClick={() => void messageFromProfile()}
+                      >
+                        <IconChat />
                       </button>
                     ) : null}
                     <button
@@ -1118,6 +1336,106 @@ export function UserFacesApp({
                   ) : null}
                 </div>
               )}
+            </section>
+          ) : null}
+
+          {screen === "friends" ? (
+            <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Friends</h2>
+              <p className={styles.meta}>
+                One-way list. Add or remove from a profile. Only you see this.
+              </p>
+              {listLoading ? <Skeleton lines={3} tone="row" /> : null}
+              {!listLoading && friends.length === 0 ? (
+                <p className={styles.empty}>No friends yet.</p>
+              ) : null}
+              {!listLoading && friends.length > 0 ? (
+                <ul className={styles.resultList}>
+                  {friends.map((r) => (
+                    <li key={`friend:${r.kind}:${r.id}`} className={styles.resultItem}>
+                      <button
+                        type="button"
+                        className={styles.resultProfileBtn}
+                        onClick={() => void openPublicProfile(r.nick)}
+                        disabled={viewProfileLoading}
+                      >
+                        <ProfileAvatar
+                          nick={r.nick}
+                          avatarUrl={r.avatarUrl}
+                          className={styles.listAvatar}
+                        />
+                        <div className={styles.resultText}>
+                          <EntityName prefix="@">{r.nick}</EntityName>
+                          <p className={styles.resultBio}>
+                            {r.bio || "No bio"}
+                            {r.kind === "npc" ? " · NPC" : ""}
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={actionBusy}
+                        onClick={() => void onRemoveFriendFromList(r.nick)}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
+
+          {screen === "targets" ? (
+            <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Targets</h2>
+              <p className={styles.meta}>
+                Private attack list. Only you can see it. Add or remove from a
+                profile.
+              </p>
+              {listLoading ? <Skeleton lines={3} tone="row" /> : null}
+              {!listLoading && targets.length === 0 ? (
+                <p className={styles.empty}>No targets yet.</p>
+              ) : null}
+              {!listLoading && targets.length > 0 ? (
+                <ul className={styles.resultList}>
+                  {targets.map((r) => (
+                    <li
+                      key={`target:${r.kind}:${r.id}`}
+                      className={styles.resultItem}
+                    >
+                      <button
+                        type="button"
+                        className={styles.resultProfileBtn}
+                        onClick={() => void openPublicProfile(r.nick)}
+                        disabled={viewProfileLoading}
+                      >
+                        <ProfileAvatar
+                          nick={r.nick}
+                          avatarUrl={r.avatarUrl}
+                          className={styles.listAvatar}
+                        />
+                        <div className={styles.resultText}>
+                          <EntityName prefix="@">{r.nick}</EntityName>
+                          <p className={styles.resultBio}>
+                            {r.bio || "No bio"}
+                            {r.kind === "npc" ? " · NPC" : ""}
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={actionBusy}
+                        onClick={() => void onRemoveTargetFromList(r.nick)}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </section>
           ) : null}
 

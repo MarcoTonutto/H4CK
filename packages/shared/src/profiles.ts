@@ -65,6 +65,10 @@ export interface PublicProfileView {
   intel: ProfileIntelPayload;
   /** Spy start affordance (players + person NPCs). */
   spy: ProfileSpyOffer;
+  /** Viewer-only: on the viewer's one-way friends list. */
+  isFriend: boolean;
+  /** Viewer-only: on the viewer's private attack-target list. */
+  isAttackTarget: boolean;
 }
 
 export interface ProfileSearchHit {

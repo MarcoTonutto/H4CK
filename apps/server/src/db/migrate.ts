@@ -60,6 +60,7 @@ function migrationFile(name: string): string {
  * 028 adds DunaTheDog (Sec 1, fixed money 10; Steal duration fixed 10s in shared).
  * 029 adds profile_intel_unlocks (spy unlock scaffold; no duration/cost yet).
  * 030 adds spy hack type + unlock snapshot columns (company/state kinds reserved).
+ * 031 adds UserFaces one-way friends + private attack-target list (player/npc).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -223,6 +224,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "030_spy_hack",
     resolveSql: () => migrationFile("030_spy_hack.sql"),
+  },
+  {
+    id: "031_userfaces_friends_targets",
+    resolveSql: () => migrationFile("031_userfaces_friends_targets.sql"),
   },
 ];
 

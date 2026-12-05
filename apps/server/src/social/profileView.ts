@@ -23,6 +23,7 @@ import { hackDurationMs, successChance } from "../h4ck/estimates.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { SocialError } from "./errors.js";
 import { getProfileIntelUnlock } from "./intelUnlock.js";
+import { isOnPersonList } from "./personLists.js";
 import { getProfileByNick, normalizeNick } from "./profile.js";
 
 function lockedIntel(): PublicProfileView["intel"] {
@@ -237,6 +238,10 @@ export async function getPublicProfileForViewer(
       kind: "npc",
       targetId: npc.id,
     });
+    const [isFriend, isAttackTarget] = await Promise.all([
+      isOnPersonList(viewerAccountId, "friends", "npc", npc.id),
+      isOnPersonList(viewerAccountId, "attack_targets", "npc", npc.id),
+    ]);
     const view: PublicProfileView = {
       kind: "npc",
       id: npc.id,
@@ -248,6 +253,8 @@ export async function getPublicProfileForViewer(
       canMessage: npc.nick.toLowerCase() === GAMBERO_NICK.toLowerCase(),
       intel: lockedIntel(),
       spy,
+      isFriend,
+      isAttackTarget,
     };
     if (unlock?.values) {
       view.intel = openIntel(unlock.values, unlock.snappedAt);
@@ -275,6 +282,23 @@ export async function getPublicProfileForViewer(
     targetId: profile.accountId,
   });
 
+  const [isFriend, isAttackTarget] = isSelf
+    ? [false, false]
+    : await Promise.all([
+        isOnPersonList(
+          viewerAccountId,
+          "friends",
+          "player",
+          profile.accountId,
+        ),
+        isOnPersonList(
+          viewerAccountId,
+          "attack_targets",
+          "player",
+          profile.accountId,
+        ),
+      ]);
+
   const view: PublicProfileView = {
     kind: "player",
     id: profile.accountId,
@@ -286,6 +310,8 @@ export async function getPublicProfileForViewer(
     canMessage: !isSelf,
     intel: lockedIntel(),
     spy,
+    isFriend,
+    isAttackTarget,
   };
 
   if (isSelf) {
