@@ -25,6 +25,8 @@ export interface UserFacesProfile {
   nick: string;
   bio: string;
   fame: number;
+  /** Deterministic public avatar path from nick. */
+  avatarUrl?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -89,5 +91,12 @@ export interface ReportRequest {
 }
 
 export interface SearchProfilesResponse {
-  results: Array<Pick<UserFacesProfile, "nick" | "bio" | "fame">>;
+  results: Array<{
+    kind: "player" | "npc";
+    id: string;
+    nick: string;
+    bio: string;
+    avatarUrl: string;
+    fame: number | null;
+  }>;
 }

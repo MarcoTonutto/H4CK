@@ -90,7 +90,7 @@ function PacketPicker({
         onClick={() => setOpen((v) => !v)}
       >
         <span className={styles.pickerValue}>
-          {selected ? packetLabel(selected) : "Select a packet"}
+          {selected ? packetLabel(selected) : "Select data"}
         </span>
         <span className={styles.pickerChevron} aria-hidden="true">
           {open ? "▴" : "▾"}
@@ -101,7 +101,7 @@ function PacketPicker({
           id={listId}
           className={styles.pickerMenu}
           role="listbox"
-          aria-label="Listable packets"
+          aria-label="Listable data"
         >
           {options.map((p) => {
             const active = p.id === (selected?.id ?? "");
@@ -201,7 +201,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
   async function onList() {
     const parsedPrice = Number(price);
     if (!packetId) {
-      setError("Pick a packet to list");
+      setError("Pick data to list");
       return;
     }
     if (!Number.isInteger(parsedPrice) || parsedPrice < 0) {
@@ -312,7 +312,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 <h2 className={styles.panelTitle}>Active listings</h2>
                 {phase === "empty" ? (
                   <p className={styles.empty}>
-                    No active listings. List a packet from the Sell tab.
+                    No active listings. List data from the Sell tab.
                   </p>
                 ) : (
                   <ul className={styles.list}>
@@ -370,7 +370,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
               </section>
             ) : (
               <section className={styles.panel}>
-                <h2 className={styles.panelTitle}>List a packet</h2>
+                <h2 className={styles.panelTitle}>List data</h2>
                 <p className={styles.hint}>
                   Data stays in your memory until someone buys. Announcements
                   expire after {data.listingTtlDays} days. Free list price:
@@ -382,13 +382,13 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 </p>
                 {listable.length === 0 ? (
                   <p className={styles.empty}>
-                    No listable packets. Steal data in H4CK first (and cancel
+                    No listable data. Steal data in H4CK first (and cancel
                     any active listing).
                   </p>
                 ) : (
                   <>
                     <div className={styles.label}>
-                      <span id="bbm-packet-label">Packet</span>
+                      <span id="bbm-packet-label">Data</span>
                       <PacketPicker
                         options={listable}
                         value={packetId}

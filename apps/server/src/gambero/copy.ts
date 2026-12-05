@@ -26,19 +26,19 @@ const EN: Record<GamberoMessageKey, string> = {
   "onb.hack_app.01": `Cover is cute. Teeth cost ${H4CK_PRICE}. I paid. Store, then Get on H4CK. Suspicious sender, convenient cheque. Install it and wait for my next ping.`,
   "onb.hack_app.02":
     "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We're going to get along weirdly. Wait for my next ping.",
-  "onb.steal.01": `First bite: Steal data on **${GAMBERO_STEAL_TARGET_LABEL}**. Softest soul on the map: ten seconds, a bark, then packets. One hack at a time. Yes, I'm watching. No, I won't say how.`,
+  "onb.steal.01": `First bite: Steal data on **${GAMBERO_STEAL_TARGET_LABEL}**. Softest soul on the map: ten seconds, a bark, then data. One hack at a time. Yes, I'm watching. No, I won't say how.`,
   "onb.steal.02":
-    "Packets! They live in your memory now, like clingy roommates who also make you stronger. Don't throw them out. Next trick needs them.",
-  "onb.scam.01": `Same sleepy dog: **${GAMBERO_STEAL_TARGET_LABEL}**. Run Scam with those packets. A tiny wallet jingles. Data stays home. Rude and efficient, my favorite combo.`,
+    "Data! It lives in your memory now, like clingy roommates who also make you stronger. Don't throw it out. Next trick needs it.",
+  "onb.scam.01": `Same sleepy dog: **${GAMBERO_STEAL_TARGET_LABEL}**. Run Scam with that data. A tiny wallet jingles. Data stays home. Rude and efficient, my favorite combo.`,
   "onb.scam.02":
-    "Listen to that wallet jingle. Keep the packets; sell later if you're feeling capitalist. Empty memory is for people who trust strangers. Wait...",
+    "Listen to that wallet jingle. Keep the data; sell later if you're feeling capitalist. Empty memory is for people who trust strangers. Wait...",
   "onb.mission.01": `Ambitious job: Steal data on **${GAMBERO_MISSION_TARGET_LABEL}**. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
   "onb.mission.02":
     "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don't ghost the shrimp.",
   "onb.backup.01":
     "Plot twist nobody likes: cops. Backup freezes the data you have right now. Fresh loot stays naked until you pay again. 10000, expensive on purpose, like a very judgmental insurance.",
   "onb.backup.02":
-    "Snapshot hugged. New packets? Still out in the rain. Don't confuse \"I clicked Backup once\" with immortality.",
+    "Snapshot hugged. New data? Still out in the rain. Don't confuse \"I clicked Backup once\" with immortality.",
   "onb.police.01":
     "Fail enough and a heat bar fills up like a bad mood. Full = they yoink unprotected data and lock your OS. Chat still works. Romantic, right? Clock keeps ticking. Cool off or enjoy the timeout.",
   "onb.police.02":

@@ -98,7 +98,7 @@ export const GAMBERO_DAILY_TEMPLATES: readonly GamberoDailyTemplate[] = [
     objective: "steal",
     rewardMoney: 400,
     brief:
-      "Domo's civic portals leave the cookies on the counter. Nibble the packets before lunch.",
+      "Domo's civic portals leave the cookies on the counter. Nibble the data before lunch.",
   },
   {
     id: "daily.02",
@@ -125,7 +125,7 @@ export const GAMBERO_DAILY_TEMPLATES: readonly GamberoDailyTemplate[] = [
     objective: "steal",
     rewardMoney: 500,
     brief:
-      "A soft desk roughly your height in the data pool. Borrow their packets. They won't like you. I might.",
+      "A soft desk roughly your height in the data pool. Borrow their data. They won't like you. I might.",
   },
   {
     id: "daily.05",

@@ -25,14 +25,14 @@ export async function sellPacketToNpc(
 
     if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
       throw Object.assign(
-        new Error("Packet cannot be sold (changed or already freed)"),
+        new Error("Data cannot be sold (changed or already freed)"),
         { statusCode: 400 },
       );
     }
 
     if (await isPacketListed(client, packet.id)) {
       throw Object.assign(
-        new Error("Packet is listed on BigBlackMarket. Cancel listing first"),
+        new Error("Data is listed on BigBlackMarket. Cancel listing first"),
         { statusCode: 409, code: "PACKET_LISTED" },
       );
     }

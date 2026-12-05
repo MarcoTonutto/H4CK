@@ -1,0 +1,82 @@
+.panel {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #c5cedd;
+  border-radius: 12px;
+  background:
+    linear-gradient(160deg, rgb(12 24 40 / 4%), transparent 55%),
+    #f4f7fb;
+}
+
+.unlocked {
+  border-color: #7ebfb8;
+  background:
+    linear-gradient(160deg, rgb(15 143 138 / 8%), transparent 55%),
+    #f2fbfa;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hint {
+  margin: 4px 0 10px;
+  color: #66758c;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.grid {
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 1.4em;
+}
+
+.label {
+  color: #445066;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cipher {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  color: #1b4f72;
+  letter-spacing: 0.06em;
+  user-select: none;
+}
+
+.plain {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #152033;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cipher {
+    letter-spacing: 0.12em;
+  }
+}
+
+@media (max-width: 480px) {
+  .panel {
+    padding: 10px;
+  }
+
+  .cipher {
+    font-size: 0.75rem;
+  }
+}

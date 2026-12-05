@@ -23,6 +23,11 @@ import {
   upsertMyProfile,
 } from "../social/profile.js";
 import {
+  getPublicProfileForViewer,
+  searchPublicProfiles,
+} from "../social/profileView.js";
+import { grantProfileIntelUnlock } from "../social/intelUnlock.js";
+import {
   blockNick,
   isBlockedEitherWay,
   muteNick,
@@ -113,6 +118,40 @@ async function main() {
   const me = await getMeStatus(aliceId);
   assert(me.profile?.nick === "Alice_UF", "me profile");
   assert(me.feedAvailable === false, "no feed in alpha");
+  assert(Boolean(me.profile?.avatarUrl), "avatar url on me");
+
+  // Public profile privacy: peer cannot see hidden intel without unlock
+  await pool.query(
+    `UPDATE player_state SET money = 4242, memory_used = 7, has_server = true
+     WHERE account_id = $1`,
+    [bobId],
+  );
+  const locked = await getPublicProfileForViewer(aliceId, "Bob_UF");
+  assert(locked.kind === "player", "peer profile kind");
+  assert(locked.intel.unlocked === false, "peer intel locked");
+  assert(locked.intel.values == null, "peer intel values omitted");
+
+  const selfView = await getPublicProfileForViewer(bobId, "Bob_UF");
+  assert(selfView.isSelf === true, "self view");
+  assert(selfView.intel.unlocked === true, "self intel unlocked");
+  assert(selfView.intel.values?.money === 4242, "self money");
+  assert(selfView.intel.values?.dataQty === 7, "self data");
+  assert(selfView.intel.values?.hasServer === true, "self server");
+
+  await grantProfileIntelUnlock(aliceId, "player", bobId);
+  const unlocked = await getPublicProfileForViewer(aliceId, "Bob_UF");
+  assert(unlocked.intel.unlocked === true, "unlock grants intel");
+  assert(unlocked.intel.values?.money === 4242, "unlocked money");
+
+  const npcHits = await searchPublicProfiles("Duna");
+  assert(
+    npcHits.some((h) => h.nick === "DunaTheDog"),
+    "search finds DunaTheDog NPC",
+  );
+  const duna = await getPublicProfileForViewer(aliceId, "DunaTheDog");
+  assert(duna.kind === "npc", "npc profile");
+  assert(duna.intel.unlocked === false, "npc intel locked by default");
+  assert(duna.bio.length > 0, "npc bio");
 
   // DM chat
   clearChatRateLimitsForTests();
@@ -229,11 +268,15 @@ async function main() {
     [aliceId, bobId],
   ]);
 
-  console.log("SMOKE OK: userfaces nick + chat + mute/block/report + ws hub");
+  console.log(
+    "SMOKE OK: userfaces nick + profiles + privacy + chat + mute/block/report + ws hub",
+  );
   console.log(
     JSON.stringify(
       {
         nickUnique: true,
+        profilePrivacy: true,
+        npcProfiles: true,
         chatDm: true,
         mute: true,
         block: true,

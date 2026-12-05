@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–028)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–029)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
@@ -111,6 +111,21 @@ CREATE TABLE IF NOT EXISTS userfaces_profiles (
 
 CREATE UNIQUE INDEX IF NOT EXISTS userfaces_profiles_nick_lower_uidx
   ON userfaces_profiles (nick_lower);
+
+-- Spy unlock scaffold (observer ↔ target). Duration/cost TBD.
+CREATE TABLE IF NOT EXISTS profile_intel_unlocks (
+  observer_account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  target_kind         TEXT NOT NULL,
+  target_id           TEXT NOT NULL,
+  unlocked_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (observer_account_id, target_kind, target_id),
+  CONSTRAINT profile_intel_unlocks_kind_chk CHECK (
+    target_kind IN ('player', 'npc')
+  )
+);
+
+CREATE INDEX IF NOT EXISTS profile_intel_unlocks_target_idx
+  ON profile_intel_unlocks (target_kind, target_id);
 
 CREATE TABLE IF NOT EXISTS chat_conversations (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),

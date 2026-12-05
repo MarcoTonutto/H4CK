@@ -70,11 +70,11 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 8. **ServerHub**: Store unlock **100**. **4 axes** (EN UI): **Disk** (cap ×10 / cost ×11; first server **1000** → cap **1000**), **CPU** / **Bandwidth** / **Firewall** (base **10** ×**1.2**/level; first upgrade **2200**; CPU/Firewall cost ×**1.82**/level, Bandwidth ×**1.50**/level). Daily upkeep `floor(45 × 1.2^avgCombatLevel)`. API ids stay memory/power/speed/security. No server → stats **1**, cap **100**. **Backup** **10000**
 9. **Disk full** blocks Steal data / new Backup / buy data / AI Agents steal runs
 10. **UserFaces**: unique nick (case-insensitive), profile bio, DM chat over **WebSocket** (`/ws`) + REST fallback; mute / block / report (report = log only). **No feed** in alpha
-11. **H4CK**: Steal data (persistent copies, victim stock untouched, no TTL; yield uniform **10 to 20** packets; duration `max(floor, 120×Sec/V × **2**)` ) · Scam (**requires ≥1 packet**; take `1% + 24%×ln(n)/ln(1000)` of **available** money → **1% to 25%**; consumes packets on success; duration **1 to 5 min**) · Seeded **NPC people** money **1k to 100k** from Sec (never depletes on scam), plus **DunaTheDog** (Sec 1, fixed money **10**, Steal fixed **10s**) and provisional **HardenedRack_NPC** (Sec 62 / Firewall level 10, fixed **500k**); **NPC companies** **100k to 1M** from Sec (same infinite assumption) · Players / player companies / nations still lose money; nations recharge **23%** of seated production · **Disinfo** (nation × product × up|down; `max(floor, steal_raw×2.5)`) · NPC sale **100×qty** · security-band pyramid + 23 nations + player companies · newbie shield · **1 manual job** at a time
-12. **AI Agents**: unlock **15_000**; **no max** agents (1st **free**, then **100k × 10^(n−2)** → 100k, 1M, 10M…; soft stop when cost exceeds safe int ~slot 12); every agent full steal qty **10 to 20** (no yield decay); prepaid runs **1 to 30** days (linear **1k→30k**, **1k**/day/agent, 24h offline); action steal|scam|disinfo; steal/scam risk **easy|mid|hard** by manual UI success % (easy ≥80%; mid 50 to 79%; hard 30 to 49% + steal &lt;5 days; &lt;30% discarded; steal/scam share raw success formula) on **npc|company|state**; scam without intel → steal **that same risk target** then scam (packets must match subject, like manual); fail heat **×1** (same as manual); stop on disk full / police / run end. Crawler = **B.I.T.C.H.**
+11. **H4CK**: Steal data (persistent copies, victim stock untouched, no TTL; yield uniform **10 to 20** data units; duration `max(floor, 120×Sec/V × **2**)` ) · Scam (**requires ≥1 data unit**; take `1% + 24%×ln(n)/ln(1000)` of **available** money → **1% to 25%**; consumes data on success; duration **1 to 5 min**) · Seeded **NPC people** money **1k to 100k** from Sec (never depletes on scam), plus **DunaTheDog** (Sec 1, fixed money **10**, Steal fixed **10s**) and provisional **HardenedRack_NPC** (Sec 62 / Firewall level 10, fixed **500k**); **NPC companies** **100k to 1M** from Sec (same infinite assumption) · Players / player companies / nations still lose money; nations recharge **23%** of seated production · **Disinfo** (nation × product × up|down; `max(floor, steal_raw×2.5)`) · NPC sale **100×qty** · security-band pyramid + 23 nations + player companies · newbie shield · **1 manual job** at a time
+12. **AI Agents**: unlock **15_000**; **no max** agents (1st **free**, then **100k × 10^(n−2)** → 100k, 1M, 10M…; soft stop when cost exceeds safe int ~slot 12); every agent full steal qty **10 to 20** (no yield decay); prepaid runs **1 to 30** days (linear **1k→30k**, **1k**/day/agent, 24h offline); action steal|scam|disinfo; steal/scam risk **easy|mid|hard** by manual UI success % (easy ≥80%; mid 50 to 79%; hard 30 to 49% + steal &lt;5 days; &lt;30% discarded; steal/scam share raw success formula) on **npc|company|state**; scam without intel → steal **that same risk target** then scam (data must match subject, like manual); fail heat **×1** (same as manual); stop on disk full / police / run end. Crawler = **B.I.T.C.H.**
 13. **Gambero**: mysterious + funny UserFaces NPC; keyed EN onboarding (work → ServerHub → H4CK → Steal on DunaTheDog → Scam → mission → backup → police); explicit wallet credits for WorkWorkWork / ServerHub+first node / H4CK; progress persisted in `gambero_onboarding` (no reset every login); after `done`, **1 NPC daily job / UTC game day** (no peer matching, money reward only; fame on hold)
 14. **BigBlackMarket**: unlock **100_000** from Store; P2P listings (free seller price, **7-day** TTL); **2% buyer + 2% seller** fee on sale; listed data stays in seller memory until sold; buy needs free memory ≥ qty
-15. **Police / heat**: fail heat is a **continuous gradient** by target (player ~**5 to 30%** vs data-level, company **20 to 50%** avg-employee proxy, state **50 to 100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks packets protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
+15. **Police / heat**: fail heat is a **continuous gradient** by target (player ~**5 to 30%** vs data-level, company **20 to 50%** avg-employee proxy, state **50 to 100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); heat → **half** after raid; Backup marks data protected; status-bar **battery** heat icon (`%` inside) + lock countdown (UserFaces only); OS notification. Server security on heat = **future**
 16. **OS shell** status bar: `[game clock] … [fake wifi][heat battery]`; no game-name brand; wires UserFaces, Store, ServerHub, H4CK, AI Agents, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23; home shows installed apps only
 17. **Entrepeniour**: Store unlock **2_000_000**; **own company only** (found + boss tools); founding is **free**; pick nation + one of **20** bipolar sectors; productivity = **Σ** employee prod × nation affinity × **HQ 1.5**; income **per seat** `floor(260 × prod^1.30 × nationMod)` then summed; seat mgmt **10_000**/day; extra seat wallet cost **10_000_000** then **×3** each (30M, 90M, …); headcount cap HQ **10** + **5**/extra seat; P2P accept·reject applicants / fire (join/leave/search live in WorkWorkWork; **no** hire-by-nick); employee & founder salaries any integer ≥0 (company pays as set); **founder** extract needs combat ≥**9** (`min(CPU,Bandwidth)`); employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
 18. **GlobalNews23**: Store unlock **1000**; geopolitics desk (23 nations, live product prefs, friends from preference similarity); modern world atlas with political overlays; prefs shift via H4CK/AI Agents **Disinfo**
@@ -85,19 +85,19 @@ Next slices follow architecture §10 (hardening leftovers → …).
 ### Verify BigBlackMarket (manual)
 
 1. Fund wallet ≥ **100000**, install **BigBlackMarket** from Store (icon appears on home).
-2. Own a data packet (Steal data in H4CK). Open BigBlackMarket → **Sell** → set free price → publish.
-3. Confirm packet still counts toward seller memory while listed; NPC sale refuses until cancel.
-4. Second account with BigBlackMarket + free memory → **Browse** → **Buy** → buyer pays list+2%, seller receives list−2%; buyer gets `source=buy` packet; seller memory frees.
-5. Leave a listing 7 days (or set `expires_at` in DB) → disappears as expired; packet stays with seller.
+2. Own data (Steal data in H4CK). Open BigBlackMarket → **Sell** → set free price → publish.
+3. Confirm data still counts toward seller memory while listed; NPC sale refuses until cancel.
+4. Second account with BigBlackMarket + free memory → **Browse** → **Buy** → buyer pays list+2%, seller receives list−2%; buyer gets `source=buy` data; seller memory frees.
+5. Leave a listing 7 days (or set `expires_at` in DB) → disappears as expired; data stays with seller.
 6. Smoke: `npm run test:smoke` (includes `market`).
 
 ### Verify H4CK (manual)
 
 1. Install **H4CK** from Store. Open the app.
 2. **Steal data** → pick an NPC → confirm. Wait for job end (or use Dev force-complete in Vite).
-3. Confirm a packet appears (no TTL) and NPC `data_stock` is unchanged.
-4. **Scam** the same target (intel badge) → money moves; packet stays.
-5. **Sell NPC** on the packet → wallet += `100×qty`, memory frees.
+3. Confirm data appears (no TTL) and NPC `data_stock` is unchanged.
+4. **Scam** the same target (intel badge) → money moves; data stays.
+5. **Sell NPC** on the data → wallet += `100×qty`, memory frees.
 6. Fill memory to cap → Steal data / Start AI / Backup / buy data refuse.
 7. Fresh player with &lt;50 data is protected; after 30 game days (or aged `created_at`) they are attackable.
 8. Smoke: `npm run test:smoke` (includes `h4ck`).
@@ -105,7 +105,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 ### Verify police / heat (manual)
 
 1. Fail Steal/Scam jobs (H4CK DEV panel **Force fail (heat)** while a job runs, or natural roll) , status-bar **HEAT** rises by a **target-scaled** amount (NPC ~**+10%**; harder company/state targets more).
-2. Buy **Backup** in ServerHub : packets show **backed up**; new steals stay **at risk**.
+2. Buy **Backup** in ServerHub : data show **backed up**; new steals stay **at risk**.
 3. Force heat near full (`tracking ≈ 0.95`) then fail once → OS **police_lock** notification; unprotected data gone; lock countdown; only **UserFaces** opens; heat ≈ **50%**.
 4. Lock length = **30 min + 1 min per 10 confiscated data** (cap **3h**).
 5. Smoke: `npm run test:smoke` (includes `police` gradient endpoints).
@@ -113,7 +113,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 ### Design choices (simple defaults)
 
 - Hack duration: Steal `max(floor, 120×Sec/V × **2**)`; Scam `clamp(ceil(steal_raw/48), **1**, **5**)` min; Disinfo `max(floor, steal_raw×2.5)`. Floors player/NPC **15m**, company/state **120m** (steal/disinfo only). Success: `1/(1+(Sec/(2.3×P))^1.3)` + Network Tech **+2%**; Steal/scam/disinfo share raw success formula (no steal floor); SE job ×**0.97** on time.
-- Scam %: `1% + 24% × ln(n)/ln(1000)` of **available** victim money (n = usable packets on that target, clamped 1..1000 → **1% to 25%**). **Requires n≥1** to start. **No** floor 500 / **no** softcap 5k (removed: contradicted 25%). Success consumes used packets (up to 1000), **including nations**. Nations recharge daily **23%** of seated company production (not taken from companies).
+- Scam %: `1% + 24% × ln(n)/ln(1000)` of **available** victim money (n = usable data units on that target, clamped 1..1000 → **1% to 25%**). **Requires n≥1** to start. **No** floor 500 / **no** softcap 5k (removed: contradicted 25%). Success consumes used data (up to 1000), **including nations**. Nations recharge daily **23%** of seated company production (not taken from companies).
 - Steal qty = uniform random integer **[10, 20]** (server-side); never reduces victim stock.
 - `usable_for_scam_sale` ready for future crawler **change**; Gambero fills `gamberoMissionTargetId` during the onboarding mission step.
 - Dev-only `POST /api/h4ck/dev/force-complete` `{ outcome?: "succeeded"|"failed" }` (gated by DEV cheats; 404 in production). UI: **Force succeed** / **Force fail (heat)** on the active job.
@@ -144,7 +144,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `POST` | `/api/serverhub/upgrade` | `{ axis: memory\|power\|speed\|security }` |
 | `POST` | `/api/serverhub/backup` | Snapshot 10000; blocked if memory full |
 | `GET` | `/api/memory` | Cap / used / full + blocked actions |
-| `GET` | `/api/h4ck` | Status: packets, targets, active job, memory |
+| `GET` | `/api/h4ck` | Status: data inventory, targets, active job, memory |
 | `POST` | `/api/h4ck/start` | `{ hackType, targetId, targetKind, packetId? }` |
 | `POST` | `/api/h4ck/steal-data` | Compat helper → starts Steal data (memory gate) |
 | `POST` | `/api/h4ck/sell-npc` | `{ packetId }` — NPC buyer 100×qty |
@@ -155,7 +155,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `POST` | `/api/ai-agents/buy` | Buy next agent slot |
 | `POST` | `/api/ai-agents/activate` | `{ agentId, action, riskBand, durationDays }` prepaid |
 | `POST` | `/api/ai-agents/stop` | `{ agentId }` idle early |
-| `GET` | `/api/market` | BigBlackMarket status + active listings + listable packets |
+| `GET` | `/api/market` | BigBlackMarket status + active listings + listable data |
 | `POST` | `/api/market/list` | `{ packetId, price }` — create 7-day listing (data stays in seller memory) |
 | `POST` | `/api/market/cancel` | `{ listingId }` — cancel own active listing |
 | `POST` | `/api/market/buy-data` | `{ listingId }` — P2P buy (memory + funds gates) |

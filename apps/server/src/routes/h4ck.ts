@@ -122,7 +122,7 @@ export async function h4ckRoutes(app: FastifyInstance) {
 
     const parsed = sellSchema.safeParse(request.body);
     if (!parsed.success) {
-      return reply.status(400).send({ error: "Invalid packet id" });
+      return reply.status(400).send({ error: "Invalid data id" });
     }
 
     try {
@@ -131,7 +131,7 @@ export async function h4ckRoutes(app: FastifyInstance) {
     } catch (err: unknown) {
       return reply
         .status(errorStatus(err))
-        .send(errorPayload(err, "Could not sell packet"));
+        .send(errorPayload(err, "Could not sell data"));
     }
   });
 

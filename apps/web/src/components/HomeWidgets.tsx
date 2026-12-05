@@ -23,7 +23,7 @@ const PLACES = [
   "Neo Harbor",
   "Grid District",
   "Signal Bay",
-  "Packet Pier",
+  "Data Pier",
   "Relay Heights",
 ] as const;
 

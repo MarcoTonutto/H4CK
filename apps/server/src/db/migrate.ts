@@ -58,6 +58,7 @@ function migrationFile(name: string): string {
  * 026 restores AI agent slot_index upper bound (≤ 10; design roster max).
  * 027 softens CafeWiFi_NPC to Sec 1 (legacy soft seed; Gambero first Steal moved to DunaTheDog).
  * 028 adds DunaTheDog (Sec 1, fixed money 10; Steal duration fixed 10s in shared).
+ * 029 adds profile_intel_unlocks (spy unlock scaffold; no duration/cost yet).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -213,6 +214,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "028_duna_the_dog_npc",
     resolveSql: () => migrationFile("028_duna_the_dog_npc.sql"),
+  },
+  {
+    id: "029_profile_intel_unlocks",
+    resolveSql: () => migrationFile("029_profile_intel_unlocks.sql"),
   },
 ];
 
