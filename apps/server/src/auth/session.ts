@@ -12,8 +12,8 @@ export function setSessionCookie(
   reply.setCookie(COOKIE_NAME, token, {
     path: "/",
     httpOnly: true,
-    sameSite: "lax",
-    secure: config.nodeEnv === "production",
+    sameSite: config.sessionCookieSameSite,
+    secure: config.sessionCookieSecure,
     maxAge: config.sessionTtlSeconds,
   });
 }

@@ -184,6 +184,8 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `npm run build` | Build workspaces |
 | `npm run test:smoke` | Work/Money + Store/ServerHub + UserFaces + H4CK + notifications + Gambero |
 
+Production VPS (Docker Compose + Caddy + Postgres/Redis): see [`deploy/README.md`](deploy/README.md).
+
 ## Environment
 
 See `.env.example`:
