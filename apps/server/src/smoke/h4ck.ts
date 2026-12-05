@@ -5,6 +5,7 @@ import "dotenv/config";
 import {
   MEMORY_CAP_NO_SERVER,
   NEWBIE_DATA_THRESHOLD,
+  NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_DURATION_MAX_MINUTES,
@@ -230,16 +231,39 @@ async function main() {
   // --- Newbie shield ---
   {
     const now = new Date();
-    const young = isNewbieProtected(10, now, now);
+    const young = isNewbieProtected({
+      totalData: 10,
+      accountCreatedAt: now,
+      powerLevel: 0,
+      now,
+    });
     assert(young.protected === true, "newbie <50 data protected");
     assert(young.playDays === 0, "play day 0");
 
-    const richNewbie = isNewbieProtected(NEWBIE_DATA_THRESHOLD, now, now);
+    const richNewbie = isNewbieProtected({
+      totalData: NEWBIE_DATA_THRESHOLD,
+      accountCreatedAt: now,
+      powerLevel: 0,
+      now,
+    });
     assert(richNewbie.protected === false, ">=50 data not protected");
 
+    const cpuExit = isNewbieProtected({
+      totalData: 10,
+      accountCreatedAt: now,
+      powerLevel: NEWBIE_POWER_LEVEL_EXIT,
+      now,
+    });
+    assert(cpuExit.protected === false, "CPU level 2 ends newbie shield");
+
     const old = new Date(now.getTime() - NEWBIE_PROTECTION_DAYS * 86_400_000);
-    const aged = isNewbieProtected(5, old, now);
-    assert(aged.protected === false, "after 30 play days always vulnerable");
+    const aged = isNewbieProtected({
+      totalData: 5,
+      accountCreatedAt: old,
+      powerLevel: 0,
+      now,
+    });
+    assert(aged.protected === false, "after 14 play days always vulnerable");
     assert(
       playDaysSince(old, now) >= NEWBIE_PROTECTION_DAYS,
       "play days count UTC boundaries",
@@ -264,9 +288,9 @@ async function main() {
     assert(blocked, "cannot steal from newbie <50 data");
   }
 
-  // Age the victim past protection window
+  // Age the victim past protection window (14 play days)
   await pool.query(
-    `UPDATE accounts SET created_at = now() - interval '31 days' WHERE id = $1`,
+    `UPDATE accounts SET created_at = now() - interval '15 days' WHERE id = $1`,
     [victimId],
   );
 
@@ -804,6 +828,7 @@ async function main() {
         scamMin: 0,
         newbieData: NEWBIE_DATA_THRESHOLD,
         newbieDays: NEWBIE_PROTECTION_DAYS,
+        newbiePowerExit: NEWBIE_POWER_LEVEL_EXIT,
       },
       null,
       2,

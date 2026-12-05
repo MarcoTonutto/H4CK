@@ -210,9 +210,19 @@ export const SCAM_PACKETS_FOR_CAP = 1000;
 export const NATION_DAILY_FROM_COMPANY_PROD_FRAC = 0.23;
 export const NETWORK_TECH_SUCCESS_BONUS = 0.02;
 export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
-/** Newbie PvP: protected while total data &lt; this, until play-day cap */
+/**
+ * Newbie PvP shield: qualified while total data &lt; {@link NEWBIE_DATA_THRESHOLD}.
+ * Ends at the first of: {@link NEWBIE_PROTECTION_DAYS} play days from registration,
+ * or ServerHub CPU ({@link NEWBIE_POWER_LEVEL_EXIT}+ on `power_level`).
+ */
 export const NEWBIE_DATA_THRESHOLD = 50;
-export const NEWBIE_PROTECTION_DAYS = 30;
+/** Two weeks of UTC play days from account creation. */
+export const NEWBIE_PROTECTION_DAYS = 14;
+/**
+ * ServerHub CPU upgrade level that ends the newbie shield early
+ * (API/DB axis `power` / EN label CPU).
+ */
+export const NEWBIE_POWER_LEVEL_EXIT = 2;
 
 export interface HackTargetEstimate {
   successChance: number;
@@ -327,6 +337,8 @@ export interface H4ckStatusResponse {
     scamPacketsForCap: number;
     newbieDataThreshold: number;
     newbieProtectionDays: number;
+    /** ServerHub CPU (`power_level`) that ends the newbie shield early. */
+    newbiePowerLevelExit: number;
     /** @deprecated Equal-peer / NPC baseline; prefer heatFailRanges */
     trackingFailBump: number;
     /** Continuous fail-heat ranges by target kind (fraction of bar) */
