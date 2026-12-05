@@ -47,7 +47,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "h4ck",
     eyebrow: "APP OF THE DAY",
     title: "H4CK",
-    copy: "Steal data, run scams, sell packets. Paid unlock. Your edge starts here.",
+    copy: "Steal data, run scams, sell data. Paid unlock. Your edge starts here.",
     theme: "ember",
     appId: "h4ck",
     artLabel: "H4",

@@ -143,7 +143,7 @@ export async function startHack(
         );
         if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
           throw Object.assign(
-            new Error("Packet is not usable for Scam"),
+            new Error("Data is not usable for Scam"),
             { statusCode: 400, code: "INTEL_UNUSABLE" },
           );
         }
@@ -152,7 +152,7 @@ export async function startHack(
           packet.subject_id !== target.resolvedId
         ) {
           throw Object.assign(
-            new Error("Packet subject does not match target"),
+            new Error("Data subject does not match target"),
             { statusCode: 400 },
           );
         }
@@ -167,7 +167,7 @@ export async function startHack(
       }
       if (!packetId) {
         throw Object.assign(
-          new Error("Scam needs at least 1 data packet on that target"),
+          new Error("Scam needs at least 1 data unit on that target"),
           { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
         );
       }

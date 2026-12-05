@@ -69,7 +69,7 @@ export async function getPacketForOwner(
   );
   const row = rows[0];
   if (!row) {
-    throw Object.assign(new Error("Data packet not found"), { statusCode: 404 });
+      throw Object.assign(new Error("Data not found"), { statusCode: 404 });
   }
   return row;
 }

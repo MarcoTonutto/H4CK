@@ -21,7 +21,7 @@ const STEAL_LOG = [
   "> map fs shadow /etc/shadow*",
   "> chunk 0x4f2a → local buf",
   "> dedupe + compress · ok",
-  "> packet seal · qty++",
+  "> data seal · qty++",
   "> trail scrub · heat?",
 ];
 
@@ -62,7 +62,7 @@ export function HackJobViz({ hackType }: Props) {
         <div className={styles.globeLog}>
           <span style={{ animationDelay: "0s" }}>{"> lock nation vector"}</span>
           <span style={{ animationDelay: "0.45s" }}>
-            {"> seed narrative packets"}
+            {"> seed narrative data"}
           </span>
           <span style={{ animationDelay: "0.9s" }}>
             {"> preference field · push"}

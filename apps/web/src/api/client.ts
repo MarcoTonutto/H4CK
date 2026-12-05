@@ -37,6 +37,7 @@ import type {
   UpsertProfileRequest,
   UserFacesMeResponse,
   UserFacesProfile,
+  PublicProfileView,
   WorkCompanyBoardResponse,
   WorkEmployerDeskResponse,
   WorkStatusResponse,
@@ -448,7 +449,7 @@ export function searchUserFaces(q: string): Promise<SearchProfilesResponse> {
 
 export function fetchUserFacesProfile(
   nick: string,
-): Promise<{ profile: UserFacesProfile }> {
+): Promise<{ profile: PublicProfileView }> {
   return request(`/api/userfaces/profile/${encodeURIComponent(nick)}`);
 }
 

@@ -2,17 +2,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ChatConversationSummary,
   ChatMessage,
+  ProfileSearchHit,
+  PublicProfileView,
   ReportReason,
   UserFacesMeResponse,
-  UserFacesProfile,
   WsServerMessage,
 } from "@h4ck/shared";
-import { GAMBERO_NICK, REPORT_REASONS } from "@h4ck/shared";
+import { GAMBERO_NICK, REPORT_REASONS, playerAvatarUrl } from "@h4ck/shared";
 import {
   blockNick,
   fetchConversations,
   fetchUserFacesMe,
   fetchUserFacesMessages,
+  fetchUserFacesProfile,
   muteNick,
   openConversation,
   reportNick,
@@ -23,6 +25,7 @@ import {
   upsertUserFacesProfile,
   wsUrl,
 } from "../api/client";
+import { CipherIntel } from "../components/CipherIntel";
 import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
@@ -37,7 +40,13 @@ interface Props {
 }
 
 /** Icon-driven screens — no tabs */
-type Screen = "home" | "search" | "inbox" | "thread" | "profile";
+type Screen =
+  | "home"
+  | "search"
+  | "inbox"
+  | "thread"
+  | "profile"
+  | "viewProfile";
 
 function IconSearch({ className }: { className?: string }) {
   return (
@@ -120,6 +129,38 @@ function avatarLetter(nick: string): string {
   return (nick.trim()[0] ?? "?").toUpperCase();
 }
 
+function ProfileAvatar({
+  nick,
+  avatarUrl,
+  className,
+}: {
+  nick: string;
+  avatarUrl?: string | null;
+  className?: string;
+}) {
+  const src = avatarUrl || playerAvatarUrl(nick);
+  return (
+    <span className={className} aria-hidden="true">
+      <img
+        className={styles.avatarImg}
+        src={src}
+        alt=""
+        width={48}
+        height={48}
+        loading="lazy"
+        onError={(e) => {
+          e.currentTarget.style.display = "none";
+          const parent = e.currentTarget.parentElement;
+          if (parent && !parent.dataset.fallback) {
+            parent.dataset.fallback = "1";
+            parent.textContent = avatarLetter(nick);
+          }
+        }}
+      />
+    </span>
+  );
+}
+
 export function UserFacesApp({
   onClose,
   initialConversationId = null,
@@ -149,9 +190,11 @@ export function UserFacesApp({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [searchQ, setSearchQ] = useState("");
-  const [searchResults, setSearchResults] = useState<
-    Array<Pick<UserFacesProfile, "nick" | "bio" | "fame">>
-  >([]);
+  const [searchResults, setSearchResults] = useState<ProfileSearchHit[]>([]);
+  const [viewedProfile, setViewedProfile] = useState<PublicProfileView | null>(
+    null,
+  );
+  const [viewProfileLoading, setViewProfileLoading] = useState(false);
   const [reportReason, setReportReason] = useState<ReportReason>("spam");
   const [reportNote, setReportNote] = useState("");
   const [showReport, setShowReport] = useState(false);
@@ -327,6 +370,7 @@ export function UserFacesApp({
   }
 
   function goSearch() {
+    setViewedProfile(null);
     setScreen("search");
     setActive(null);
     setMenuOpen(false);
@@ -343,11 +387,29 @@ export function UserFacesApp({
   }
 
   function goProfile() {
+    setViewedProfile(null);
     setScreen("profile");
     setActive(null);
     setMenuOpen(false);
     setThreadMenuOpen(false);
     setShowReport(false);
+  }
+
+  async function openPublicProfile(nick: string) {
+    setViewProfileLoading(true);
+    setError(null);
+    setMenuOpen(false);
+    setThreadMenuOpen(false);
+    setShowReport(false);
+    try {
+      const { profile } = await fetchUserFacesProfile(nick);
+      setViewedProfile(profile);
+      setScreen("viewProfile");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open profile");
+    } finally {
+      setViewProfileLoading(false);
+    }
   }
 
   async function onSaveProfile(e: React.FormEvent) {
@@ -408,6 +470,11 @@ export function UserFacesApp({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function messageFromProfile() {
+    if (!viewedProfile?.canMessage) return;
+    await startChatWith(viewedProfile.nick);
   }
 
   async function onSend(e: React.FormEvent) {
@@ -606,9 +673,16 @@ export function UserFacesApp({
 
         {screen === "thread" && active ? (
           <div className={styles.threadTitle}>
-            <span className={styles.peerAvatar} aria-hidden="true">
-              {avatarLetter(active.peerNick)}
-            </span>
+            <ProfileAvatar
+              nick={active.peerNick}
+              avatarUrl={
+                active.peerNick.toLowerCase() ===
+                GAMBERO_NICK.toLowerCase()
+                  ? "/avatars/npc/gambero.webp"
+                  : playerAvatarUrl(active.peerNick)
+              }
+              className={styles.peerAvatar}
+            />
             <EntityName prefix="@">{active.peerNick}</EntityName>
           </div>
         ) : (
@@ -695,9 +769,11 @@ export function UserFacesApp({
                   title={`@${nick}`}
                 >
                   <span className={styles.avatarRing}>
-                    <span className={styles.avatarFace}>
-                      {avatarLetter(nick)}
-                    </span>
+                    <ProfileAvatar
+                      nick={nick}
+                      avatarUrl={me.profile.avatarUrl}
+                      className={styles.avatarFace}
+                    />
                   </span>
                 </button>
                 {menuOpen ? (
@@ -840,9 +916,91 @@ export function UserFacesApp({
             </section>
           ) : null}
 
+          {screen === "viewProfile" ? (
+            <section className={styles.panel}>
+              {viewProfileLoading || !viewedProfile ? (
+                <LoadingBlock label="Loading profile…" />
+              ) : (
+                <>
+                  <div className={styles.profileHero}>
+                    <ProfileAvatar
+                      nick={viewedProfile.nick}
+                      avatarUrl={viewedProfile.avatarUrl}
+                      className={styles.profileAvatar}
+                    />
+                    <div className={styles.profileHeroText}>
+                      <h2 className={styles.panelTitle}>
+                        <EntityName prefix="@">
+                          {viewedProfile.nick}
+                        </EntityName>
+                      </h2>
+                      <p className={styles.profileBio}>
+                        {viewedProfile.bio || "No description yet."}
+                      </p>
+                      {viewedProfile.fame != null ? (
+                        <p className={styles.meta}>
+                          Fame {viewedProfile.fame}
+                          {viewedProfile.kind === "npc" ? " · NPC" : ""}
+                        </p>
+                      ) : (
+                        <p className={styles.meta}>NPC profile</p>
+                      )}
+                    </div>
+                  </div>
+                  <CipherIntel
+                    unlocked={viewedProfile.intel.unlocked}
+                    values={viewedProfile.intel.values}
+                  />
+                  <div className={styles.profileActions}>
+                    {viewedProfile.isSelf ? (
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        onClick={goProfile}
+                      >
+                        Edit profile
+                      </button>
+                    ) : null}
+                    {viewedProfile.canMessage ? (
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        disabled={busy}
+                        onClick={() => void messageFromProfile()}
+                      >
+                        <BusyLabel
+                          busy={busy}
+                          idle="Message"
+                          pending="Opening…"
+                        />
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={styles.linkish}
+                      onClick={goSearch}
+                    >
+                      Back to search
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          ) : null}
+
           {screen === "profile" && me?.profile ? (
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Edit profile</h2>
+              <div className={styles.profileHero}>
+                <ProfileAvatar
+                  nick={me.profile.nick}
+                  avatarUrl={me.profile.avatarUrl}
+                  className={styles.profileAvatar}
+                />
+                <p className={styles.meta}>
+                  Avatar is picked from your nick. No uploads.
+                </p>
+              </div>
               <form
                 className={styles.form}
                 onSubmit={(e) => void onSaveProfile(e)}
@@ -858,7 +1016,7 @@ export function UserFacesApp({
                   />
                 </label>
                 <label className={styles.label}>
-                  Bio
+                  Description
                   <textarea
                     className={styles.textarea}
                     value={bioDraft}
@@ -878,6 +1036,14 @@ export function UserFacesApp({
                   <BusyLabel busy={busy} idle="Save profile" pending="Saving…" />
                 </button>
               </form>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={viewProfileLoading}
+                onClick={() => void openPublicProfile(me.profile!.nick)}
+              >
+                View public profile
+              </button>
 
               {(me.mutedNicks.length > 0 || me.blockedNicks.length > 0) && (
                 <div className={styles.relations}>
@@ -968,31 +1134,49 @@ export function UserFacesApp({
               {searchPhase === "ready" ? (
                 <ul className={styles.resultList}>
                   {searchResults.map((r) => (
-                    <li key={r.nick} className={styles.resultItem}>
-                      <div className={styles.resultLeft}>
-                        <span className={styles.listAvatar} aria-hidden="true">
-                          {avatarLetter(r.nick)}
-                        </span>
-                        <div>
-                          <EntityName prefix="@">{r.nick}</EntityName>
-                          <p className={styles.resultBio}>
-                            {r.bio || "No bio"} · fame {r.fame}
-                          </p>
-                        </div>
-                      </div>
+                    <li key={`${r.kind}:${r.id}`} className={styles.resultItem}>
                       <button
                         type="button"
-                        className={styles.secondary}
-                        disabled={busy || r.nick === me?.profile?.nick}
-                        aria-busy={busy}
-                        onClick={() => void startChatWith(r.nick)}
+                        className={styles.resultProfileBtn}
+                        onClick={() => void openPublicProfile(r.nick)}
+                        disabled={viewProfileLoading}
                       >
-                        <BusyLabel
-                          busy={busy}
-                          idle="Message"
-                          pending="Opening…"
+                        <ProfileAvatar
+                          nick={r.nick}
+                          avatarUrl={r.avatarUrl}
+                          className={styles.listAvatar}
                         />
+                        <div className={styles.resultText}>
+                          <EntityName prefix="@">{r.nick}</EntityName>
+                          <p className={styles.resultBio}>
+                            {r.bio || "No bio"}
+                            {r.kind === "player" && r.fame != null
+                              ? ` · fame ${r.fame}`
+                              : r.kind === "npc"
+                                ? " · NPC"
+                                : ""}
+                          </p>
+                        </div>
                       </button>
+                      {r.kind === "player" ||
+                      r.nick.toLowerCase() ===
+                        GAMBERO_NICK.toLowerCase() ? (
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          disabled={
+                            busy || r.nick === me?.profile?.nick
+                          }
+                          aria-busy={busy}
+                          onClick={() => void startChatWith(r.nick)}
+                        >
+                          <BusyLabel
+                            busy={busy}
+                            idle="Message"
+                            pending="Opening…"
+                          />
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -1033,12 +1217,15 @@ export function UserFacesApp({
                           className={`${styles.chatRow}${isGambero ? ` ${styles.chatRowGambero}` : ""}`}
                           onClick={() => void openThread(c)}
                         >
-                          <span
+                          <ProfileAvatar
+                            nick={c.peerNick}
+                            avatarUrl={
+                              isGambero
+                                ? "/avatars/npc/gambero.webp"
+                                : playerAvatarUrl(c.peerNick)
+                            }
                             className={`${styles.listAvatar}${isGambero ? ` ${styles.listAvatarGambero}` : ""}`}
-                            aria-hidden="true"
-                          >
-                            {avatarLetter(c.peerNick)}
-                          </span>
+                          />
                           <span className={styles.chatText}>
                             <span className={styles.chatNick}>
                               <EntityName prefix="@">{c.peerNick}</EntityName>

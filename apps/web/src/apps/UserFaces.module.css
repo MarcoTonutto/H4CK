@@ -247,6 +247,7 @@
   font-size: 1rem;
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px var(--uf-line);
+  overflow: hidden;
 }
 
 .listAvatar,
@@ -255,6 +256,7 @@
   height: 44px;
   font-size: 1rem;
   background: linear-gradient(145deg, #244a6b, #ff4d6d);
+  overflow: hidden;
 }
 
 .peerAvatar {
@@ -707,6 +709,70 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+.resultProfileBtn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.resultText {
+  min-width: 0;
+}
+
+.profileHero {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.profileHeroText {
+  min-width: 0;
+  flex: 1;
+}
+
+.profileAvatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: linear-gradient(145deg, #1b4f72, #0f8f8a);
+}
+
+.profileBio {
+  margin: 4px 0 0;
+  color: var(--uf-muted);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.profileActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  align-items: center;
+}
+
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
 }
 
 .chatText {

@@ -1,10 +1,12 @@
 import {
+  sanitizeProfileBio,
   USERFACES_BIO_MAX,
   USERFACES_NICK_MAX,
   USERFACES_NICK_MIN,
   USERFACES_NICK_PATTERN,
   type UserFacesMeResponse,
   type UserFacesProfile,
+  playerAvatarUrl,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
@@ -26,6 +28,7 @@ function toProfile(row: ProfileRow): UserFacesProfile {
     nick: row.nick,
     bio: row.bio,
     fame: Number(row.fame),
+    avatarUrl: playerAvatarUrl(row.nick),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -55,7 +58,7 @@ export function validateNick(nick: string): string {
 }
 
 export function validateBio(bio: string | undefined): string {
-  const value = (bio ?? "").trim();
+  const value = sanitizeProfileBio(bio);
   if (value.length > USERFACES_BIO_MAX) {
     throw new SocialError(
       `Bio max ${USERFACES_BIO_MAX} characters`,

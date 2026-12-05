@@ -16,10 +16,12 @@ import {
 } from "../social/chat.js";
 import {
   getMeStatus,
-  getProfileByNick,
-  searchProfiles,
   upsertMyProfile,
 } from "../social/profile.js";
+import {
+  getPublicProfileForViewer,
+  searchPublicProfiles,
+} from "../social/profileView.js";
 import {
   blockNick,
   isReportReason,
@@ -126,7 +128,7 @@ export async function userFacesRoutes(app: FastifyInstance) {
       typeof (request.query as { q?: string }).q === "string"
         ? (request.query as { q: string }).q
         : "";
-    const results = await searchProfiles(q);
+    const results = await searchPublicProfiles(q);
     return { results };
   });
 
@@ -134,11 +136,12 @@ export async function userFacesRoutes(app: FastifyInstance) {
     const user = await requireUser(request, reply);
     if (!user) return;
     const { nick } = request.params as { nick: string };
-    const profile = await getProfileByNick(nick);
-    if (!profile) {
-      return reply.status(404).send({ error: "Player not found" });
+    try {
+      const profile = await getPublicProfileForViewer(user.id, nick);
+      return { profile };
+    } catch (err) {
+      return sendSocialError(reply, err);
     }
-    return { profile };
   });
 
   app.get("/api/userfaces/conversations", async (request, reply) => {

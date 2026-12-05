@@ -17,6 +17,7 @@ export * from "./bank.js";
 export * from "./bitch.js";
 export * from "./os-status.js";
 export * from "./userfaces.js";
+export * from "./profiles.js";
 export * from "./notifications.js";
 export * from "./heat.js";
 export * from "./ws.js";

@@ -33,7 +33,7 @@ const DELETE_TICKS = [
   "PURGE · queue",
   "wipe · foreign",
   "scrub · backup?",
-  "drop · packet",
+  "drop · data",
   "seal · trail",
   "bill · 24h",
 ];

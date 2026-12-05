@@ -507,7 +507,7 @@ export function H4CKApp({ onClose }: Props) {
                 >
                   <span className={styles.typeName}>Steal data</span>
                   <span className={styles.typeHint}>
-                    Copy packets. Victim stock stays. Blocked if memory full.
+                    Copy data. Victim stock stays. Blocked if memory full.
                   </span>
                 </button>
                 <button
@@ -523,7 +523,7 @@ export function H4CKApp({ onClose }: Props) {
                 >
                   <span className={styles.typeName}>Scam</span>
                   <span className={styles.typeHint}>
-                    {`Needs packets on the target. Steals ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} pkt). Consumes packets on success. ~${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} min.`}
+                    {`Needs data on the target. Steals ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} units). Consumes data on success. ~${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} min.`}
                   </span>
                 </button>
                 <button
@@ -650,7 +650,7 @@ export function H4CKApp({ onClose }: Props) {
                         <span
                           className={`${styles.badge} ${styles.badgeOk}`}
                         >
-                          {t.estimates.scam.packetsHeld} pkt
+                          {t.estimates.scam.packetsHeld} data
                         </span>
                       ) : t.hasUsableIntel ? (
                         <span className={`${styles.badge} ${styles.badgeOk}`}>
@@ -740,11 +740,11 @@ export function H4CKApp({ onClose }: Props) {
                         est.scamPct != null &&
                         est.estimatedPayout != null
                       ) {
-                        line += `Packets ${est.packetsHeld} · take ~${Math.round(est.scamPct * 1000) / 10}% · est. ${est.estimatedPayout}. `;
+                        line += `Data ${est.packetsHeld} · take ~${Math.round(est.scamPct * 1000) / 10}% · est. ${est.estimatedPayout}. `;
                         if (est.packetsHeld === 0) {
-                          line += "Need ≥1 packet on this target to start. ";
+                          line += "Need ≥1 data unit on this target to start. ";
                         } else {
-                          line += `Success consumes those packets (up to ${SCAM_PACKETS_FOR_CAP}). `;
+                          line += `Success consumes that data (up to ${SCAM_PACKETS_FOR_CAP}). `;
                         }
                       }
                       return line;
@@ -801,7 +801,7 @@ export function H4CKApp({ onClose }: Props) {
             {data.memory.full ? (
               <p className={styles.note}>
                 Disk full. Steal data, new Backup, buy data, and Start AI are
-                blocked until you free space (sell packets to an NPC buyer).
+                blocked until you free space (sell data to an NPC buyer).
               </p>
             ) : null}
           </section>
@@ -809,7 +809,7 @@ export function H4CKApp({ onClose }: Props) {
 
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>
-            Packets · NPC sale{" "}
+            Data · NPC sale{" "}
             {data?.constants.npcSalePerUnit ?? NPC_DATA_SALE_PRICE_PER_UNIT}
             ×qty
           </h2>
@@ -817,7 +817,7 @@ export function H4CKApp({ onClose }: Props) {
             <Skeleton lines={3} tone="row" />
           ) : null}
           {packetsPhase === "empty" ? (
-            <p className={styles.empty}>No data packets in memory.</p>
+            <p className={styles.empty}>No data in memory.</p>
           ) : null}
           {packetsPhase === "ready" && data
             ? data.packets.map((p) => (
@@ -854,7 +854,7 @@ export function H4CKApp({ onClose }: Props) {
           Play day {data?.playDays ?? "-"} /{" "}
           {data?.constants.newbieProtectionDays ?? 30}. Newbie shield: &lt;
           {data?.constants.newbieDataThreshold ?? 50} data until then.
-          Disinfo: nation packets only · public prefs · globe viz.
+          Disinfo: nation data only · public prefs · globe viz.
         </p>
       </main>
     </div>

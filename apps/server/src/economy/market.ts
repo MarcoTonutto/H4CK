@@ -206,7 +206,7 @@ export async function createMarketListing(
     const packet = await getPacketForOwner(client, accountId, packetId, true);
     if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
       throw Object.assign(
-        new Error("Packet cannot be listed (changed or already freed)"),
+        new Error("Data cannot be listed (changed or already freed)"),
         { statusCode: 400 },
       );
     }
@@ -217,7 +217,7 @@ export async function createMarketListing(
       [packetId],
     );
     if (existing.length > 0) {
-      throw Object.assign(new Error("Packet already listed"), {
+      throw Object.assign(new Error("Data already listed"), {
         statusCode: 409,
       });
     }
@@ -412,7 +412,7 @@ export async function buyMarketListing(
         `UPDATE market_listings SET status = 'cancelled' WHERE id = $1`,
         [listingId],
       );
-      throw Object.assign(new Error("Listed packet no longer available"), {
+      throw Object.assign(new Error("Listed data no longer available"), {
         statusCode: 409,
         code: "LISTING_GONE",
       });
