@@ -30,6 +30,7 @@ describe("typeAvailability newbie shield", () => {
       "hidden_port",
       "sabotage",
       "block_services",
+      "electoral_interference",
     ] as const) {
       const gate = typeAvailability(hackType, target, status);
       assert.equal(gate.available, false);

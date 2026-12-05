@@ -43,6 +43,14 @@ export interface GlobalNewsNationCard {
     incomeMult: number;
     expiresAt: string | null;
   } | null;
+  /**
+   * Active Electoral Interference climate on this nation (H4CK).
+   * Public desk signal; the ×2 Disinfo buff itself stays attacker-scoped.
+   */
+  electoralInterference?: {
+    activeCount: number;
+    expiresAt: string | null;
+  } | null;
 }
 
 export interface GlobalNewsHeadline {

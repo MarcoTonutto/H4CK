@@ -195,7 +195,9 @@ export async function notifyHackComplete(
               ? "Sabotage"
               : opts.hackType === "block_services"
                 ? "Block Services"
-                : "Steal data";
+                : opts.hackType === "electoral_interference"
+                  ? "Electoral Interference"
+                  : "Steal data";
   let title = `${verb} finished`;
   let body = `vs ${opts.targetLabel}`;
 
@@ -211,6 +213,8 @@ export async function notifyHackComplete(
       body = `Production disrupted at ${opts.targetLabel} for 24 hours.`;
     } else if (opts.hackType === "block_services") {
       body = `National services blocked in ${opts.targetLabel} for 24 hours.`;
+    } else if (opts.hackType === "electoral_interference") {
+      body = `Electoral climate primed in ${opts.targetLabel}: your Disinfo shifts are ×2 for 24 hours.`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"

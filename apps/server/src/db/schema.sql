@@ -314,7 +314,7 @@ CREATE INDEX IF NOT EXISTS ai_agents_active_ends_idx
 CREATE TABLE IF NOT EXISTS hack_jobs (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   attacker_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam', 'disinfo', 'spy', 'hidden_port', 'sabotage', 'block_services')),
+  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam', 'disinfo', 'spy', 'hidden_port', 'sabotage', 'block_services', 'electoral_interference')),
   target_kind        TEXT NOT NULL
     CHECK (target_kind IN ('npc', 'player', 'company', 'state')),
   target_id          TEXT NOT NULL,

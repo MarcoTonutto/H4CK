@@ -26,15 +26,30 @@ async function nationCard(
   const products = await listNationProductPrefs(id);
   const topSectors = await topLiveSectorsForNation(id, 5);
   const friendIds = friendsMap.get(id) ?? [];
-  const blockEffects = (
-    await listActiveTemporaryEffects("state", stateWorldTargetId(id))
-  ).filter((e) => e.effectType === "block_services");
+  const nationEffects = await listActiveTemporaryEffects(
+    "state",
+    stateWorldTargetId(id),
+  );
+  const blockEffects = nationEffects.filter(
+    (e) => e.effectType === "block_services",
+  );
   const servicesBlock =
     blockEffects.length > 0
       ? {
           activeCount: blockEffects.length,
           incomeMult: blockServicesIncomeMultiplier(blockEffects),
           expiresAt: blockEffects.map((e) => e.expiresAt).sort()[0] ?? null,
+        }
+      : null;
+  const electoralEffects = nationEffects.filter(
+    (e) => e.effectType === "electoral_interference",
+  );
+  const electoralInterference =
+    electoralEffects.length > 0
+      ? {
+          activeCount: electoralEffects.length,
+          expiresAt:
+            electoralEffects.map((e) => e.expiresAt).sort()[0] ?? null,
         }
       : null;
   return {
@@ -56,6 +71,7 @@ async function nationCard(
       name: WORLD_NATIONS[rid].name,
     })),
     servicesBlock,
+    electoralInterference,
   };
 }
 

@@ -82,6 +82,16 @@ export const BLOCK_SERVICES_COST = 100_000;
 export const BLOCK_SERVICES_EFFECT_MS = 24 * 60 * 60 * 1000;
 export const BLOCK_SERVICES_INCOME_REDUCTION_PCT = 10;
 
+/**
+ * Electoral Interference (nations only): Disinfo-like timing/chance.
+ * 50 000 money at start. On success, for 24 real hours the planter (and
+ * their AI Agents) get ×2 on {@link disinfoShiftPct} when running Disinfo
+ * on that nation. Manual only; refresh replaces the planter’s prior buff.
+ */
+export const ELECTORAL_INTERFERENCE_COST = 50_000;
+export const ELECTORAL_INTERFERENCE_EFFECT_MS = 24 * 60 * 60 * 1000;
+export const ELECTORAL_DISINFO_SHIFT_MULT = 2;
+
 /** Spy chance from an already-computed steal success probability. */
 export function spySuccessChanceFromSteal(stealChance: number): number {
   const base = Math.min(1, Math.max(0, stealChance));
@@ -183,7 +193,10 @@ export function hackDurationMinutes(opts: {
   if (opts.hackType === "scam") {
     return scamMinutes(opts.secTarget, opts.speed, floor);
   }
-  if (opts.hackType === "disinfo") {
+  if (
+    opts.hackType === "disinfo" ||
+    opts.hackType === "electoral_interference"
+  ) {
     return disinfoMinutes(opts.secTarget, opts.speed, floor);
   }
   // steal_data, spy, hidden_port, sabotage, and block_services share the
@@ -299,6 +312,7 @@ export interface HackTarget {
     hidden_port?: HackTargetEstimate;
     sabotage?: HackTargetEstimate;
     block_services?: HackTargetEstimate;
+    electoral_interference?: HackTargetEstimate;
   };
 }
 

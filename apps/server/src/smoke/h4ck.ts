@@ -45,6 +45,8 @@ import {
   applyTemporaryEffectsToEstimate,
   BLOCK_SERVICES_COST,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  ELECTORAL_DISINFO_SHIFT_MULT,
+  ELECTORAL_INTERFERENCE_COST,
   HIDDEN_PORT_COST,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
@@ -53,6 +55,8 @@ import {
   SABOTAGE_INCOME_REDUCTION_PCT,
   SABOTAGE_PACKETS_CONSUMED,
   blockServicesIncomeMultiplier,
+  disinfoShiftPct,
+  electoralDisinfoShiftMultiplier,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -1357,13 +1361,201 @@ async function main() {
     );
   }
 
+  // Electoral Interference: debit, refresh, ×2 Disinfo shift for planter.
+  {
+    const nationId = "state-golia";
+    await pool.query(
+      `UPDATE player_state
+       SET money = $2, tracking = 0, police_lock_until = NULL
+       WHERE account_id = $1`,
+      [attackerId, ELECTORAL_INTERFERENCE_COST * 3],
+    );
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE subject_id = $1 AND effect_type = 'electoral_interference'`,
+      [nationId],
+    );
+
+    let rejectedPerson = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "electoral_interference",
+        targetId: "npc-duna-the-dog",
+        targetKind: "npc",
+      });
+    } catch (err) {
+      rejectedPerson =
+        err instanceof Error &&
+        (err as { code?: string }).code ===
+          "ELECTORAL_INTERFERENCE_NATION_ONLY";
+    }
+    assert(rejectedPerson, "Electoral Interference rejects non-nation targets");
+
+    const moneyBefore = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    const job = await startHack(attackerId, {
+      hackType: "electoral_interference",
+      targetId: nationId,
+      targetKind: "state",
+    });
+    assert(
+      job.hackType === "electoral_interference",
+      "electoral_interference job starts",
+    );
+    const moneyAfterStart = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    assert(
+      moneyAfterStart === moneyBefore - ELECTORAL_INTERFERENCE_COST,
+      "electoral_interference debits at start",
+    );
+    const done = await forceCompleteJob(attackerId, "succeeded");
+    assert(
+      done.status === "succeeded" && done.result?.ok === true,
+      "electoral_interference ok",
+    );
+    const effects = await listActiveTemporaryEffects("state", nationId);
+    const elect = effects.filter(
+      (e) => e.effectType === "electoral_interference",
+    );
+    assert(elect.length >= 1, "electoral_interference effect active");
+    assert(
+      elect[0]!.payload.disinfoShiftMult === ELECTORAL_DISINFO_SHIFT_MULT &&
+        elect[0]!.payload.attackerScoped === true,
+      "electoral_interference payload sanitized",
+    );
+    assert(
+      electoralDisinfoShiftMultiplier(elect, attackerId) ===
+        ELECTORAL_DISINFO_SHIFT_MULT,
+      "planter gets ×2 Disinfo shift",
+    );
+    assert(
+      electoralDisinfoShiftMultiplier(elect, victimId) === 1,
+      "other accounts do not get the ×2",
+    );
+
+    // Refresh replaces prior buff rather than stacking.
+    await pool.query(
+      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+      [attackerId, ELECTORAL_INTERFERENCE_COST + 1],
+    );
+    await startHack(attackerId, {
+      hackType: "electoral_interference",
+      targetId: nationId,
+      targetKind: "state",
+    });
+    await forceCompleteJob(attackerId, "succeeded");
+    const refreshed = (
+      await listActiveTemporaryEffects("state", nationId)
+    ).filter(
+      (e) =>
+        e.effectType === "electoral_interference" &&
+        e.sourceAccountId === attackerId,
+    );
+    assert(refreshed.length === 1, "electoral_interference refreshes (no stack)");
+
+    // Forged insert payload must be overwritten.
+    const forged = await insertTemporaryEffect({
+      subjectKind: "state",
+      subjectId: nationId,
+      effectType: "electoral_interference",
+      sourceAccountId: attackerId,
+      payload: {
+        disinfoShiftMult: 99,
+        attackerScoped: false,
+        successChanceDeltaPp: 50,
+      },
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    assert(
+      forged.payload.disinfoShiftMult === ELECTORAL_DISINFO_SHIFT_MULT &&
+        forged.payload.attackerScoped === true &&
+        forged.payload.successChanceDeltaPp === undefined,
+      "insert sanitizes electoral_interference payload",
+    );
+
+    // Disinfo under the buff reports ×2 shift.
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE subject_id = $1 AND effect_type = 'electoral_interference'`,
+      [nationId],
+    );
+    await insertTemporaryEffect({
+      subjectKind: "state",
+      subjectId: nationId,
+      effectType: "electoral_interference",
+      sourceAccountId: attackerId,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    await pool.query(
+      `DELETE FROM data_packets WHERE owner_account_id = $1 AND subject_id = $2`,
+      [attackerId, nationId],
+    );
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'state', $2, 'Golia', 200, 'steal', TRUE, TRUE)`,
+      [attackerId, nationId],
+    );
+    await pool.query(
+      `UPDATE player_state SET memory_used = memory_used + 200 WHERE account_id = $1`,
+      [attackerId],
+    );
+    const baseShift = disinfoShiftPct(200);
+    await startHack(attackerId, {
+      hackType: "disinfo",
+      targetId: nationId,
+      targetKind: "state",
+      sectorId: "media",
+      direction: "up",
+    });
+    const disinfoDone = await forceCompleteJob(attackerId, "succeeded");
+    assert(
+      disinfoDone.status === "succeeded" && disinfoDone.result?.ok === true,
+      "disinfo under electoral buff ok",
+    );
+    assert(
+      Math.abs(
+        Number(disinfoDone.result?.shiftPct) -
+          baseShift * ELECTORAL_DISINFO_SHIFT_MULT,
+      ) < 1e-9,
+      `disinfo shift is ×2 under buff (got ${disinfoDone.result?.shiftPct}, want ${baseShift * ELECTORAL_DISINFO_SHIFT_MULT})`,
+    );
+    assert(
+      Number(disinfoDone.result?.shiftMult) === ELECTORAL_DISINFO_SHIFT_MULT,
+      "disinfo result reports shiftMult",
+    );
+
+    await pool.query(
+      `DELETE FROM temporary_effects
+       WHERE subject_id = $1 AND effect_type = 'electoral_interference'`,
+      [nationId],
+    );
+    await pool.query(
+      `DELETE FROM data_packets WHERE owner_account_id = $1 AND subject_id = $2`,
+      [attackerId, nationId],
+    );
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference",
   );
   console.log(
     JSON.stringify(

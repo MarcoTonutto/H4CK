@@ -9,7 +9,8 @@ export type HackType =
   | "spy"
   | "hidden_port"
   | "sabotage"
-  | "block_services";
+  | "block_services"
+  | "electoral_interference";
 export type TargetKind = "npc" | "player" | "company" | "state";
 
 /** Spy unlock kinds live today; company/state reserved for a later pass. */

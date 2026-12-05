@@ -7,6 +7,7 @@
 import type { TargetKind } from "./hack-types.js";
 import {
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  ELECTORAL_DISINFO_SHIFT_MULT,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
@@ -24,6 +25,7 @@ export const TEMPORARY_EFFECT_TYPES = [
   "hidden_port",
   "sabotage",
   "block_services",
+  "electoral_interference",
 ] as const;
 
 export type TemporaryEffectType = (typeof TEMPORARY_EFFECT_TYPES)[number];
@@ -60,6 +62,11 @@ export interface TemporaryEffectPayload {
    * Example: 5 then another 5 → ×0.95 × 0.95 = ×0.9025.
    */
   incomeReductionPct?: number;
+  /**
+   * Electoral Interference: multiplier on Disinfo preference shift
+   * (2 = ×2). Attacker-scoped.
+   */
+  disinfoShiftMult?: number;
 }
 
 /**
@@ -85,6 +92,11 @@ export function sanitizeTemporaryEffectPayload(
     case "block_services":
       return {
         incomeReductionPct: BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+      };
+    case "electoral_interference":
+      return {
+        disinfoShiftMult: ELECTORAL_DISINFO_SHIFT_MULT,
+        attackerScoped: true,
       };
     default: {
       const _exhaustive: never = effectType;
@@ -118,10 +130,6 @@ export function assertTemporaryEffectInsert(opts: {
   };
 }
 
-/**
- * Income multiplier from stacked sabotage effects.
- * Additive −pct per effect, floored at 0 (no negative income from sabotage).
- */
 /**
  * Compound income reduction for stacked effects of one type.
  * Each active effect multiplies by (1 − pct/100); no sum of percentage
@@ -176,6 +184,41 @@ export function blockServicesIncomeMultiplier(
   );
 }
 
+/**
+ * Disinfo shift multiplier from Electoral Interference.
+ * Attacker-scoped: only the planter (and their AI Agents via the same
+ * account id) get the ×2. Refresh keeps at most one active buff per source.
+ */
+export function electoralDisinfoShiftMultiplier(
+  effects: ReadonlyArray<{
+    effectType: string;
+    sourceAccountId: string | null;
+    payload: TemporaryEffectPayload;
+  }>,
+  attackerAccountId: string | null,
+  defaultMult = ELECTORAL_DISINFO_SHIFT_MULT,
+): number {
+  if (!attackerAccountId) return 1;
+  for (const effect of effects) {
+    if (effect.effectType !== "electoral_interference") continue;
+    const payload = sanitizeTemporaryEffectPayload(
+      "electoral_interference",
+      effect.payload,
+    );
+    if (payload.attackerScoped) {
+      if (effect.sourceAccountId !== attackerAccountId) continue;
+    }
+    const mult =
+      typeof payload.disinfoShiftMult === "number" &&
+      Number.isFinite(payload.disinfoShiftMult) &&
+      payload.disinfoShiftMult > 0
+        ? payload.disinfoShiftMult
+        : defaultMult;
+    return mult;
+  }
+  return 1;
+}
+
 export interface TemporaryEffectView {
   id: string;
   subjectKind: TargetKind;
@@ -216,7 +259,8 @@ export function applyTemporaryEffectsToEstimate(opts: {
     // Non-combat types never touch hack estimates.
     if (
       effect.effectType === "sabotage" ||
-      effect.effectType === "block_services"
+      effect.effectType === "block_services" ||
+      effect.effectType === "electoral_interference"
     ) {
       continue;
     }

@@ -12,6 +12,8 @@ import {
   GAMBERO_MISSION_TARGET_LABEL,
   BLOCK_SERVICES_COST,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  ELECTORAL_DISINFO_SHIFT_MULT,
+  ELECTORAL_INTERFERENCE_COST,
   HIDDEN_PORT_COST,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
@@ -68,6 +70,7 @@ function hackTypeLabel(t: HackType): string {
   if (t === "hidden_port") return "HIDDEN_PORT";
   if (t === "sabotage") return "SABOTAGE";
   if (t === "block_services") return "BLOCK_SERVICES";
+  if (t === "electoral_interference") return "ELECTORAL_INTERFERENCE";
   return "DISINFO";
 }
 
@@ -824,6 +827,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       name: "Block Services",
                       hint: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. Each success compounds −${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% on current seat income in that nation (and nation recharge) for 24 hours (×${(1 - BLOCK_SERVICES_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Manual only. Founders with a seat there are notified.`,
                     },
+                    {
+                      id: "electoral_interference" as const,
+                      name: "Electoral Interference",
+                      hint: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation get ×${ELECTORAL_DISINFO_SHIFT_MULT} preference shift for 24 hours. Manual only; refresh replaces your prior buff.`,
+                    },
                   ] as const
                 ).map((opt) => {
                   const gate = typeAvailability(opt.id, target, data);
@@ -945,7 +953,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                                 ? target.estimates?.sabotage
                                 : hackType === "block_services"
                                   ? target.estimates?.block_services
-                                  : target.estimates?.steal_data;
+                                  : hackType === "electoral_interference"
+                                    ? target.estimates?.electoral_interference
+                                    : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (
@@ -970,6 +980,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       if (hackType === "block_services") {
                         line += `Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. `;
                       }
+                      if (hackType === "electoral_interference") {
+                        line += `Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. `;
+                      }
                       return line;
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
@@ -985,6 +998,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                           ? " Compounds −5% on current daily company income for 24 hours (×0.95 per effect). Founders are notified. Seed companies also cut nation recharge."
                           : hackType === "block_services"
                             ? " Compounds −10% on current seat income in that nation for 24 hours (×0.90 per effect; also cuts nation recharge). Founders with a seat there are notified."
+                            : hackType === "electoral_interference"
+                              ? " Primes ×2 Disinfo preference shifts for you and your AI Agents on this nation for 24 hours."
                         : data.gamberoDailyTargetLabel
                           ? (
                               <>
