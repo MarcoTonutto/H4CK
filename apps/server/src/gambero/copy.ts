@@ -1,6 +1,8 @@
 import {
+  FIRST_SERVER_COST,
   GAMBERO_MISSION_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_LABEL,
+  SERVERHUB_PRICE,
   gamberoDailyObjectiveLabel,
   type GamberoDailyObjective,
   type GamberoMessageKey,
@@ -9,14 +11,14 @@ import {
 /** EN placeholder copy; keys match docs/gambero-copy.md (plain chat, no markdown). */
 const EN: Record<GamberoMessageKey, string> = {
   "onb.work.01":
-    "Hi. Don’t ask how I found you. The answer is boring and also classified (by me). Open WorkWorkWork, grab any job. Looking employed is the oldest magic trick.",
+    "Hi. Don’t ask how I found you. The answer is boring and also classified (by me). Open Store, tap Get on WorkWorkWork, then grab any job. Looking employed is the oldest magic trick.",
   "onb.work.02":
     "Congrats on your very legitimate career. Payday lands when you show up. Vanish for a day and the universe pays you in crumbs. I hate crumbs.",
   "onb.hack_app.01":
-    "Cover is cute. Teeth are better. Store → install H4CK. It’s free, which is suspicious, which is why I like it.",
+    "Cover is cute. Teeth are better. Store, then Get on H4CK. It’s free, which is suspicious, which is why I like it.",
   "onb.hack_app.02":
     "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We’re going to get along weirdly. Wait for my next ping.",
-  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Real soft public Wi-Fi — a few hours, not a fortress. One hack at a time. Yes, I’m watching. No, I won’t say how.`,
+  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Real soft public Wi-Fi: a few hours, not a fortress. One hack at a time. Yes, I’m watching. No, I won’t say how.`,
   "onb.steal.02":
     "Packets! They live in your memory now, like clingy roommates who also make you stronger. Don’t throw them out. Next trick needs them.",
   "onb.scam.01":
@@ -24,10 +26,10 @@ const EN: Record<GamberoMessageKey, string> = {
   "onb.scam.02":
     "Listen to that wallet jingle. Keep the packets; sell later if you’re feeling capitalist. Empty memory is for people who trust strangers. Wait...",
   "onb.server.01":
-    "You’re hacking on dial-up energy. ServerHub: buy your first server (1000). More memory, less waiting. Big stacks like CivicNet Domo are very hard without server upgrades — don’t confuse that wall with café Wi‑Fi. Afford the box when you can. I’m patient. Ish.",
+    `You’re hacking on dial-up energy. Store Get ServerHub (${SERVERHUB_PRICE}), then buy your first server node (${FIRST_SERVER_COST}). Total ${SERVERHUB_PRICE + FIRST_SERVER_COST}. More memory, less waiting. Big stacks like CivicNet Domo are very hard without server upgrades: don’t confuse that wall with café Wi-Fi. Afford the box when you can. I’m patient. Ish.`,
   "onb.server.02":
     "Hear that? That’s the sound of harder targets starting to take you seriously. Also your electricity bill in another life.",
-  "onb.mission.01": `Ambitious job: Steal data on ${GAMBERO_MISSION_TARGET_LABEL}. Very hard without server upgrades — you bought one, and it’s still a grind. Do this and you’re not a tourist anymore.`,
+  "onb.mission.01": `Ambitious job: Steal data on ${GAMBERO_MISSION_TARGET_LABEL}. Very hard without server upgrades: you bought one, and it’s still a grind. Do this and you’re not a tourist anymore.`,
   "onb.mission.02":
     "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don’t ghost the shrimp.",
   "onb.backup.01":
@@ -60,5 +62,5 @@ export function gamberoDailyOfferMessage(opts: {
 }
 
 export function gamberoDailyDoneMessage(rewardMoney: number): string {
-  return `Clean-ish. ${rewardMoney} money landed. Don't get heroic before midnight — heroes fill heat bars.`;
+  return `Clean-ish. ${rewardMoney} money landed. Don't get heroic before midnight: heroes fill heat bars.`;
 }

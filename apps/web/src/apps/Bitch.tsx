@@ -104,7 +104,7 @@ export function BitchApp({ onClose }: Props) {
     if (
       turningOn &&
       !window.confirm(
-        `Turn on continuous delete?\nCharge ${formatMoney(data.constants.continuousDeleteFee)} now, then every 24h while on.\nDeletes ${data.constants.deletePerHourMin}–${data.constants.deletePerHourMax} foreign copies of your data each hour.`,
+        `Turn on continuous delete?\nCharge ${formatMoney(data.constants.continuousDeleteFee)} now, then every 24h while on.\nDeletes ${data.constants.deletePerHourMin} to ${data.constants.deletePerHourMax} foreign copies of your data each hour.`,
       )
     ) {
       return;
@@ -178,7 +178,7 @@ export function BitchApp({ onClose }: Props) {
           <div className={styles.wallet}>
             <span className={styles.walletLabel}>Funds</span>
             <span className={styles.walletValue}>
-              {data ? formatMoney(data.money) : "—"}
+              {data ? formatMoney(data.money) : "-"}
             </span>
           </div>
         </header>
@@ -283,7 +283,7 @@ export function BitchApp({ onClose }: Props) {
                   <p className={styles.rowHint}>
                     {formatMoney(data.constants.continuousDeleteFee)} when
                     turned on, then every 24h. Deletes{" "}
-                    {data.constants.deletePerHourMin}–
+                    {data.constants.deletePerHourMin} to{" "}
                     {data.constants.deletePerHourMax} foreign copies each hour
                     (including backed-up).
                   </p>

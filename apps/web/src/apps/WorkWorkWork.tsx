@@ -510,7 +510,7 @@ function EmployeeDesk({
 
   return (
     <section className={styles.employeeDesk} aria-label="Employee desk">
-      <h2 className={styles.h2}>Your employer — {company.name}</h2>
+      <h2 className={styles.h2}>Your employer: {company.name}</h2>
       <p className={styles.boardBlurb}>{desk.note}</p>
 
       <dl className={styles.stats}>
@@ -559,7 +559,7 @@ function EmployeeDesk({
           {company.employees.map((e) => (
             <tr key={e.accountId}>
               <td>
-                {e.nick ?? "—"}
+                {e.nick ?? "-"}
                 {e.isFounder ? " (founder)" : ""}
               </td>
               <td>{e.productivity}</td>

@@ -416,7 +416,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
         <p className={styles.atlasBannerKicker}>Modern world atlas</p>
         <p className={styles.atlasBannerBody}>
           Satellite-style basemap with packed nation borders along coasts and
-          terrain — inventing continents, not Earth. Politics overprints the
+          terrain (inventing continents, not Earth). Politics overprints the
           landforms; products share the same map.
         </p>
       </div>
@@ -654,7 +654,7 @@ export function GlobalNews23Nations({ nations, note }: Props) {
                       {blocChip(n.bloc)}
                     </span>
                     <span className={styles.rowChip} data-kind="product">
-                      {top ? top.name : "—"}
+                      {top ? top.name : "-"}
                     </span>
                   </button>
                 </li>

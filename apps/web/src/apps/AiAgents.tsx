@@ -135,7 +135,7 @@ function IconFail() {
 
 function formatHistoryAt(iso: string): string {
   const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return "—";
+  if (!Number.isFinite(d.getTime())) return "-";
   return d.toLocaleString("en-US", {
     month: "short",
     day: "numeric",
@@ -219,7 +219,7 @@ export function ActiveAgentStatus({
   const now = useNowMs(true);
   const runLeft = agent.runEndsAt
     ? formatRemaining(new Date(agent.runEndsAt).getTime() - now)
-    : "—";
+    : "-";
   const jobLeft = agent.activeJob
     ? formatRemaining(new Date(agent.activeJob.endsAt).getTime() - now)
     : null;
@@ -237,9 +237,9 @@ export function ActiveAgentStatus({
       <div className={styles.statusRow} role="group" aria-label="Run status">
         <span
           className={styles.chip}
-          title={`Mode: ${agent.action ?? "—"}`}
+          title={`Mode: ${agent.action ?? "-"}`}
         >
-          <span>{agent.action ?? "—"}</span>
+          <span>{agent.action ?? "-"}</span>
         </span>
         {agent.riskBand ? (
           <span
@@ -251,7 +251,7 @@ export function ActiveAgentStatus({
           </span>
         ) : null}
         <span className={styles.chip} title="Run duration">
-          <span>{agent.durationDays ?? "—"}d</span>
+          <span>{agent.durationDays ?? "-"}d</span>
         </span>
         <span className={styles.chip} title="Loot this run">
           <IconLoot />
@@ -1291,7 +1291,7 @@ export function AiAgentsApp({ onClose }: Props) {
         <div className={styles.wallet}>
           <span className={styles.walletLabel}>Funds</span>
           <span className={styles.walletValue}>
-            {data ? formatMoney(data.money) : "—"}
+            {data ? formatMoney(data.money) : "-"}
           </span>
         </div>
       </header>
@@ -1311,7 +1311,7 @@ export function AiAgentsApp({ onClose }: Props) {
             <h2 className={styles.panelTitle}>Not installed</h2>
             <p className={styles.panelCopy}>
               Unlock AI Agents from Store to hire parallel steal/scam bots.
-              Crawler tools land later.
+              Privacy crawler tools live in B.I.T.C.H.
             </p>
           </section>
         ) : null}
@@ -1321,7 +1321,7 @@ export function AiAgentsApp({ onClose }: Props) {
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Roster</h2>
               <p className={styles.panelCopy}>
-                {`No agent cap. First bot is free with the app; next costs climb ×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}. Idle is free. Activate a run (${AI_AGENT_RUN_DAYS_MIN}–${AI_AGENT_RUN_DAYS_MAX} days). One job per active agent, plus your manual H4CK job. Working lane density rises on loot.`}
+                {`No agent cap. First bot is free with the app; next costs climb ×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}. Idle is free. Activate a run (${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days). One job per active agent, plus your manual H4CK job. Working lane density rises on loot.`}
               </p>
               <div className={styles.row}>
                 <span className={styles.meta}>
@@ -1330,7 +1330,7 @@ export function AiAgentsApp({ onClose }: Props) {
               </div>
               {data.memory.full ? (
                 <p className={styles.panelCopy}>
-                  Disk is full — steal runs will stop until you free space.
+                  Disk is full: steal runs will stop until you free space.
                 </p>
               ) : null}
             </section>

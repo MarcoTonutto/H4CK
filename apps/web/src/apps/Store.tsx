@@ -101,7 +101,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "news",
     eyebrow: "WORLD DESK",
     title: "GlobalNews23",
-    copy: "Read-only geopolitics. Nations, affinities, friends. No map yet.",
+    copy: "Read-only geopolitics. Nations atlas, affinities, friends.",
     theme: "violet",
     appId: "globalnews23",
     artLabel: "GN",

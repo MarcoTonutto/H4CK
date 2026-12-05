@@ -274,7 +274,7 @@ export function AiAgentsVizSmoke() {
               ) : (
                 <p className={styles.meta}>
                   Idle · last stop:{" "}
-                  {agent.stopReason?.replaceAll("_", " ") ?? "—"}
+                  {agent.stopReason?.replaceAll("_", " ") ?? "-"}
                 </p>
               )}
               <AgentHistory history={agent.history ?? []} />

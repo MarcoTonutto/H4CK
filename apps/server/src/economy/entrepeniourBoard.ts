@@ -303,7 +303,7 @@ export async function getWorkEmployerDesk(
       incomeSeries: [],
       gameDayUtc: clock.gameDayUtc,
       note: membership?.canManage
-        ? "You own this company — manage it in Entrepeniour."
+        ? "You own this company: manage it in Entrepeniour."
         : "You are not employed at a player company.",
     };
   }

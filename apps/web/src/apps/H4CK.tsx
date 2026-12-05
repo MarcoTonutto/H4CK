@@ -9,6 +9,7 @@ import type {
   TargetKind,
 } from "@h4ck/shared";
 import {
+  GAMBERO_MISSION_TARGET_LABEL,
   INDUSTRY_SECTOR_LIST,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   SCAM_DURATION_MAX_MINUTES,
@@ -400,13 +401,15 @@ export function H4CKApp({ onClose }: Props) {
               <div className={styles.devRow} aria-label="Developer cheats">
                 <p className={styles.devHint}>
                   DEV - force outcome now (fail heat by target: player{" "}
-                  {Math.round(data.constants.heatFailRanges.player.min * 100)}–
+                  {Math.round(data.constants.heatFailRanges.player.min * 100)}{" "}
+                  to{" "}
                   {Math.round(data.constants.heatFailRanges.player.max * 100)}
                   %, company{" "}
-                  {Math.round(data.constants.heatFailRanges.company.min * 100)}–
+                  {Math.round(data.constants.heatFailRanges.company.min * 100)}{" "}
+                  to{" "}
                   {Math.round(data.constants.heatFailRanges.company.max * 100)}
                   %, state{" "}
-                  {Math.round(data.constants.heatFailRanges.state.min * 100)}–
+                  {Math.round(data.constants.heatFailRanges.state.min * 100)} to{" "}
                   {Math.round(data.constants.heatFailRanges.state.max * 100)}%,
                   NPC ~
                   {Math.round(data.constants.heatFailRanges.npc * 100)}%)
@@ -518,7 +521,7 @@ export function H4CKApp({ onClose }: Props) {
                 >
                   <span className={styles.typeName}>Scam</span>
                   <span className={styles.typeHint}>
-                    {`Needs packets on the target. Steals ${SCAM_PCT_MIN * 100}%–${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} pkt). Consumes packets on success. ~${SCAM_DURATION_MIN_MINUTES}–${SCAM_DURATION_MAX_MINUTES} min.`}
+                    {`Needs packets on the target. Steals ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} pkt). Consumes packets on success. ~${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} min.`}
                   </span>
                 </button>
                 <button
@@ -750,7 +753,7 @@ export function H4CKApp({ onClose }: Props) {
                     : data.gamberoDailyTargetLabel
                       ? ` Gambero daily: ${data.gamberoDailyObjectiveLabel ?? "Steal data"} on ${data.gamberoDailyTargetLabel}.`
                       : data.gamberoMissionTargetId
-                        ? ` Gambero wants Steal data on ${data.gamberoMissionTargetId}.`
+                        ? ` Gambero wants Steal data on ${GAMBERO_MISSION_TARGET_LABEL}.`
                         : " Free targeting. Gambero jobs arrive via UserFaces chat."}
                 </p>
                 <button
@@ -775,7 +778,7 @@ export function H4CKApp({ onClose }: Props) {
             {data.memory.full ? (
               <p className={styles.note}>
                 Disk full. Steal data, new Backup, buy data, and Start AI are
-                blocked until you free space (sell or delete packets).
+                blocked until you free space (sell packets to an NPC buyer).
               </p>
             ) : null}
           </section>
