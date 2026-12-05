@@ -55,8 +55,9 @@ export interface TemporaryEffectPayload {
   /** Optional lower clamp on success chance after this effect's delta. */
   successChanceFloor?: number;
   /**
-   * Sabotage: percentage points of daily income removed (5 = −5%).
-   * Multiple active sabotages add these together (no cap).
+   * Sabotage / Block Services: each active effect multiplies current income
+   * by (1 − pct/100). Stacked effects compound (no sum of points, no cap).
+   * Example: 5 then another 5 → ×0.95 × 0.95 = ×0.9025.
    */
   incomeReductionPct?: number;
 }
@@ -122,8 +123,9 @@ export function assertTemporaryEffectInsert(opts: {
  * Additive −pct per effect, floored at 0 (no negative income from sabotage).
  */
 /**
- * Additive income reduction for stacked effects of one type.
- * Floored at 0 (no negative income from these effects alone).
+ * Compound income reduction for stacked effects of one type.
+ * Each active effect multiplies by (1 − pct/100); no sum of percentage
+ * points and no stack cap. Floored at 0.
  */
 export function stackedIncomeReductionMultiplier(
   effects: ReadonlyArray<{
@@ -133,16 +135,17 @@ export function stackedIncomeReductionMultiplier(
   effectType: TemporaryEffectType,
   reductionPctPerEffect: number,
 ): number {
-  let reduction = 0;
+  let mult = 1;
   for (const effect of effects) {
     if (effect.effectType !== effectType) continue;
     const pct =
       typeof effect.payload.incomeReductionPct === "number"
         ? effect.payload.incomeReductionPct
         : reductionPctPerEffect;
-    if (Number.isFinite(pct) && pct > 0) reduction += pct;
+    if (!Number.isFinite(pct) || pct <= 0) continue;
+    mult *= Math.max(0, 1 - pct / 100);
   }
-  return Math.max(0, 1 - reduction / 100);
+  return Math.max(0, mult);
 }
 
 export function sabotageIncomeMultiplier(

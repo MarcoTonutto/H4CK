@@ -1330,8 +1330,8 @@ async function main() {
     assert(stacked.length >= 2, "block_services effects stack");
     assert(
       blockServicesIncomeMultiplier(stacked) ===
-        1 - (2 * BLOCK_SERVICES_INCOME_REDUCTION_PCT) / 100,
-      "stacked block_services multiplier is additive",
+        (1 - BLOCK_SERVICES_INCOME_REDUCTION_PCT / 100) ** 2,
+      "stacked block_services multiplier compounds per effect",
     );
 
     // Forged insert payload must be overwritten by shared constants.
