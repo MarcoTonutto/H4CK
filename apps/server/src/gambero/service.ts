@@ -2,7 +2,6 @@ import {
   FIRST_SERVER_COST,
   GAMBERO_ACCOUNT_ID,
   GAMBERO_MESSAGE_KEYS,
-  GAMBERO_MISSION_TARGET_ID,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
   H4CK_PRICE,
@@ -113,7 +112,10 @@ export async function getOnboardingStatus(
   return row ? toStatus(row) : null;
 }
 
-/** Mission target is active only while awaiting Steal on the assigned target. */
+/**
+ * Legacy onboarding mission target. The CivicNet Domo gate was removed;
+ * catch-up clears `mission` rows, so this stays null for new progress.
+ */
 export async function getActiveMissionTargetId(
   accountId: string,
 ): Promise<string | null> {
@@ -388,22 +390,22 @@ async function catchUpProgress(accountId: string): Promise<void> {
           return;
         }
         await deliverMessage(accountId, "onb.scam.02");
-        await deliverMessage(accountId, "onb.mission.01");
+        await deliverMessage(accountId, "onb.backup.01");
         await setProgress(accountId, {
-          step: "mission",
-          missionTargetId: GAMBERO_MISSION_TARGET_ID,
+          step: "backup",
+          missionTargetId: null,
         });
         continue;
       }
 
+      // Legacy gate: CivicNet Domo was mandatory; skip without requiring that steal.
       if (progress.step === "mission") {
-        const target = progress.mission_target_id ?? GAMBERO_MISSION_TARGET_ID;
-        if (!(await hasSucceededHack(accountId, "steal_data", target))) {
-          return;
-        }
         await deliverMessage(accountId, "onb.mission.02");
         await deliverMessage(accountId, "onb.backup.01");
-        await setProgress(accountId, { step: "backup" });
+        await setProgress(accountId, {
+          step: "backup",
+          missionTargetId: null,
+        });
         continue;
       }
 

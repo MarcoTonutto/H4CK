@@ -31,7 +31,8 @@ const EN: Record<GamberoMessageKey, string> = {
     "Data! It lives in your memory now, like clingy roommates who also make you stronger. Don't throw it out. Next trick needs it.",
   "onb.scam.01": `Same sleepy dog: **${GAMBERO_STEAL_TARGET_LABEL}**. Run Scam with that data. A tiny wallet jingles. Data stays home. Rude and efficient, my favorite combo.`,
   "onb.scam.02":
-    "Listen to that wallet jingle. Keep the data; sell later if you're feeling capitalist. Empty memory is for people who trust strangers. Wait...",
+    "Listen to that wallet jingle. Keep the data; sell later if you're feeling capitalist. From now on I drop one job a day: good money, mysterious sender, slightly cursed vibes. Don't ghost the shrimp. Empty memory is for people who trust strangers. Wait...",
+  // Legacy keys: kept for messages already delivered; mission step is auto-skipped.
   "onb.mission.01": `Ambitious job: Steal data on **${GAMBERO_MISSION_TARGET_LABEL}**. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
   "onb.mission.02":
     "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don't ghost the shrimp.",
