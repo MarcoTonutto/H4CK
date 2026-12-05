@@ -11,3 +11,11 @@ export function messageActionDisabledReason(opts: {
   }
   return "Cannot message this profile.";
 }
+
+/** Profile action reading order (desktop row and mobile 2×2). */
+export const PROFILE_ACTION_ORDER = [
+  "targets",
+  "friends",
+  "message",
+  "hack",
+] as const;

@@ -37,7 +37,10 @@ import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loadin
 import { resolveLoadPhase } from "../lib/loadState";
 import { renderEntityRichText } from "../lib/richText";
 import type { H4ckDeepLinkTarget } from "./H4CK";
-import { messageActionDisabledReason } from "../lib/userfacesMessageAction";
+import {
+  messageActionDisabledReason,
+  PROFILE_ACTION_ORDER,
+} from "../lib/userfacesMessageAction";
 import { ProfileActionButton } from "./userfaces/ProfileActionButton";
 import styles from "./UserFaces.module.css";
 
@@ -1192,76 +1195,89 @@ export function UserFacesApp({
                       </div>
                     ) : (
                       <>
-                        <ProfileActionButton
-                          label="Hack"
-                          icon={<IconHack />}
-                          disabled={!onOpenH4ck}
-                          title={
-                            onOpenH4ck
-                              ? "Open H4CK with this target"
-                              : "H4CK is not available right now."
+                        {PROFILE_ACTION_ORDER.map((action) => {
+                          if (action === "targets") {
+                            return (
+                              <ProfileActionButton
+                                key={action}
+                                label={
+                                  viewedProfile.isAttackTarget
+                                    ? "Targets"
+                                    : "Add to targets"
+                                }
+                                icon={<IconTargets />}
+                                active={viewedProfile.isAttackTarget}
+                                busy={actionBusy}
+                                busyLabel="Saving…"
+                                title={
+                                  viewedProfile.isAttackTarget
+                                    ? "Remove from targets"
+                                    : "Add to targets"
+                                }
+                                onClick={() => void onToggleAttackTarget()}
+                              />
+                            );
                           }
-                          onClick={() => onHackFromProfile()}
-                        />
-                        <ProfileActionButton
-                          label={
-                            viewedProfile.isFriend
-                              ? "Friends"
-                              : "Add to friends"
+                          if (action === "friends") {
+                            return (
+                              <ProfileActionButton
+                                key={action}
+                                label={
+                                  viewedProfile.isFriend
+                                    ? "Friends"
+                                    : "Add to friends"
+                                }
+                                icon={<IconFriends />}
+                                active={viewedProfile.isFriend}
+                                busy={actionBusy}
+                                busyLabel="Saving…"
+                                title={
+                                  viewedProfile.isFriend
+                                    ? "Remove from friends"
+                                    : "Add to friends"
+                                }
+                                onClick={() => void onToggleFriend()}
+                              />
+                            );
                           }
-                          icon={<IconFriends />}
-                          active={viewedProfile.isFriend}
-                          busy={actionBusy}
-                          busyLabel="Saving…"
-                          title={
-                            viewedProfile.isFriend
-                              ? "Remove from friends"
-                              : "Add to friends"
-                          }
-                          onClick={() => void onToggleFriend()}
-                        />
-                        <ProfileActionButton
-                          label={
-                            viewedProfile.isAttackTarget
-                              ? "Targets"
-                              : "Add to targets"
-                          }
-                          icon={<IconTargets />}
-                          active={viewedProfile.isAttackTarget}
-                          busy={actionBusy}
-                          busyLabel="Saving…"
-                          title={
-                            viewedProfile.isAttackTarget
-                              ? "Remove from targets"
-                              : "Add to targets"
-                          }
-                          onClick={() => void onToggleAttackTarget()}
-                        />
-                        <ProfileActionButton
-                          label="Message"
-                          icon={<IconChat />}
-                          disabled={
-                            busy ||
-                            Boolean(
-                              messageActionDisabledReason({
-                                isSelf: viewedProfile.isSelf,
-                                canMessage: viewedProfile.canMessage,
-                                kind: viewedProfile.kind,
-                              }),
-                            )
-                          }
-                          busy={busy}
-                          busyLabel="Opening…"
-                          title={
-                            messageActionDisabledReason({
+                          if (action === "message") {
+                            const disabledReason = messageActionDisabledReason({
                               isSelf: viewedProfile.isSelf,
                               canMessage: viewedProfile.canMessage,
                               kind: viewedProfile.kind,
-                            }) ?? `Message @${viewedProfile.nick}`
+                            });
+                            return (
+                              <ProfileActionButton
+                                key={action}
+                                label="Message"
+                                icon={<IconChat />}
+                                disabled={busy || Boolean(disabledReason)}
+                                busy={busy}
+                                busyLabel="Opening…"
+                                title={
+                                  disabledReason ??
+                                  `Message @${viewedProfile.nick}`
+                                }
+                                aria-label={`Message @${viewedProfile.nick}`}
+                                onClick={() => void messageFromProfile()}
+                              />
+                            );
                           }
-                          aria-label={`Message @${viewedProfile.nick}`}
-                          onClick={() => void messageFromProfile()}
-                        />
+                          return (
+                            <ProfileActionButton
+                              key={action}
+                              label="Hack"
+                              icon={<IconHack />}
+                              disabled={!onOpenH4ck}
+                              title={
+                                onOpenH4ck
+                                  ? "Open H4CK with this target"
+                                  : "H4CK is not available right now."
+                              }
+                              onClick={() => onHackFromProfile()}
+                            />
+                          );
+                        })}
                         <div className={styles.profileActionsExtras}>
                           <button
                             type="button"
