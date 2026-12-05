@@ -5,7 +5,21 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { messageActionDisabledReason } from "../../apps/web/src/lib/userfacesMessageAction.ts";
+import {
+  messageActionDisabledReason,
+  PROFILE_ACTION_ORDER,
+} from "../../apps/web/src/lib/userfacesMessageAction.ts";
+
+describe("PROFILE_ACTION_ORDER", () => {
+  it("is targets, friends, message, hack", () => {
+    assert.deepEqual([...PROFILE_ACTION_ORDER], [
+      "targets",
+      "friends",
+      "message",
+      "hack",
+    ]);
+  });
+});
 
 describe("messageActionDisabledReason", () => {
   it("enables Message for messageable players", () => {
