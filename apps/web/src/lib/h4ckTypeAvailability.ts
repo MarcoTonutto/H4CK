@@ -30,6 +30,16 @@ export function typeAvailability(
     };
   }
   const held = dataHeldOnTarget(target);
+  // Own company: only Counter-hack is a service you can run on it.
+  if (target.kind === "company" && target.ownedByViewer === true) {
+    if (hackType === "counter_hack") {
+      return { available: true, reason: null };
+    }
+    return {
+      available: false,
+      reason: "Cannot target your own company.",
+    };
+  }
   if (hackType === "steal_data") {
     if (status.memory.blocks.stealData) {
       return { available: false, reason: "Disk full. Free memory first." };
@@ -135,8 +145,8 @@ export function typeAvailability(
     }
     if (target.kind === "company") {
       return {
-        available: true,
-        reason: null,
+        available: false,
+        reason: "Counter-hack on companies only covers your own company.",
       };
     }
     return {

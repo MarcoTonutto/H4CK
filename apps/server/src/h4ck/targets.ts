@@ -144,6 +144,7 @@ export async function listTargetsFor(
       difficulty: t.difficulty,
       protected: false,
       protectionReason: null,
+      ...(t.kind === "company" ? { ownedByViewer: false } : {}),
       hasUsableIntel: usableSubjects.has(`${t.kind}:${t.id}`),
     };
     if (attacker) {
@@ -168,16 +169,18 @@ export async function listTargetsFor(
   }
 
   // Player-founded companies: same kind as NPC companies, Sec live from DB.
-  const playerCompanies = await listPlayerCompanyTargets({
-    excludeOwnerAccountId: accountId,
-  });
+  // Own company is included with ownedByViewer so Counter-hack can be offered;
+  // offensive types stay gated in the client (and refused by the server).
+  const playerCompanies = await listPlayerCompanyTargets({});
   for (const c of playerCompanies) {
+    const ownedByViewer = c.ownerAccountId === accountId;
     const base: HackTarget = {
       id: c.id,
       kind: "company",
       label: c.label,
       protected: false,
       protectionReason: null,
+      ownedByViewer,
       hasUsableIntel: usableSubjects.has(`company:${c.id}`),
     };
     if (attacker) {
@@ -499,6 +502,7 @@ export async function searchTargetsFor(
         difficulty: t.difficulty,
         protected: false,
         protectionReason: null,
+        ownedByViewer: false,
         hasUsableIntel: usableSubjects.has(`company:${t.id}`),
       };
       const secTarget = await resolveTargetSecurity({
@@ -515,18 +519,20 @@ export async function searchTargetsFor(
 
     const remaining = Math.max(0, limit - results.length);
     if (remaining > 0) {
+      // Include own company (ownedByViewer) so Counter-hack is selectable.
       const playerCos = await listPlayerCompanyTargets({
-        excludeOwnerAccountId: accountId,
         q,
         limit: remaining,
       });
       for (const c of playerCos) {
+        const ownedByViewer = c.ownerAccountId === accountId;
         const base: HackTarget = {
           id: c.id,
           kind: "company",
           label: c.label,
           protected: false,
           protectionReason: null,
+          ownedByViewer,
           hasUsableIntel: usableSubjects.has(`company:${c.id}`),
         };
         base.estimates = estimateForTarget(attacker, "company", c.secTarget, {

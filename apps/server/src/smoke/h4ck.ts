@@ -1247,6 +1247,61 @@ async function main() {
       `DELETE FROM data_packets WHERE owner_account_id = $1 AND subject_id = $2`,
       [attackerId, companyId],
     );
+
+    // Soft-fail when usable data vanishes mid-job: refund the prepaid cost.
+    await pool.query(
+      `UPDATE player_state
+       SET money = $2, tracking = 0, police_lock_until = NULL, memory_used = 120
+       WHERE account_id = $1`,
+      [attackerId, SABOTAGE_COST + 5_000],
+    );
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'company', $2, 'CivicNet Domo', 100, 'steal', TRUE, TRUE)`,
+      [attackerId, companyId],
+    );
+    const moneyBeforeRace = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    await startHack(attackerId, {
+      hackType: "sabotage",
+      targetId: companyId,
+      targetKind: "company",
+    });
+    await pool.query(
+      `DELETE FROM data_packets WHERE owner_account_id = $1 AND subject_id = $2`,
+      [attackerId, companyId],
+    );
+    const raced = await forceCompleteJob(attackerId, "succeeded");
+    assert(raced.status === "failed", "sabotage soft-fails without data");
+    assert(raced.result?.ok === false, "sabotage race result not ok");
+    assert(
+      raced.result?.refunded === SABOTAGE_COST,
+      "sabotage race refunds prepaid cost",
+    );
+    const moneyAfterRace = Number(
+      (
+        await pool.query<{ money: string }>(
+          `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+          [attackerId],
+        )
+      ).rows[0]!.money,
+    );
+    assert(
+      moneyAfterRace === moneyBeforeRace,
+      "sabotage race restores prepaid money",
+    );
+    const raceEffects = (
+      await listActiveTemporaryEffects("company", companyId)
+    ).filter((e) => e.effectType === "sabotage");
+    assert(raceEffects.length === 0, "sabotage race applies no effect");
   }
 
   // Block Services: debit, stack nation income reduction, sanitize payload.
