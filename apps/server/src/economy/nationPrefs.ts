@@ -228,6 +228,8 @@ export async function applyDisinfoPreferenceShift(
     sectorId: IndustrySectorId;
     direction: DisinfoDirection;
     dataQty: number;
+    /** Multiplier from Electoral Interference (default 1). */
+    shiftMult?: number;
   },
 ): Promise<{
   before: number;
@@ -236,7 +238,13 @@ export async function applyDisinfoPreferenceShift(
   dataQty: number;
 }> {
   await ensureNationPrefsSeeded();
-  const shiftPct = disinfoShiftPct(opts.dataQty);
+  const mult =
+    typeof opts.shiftMult === "number" &&
+    Number.isFinite(opts.shiftMult) &&
+    opts.shiftMult > 0
+      ? opts.shiftMult
+      : 1;
+  const shiftPct = disinfoShiftPct(opts.dataQty) * mult;
   const { rows } = await client.query<{ preference: number }>(
     `SELECT preference FROM nation_sector_prefs
      WHERE nation_id = $1 AND sector_id = $2

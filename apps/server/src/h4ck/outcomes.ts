@@ -8,9 +8,12 @@ import {
   HIDDEN_PORT_SUCCESS_DELTA_PP,
   BLOCK_SERVICES_EFFECT_MS,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  ELECTORAL_DISINFO_SHIFT_MULT,
+  ELECTORAL_INTERFERENCE_EFFECT_MS,
   SABOTAGE_EFFECT_MS,
   SABOTAGE_INCOME_REDUCTION_PCT,
   SABOTAGE_PACKETS_CONSUMED,
+  electoralDisinfoShiftMultiplier,
   isIndustrySectorId,
   nationIdFromStateTargetId,
   rollStealPacketQty,
@@ -33,8 +36,53 @@ import {
 import {
   cancelActiveTemporaryEffectsOfType,
   insertTemporaryEffect,
+  listActiveTemporaryEffects,
 } from "./temporaryEffects.js";
 import type { HackJobRow } from "./types.js";
+
+/** Plant / refresh an attacker-scoped Electoral Interference buff on a nation. */
+export async function applyElectoralInterferenceSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+): Promise<Record<string, unknown>> {
+  if (job.target_kind !== "state") {
+    return {
+      ok: false,
+      reason: "Electoral Interference only works on nations",
+    };
+  }
+  await cancelActiveTemporaryEffectsOfType(
+    {
+      subjectKind: "state",
+      subjectId: job.target_id,
+      effectType: "electoral_interference",
+      sourceAccountId: job.attacker_id,
+    },
+    client,
+  );
+  const expiresAt = new Date(Date.now() + ELECTORAL_INTERFERENCE_EFFECT_MS);
+  const effect = await insertTemporaryEffect(
+    {
+      subjectKind: "state",
+      subjectId: job.target_id,
+      effectType: "electoral_interference",
+      sourceAccountId: job.attacker_id,
+      sourceJobId: job.id,
+      payload: {
+        disinfoShiftMult: ELECTORAL_DISINFO_SHIFT_MULT,
+        attackerScoped: true,
+      },
+      expiresAt,
+    },
+    client,
+  );
+  return {
+    ok: true,
+    effectId: effect.id,
+    effectExpiresAt: effect.expiresAt,
+    disinfoShiftMult: ELECTORAL_DISINFO_SHIFT_MULT,
+  };
+}
 
 /** Stack a Block Services effect on a nation (state target). */
 export async function applyBlockServicesSuccess(
@@ -199,11 +247,18 @@ export async function applyDisinfoSuccess(
     "state",
     job.target_id,
   );
+  const effects = await listActiveTemporaryEffects(
+    "state",
+    job.target_id,
+    client,
+  );
+  const shiftMult = electoralDisinfoShiftMultiplier(effects, job.attacker_id);
   const shifted = await applyDisinfoPreferenceShift(client, {
     nationId,
     sectorId,
     direction,
     dataQty,
+    shiftMult,
   });
   return {
     ok: true,
@@ -212,6 +267,7 @@ export async function applyDisinfoSuccess(
     direction,
     dataQty: shifted.dataQty,
     shiftPct: shifted.shiftPct,
+    shiftMult,
     preferenceBefore: shifted.before,
     preferenceAfter: shifted.after,
     packetsConsumed: false,

@@ -298,6 +298,30 @@ export function estimateForTarget(
       successChance: disinfoBase.successChance,
       durationMs: disinfoBase.durationMs,
     };
+    const electoralBase = withTemporaryEffects(
+      {
+        successChance: successChance(
+          attacker.power,
+          disinfoSec,
+          attacker.activeJobId,
+          "electoral_interference",
+        ),
+        durationMs: hackDurationMs({
+          hackType: "electoral_interference",
+          secTarget,
+          speed: attacker.speed,
+          targetKind,
+          activeJobId: attacker.activeJobId,
+          targetId: opts.targetId,
+        }),
+      },
+      attacker,
+      effects,
+    );
+    estimates.electoral_interference = {
+      successChance: electoralBase.successChance,
+      durationMs: electoralBase.durationMs,
+    };
   }
   return estimates;
 }

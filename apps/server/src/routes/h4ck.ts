@@ -38,6 +38,7 @@ const startSchema = z.object({
     "hidden_port",
     "sabotage",
     "block_services",
+    "electoral_interference",
   ]),
   targetId: z.string().min(1),
   targetKind: z.enum(["npc", "player", "company", "state"]),

@@ -3,6 +3,7 @@ import {
   assertSectorId,
   axisStat,
   BLOCK_SERVICES_COST,
+  ELECTORAL_INTERFERENCE_COST,
   HIDDEN_PORT_COST,
   SABOTAGE_COST,
   SABOTAGE_PACKETS_CONSUMED,
@@ -64,6 +65,7 @@ import {
 import {
   applyBlockServicesSuccess,
   applyDisinfoSuccess,
+  applyElectoralInterferenceSuccess,
   applyHiddenPortSuccess,
   applySabotageSuccess,
   applyScamSuccess,
@@ -315,6 +317,34 @@ export async function startHack(
         "block_services",
         `Block Services vs ${target.label}`,
       );
+    } else if (opts.hackType === "electoral_interference") {
+      if (agentId) {
+        throw Object.assign(
+          new Error("Electoral Interference is manual only (not AI Agents)"),
+          { statusCode: 400, code: "ELECTORAL_INTERFERENCE_MANUAL_ONLY" },
+        );
+      }
+      if (opts.targetKind !== "state") {
+        throw Object.assign(
+          new Error("Electoral Interference only works on nations"),
+          { statusCode: 400, code: "ELECTORAL_INTERFERENCE_NATION_ONLY" },
+        );
+      }
+      if (moneyLessThan(player.money, ELECTORAL_INTERFERENCE_COST)) {
+        throw Object.assign(
+          new Error(
+            `Need ${ELECTORAL_INTERFERENCE_COST} money for Electoral Interference`,
+          ),
+          { statusCode: 400, code: "ELECTORAL_INTERFERENCE_NEEDS_MONEY" },
+        );
+      }
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -ELECTORAL_INTERFERENCE_COST,
+        "electoral_interference",
+        `Electoral Interference vs ${target.label}`,
+      );
     } else {
       throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
     }
@@ -330,7 +360,8 @@ export async function startHack(
       targetId: target.resolvedId,
     });
     const chanceSec =
-      opts.hackType === "disinfo"
+      opts.hackType === "disinfo" ||
+      opts.hackType === "electoral_interference"
         ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
         : target.secTarget;
     const baseChance = successChance(
@@ -480,6 +511,8 @@ async function finishJob(
       }
     } else if (job.hack_type === "block_services") {
       result = await applyBlockServicesSuccess(client, job);
+    } else if (job.hack_type === "electoral_interference") {
+      result = await applyElectoralInterferenceSuccess(client, job);
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
       if (job.agent_id && result.ok) {

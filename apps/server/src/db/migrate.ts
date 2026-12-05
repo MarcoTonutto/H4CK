@@ -65,6 +65,7 @@ function migrationFile(name: string): string {
  * 033 adds hidden_port hack type + hidden_port_probe notification kind.
  * 034 adds sabotage hack type + company_sabotage / company_income_reduced kinds.
  * 035 adds block_services hack type + nation_services_blocked notification kind.
+ * 036 adds electoral_interference hack type.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -248,6 +249,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "035_block_services",
     resolveSql: () => migrationFile("035_block_services.sql"),
+  },
+  {
+    id: "036_electoral_interference",
+    resolveSql: () => migrationFile("036_electoral_interference.sql"),
   },
 ];
 

@@ -27,6 +27,7 @@ export type LedgerKind =
   | "hidden_port"
   | "sabotage"
   | "block_services"
+  | "electoral_interference"
   | "dev_cheat";
 
 /**

@@ -350,6 +350,18 @@ export function GlobalNews23Nations({ nations, note }: Props) {
             : ""}
         </p>
       ) : null}
+      {selected.electoralInterference ? (
+        <p className={styles.detailAxes}>
+          Electoral climate unstable ·{" "}
+          {selected.electoralInterference.activeCount} active
+          {selected.electoralInterference.expiresAt
+            ? ` · until ${new Date(selected.electoralInterference.expiresAt)
+                .toISOString()
+                .slice(0, 16)
+                .replace("T", " ")} UTC`
+            : ""}
+        </p>
+      ) : null}
       <div className={styles.detailCols}>
         <div>
           <p className={styles.colTitle}>
