@@ -1,6 +1,9 @@
 import { tickAiAgents } from "../economy/aiAgents.js";
 import { tickBitch } from "../economy/bitch.js";
-import { completeAllDueHackJobs } from "../h4ck/service.js";
+import {
+  completeAllDueHackJobs,
+  expireDueTemporaryEffects,
+} from "../h4ck/service.js";
 import { withDistributedLock } from "./distributedLock.js";
 
 const TICK_MS = 15_000;
@@ -25,6 +28,14 @@ export function startHackTick(log: {
         const n = await completeAllDueHackJobs();
         if (n > 0) {
           log.info({ completed: n }, "Hack jobs completed");
+        }
+        try {
+          const expiredEffects = await expireDueTemporaryEffects();
+          if (expiredEffects > 0) {
+            log.info({ expiredEffects }, "Temporary effects expired");
+          }
+        } catch (err) {
+          log.error({ err }, "Temporary effects expire failed");
         }
         try {
           const agents = await tickAiAgents();

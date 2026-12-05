@@ -61,6 +61,7 @@ function migrationFile(name: string): string {
  * 029 adds profile_intel_unlocks (spy unlock scaffold; no duration/cost yet).
  * 030 adds spy hack type + unlock snapshot columns (company/state kinds reserved).
  * 031 adds UserFaces one-way friends + private attack-target list (player/npc).
+ * 032 adds temporary_effects (generic timed buffs/debuffs on attack subjects).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -228,6 +229,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "031_userfaces_friends_targets",
     resolveSql: () => migrationFile("031_userfaces_friends_targets.sql"),
+  },
+  {
+    id: "032_temporary_effects",
+    resolveSql: () => migrationFile("032_temporary_effects.sql"),
   },
 ];
 

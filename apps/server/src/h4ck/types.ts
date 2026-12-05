@@ -71,6 +71,7 @@ export function jobToView(row: HackJobRow): HackJobView {
 }
 
 export type AttackerPreview = {
+  accountId: string;
   power: number;
   speed: number;
   activeJobId: string | null;

@@ -40,6 +40,7 @@ import {
   worldCompanyAvailableMoney,
   worldNpcAvailableMoney,
   worldNpcTargetAvailableMoney,
+  applyTemporaryEffectsToEstimate,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -51,8 +52,11 @@ import {
   lockUsableScamPacketsOnSubject,
 } from "../h4ck/packets.js";
 import {
+  expireDueTemporaryEffects,
   forceCompleteJob,
   getH4ckStatus,
+  insertTemporaryEffect,
+  listActiveTemporaryEffects,
   searchTargetsFor,
   sellPacketToNpc,
   startHack,
@@ -809,13 +813,126 @@ async function main() {
     await clearHeat();
   }
 
+  // Temporary effects infra: insert → estimate/startHack shift → expire.
+  {
+    await pool.query(
+      `UPDATE player_state
+       SET tracking = 0, police_lock_until = NULL
+       WHERE account_id = $1`,
+      [attackerId],
+    );
+    const probeTargetId = "npc-duna-the-dog";
+    const beforeSearch = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "Duna",
+      limit: 5,
+    });
+    const before = beforeSearch.results.find((t) => t.id === probeTargetId);
+    assert(before?.estimates?.steal_data, "baseline steal estimate present");
+    const baseChance = before.estimates.steal_data.successChance;
+    const baseMs = before.estimates.steal_data.durationMs;
+
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    const inserted = await insertTemporaryEffect({
+      subjectKind: "npc",
+      subjectId: probeTargetId,
+      effectType: "infra_probe",
+      sourceAccountId: attackerId,
+      payload: {
+        successChanceDeltaPp: 10,
+        durationMult: 0.5,
+        attackerScoped: true,
+        successChanceCap: 0.95,
+      },
+      expiresAt,
+    });
+    assert(inserted.status === "active", "inserted effect active");
+
+    const active = await listActiveTemporaryEffects("npc", probeTargetId);
+    assert(
+      active.some((e) => e.id === inserted.id),
+      "listActive sees infra_probe",
+    );
+
+    const expected = applyTemporaryEffectsToEstimate({
+      successChance: baseChance,
+      durationMs: baseMs,
+      attackerAccountId: attackerId,
+      effects: [
+        {
+          effectType: "infra_probe",
+          sourceAccountId: attackerId,
+          payload: {
+            successChanceDeltaPp: 10,
+            durationMult: 0.5,
+            attackerScoped: true,
+            successChanceCap: 0.95,
+          },
+        },
+      ],
+    });
+
+    const afterSearch = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "Duna",
+      limit: 5,
+    });
+    const after = afterSearch.results.find((t) => t.id === probeTargetId);
+    assert(after?.estimates?.steal_data, "boosted steal estimate present");
+    assert(
+      Math.abs(
+        after.estimates.steal_data.successChance - expected.successChance,
+      ) < 0.002,
+      `estimate chance reflects effect (got ${after.estimates.steal_data.successChance}, want ${expected.successChance})`,
+    );
+    assert(
+      after.estimates.steal_data.durationMs === expected.durationMs,
+      `estimate duration reflects effect (got ${after.estimates.steal_data.durationMs}, want ${expected.durationMs})`,
+    );
+
+    const job = await startHack(attackerId, {
+      hackType: "steal_data",
+      targetId: probeTargetId,
+      targetKind: "npc",
+    });
+    assert(
+      Math.abs(job.successChance - expected.successChance) < 0.002,
+      `startHack chance reflects effect (got ${job.successChance})`,
+    );
+    const jobMs =
+      new Date(job.endsAt).getTime() - new Date(job.startedAt).getTime();
+    assert(
+      Math.abs(jobMs - expected.durationMs) < 2_000,
+      `startHack duration reflects effect (got ${jobMs}, want ~${expected.durationMs})`,
+    );
+    await forceCompleteJob(attackerId, "failed");
+
+    await pool.query(
+      `UPDATE temporary_effects
+       SET expires_at = now() - interval '1 second'
+       WHERE id = $1`,
+      [inserted.id],
+    );
+    const expiredCount = await expireDueTemporaryEffects();
+    assert(expiredCount >= 1, "expireDueTemporaryEffects marks past-due");
+    const afterExpire = await listActiveTemporaryEffects("npc", probeTargetId);
+    assert(
+      !afterExpire.some((e) => e.id === inserted.id),
+      "expired effect no longer active",
+    );
+
+    await pool.query(`DELETE FROM temporary_effects WHERE id = $1`, [
+      inserted.id,
+    ]);
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects",
   );
   console.log(
     JSON.stringify(

@@ -47,6 +47,10 @@ import {
   requireH4ckInstalled,
 } from "./guards.js";
 import {
+  applyLoadedTemporaryEffects,
+  listActiveTemporaryEffects,
+} from "./temporaryEffects.js";
+import {
   applyDisinfoSuccess,
   applyScamSuccess,
   applyStealSuccess,
@@ -217,7 +221,7 @@ export async function startHack(
 
     const speed = axisStat(player.has_server, player.speed_level);
     const power = axisStat(player.has_server, player.power_level);
-    const durationMs = hackDurationMs({
+    const baseDurationMs = hackDurationMs({
       hackType: opts.hackType,
       secTarget: target.secTarget,
       speed,
@@ -225,17 +229,30 @@ export async function startHack(
       activeJobId: player.active_job_id,
       targetId: target.resolvedId,
     });
-    const endsAt = new Date(Date.now() + durationMs);
     const chanceSec =
       opts.hackType === "disinfo"
         ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
         : target.secTarget;
-    const chance = successChance(
+    const baseChance = successChance(
       power,
       chanceSec,
       player.active_job_id,
       opts.hackType,
     );
+    const effects = await listActiveTemporaryEffects(
+      opts.targetKind,
+      target.resolvedId,
+      client,
+    );
+    const adjusted = applyLoadedTemporaryEffects({
+      successChance: baseChance,
+      durationMs: baseDurationMs,
+      effects,
+      attackerAccountId: accountId,
+    });
+    const durationMs = adjusted.durationMs;
+    const chance = adjusted.successChance;
+    const endsAt = new Date(Date.now() + durationMs);
 
     const { rows } = await client.query<HackJobRow>(
       `INSERT INTO hack_jobs (

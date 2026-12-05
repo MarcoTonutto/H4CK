@@ -113,6 +113,7 @@ export async function getH4ckStatus(
     activeJob: running[0] ? jobToView(running[0]) : null,
     packets: await listPackets(accountId),
     targets: await listTargetsFor(accountId, {
+      accountId,
       power: stats.power,
       speed: stats.speed,
       activeJobId: row.active_job_id,
