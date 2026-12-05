@@ -1,5 +1,6 @@
 import {
   NEWBIE_DATA_THRESHOLD,
+  NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
@@ -25,23 +26,40 @@ export function playDaysSince(
   return Math.max(0, Math.floor((nowDay - createdDay) / 86_400_000));
 }
 
+export interface NewbieShieldInput {
+  totalData: number;
+  accountCreatedAt: Date;
+  /** ServerHub CPU level (`player_state.power_level`). */
+  powerLevel: number;
+  now?: Date;
+}
+
 /**
- * Newbie shield: protected while total data &lt; 50, until 30 play days elapse.
- * After NEWBIE_PROTECTION_DAYS of game time, always vulnerable.
+ * Newbie shield (live recalculation, no stored flag).
+ * Qualified while total data &lt; {@link NEWBIE_DATA_THRESHOLD}.
+ * Ends at the first of: {@link NEWBIE_PROTECTION_DAYS} play days, or
+ * CPU (`power_level`) &gt;= {@link NEWBIE_POWER_LEVEL_EXIT}.
+ * Existing accounts re-evaluate on every check (shortened window and CPU exit apply immediately).
  */
-export function isNewbieProtected(
-  totalData: number,
-  accountCreatedAt: Date,
-  now: Date = new Date(),
-): { protected: boolean; reason: string | null; playDays: number } {
-  const playDays = playDaysSince(accountCreatedAt, now);
+export function isNewbieProtected(input: NewbieShieldInput): {
+  protected: boolean;
+  reason: string | null;
+  playDays: number;
+} {
+  const now = input.now ?? new Date();
+  const playDays = playDaysSince(input.accountCreatedAt, now);
+  const powerLevel = Math.max(0, Math.floor(input.powerLevel));
+
   if (playDays >= NEWBIE_PROTECTION_DAYS) {
     return { protected: false, reason: null, playDays };
   }
-  if (totalData < NEWBIE_DATA_THRESHOLD) {
+  if (powerLevel >= NEWBIE_POWER_LEVEL_EXIT) {
+    return { protected: false, reason: null, playDays };
+  }
+  if (input.totalData < NEWBIE_DATA_THRESHOLD) {
     return {
       protected: true,
-      reason: `Newbie shield (<${NEWBIE_DATA_THRESHOLD} data, day ${playDays}/${NEWBIE_PROTECTION_DAYS})`,
+      reason: `Newbie shield (<${NEWBIE_DATA_THRESHOLD} data, day ${playDays}/${NEWBIE_PROTECTION_DAYS}, CPU ${powerLevel}/${NEWBIE_POWER_LEVEL_EXIT})`,
       playDays,
     };
   }

@@ -1097,9 +1097,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
         <p className={styles.note}>
           Play day {data?.playDays ?? "-"} /{" "}
-          {data?.constants.newbieProtectionDays ?? 30}. Newbie shield: &lt;
-          {data?.constants.newbieDataThreshold ?? 50} data until then.
-          Disinfo: nation data only · public prefs · globe viz.
+          {data?.constants.newbieProtectionDays ?? 14}. Newbie shield: &lt;
+          {data?.constants.newbieDataThreshold ?? 50} data until then, or until
+          CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo: nation
+          data only · public prefs · globe viz.
         </p>
       </main>
     </div>

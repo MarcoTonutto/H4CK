@@ -41,6 +41,8 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
   memoryUsed: number;
   hasServer: boolean;
   securityLevel: number;
+  /** ServerHub CPU upgrade level (`power_level`). */
+  powerLevel: number;
   security: number;
   createdAt: Date;
 } | null> {
@@ -52,10 +54,11 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
     memory_used: number;
     has_server: boolean;
     security_level: number;
+    power_level: number;
     created_at: Date;
   }>(
     `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used,
-            ps.has_server, ps.security_level, a.created_at
+            ps.has_server, ps.security_level, ps.power_level, a.created_at
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
      LEFT JOIN userfaces_profiles uf ON uf.account_id = ps.account_id
@@ -72,6 +75,7 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
     memoryUsed: row.memory_used,
     hasServer: row.has_server,
     securityLevel: row.security_level,
+    powerLevel: row.power_level,
     security: axisStat(row.has_server, row.security_level),
     createdAt: row.created_at,
   };
@@ -169,9 +173,10 @@ export async function listTargetsFor(
     created_at: Date;
     has_server: boolean;
     security_level: number;
+    power_level: number;
   }>(
     `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
-            ps.has_server, ps.security_level
+            ps.has_server, ps.security_level, ps.power_level
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
@@ -182,7 +187,12 @@ export async function listTargetsFor(
   );
 
   for (const p of players) {
-    const shield = isNewbieProtected(p.memory_used, p.created_at, now);
+    const shield = isNewbieProtected({
+      totalData: p.memory_used,
+      accountCreatedAt: p.created_at,
+      powerLevel: p.power_level,
+      now,
+    });
     const base: HackTarget = {
       id: p.account_id,
       kind: "player",
@@ -314,11 +324,12 @@ export async function searchTargetsFor(
         } else {
           const player = await resolvePlayerTarget(id);
           if (!player || player.accountId === accountId) continue;
-          const shield = isNewbieProtected(
-            player.memoryUsed,
-            player.createdAt,
+          const shield = isNewbieProtected({
+            totalData: player.memoryUsed,
+            accountCreatedAt: player.createdAt,
+            powerLevel: player.powerLevel,
             now,
-          );
+          });
           const secTarget = await resolveTargetSecurity({
             targetKind: "player",
             targetId: player.accountId,
@@ -392,9 +403,10 @@ export async function searchTargetsFor(
         created_at: Date;
         has_server: boolean;
         security_level: number;
+        power_level: number;
       }>(
         `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
-                ps.has_server, ps.security_level
+                ps.has_server, ps.security_level, ps.power_level
          FROM userfaces_profiles uf
          JOIN player_state ps ON ps.account_id = uf.account_id
          JOIN accounts a ON a.id = uf.account_id
@@ -405,7 +417,12 @@ export async function searchTargetsFor(
         [accountId, q, remaining],
       );
       for (const p of players) {
-        const shield = isNewbieProtected(p.memory_used, p.created_at, now);
+        const shield = isNewbieProtected({
+          totalData: p.memory_used,
+          accountCreatedAt: p.created_at,
+          powerLevel: p.power_level,
+          now,
+        });
         const base: HackTarget = {
           id: p.account_id,
           kind: "player",
@@ -555,11 +572,12 @@ export async function assertTargetAttackable(
         statusCode: 400,
       });
     }
-    const shield = isNewbieProtected(
-      player.memoryUsed,
-      player.createdAt,
-      new Date(getGlobalClock().nowUtc),
-    );
+    const shield = isNewbieProtected({
+      totalData: player.memoryUsed,
+      accountCreatedAt: player.createdAt,
+      powerLevel: player.powerLevel,
+      now: new Date(getGlobalClock().nowUtc),
+    });
     if (shield.protected) {
       throw Object.assign(
         new Error(shield.reason ?? "Target is under newbie protection"),

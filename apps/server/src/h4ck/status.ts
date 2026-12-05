@@ -1,6 +1,7 @@
 /** Read H4CK status for an account (tracking decay, active job, targets, constants). */
 import {
   NEWBIE_DATA_THRESHOLD,
+  NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   POLICE_LOCK_BASE_MS,
@@ -132,6 +133,7 @@ export async function getH4ckStatus(
       scamPacketsForCap: SCAM_PACKETS_FOR_CAP,
       newbieDataThreshold: NEWBIE_DATA_THRESHOLD,
       newbieProtectionDays: NEWBIE_PROTECTION_DAYS,
+      newbiePowerLevelExit: NEWBIE_POWER_LEVEL_EXIT,
       trackingFailBump: TRACKING_FAIL_BUMP,
       heatFailRanges: {
         player: { ...HEAT_FAIL_RANGES.player },
