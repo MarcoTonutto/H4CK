@@ -56,7 +56,8 @@ function migrationFile(name: string): string {
  * 024 adds HardenedRack_NPC (Sec 62, fixed money 500k — provisional strongest person).
  * 025 drops AI agent slot_index upper bound (floor 1 remains; no design roster max).
  * 026 restores AI agent slot_index upper bound (≤ 10; design roster max).
- * 027 softens CafeWiFi_NPC to Sec 1 (Gambero first Steal ~24 min with starter server).
+ * 027 softens CafeWiFi_NPC to Sec 1 (legacy soft seed; Gambero first Steal moved to DunaTheDog).
+ * 028 adds DunaTheDog (Sec 1, fixed money 10; Steal duration fixed 10s in shared).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -208,6 +209,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "027_cafe_wifi_sec1",
     resolveSql: () => migrationFile("027_cafe_wifi_sec1.sql"),
+  },
+  {
+    id: "028_duna_the_dog_npc",
+    resolveSql: () => migrationFile("028_duna_the_dog_npc.sql"),
   },
 ];
 

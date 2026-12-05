@@ -3,6 +3,8 @@
  */
 import "dotenv/config";
 import {
+  DUNA_THE_DOG_NPC_MONEY,
+  DUNA_THE_DOG_STEAL_DURATION_MS,
   FIRST_SERVER_COST,
   GAMBERO_DAILY_TEMPLATES,
   GAMBERO_MISSION_TARGET_ID,
@@ -10,6 +12,7 @@ import {
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
   GAMBERO_STEAL_TARGET_KIND,
+  GAMBERO_STEAL_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_SEC,
   H4CK_PRICE,
   HACK_TIME_FLOOR_PLAYER_MIN,
@@ -17,7 +20,10 @@ import {
   WORKWORKWORK_PRICE,
   axisStat,
   stealMinutes,
+  worldNpcStealDurationMsOverride,
+  worldNpcTargetAvailableMoney,
 } from "@h4ck/shared";
+import { hackDurationMs } from "../h4ck/estimates.js";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import { getGlobalClock } from "../clock.js";
@@ -97,12 +103,43 @@ async function main() {
   const stamp = Date.now();
   const accountId = await createAccount(`smoke-gambero-${stamp}@example.com`);
 
-  const firstStealMin = stealMinutes(
-    GAMBERO_STEAL_TARGET_SEC,
-    axisStat(true, 0),
-    HACK_TIME_FLOOR_PLAYER_MIN,
+  assert(
+    GAMBERO_STEAL_TARGET_ID === "npc-duna-the-dog" &&
+      GAMBERO_STEAL_TARGET_LABEL === "DunaTheDog",
+    "Gambero tutorial Steal target is DunaTheDog",
   );
-  assert(firstStealMin === 24, `first Steal with starter server = 24 min (got ${firstStealMin})`);
+  // Curve for Sec 1 + starter Bandwidth would be 24 min; DunaTheDog overrides to 10s.
+  assert(
+    stealMinutes(
+      GAMBERO_STEAL_TARGET_SEC,
+      axisStat(true, 0),
+      HACK_TIME_FLOOR_PLAYER_MIN,
+    ) === 24,
+    "Sec-1 curve still 24 min without override",
+  );
+  assert(
+    worldNpcStealDurationMsOverride(GAMBERO_STEAL_TARGET_ID) ===
+      DUNA_THE_DOG_STEAL_DURATION_MS,
+    "DunaTheDog Steal override = 10s",
+  );
+  assert(
+    hackDurationMs({
+      hackType: "steal_data",
+      secTarget: GAMBERO_STEAL_TARGET_SEC,
+      speed: axisStat(true, 0),
+      targetKind: "npc",
+      activeJobId: "software_engineer",
+      targetId: GAMBERO_STEAL_TARGET_ID,
+    }) === DUNA_THE_DOG_STEAL_DURATION_MS,
+    "DunaTheDog Steal stays 10s even with Software Engineer time factor",
+  );
+  assert(
+    worldNpcTargetAvailableMoney(
+      GAMBERO_STEAL_TARGET_ID,
+      GAMBERO_STEAL_TARGET_SEC,
+    ) === DUNA_THE_DOG_NPC_MONEY,
+    "DunaTheDog scam money fixed at 10",
+  );
 
   let reserved = false;
   try {
@@ -221,17 +258,31 @@ async function main() {
     "steal nudge",
   );
 
-  const { rows: cafe } = await pool.query<{ sec_rating: number }>(
-    `SELECT sec_rating FROM world_targets WHERE id = $1`,
+  const { rows: duna } = await pool.query<{
+    sec_rating: number;
+    money: string;
+    label: string;
+  }>(
+    `SELECT sec_rating, money::text, label FROM world_targets WHERE id = $1`,
     [GAMBERO_STEAL_TARGET_ID],
   );
-  assert(cafe[0]?.sec_rating === GAMBERO_STEAL_TARGET_SEC, "CafeWiFi Sec 1");
+  assert(duna[0]?.sec_rating === GAMBERO_STEAL_TARGET_SEC, "DunaTheDog Sec 1");
+  assert(duna[0]?.label === "DunaTheDog", "DunaTheDog label");
+  assert(Number(duna[0]?.money) === DUNA_THE_DOG_NPC_MONEY, "DunaTheDog money 10");
 
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: GAMBERO_STEAL_TARGET_ID,
     targetKind: GAMBERO_STEAL_TARGET_KIND,
   });
+  const running = await getH4ckStatus(accountId);
+  assert(running.activeJob, "Steal job running");
+  const stealEnds = new Date(running.activeJob!.endsAt).getTime();
+  const stealSkew = Math.abs(stealEnds - Date.now() - DUNA_THE_DOG_STEAL_DURATION_MS);
+  assert(
+    stealSkew < 2_500,
+    `DunaTheDog Steal ends in ~10s (skew ${stealSkew}ms)`,
+  );
   const stealDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, stealDone);
   await waitForStep(accountId, "scam");

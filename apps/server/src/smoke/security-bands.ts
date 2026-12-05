@@ -4,6 +4,9 @@
  */
 import "dotenv/config";
 import {
+  DUNA_THE_DOG_NPC_ID,
+  DUNA_THE_DOG_NPC_MONEY,
+  DUNA_THE_DOG_NPC_SEC,
   HARDENED_RACK_NPC_ID,
   HARDENED_RACK_NPC_MONEY,
   HARDENED_RACK_NPC_SEC,
@@ -66,6 +69,10 @@ async function main() {
     `company pyramid ${JSON.stringify(companyCounts)}`,
   );
   assert((npcCounts.elite ?? 0) === 2, "elite NPCs = IndustrialPLC + HardenedRack");
+  assert(
+    (npcCounts.soft ?? 0) >= 7,
+    `soft NPCs include DunaTheDog (got soft=${npcCounts.soft})`,
+  );
 
   {
     const { rows: rack } = await pool.query<{
@@ -91,6 +98,19 @@ async function main() {
       "only HardenedRack has 500k among person NPCs",
     );
 
+    const { rows: duna } = await pool.query<{
+      sec_rating: number;
+      money: string;
+      label: string;
+    }>(
+      `SELECT sec_rating, money::text, label FROM world_targets WHERE id = $1`,
+      [DUNA_THE_DOG_NPC_ID],
+    );
+    assert(duna.length === 1, "DunaTheDog seeded");
+    assert(duna[0]!.sec_rating === DUNA_THE_DOG_NPC_SEC, "DunaTheDog sec 1");
+    assert(Number(duna[0]!.money) === DUNA_THE_DOG_NPC_MONEY, "DunaTheDog money 10");
+    assert(duna[0]!.label === "DunaTheDog", "DunaTheDog label");
+
     await syncWorldNpcCompanyMoney();
     const { rows: after } = await pool.query<{ money: string }>(
       `SELECT money::text FROM world_targets WHERE id = $1`,
@@ -99,6 +119,14 @@ async function main() {
     assert(
       Number(after[0]!.money) === HARDENED_RACK_NPC_MONEY,
       "sync keeps HardenedRack at 500k",
+    );
+    const { rows: afterDuna } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM world_targets WHERE id = $1`,
+      [DUNA_THE_DOG_NPC_ID],
+    );
+    assert(
+      Number(afterDuna[0]!.money) === DUNA_THE_DOG_NPC_MONEY,
+      "sync keeps DunaTheDog at 10",
     );
   }
 

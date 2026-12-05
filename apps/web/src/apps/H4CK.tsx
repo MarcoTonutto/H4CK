@@ -25,6 +25,7 @@ import {
   sellPacketNpc,
   startHack,
 } from "../api/client";
+import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { HackJobViz } from "./HackJobViz";
@@ -389,7 +390,8 @@ export function H4CKApp({ onClose }: Props) {
             </div>
             <p className={styles.progress}>
               {`> ${hackTypeLabel(data.activeJob.hackType)}`}
-              {`\n> target ${data.activeJob.targetLabel}`}
+              {"\n> target "}
+              <EntityName>{data.activeJob.targetLabel}</EntityName>
               {data.activeJob.hackType === "disinfo"
                 ? `\n> product ${data.activeJob.disinfoSectorId ?? "-"} · ${data.activeJob.disinfoDirection ?? "-"}`
                 : ""}
@@ -633,7 +635,9 @@ export function H4CKApp({ onClose }: Props) {
                         setStep(hackType === "disinfo" ? "product" : "confirm");
                       }}
                     >
-                      <span className={styles.targetLabel}>{t.label}</span>
+                      <span className={styles.targetLabel}>
+                        <EntityName>{t.label}</EntityName>
+                      </span>
                       <span className={styles.targetMeta}>
                         {kindUiLabel(t.kind)}
                         {t.power != null ? ` · power ${t.power}` : ""}
@@ -662,7 +666,7 @@ export function H4CKApp({ onClose }: Props) {
             {step === "product" && target && hackType === "disinfo" ? (
               <div className={styles.confirmBox}>
                 <p className={styles.confirmLine}>
-                  Product for <strong>{target.label}</strong>
+                  Product for <EntityName>{target.label}</EntityName>
                 </p>
                 <label className={styles.fieldLabel} htmlFor="h4ck-sector">
                   Industry product
@@ -714,7 +718,7 @@ export function H4CKApp({ onClose }: Props) {
                   <strong className={styles.mono}>
                     {hackTypeLabel(hackType)}
                   </strong>{" "}
-                  on <strong>{target.label}</strong> (
+                  on <EntityName>{target.label}</EntityName> (
                   {kindUiLabel(target.kind)}
                   )
                   {hackType === "disinfo"
@@ -751,9 +755,28 @@ export function H4CKApp({ onClose }: Props) {
                   {hackType === "disinfo"
                     ? " Shift uses data held on this nation only (not consumed). Effects are public."
                     : data.gamberoDailyTargetLabel
-                      ? ` Gambero daily: ${data.gamberoDailyObjectiveLabel ?? "Steal data"} on ${data.gamberoDailyTargetLabel}.`
+                      ? (
+                          <>
+                            {" "}
+                            Gambero daily:{" "}
+                            {data.gamberoDailyObjectiveLabel ?? "Steal data"} on{" "}
+                            <EntityName>
+                              {data.gamberoDailyTargetLabel}
+                            </EntityName>
+                            .
+                          </>
+                        )
                       : data.gamberoMissionTargetId
-                        ? ` Gambero wants Steal data on ${GAMBERO_MISSION_TARGET_LABEL}.`
+                        ? (
+                            <>
+                              {" "}
+                              Gambero wants Steal data on{" "}
+                              <EntityName>
+                                {GAMBERO_MISSION_TARGET_LABEL}
+                              </EntityName>
+                              .
+                            </>
+                          )
                         : " Free targeting. Gambero jobs arrive via UserFaces chat."}
                 </p>
                 <button
@@ -801,7 +824,7 @@ export function H4CKApp({ onClose }: Props) {
                 <div key={p.id} className={styles.packetRow}>
                   <div className={styles.packetInfo}>
                     <p className={styles.packetTitle}>
-                      {p.subjectLabel} · ×{p.qty}
+                      <EntityName>{p.subjectLabel}</EntityName> · ×{p.qty}
                     </p>
                     <p className={styles.packetMeta}>
                       {p.subjectKind} · {p.source} ·{" "}

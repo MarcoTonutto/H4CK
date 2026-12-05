@@ -16,6 +16,7 @@ import {
   takeJob,
 } from "../api/client";
 import { CashflowChart } from "../components/CashflowChart";
+import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./WorkWorkWork.module.css";
@@ -559,7 +560,7 @@ function EmployeeDesk({
           {company.employees.map((e) => (
             <tr key={e.accountId}>
               <td>
-                {e.nick ?? "-"}
+                <EntityName>{e.nick ?? "-"}</EntityName>
                 {e.isFounder ? " (founder)" : ""}
               </td>
               <td>{e.productivity}</td>

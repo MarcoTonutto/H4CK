@@ -61,7 +61,7 @@ export const COMPANY_MONEY_SEC_MAX = 320;
 /**
  * Strongest seeded person NPC (provisional label). Sec matches Firewall
  * axis at server level 10 (`round(10 × 1.2^10)` ≈ 62). Fixed money 500k —
- * the only person NPC outside the 1k–100k Sec lerp; still non-depletable.
+ * still non-depletable; money outside the 1k–100k Sec lerp.
  */
 export const HARDENED_RACK_NPC_ID = "npc-hardened-rack";
 export const HARDENED_RACK_NPC_LABEL = "HardenedRack_NPC";
@@ -69,10 +69,43 @@ export const HARDENED_RACK_NPC_LABEL = "HardenedRack_NPC";
 export const HARDENED_RACK_NPC_SEC = 62;
 export const HARDENED_RACK_NPC_MONEY = 500_000;
 
+/**
+ * Softest tutorial person NPC (Gambero first Steal/Scam). Absolute Sec 1
+ * (soft band floor). Steal duration is a fixed 10 seconds for this id
+ * (ignores floors and job time multipliers). Scam money fixed at 10,
+ * non-depletable like other person NPCs.
+ */
+export const DUNA_THE_DOG_NPC_ID = "npc-duna-the-dog";
+export const DUNA_THE_DOG_NPC_LABEL = "DunaTheDog";
+export const DUNA_THE_DOG_NPC_SEC = 1;
+export const DUNA_THE_DOG_NPC_MONEY = 10;
+/** Fixed Steal duration for {@link DUNA_THE_DOG_NPC_ID} (milliseconds). */
+export const DUNA_THE_DOG_STEAL_DURATION_MS = 10_000;
+
 /** Per-id money overrides for seeded person NPCs (skip Sec lerp). */
 export const WORLD_NPC_MONEY_OVERRIDES: Readonly<Record<string, number>> = {
   [HARDENED_RACK_NPC_ID]: HARDENED_RACK_NPC_MONEY,
+  [DUNA_THE_DOG_NPC_ID]: DUNA_THE_DOG_NPC_MONEY,
 };
+
+/** Per-id Steal duration overrides (ms). Applied after job multipliers. */
+export const WORLD_NPC_STEAL_DURATION_MS_OVERRIDES: Readonly<
+  Record<string, number>
+> = {
+  [DUNA_THE_DOG_NPC_ID]: DUNA_THE_DOG_STEAL_DURATION_MS,
+};
+
+/** Fixed Steal duration in ms for a world target id, or null if normal curve. */
+export function worldNpcStealDurationMsOverride(
+  targetId: string | undefined | null,
+): number | null {
+  if (!targetId) return null;
+  const ms = WORLD_NPC_STEAL_DURATION_MS_OVERRIDES[targetId];
+  if (typeof ms === "number" && Number.isFinite(ms) && ms >= 1) {
+    return Math.floor(ms);
+  }
+  return null;
+}
 
 function lerpIntClamped(
   sec: number,

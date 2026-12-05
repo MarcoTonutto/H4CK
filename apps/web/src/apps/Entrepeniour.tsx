@@ -27,6 +27,7 @@ import {
   setCompanyEmployeeSalary,
 } from "../api/client";
 import { CashflowChart } from "../components/CashflowChart";
+import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Entrepeniour.module.css";
@@ -645,7 +646,9 @@ function CompanyDashboard({
             <ul>
               {company.employees.map((e) => (
                 <li key={e.accountId}>
-                  <span>{e.nick ?? "You"}</span>
+                  <span>
+                    <EntityName>{e.nick ?? "You"}</EntityName>
+                  </span>
                   {e.isFounder ? (
                     <span className={styles.badge}>founder</span>
                   ) : null}
@@ -678,7 +681,9 @@ function CompanyDashboard({
                   {data.incomingApplications.map((app) => (
                     <li key={app.id}>
                       <span className={styles.salaryName}>
-                        {app.applicantNick ?? "Unknown"}
+                        <EntityName>
+                          {app.applicantNick ?? "Unknown"}
+                        </EntityName>
                       </span>
                       <button
                         type="button"
@@ -723,7 +728,9 @@ function CompanyDashboard({
           <ul className={styles.salaryList}>
             {company.employees.map((e) => (
               <li key={e.accountId}>
-                <span className={styles.salaryName}>{e.nick ?? "You"}</span>
+                <span className={styles.salaryName}>
+                  <EntityName>{e.nick ?? "You"}</EntityName>
+                </span>
                 {canManage ? (
                   <>
                     <input
@@ -771,7 +778,9 @@ function CompanyDashboard({
           <ul className={styles.statsList}>
             {company.employees.map((e) => (
               <li key={e.accountId}>
-                <span className={styles.salaryName}>{e.nick ?? "You"}</span>
+                <span className={styles.salaryName}>
+                  <EntityName>{e.nick ?? "You"}</EntityName>
+                </span>
                 <span>prod {e.productivity}</span>
                 <span>absence {e.absenceDays}d</span>
                 {e.isFounder ? (

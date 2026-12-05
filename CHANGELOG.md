@@ -14,6 +14,7 @@ Format: version → date (UTC). Alpha builds are pre-releases.
 - **Nations** daily recharge = **23%** of seated company production (not deducted from companies); watermark-locked midnight tick
 - **NPC people** money floor **1k–100k** (was 10k); companies still **100k–1M**; deterministic Sec lerp, non-depletable
 - **HardenedRack_NPC** (provisional): strongest person NPC — Sec **62** (Firewall axis at server level 10), fixed money **500k** (only person NPC at that balance); migration **024**; sync/scam use id override
+- **DunaTheDog**: softest tutorial person NPC — Sec **1**, fixed money **10**, Steal duration fixed **10s** (migration **028**); Gambero first Steal/Scam target
 - **AI Agents** pricing: 1st **free**, then **100k×10^(n−2)**; **no** roster max of 10 (overflow soft-cap ~slot 12); run still **1k**/day; **no** yield decay
 
 ## [0.1.0-alpha.1] — 2026-12-04

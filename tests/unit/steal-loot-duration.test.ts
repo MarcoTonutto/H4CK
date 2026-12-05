@@ -12,9 +12,13 @@ import {
   npcSalePrice,
   STEAL_QTY_MIN,
   STEAL_QTY_MAX,
+  GAMBERO_STEAL_TARGET_ID,
   GAMBERO_STEAL_TARGET_SEC,
   HACK_TIME_FLOOR_PLAYER_MIN,
+  DUNA_THE_DOG_NPC_ID,
+  DUNA_THE_DOG_STEAL_DURATION_MS,
   axisStat,
+  worldNpcStealDurationMsOverride,
 } from "@h4ck/shared";
 
 describe("durata e bottino furto", () => {
@@ -38,19 +42,25 @@ describe("durata e bottino furto", () => {
     assert.equal(stealMinutes(1, 10, floorHard), floorHard);
   });
 
-  it("primo furto onboarding CafeWiFi (livello 1) con server base = 24 minuti", () => {
-    assert.equal(GAMBERO_STEAL_TARGET_SEC, 1);
-    // Prima (livello 2, senza server): max(15, 120×2/1×2) = 480 minuti = 8 ore
+  it("curva Sec 1 con server base = 24 minuti (prima del tutorial DunaTheDog)", () => {
+    // Prima (CafeWiFi a livello 2, senza server): max(15, 120×2/1×2) = 480 minuti = 8 ore
     assert.equal(stealMinutes(2, 1, HACK_TIME_FLOOR_PLAYER_MIN), 480);
-    // Dopo (livello 1, Bandwidth 10): max(15, 120×1/10×2) = 24 minuti
+    // Curve Sec 1 + Bandwidth 10: max(15, 120×1/10×2) = 24 minuti
     assert.equal(
-      stealMinutes(
-        GAMBERO_STEAL_TARGET_SEC,
-        axisStat(true, 0),
-        HACK_TIME_FLOOR_PLAYER_MIN,
-      ),
+      stealMinutes(1, axisStat(true, 0), HACK_TIME_FLOOR_PLAYER_MIN),
       24,
     );
+  });
+
+  it("DunaTheDog: override furto fisso 10 secondi; bersaglio tutorial Gambero", () => {
+    assert.equal(GAMBERO_STEAL_TARGET_ID, DUNA_THE_DOG_NPC_ID);
+    assert.equal(GAMBERO_STEAL_TARGET_SEC, 1);
+    assert.equal(DUNA_THE_DOG_STEAL_DURATION_MS, 10_000);
+    assert.equal(
+      worldNpcStealDurationMsOverride(DUNA_THE_DOG_NPC_ID),
+      10_000,
+    );
+    assert.equal(worldNpcStealDurationMsOverride("npc-cafe-wifi"), null);
   });
 
   it("quantità pacchetti uniforme in [10, 20] e prezzo vendita 100", () => {

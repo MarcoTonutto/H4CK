@@ -28,6 +28,7 @@ import {
   fetchAiAgents,
   stopAiAgent,
 } from "../api/client";
+import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./AiAgents.module.css";
@@ -183,7 +184,7 @@ export function AgentHistory({ history }: { history: AiAgentHistoryEntry[] }) {
                   </span>
                   <span className={styles.historySep}>→</span>
                   <span className={styles.historyTarget}>
-                    {entry.targetLabel}
+                    <EntityName>{entry.targetLabel}</EntityName>
                   </span>
                 </p>
                 <p className={styles.historyMeta}>
@@ -269,7 +270,8 @@ export function ActiveAgentStatus({
             <IconCrosshair />
           </span>
           <span className={styles.objectiveBody}>
-            {jobType} → {agent.activeJob.targetLabel}
+            {jobType} →{" "}
+            <EntityName>{agent.activeJob.targetLabel}</EntityName>
             <span className={styles.objectiveSep}>|</span>
             {Math.round(agent.activeJob.successChance * 100)}%
             <span className={styles.objectiveSep}>|</span>
