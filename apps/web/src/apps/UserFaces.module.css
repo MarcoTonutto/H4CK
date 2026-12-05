@@ -760,34 +760,97 @@
 }
 
 .profileActions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 14px;
-  align-items: center;
+  align-items: stretch;
+  width: 100%;
 }
 
-.iconAction {
+@media (min-width: 520px) {
+  .profileActions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.profileActionBtn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 1px solid var(--uf-line);
+  border-radius: 14px;
+  background: #e8edf5;
+  color: var(--uf-text);
+  font: inherit;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  text-align: center;
+}
+
+.profileActionBtn[data-tone="accent"] {
+  background: linear-gradient(135deg, #0f8f8a, #1b6f8a);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 18px rgb(15 143 138 / 24%);
+}
+
+.profileActionBtn[data-tone="active"],
+.profileActionBtn[data-active="true"] {
+  background: var(--uf-accent-soft);
+  border-color: rgb(15 143 138 / 35%);
+  color: #0b6e6a;
+}
+
+.profileActionBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  box-shadow: none;
+}
+
+.profileActionBtn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.profileActionIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
-  border: none;
-  border-radius: 12px;
-  background: #e8edf5;
-  color: var(--uf-text);
-  cursor: pointer;
-  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
 }
 
-.iconAction:disabled {
-  opacity: 0.55;
-  cursor: default;
+.profileActionIcon svg {
+  width: 20px;
+  height: 20px;
 }
 
-.iconAction:not(:disabled):active {
-  transform: scale(0.94);
+.profileActionLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.2em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 2px;
+}
+
+.profileActionsExtras {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 2px;
 }
 
 .avatarImg {
