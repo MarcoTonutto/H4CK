@@ -181,7 +181,7 @@ async function main() {
   assert(duna.canMessage === false, "NPC (non-Gambero) cannot message");
   assert(locked.canMessage === true, "other player canMessage true");
 
-  // Spy job: needs H4CK + data on target; success writes snapshot; notifies peer
+  // Spy job: needs H4CK only (no held-data gate); success writes snapshot; notifies peer
   await pool.query(
     `INSERT INTO installed_apps (account_id, app_id, paid_price)
      VALUES ($1, 'h4ck', 0)
@@ -193,13 +193,12 @@ async function main() {
     `UPDATE player_state SET memory_used = 50 WHERE account_id = $1`,
     [bobId],
   );
-  await pool.query(
-    `INSERT INTO data_packets (
-       owner_account_id, subject_kind, subject_id, subject_label,
-       qty, source, usable_for_scam_sale, still_occupies_memory
-     ) VALUES ($1, 'player', $2, $3, 3, 'steal', true, true)`,
-    [aliceId, bobId, bobNick],
+  const heldBeforeSpy = await pool.query<{ n: string }>(
+    `SELECT COALESCE(SUM(qty),0)::text AS n FROM data_packets
+     WHERE owner_account_id = $1 AND still_occupies_memory`,
+    [aliceId],
   );
+  assert(heldBeforeSpy.rows[0]!.n === "0", "spy starts with zero held data");
   const spyJob = await startHack(aliceId, {
     hackType: "spy",
     targetId: bobId,
@@ -207,18 +206,13 @@ async function main() {
   });
   assert(spyJob.hackType === "spy", "spy job type");
   assert(spyJob.successChance <= 0.95, "spy chance capped");
-  const beforeQty = await pool.query<{ n: string }>(
-    `SELECT COALESCE(SUM(qty),0)::text AS n FROM data_packets
-     WHERE owner_account_id = $1 AND still_occupies_memory`,
-    [aliceId],
-  );
   await forceCompleteJob(aliceId, "succeeded");
-  const afterQty = await pool.query<{ n: string }>(
+  const heldAfterSpy = await pool.query<{ n: string }>(
     `SELECT COALESCE(SUM(qty),0)::text AS n FROM data_packets
      WHERE owner_account_id = $1 AND still_occupies_memory`,
     [aliceId],
   );
-  assert(beforeQty.rows[0]!.n === afterQty.rows[0]!.n, "spy does not consume data");
+  assert(heldAfterSpy.rows[0]!.n === "0", "spy never creates or consumes data");
   const afterSpy = await getPublicProfileForViewer(aliceId, bobNick);
   assert(afterSpy.intel.unlocked === true, "spy unlocks");
   assert(afterSpy.intel.values?.money === 99999, "spy refreshed snapshot");

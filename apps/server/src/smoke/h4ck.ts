@@ -397,10 +397,6 @@ async function main() {
       "held list shows scam packetsHeld",
     );
     assert(
-      cafeHeld?.estimates?.spy?.packetsHeld === stolenQty,
-      "held list shows spy packetsHeld",
-    );
-    assert(
       cafeHeld?.estimates?.spy != null &&
         cafeHeld.estimates.spy.successChance >
           (cafeHeld.estimates.steal_data?.successChance ?? 0),

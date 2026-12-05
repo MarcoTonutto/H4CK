@@ -247,7 +247,7 @@ async function loadAttackerPreview(
 /**
  * Target picker search / list.
  * - person: players + NPCs matching `q`; with usableOnly and empty `q`,
- *   returns every person subject you hold data on (Scam/Spy list)
+ *   returns every person subject you hold data on (Scam held-data list)
  * - company: NPC + player companies matching `q` (required non-empty)
  * - nation: all states sorted by geopolitics power (strongest first); `q` optional
  */
@@ -256,7 +256,7 @@ export async function searchTargetsFor(
   opts: {
     category: HackTargetCategory;
     q?: string;
-    /** When true, only subjects with usable intel (Scam/Spy held list). */
+    /** When true, only subjects with usable intel (Scam held-data list). */
     usableOnly?: boolean;
     limit?: number;
   },
@@ -282,7 +282,7 @@ export async function searchTargetsFor(
   };
 
   if (opts.category === "person") {
-    // Held-data list for Scam/Spy: no search, players + NPCs only.
+    // Held-data list for Scam: no search, players + NPCs only.
     if (q.length < 1 && opts.usableOnly) {
       const heldKeys = [...packetQty.entries()]
         .filter(([key, qty]) => {
