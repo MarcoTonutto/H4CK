@@ -8,6 +8,10 @@ import {
   HIDDEN_PORT_SUCCESS_DELTA_PP,
   BLOCK_SERVICES_EFFECT_MS,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  COUNTER_HACK_DURATION_ADD,
+  COUNTER_HACK_EFFECT_MS,
+  COUNTER_HACK_SUCCESS_DELTA_PP,
+  COUNTER_HACK_SUCCESS_FLOOR,
   ELECTORAL_DISINFO_SHIFT_MULT,
   ELECTORAL_INTERFERENCE_EFFECT_MS,
   SABOTAGE_EFFECT_MS,
@@ -39,6 +43,44 @@ import {
   listActiveTemporaryEffects,
 } from "./temporaryEffects.js";
 import type { HackJobRow } from "./types.js";
+
+/** Stack a Counter-hack shield on a player or company subject. */
+export async function applyCounterHackSuccess(
+  client: PoolClient,
+  job: HackJobRow,
+): Promise<Record<string, unknown>> {
+  if (job.target_kind !== "player" && job.target_kind !== "company") {
+    return {
+      ok: false,
+      reason: "Counter-hack only works on players or companies",
+    };
+  }
+  const expiresAt = new Date(Date.now() + COUNTER_HACK_EFFECT_MS);
+  const effect = await insertTemporaryEffect(
+    {
+      subjectKind: job.target_kind,
+      subjectId: job.target_id,
+      effectType: "counter_hack",
+      sourceAccountId: job.attacker_id,
+      sourceJobId: job.id,
+      payload: {
+        successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
+        successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
+        durationAdd: COUNTER_HACK_DURATION_ADD,
+      },
+      expiresAt,
+    },
+    client,
+  );
+  return {
+    ok: true,
+    effectId: effect.id,
+    effectExpiresAt: effect.expiresAt,
+    successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
+    successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
+    durationAdd: COUNTER_HACK_DURATION_ADD,
+  };
+}
 
 /** Plant / refresh an attacker-scoped Electoral Interference buff on a nation. */
 export async function applyElectoralInterferenceSuccess(

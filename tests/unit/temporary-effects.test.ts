@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  COUNTER_HACK_DURATION_ADD,
+  COUNTER_HACK_SUCCESS_DELTA_PP,
+  COUNTER_HACK_SUCCESS_FLOOR,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
   HIDDEN_PORT_SUCCESS_DELTA_PP,
@@ -157,6 +160,54 @@ describe("applyTemporaryEffectsToEstimate", () => {
     });
     assert.equal(out.successChance, 0.5);
     assert.equal(out.durationMs, 100_000);
+  });
+
+  it("stacks counter_hack as −15pp each and +0.25 duration add each", () => {
+    const shield = sanitizeTemporaryEffectPayload("counter_hack");
+    assert.equal(shield.successChanceDeltaPp, COUNTER_HACK_SUCCESS_DELTA_PP);
+    assert.equal(shield.successChanceFloor, COUNTER_HACK_SUCCESS_FLOOR);
+    assert.equal(shield.durationAdd, COUNTER_HACK_DURATION_ADD);
+    const out = applyTemporaryEffectsToEstimate({
+      successChance: 0.747,
+      durationMs: 100_000,
+      attackerAccountId: "attacker",
+      effects: [
+        {
+          effectType: "counter_hack",
+          sourceAccountId: "a1",
+          payload: shield,
+        },
+        {
+          effectType: "counter_hack",
+          sourceAccountId: "a2",
+          payload: shield,
+        },
+      ],
+    });
+    // 0.747 − 0.15 − 0.15 = 0.447; duration × (1 + 0.25 + 0.25) = ×1.5
+    assert.equal(out.successChance, 0.447);
+    assert.equal(out.durationMs, 150_000);
+  });
+
+  it("floors counter_hack success at 5%", () => {
+    const out = applyTemporaryEffectsToEstimate({
+      successChance: 0.2,
+      durationMs: 60_000,
+      attackerAccountId: "attacker",
+      effects: [
+        {
+          effectType: "counter_hack",
+          sourceAccountId: "a1",
+          payload: sanitizeTemporaryEffectPayload("counter_hack"),
+        },
+        {
+          effectType: "counter_hack",
+          sourceAccountId: "a2",
+          payload: sanitizeTemporaryEffectPayload("counter_hack"),
+        },
+      ],
+    });
+    assert.equal(out.successChance, COUNTER_HACK_SUCCESS_FLOOR);
   });
 });
 

@@ -45,6 +45,7 @@ function kindLabel(kind: string): string {
   if (kind === "sabotage") return "Sabotage";
   if (kind === "block_services") return "Block Services";
   if (kind === "electoral_interference") return "Electoral Interference";
+  if (kind === "counter_hack") return "Counter-hack";
   if (kind === "dev_cheat") return "DEV grant";
   return kind.replaceAll("_", " ");
 }

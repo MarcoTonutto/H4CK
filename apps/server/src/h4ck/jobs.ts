@@ -3,6 +3,9 @@ import {
   assertSectorId,
   axisStat,
   BLOCK_SERVICES_COST,
+  COUNTER_HACK_COOLDOWN_MS,
+  COUNTER_HACK_JOB_MS,
+  COUNTER_HACK_SUCCESS_CHANCE,
   ELECTORAL_INTERFERENCE_COST,
   HIDDEN_PORT_COST,
   SABOTAGE_COST,
@@ -27,6 +30,7 @@ import {
 } from "../economy/police.js";
 import {
   notifyCompanySabotage,
+  notifyCounterHackActive,
   notifyHackComplete,
   notifyHiddenPortProbe,
   notifyNationServicesBlocked,
@@ -60,10 +64,12 @@ import {
 } from "./guards.js";
 import {
   applyLoadedTemporaryEffects,
+  hasRecentTemporaryEffectFromSource,
   listActiveTemporaryEffects,
 } from "./temporaryEffects.js";
 import {
   applyBlockServicesSuccess,
+  applyCounterHackSuccess,
   applyDisinfoSuccess,
   applyElectoralInterferenceSuccess,
   applyHiddenPortSuccess,
@@ -102,6 +108,7 @@ export async function startHack(
     accountId,
     opts.targetKind,
     opts.targetId,
+    { hackType: opts.hackType },
   );
 
   const agentId = opts.agentId ?? null;
@@ -345,44 +352,95 @@ export async function startHack(
         "electoral_interference",
         `Electoral Interference vs ${target.label}`,
       );
+    } else if (opts.hackType === "counter_hack") {
+      if (agentId) {
+        throw Object.assign(
+          new Error("Counter-hack is manual only (not AI Agents)"),
+          { statusCode: 400, code: "COUNTER_HACK_MANUAL_ONLY" },
+        );
+      }
+      if (opts.targetKind === "player") {
+        // Self and other players are both allowed.
+      } else if (opts.targetKind === "company") {
+        const company = await resolvePlayerCompanyTarget(target.resolvedId);
+        if (!company || company.ownerAccountId !== accountId) {
+          throw Object.assign(
+            new Error("Counter-hack on companies only covers your own company"),
+            { statusCode: 400, code: "COUNTER_HACK_OWN_COMPANY_ONLY" },
+          );
+        }
+      } else {
+        throw Object.assign(
+          new Error(
+            "Counter-hack only works on yourself, your company, or other players",
+          ),
+          { statusCode: 400, code: "COUNTER_HACK_TARGET_KIND" },
+        );
+      }
+      const onCooldown = await hasRecentTemporaryEffectFromSource(
+        {
+          subjectKind: opts.targetKind,
+          subjectId: target.resolvedId,
+          effectType: "counter_hack",
+          sourceAccountId: accountId,
+          cooldownMs: COUNTER_HACK_COOLDOWN_MS,
+        },
+        client,
+      );
+      if (onCooldown) {
+        throw Object.assign(
+          new Error(
+            "You already placed a Counter-hack on this target in the last 12 hours",
+          ),
+          { statusCode: 400, code: "COUNTER_HACK_COOLDOWN" },
+        );
+      }
     } else {
       throw Object.assign(new Error("Unknown hack type"), { statusCode: 400 });
     }
 
     const speed = axisStat(player.has_server, player.speed_level);
     const power = axisStat(player.has_server, player.power_level);
-    const baseDurationMs = hackDurationMs({
-      hackType: opts.hackType,
-      secTarget: target.secTarget,
-      speed,
-      targetKind: opts.targetKind,
-      activeJobId: player.active_job_id,
-      targetId: target.resolvedId,
-    });
-    const chanceSec =
-      opts.hackType === "disinfo" ||
-      opts.hackType === "electoral_interference"
-        ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
-        : target.secTarget;
-    const baseChance = successChance(
-      power,
-      chanceSec,
-      player.active_job_id,
-      opts.hackType,
-    );
-    const effects = await listActiveTemporaryEffects(
-      opts.targetKind,
-      target.resolvedId,
-      client,
-    );
-    const adjusted = applyLoadedTemporaryEffects({
-      successChance: baseChance,
-      durationMs: baseDurationMs,
-      effects,
-      attackerAccountId: accountId,
-    });
-    const durationMs = adjusted.durationMs;
-    const chance = adjusted.successChance;
+    let durationMs: number;
+    let chance: number;
+    if (opts.hackType === "counter_hack") {
+      // Fixed service job: 15 minutes / 80%. Not modified by shields.
+      durationMs = COUNTER_HACK_JOB_MS;
+      chance = COUNTER_HACK_SUCCESS_CHANCE;
+    } else {
+      const baseDurationMs = hackDurationMs({
+        hackType: opts.hackType,
+        secTarget: target.secTarget,
+        speed,
+        targetKind: opts.targetKind,
+        activeJobId: player.active_job_id,
+        targetId: target.resolvedId,
+      });
+      const chanceSec =
+        opts.hackType === "disinfo" ||
+        opts.hackType === "electoral_interference"
+          ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
+          : target.secTarget;
+      const baseChance = successChance(
+        power,
+        chanceSec,
+        player.active_job_id,
+        opts.hackType,
+      );
+      const effects = await listActiveTemporaryEffects(
+        opts.targetKind,
+        target.resolvedId,
+        client,
+      );
+      const adjusted = applyLoadedTemporaryEffects({
+        successChance: baseChance,
+        durationMs: baseDurationMs,
+        effects,
+        attackerAccountId: accountId,
+      });
+      durationMs = adjusted.durationMs;
+      chance = adjusted.successChance;
+    }
     const endsAt = new Date(Date.now() + durationMs);
 
     const { rows } = await client.query<HackJobRow>(
@@ -513,6 +571,8 @@ async function finishJob(
       result = await applyBlockServicesSuccess(client, job);
     } else if (job.hack_type === "electoral_interference") {
       result = await applyElectoralInterferenceSuccess(client, job);
+    } else if (job.hack_type === "counter_hack") {
+      result = await applyCounterHackSuccess(client, job);
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
       if (job.agent_id && result.ok) {
@@ -526,6 +586,9 @@ async function finishJob(
         );
       }
     }
+  } else if (job.hack_type === "counter_hack") {
+    // Service failure: no heat, no police.
+    result = { ok: false, reason: "Counter-hack activation failed" };
   } else {
     const heat = await resolveHeatFailBump(client, {
       attackerMemoryUsed: player.memory_used,
@@ -682,6 +745,41 @@ async function pushHackIdleEvents(
       }
     } catch {
       /* seed companies have no founder */
+    }
+  }
+
+  // Counter-hack: confirm activation to the shielded player / company founder.
+  if (view.hackType === "counter_hack" && view.status === "succeeded") {
+    try {
+      const { rows } = await query<{ nick: string | null }>(
+        `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+        [accountId],
+      );
+      const planterNick = rows[0]?.nick ?? "Someone";
+      const expiresAt =
+        typeof view.result?.effectExpiresAt === "string"
+          ? view.result.effectExpiresAt
+          : null;
+      if (view.targetKind === "player") {
+        await notifyCounterHackActive(view.targetId, {
+          planterNick,
+          subjectLabel: view.targetLabel,
+          expiresAt,
+          jobId: view.id,
+        });
+      } else if (view.targetKind === "company") {
+        const company = await resolvePlayerCompanyTarget(view.targetId);
+        if (company) {
+          await notifyCounterHackActive(company.ownerAccountId, {
+            planterNick,
+            subjectLabel: company.label,
+            expiresAt,
+            jobId: view.id,
+          });
+        }
+      }
+    } catch {
+      /* ignore */
     }
   }
 

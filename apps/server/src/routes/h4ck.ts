@@ -39,6 +39,7 @@ const startSchema = z.object({
     "sabotage",
     "block_services",
     "electoral_interference",
+    "counter_hack",
   ]),
   targetId: z.string().min(1),
   targetKind: z.enum(["npc", "player", "company", "state"]),

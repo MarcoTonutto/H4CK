@@ -24,9 +24,22 @@ import { estimateForTarget } from "./estimates.js";
 import { requireH4ckInstalled } from "./guards.js";
 import {
   listAllActiveTemporaryEffectsGrouped,
+  soonestEffectExpiry,
   temporaryEffectSubjectKey,
 } from "./temporaryEffects.js";
 import type { AttackerPreview, WorldTargetRow } from "./types.js";
+import type { TemporaryEffectView } from "@h4ck/shared";
+
+function effectsForSubject(
+  map: Map<string, TemporaryEffectView[]>,
+  kind: TargetKind,
+  id: string,
+  base: HackTarget,
+): TemporaryEffectView[] | undefined {
+  const effects = map.get(temporaryEffectSubjectKey(kind, id));
+  base.counterHackUntil = soonestEffectExpiry(effects ?? [], "counter_hack");
+  return effects;
+}
 
 export async function resolveWorldTarget(
   targetId: string,
@@ -148,9 +161,7 @@ export async function listTargetsFor(
         targetId: t.id,
         packetsHeld: packetQty.get(`${t.kind}:${t.id}`) ?? 0,
         victimBalance: balance,
-        effects: effectsBySubject.get(
-          temporaryEffectSubjectKey(t.kind, t.id),
-        ),
+        effects: effectsForSubject(effectsBySubject, t.kind, t.id, base),
       });
     }
     targets.push(base);
@@ -173,9 +184,7 @@ export async function listTargetsFor(
       base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
         packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
         victimBalance: c.cash,
-        effects: effectsBySubject.get(
-          temporaryEffectSubjectKey("company", c.id),
-        ),
+        effects: effectsForSubject(effectsBySubject, "company", c.id, base),
       });
     }
     targets.push(base);
@@ -228,9 +237,7 @@ export async function listTargetsFor(
       base.estimates = estimateForTarget(attacker, "player", secTarget, {
         packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
         victimBalance: Number(p.money),
-        effects: effectsBySubject.get(
-          temporaryEffectSubjectKey("player", p.account_id),
-        ),
+        effects: effectsForSubject(effectsBySubject, "player", p.account_id, base),
       });
     }
     targets.push(base);
@@ -341,9 +348,7 @@ export async function searchTargetsFor(
             targetId: id,
             packetsHeld: packetQty.get(key) ?? 0,
             victimBalance: worldNpcTargetAvailableMoney(id, secTarget),
-            effects: effectsBySubject.get(
-              temporaryEffectSubjectKey("npc", id),
-            ),
+            effects: effectsForSubject(effectsBySubject, "npc", id, base),
           });
           results.push(base);
         } else {
@@ -376,9 +381,7 @@ export async function searchTargetsFor(
             {
               packetsHeld: packetQty.get(key) ?? 0,
               victimBalance: player.money,
-              effects: effectsBySubject.get(
-                temporaryEffectSubjectKey("player", player.accountId),
-              ),
+              effects: effectsForSubject(effectsBySubject, "player", player.accountId, base),
             },
           );
           results.push(base);
@@ -417,9 +420,7 @@ export async function searchTargetsFor(
         targetId: t.id,
         packetsHeld: packetQty.get(`npc:${t.id}`) ?? 0,
         victimBalance: worldNpcTargetAvailableMoney(t.id, secTarget),
-        effects: effectsBySubject.get(
-          temporaryEffectSubjectKey("npc", t.id),
-        ),
+        effects: effectsForSubject(effectsBySubject, "npc", t.id, base),
       });
       pushIfAllowed(base);
     }
@@ -472,9 +473,7 @@ export async function searchTargetsFor(
         base.estimates = estimateForTarget(attacker, "player", secTarget, {
           packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
           victimBalance: Number(p.money),
-          effects: effectsBySubject.get(
-            temporaryEffectSubjectKey("player", p.account_id),
-          ),
+          effects: effectsForSubject(effectsBySubject, "player", p.account_id, base),
         });
         pushIfAllowed(base);
       }
@@ -509,9 +508,7 @@ export async function searchTargetsFor(
       base.estimates = estimateForTarget(attacker, "company", secTarget, {
         packetsHeld: packetQty.get(`company:${t.id}`) ?? 0,
         victimBalance: worldCompanyAvailableMoney(secTarget),
-        effects: effectsBySubject.get(
-          temporaryEffectSubjectKey("company", t.id),
-        ),
+        effects: effectsForSubject(effectsBySubject, "company", t.id, base),
       });
       pushIfAllowed(base);
     }
@@ -535,9 +532,7 @@ export async function searchTargetsFor(
         base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
           packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
           victimBalance: c.cash,
-          effects: effectsBySubject.get(
-            temporaryEffectSubjectKey("company", c.id),
-          ),
+          effects: effectsForSubject(effectsBySubject, "company", c.id, base),
         });
         pushIfAllowed(base);
       }
@@ -582,9 +577,7 @@ export async function searchTargetsFor(
         targetId: t.id,
         packetsHeld: packetQty.get(`state:${t.id}`) ?? 0,
         victimBalance: Number(t.money),
-        effects: effectsBySubject.get(
-          temporaryEffectSubjectKey("state", t.id),
-        ),
+        effects: effectsForSubject(effectsBySubject, "state", t.id, base),
       });
       pushIfAllowed(base);
     }
@@ -597,6 +590,7 @@ export async function assertTargetAttackable(
   attackerId: string,
   targetKind: TargetKind,
   targetId: string,
+  opts?: { hackType?: string },
 ): Promise<{
   label: string;
   secTarget: number;
@@ -604,17 +598,37 @@ export async function assertTargetAttackable(
   money: number;
   resolvedId: string;
 }> {
+  const isCounterHack = opts?.hackType === "counter_hack";
   if (targetKind === "player") {
+    // Self-target is only legal for Counter-hack (shield yourself).
+    if (targetId === attackerId) {
+      if (!isCounterHack) {
+        throw Object.assign(new Error("Cannot target yourself"), {
+          statusCode: 400,
+        });
+      }
+      const self = await resolvePlayerTarget(attackerId);
+      if (!self) {
+        throw Object.assign(new Error("Player target not found"), {
+          statusCode: 404,
+        });
+      }
+      return {
+        label: self.label,
+        secTarget: self.security,
+        dataStock: Math.max(
+          1,
+          Math.min(10, Math.ceil(self.memoryUsed / 10) || 3),
+        ),
+        money: self.money,
+        resolvedId: self.accountId,
+      };
+    }
     const player = await resolvePlayerTarget(targetId);
     // resolvePlayerTarget already excludes the Gambero system account.
     if (!player) {
       throw Object.assign(new Error("Player target not found"), {
         statusCode: 404,
-      });
-    }
-    if (player.accountId === attackerId) {
-      throw Object.assign(new Error("Cannot target yourself"), {
-        statusCode: 400,
       });
     }
     const shield = isNewbieProtected({
@@ -623,7 +637,8 @@ export async function assertTargetAttackable(
       powerLevel: player.powerLevel,
       now: new Date(getGlobalClock().nowUtc),
     });
-    if (shield.protected) {
+    // Counter-hack may shield a newbie; other attacks stay blocked.
+    if (shield.protected && !isCounterHack) {
       throw Object.assign(
         new Error(shield.reason ?? "Target is under newbie protection"),
         { statusCode: 403, code: "NEWBIE_PROTECTED" },
@@ -641,6 +656,12 @@ export async function assertTargetAttackable(
   if (targetKind === "company") {
     const world = await resolveWorldTarget(targetId);
     if (world && world.kind === "company") {
+      if (isCounterHack) {
+        throw Object.assign(
+          new Error("Counter-hack on companies only covers your own company"),
+          { statusCode: 400, code: "COUNTER_HACK_OWN_COMPANY_ONLY" },
+        );
+      }
       const secTarget = await resolveTargetSecurity({
         targetKind: "company",
         targetId: world.id,
@@ -658,9 +679,16 @@ export async function assertTargetAttackable(
       throw Object.assign(new Error("Target not found"), { statusCode: 404 });
     }
     if (playerCo.ownerAccountId === attackerId) {
-      throw Object.assign(new Error("Cannot target your own company"), {
-        statusCode: 400,
-      });
+      if (!isCounterHack) {
+        throw Object.assign(new Error("Cannot target your own company"), {
+          statusCode: 400,
+        });
+      }
+    } else if (isCounterHack) {
+      throw Object.assign(
+        new Error("Counter-hack on companies only covers your own company"),
+        { statusCode: 400, code: "COUNTER_HACK_OWN_COMPANY_ONLY" },
+      );
     }
     return {
       label: playerCo.label,

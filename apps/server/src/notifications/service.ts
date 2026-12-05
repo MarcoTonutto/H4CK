@@ -197,7 +197,9 @@ export async function notifyHackComplete(
                 ? "Block Services"
                 : opts.hackType === "electoral_interference"
                   ? "Electoral Interference"
-                  : "Steal data";
+                  : opts.hackType === "counter_hack"
+                    ? "Counter-hack"
+                    : "Steal data";
   let title = `${verb} finished`;
   let body = `vs ${opts.targetLabel}`;
 
@@ -215,6 +217,8 @@ export async function notifyHackComplete(
       body = `National services blocked in ${opts.targetLabel} for 24 hours.`;
     } else if (opts.hackType === "electoral_interference") {
       body = `Electoral climate primed in ${opts.targetLabel}: your Disinfo shifts are ×2 for 24 hours.`;
+    } else if (opts.hackType === "counter_hack") {
+      body = `Shield active on ${opts.targetLabel} for 24 hours (−15pp / ×+0.25 duration per stack).`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"
@@ -311,6 +315,33 @@ export async function notifyCompanySabotage(
       observerNick: opts.observerNick,
       companyName: opts.companyName,
       succeeded: opts.succeeded,
+    },
+  });
+}
+
+/** Confirm Counter-hack activation to the shielded player / company founder. */
+export async function notifyCounterHackActive(
+  accountId: string,
+  opts: {
+    planterNick: string;
+    subjectLabel: string;
+    expiresAt: string | null;
+    jobId: string;
+  },
+): Promise<OsNotification> {
+  const until = opts.expiresAt
+    ? new Date(opts.expiresAt).toISOString().slice(0, 16).replace("T", " ")
+    : "the next day";
+  return createNotification(accountId, {
+    kind: "counter_hack_active",
+    title: "Counter-hack active",
+    body: `@${opts.planterNick} protected ${opts.subjectLabel} until ${until} UTC.`,
+    href: { app: "h4ck" },
+    meta: {
+      jobId: opts.jobId,
+      planterNick: opts.planterNick,
+      subjectLabel: opts.subjectLabel,
+      expiresAt: opts.expiresAt,
     },
   });
 }

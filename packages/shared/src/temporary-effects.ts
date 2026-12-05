@@ -7,6 +7,9 @@
 import type { TargetKind } from "./hack-types.js";
 import {
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
+  COUNTER_HACK_DURATION_ADD,
+  COUNTER_HACK_SUCCESS_DELTA_PP,
+  COUNTER_HACK_SUCCESS_FLOOR,
   ELECTORAL_DISINFO_SHIFT_MULT,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
@@ -26,6 +29,7 @@ export const TEMPORARY_EFFECT_TYPES = [
   "sabotage",
   "block_services",
   "electoral_interference",
+  "counter_hack",
 ] as const;
 
 export type TemporaryEffectType = (typeof TEMPORARY_EFFECT_TYPES)[number];
@@ -67,6 +71,11 @@ export interface TemporaryEffectPayload {
    * (2 = ×2). Attacker-scoped.
    */
   disinfoShiftMult?: number;
+  /**
+   * Counter-hack: additive bump on the duration multiplier
+   * (0.25 → final duration × (1 + Σ durationAdd)).
+   */
+  durationAdd?: number;
 }
 
 /**
@@ -97,6 +106,12 @@ export function sanitizeTemporaryEffectPayload(
       return {
         disinfoShiftMult: ELECTORAL_DISINFO_SHIFT_MULT,
         attackerScoped: true,
+      };
+    case "counter_hack":
+      return {
+        successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
+        successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
+        durationAdd: COUNTER_HACK_DURATION_ADD,
       };
     default: {
       const _exhaustive: never = effectType;
@@ -251,6 +266,7 @@ export function applyTemporaryEffectsToEstimate(opts: {
 }): { successChance: number; durationMs: number } {
   let chance = opts.successChance;
   let durationMult = 1;
+  let durationAdd = 0;
   let floor: number | null = null;
   let cap: number | null = null;
 
@@ -282,7 +298,14 @@ export function applyTemporaryEffectsToEstimate(opts: {
     if (typeof payload.successChanceDeltaPp === "number") {
       chance += payload.successChanceDeltaPp / 100;
     }
-    if (
+    if (effect.effectType === "counter_hack") {
+      if (
+        typeof payload.durationAdd === "number" &&
+        Number.isFinite(payload.durationAdd)
+      ) {
+        durationAdd += payload.durationAdd;
+      }
+    } else if (
       typeof payload.durationMult === "number" &&
       Number.isFinite(payload.durationMult) &&
       payload.durationMult > 0
@@ -301,6 +324,10 @@ export function applyTemporaryEffectsToEstimate(opts: {
           ? payload.successChanceFloor
           : Math.max(floor, payload.successChanceFloor);
     }
+  }
+
+  if (durationAdd !== 0) {
+    durationMult *= Math.max(0, 1 + durationAdd);
   }
 
   if (cap != null) chance = Math.min(chance, cap);
