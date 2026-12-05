@@ -178,6 +178,8 @@ async function main() {
   assert(duna.intel.unlocked === false, "npc intel locked by default");
   assert(duna.bio.length > 0, "npc bio");
   assert(duna.spy != null, "spy offer on npc");
+  assert(duna.canMessage === false, "NPC (non-Gambero) cannot message");
+  assert(locked.canMessage === true, "other player canMessage true");
 
   // Spy job: needs H4CK + data on target; success writes snapshot; notifies peer
   await pool.query(

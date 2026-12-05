@@ -37,6 +37,8 @@ import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loadin
 import { resolveLoadPhase } from "../lib/loadState";
 import { renderEntityRichText } from "../lib/richText";
 import type { H4ckDeepLinkTarget } from "./H4CK";
+import { messageActionDisabledReason } from "../lib/userfacesMessageAction";
+import { ProfileActionButton } from "./userfaces/ProfileActionButton";
 import styles from "./UserFaces.module.css";
 
 interface Props {
@@ -175,6 +177,27 @@ function IconTargets({ className }: { className?: string }) {
       <circle cx="12" cy="12" r="8" />
       <circle cx="12" cy="12" r="4" />
       <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function IconHack({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="4" y="5" width="16" height="12" rx="2" />
+      <path d="M8 21h8M12 17v4" />
+      <path d="M8 9h2M14 9h2M8 13h8" />
     </svg>
   );
 }
@@ -1151,78 +1174,105 @@ export function UserFacesApp({
                   />
                   <div className={styles.profileActions}>
                     {viewedProfile.isSelf ? (
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        onClick={goProfile}
-                      >
-                        Edit profile
-                      </button>
-                    ) : null}
-                    {!viewedProfile.isSelf && onOpenH4ck ? (
-                      <button
-                        type="button"
-                        className={styles.primary}
-                        onClick={() => onHackFromProfile()}
-                      >
-                        Hack
-                      </button>
-                    ) : null}
-                    {!viewedProfile.isSelf ? (
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        disabled={actionBusy}
-                        onClick={() => void onToggleFriend()}
-                      >
-                        <BusyLabel
-                          busy={actionBusy}
-                          idle={
+                      <div className={styles.profileActionsExtras}>
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          onClick={goProfile}
+                        >
+                          Edit profile
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.linkish}
+                          onClick={goSearch}
+                        >
+                          Back to search
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <ProfileActionButton
+                          label="Hack"
+                          icon={<IconHack />}
+                          disabled={!onOpenH4ck}
+                          title={
+                            onOpenH4ck
+                              ? "Open H4CK with this target"
+                              : "H4CK is not available right now."
+                          }
+                          onClick={() => onHackFromProfile()}
+                        />
+                        <ProfileActionButton
+                          label={
                             viewedProfile.isFriend
-                              ? "Unfriend"
-                              : "Add friend"
+                              ? "Friends"
+                              : "Add to friends"
                           }
-                          pending="Saving…"
-                        />
-                      </button>
-                    ) : null}
-                    {!viewedProfile.isSelf ? (
-                      <button
-                        type="button"
-                        className={styles.secondary}
-                        disabled={actionBusy}
-                        onClick={() => void onToggleAttackTarget()}
-                      >
-                        <BusyLabel
+                          icon={<IconFriends />}
+                          active={viewedProfile.isFriend}
                           busy={actionBusy}
-                          idle={
-                            viewedProfile.isAttackTarget
-                              ? "Remove target"
-                              : "Add target"
+                          busyLabel="Saving…"
+                          title={
+                            viewedProfile.isFriend
+                              ? "Remove from friends"
+                              : "Add to friends"
                           }
-                          pending="Saving…"
+                          onClick={() => void onToggleFriend()}
                         />
-                      </button>
-                    ) : null}
-                    {viewedProfile.canMessage ? (
-                      <button
-                        type="button"
-                        className={styles.iconAction}
-                        disabled={busy}
-                        aria-label={`Message @${viewedProfile.nick}`}
-                        title="Message"
-                        onClick={() => void messageFromProfile()}
-                      >
-                        <IconChat />
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className={styles.linkish}
-                      onClick={goSearch}
-                    >
-                      Back to search
-                    </button>
+                        <ProfileActionButton
+                          label={
+                            viewedProfile.isAttackTarget
+                              ? "Targets"
+                              : "Add to targets"
+                          }
+                          icon={<IconTargets />}
+                          active={viewedProfile.isAttackTarget}
+                          busy={actionBusy}
+                          busyLabel="Saving…"
+                          title={
+                            viewedProfile.isAttackTarget
+                              ? "Remove from targets"
+                              : "Add to targets"
+                          }
+                          onClick={() => void onToggleAttackTarget()}
+                        />
+                        <ProfileActionButton
+                          label="Message"
+                          icon={<IconChat />}
+                          disabled={
+                            busy ||
+                            Boolean(
+                              messageActionDisabledReason({
+                                isSelf: viewedProfile.isSelf,
+                                canMessage: viewedProfile.canMessage,
+                                kind: viewedProfile.kind,
+                              }),
+                            )
+                          }
+                          busy={busy}
+                          busyLabel="Opening…"
+                          title={
+                            messageActionDisabledReason({
+                              isSelf: viewedProfile.isSelf,
+                              canMessage: viewedProfile.canMessage,
+                              kind: viewedProfile.kind,
+                            }) ?? `Message @${viewedProfile.nick}`
+                          }
+                          aria-label={`Message @${viewedProfile.nick}`}
+                          onClick={() => void messageFromProfile()}
+                        />
+                        <div className={styles.profileActionsExtras}>
+                          <button
+                            type="button"
+                            className={styles.linkish}
+                            onClick={goSearch}
+                          >
+                            Back to search
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </>
               )}
