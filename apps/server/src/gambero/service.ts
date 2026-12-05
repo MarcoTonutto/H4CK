@@ -1,15 +1,20 @@
 import {
+  FIRST_SERVER_COST,
   GAMBERO_ACCOUNT_ID,
   GAMBERO_MESSAGE_KEYS,
   GAMBERO_MISSION_TARGET_ID,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
+  H4CK_PRICE,
+  SERVERHUB_PRICE,
+  WORKWORKWORK_PRICE,
   type GamberoMessageKey,
   type GamberoOnboardingStatus,
   type GamberoOnboardingStep,
   type HackJobView,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
+import { applyMoneyDelta } from "../economy/ledger.js";
 import { deliverGamberoBody } from "./chat.js";
 import { gamberoMessage } from "./copy.js";
 import { ensureDailyJob, onDailyHackFinished } from "./daily.js";
@@ -25,6 +30,24 @@ interface ProgressRow {
 }
 
 const advancing = new Set<string>();
+
+/** Explicit wallet credits tied to the first delivery of each nudge. */
+const ONBOARDING_CREDITS: Partial<
+  Record<GamberoMessageKey, { amount: number; memo: string }>
+> = {
+  "onb.work.01": {
+    amount: WORKWORKWORK_PRICE,
+    memo: "Gambero onboarding: WorkWorkWork unlock",
+  },
+  "onb.server.01": {
+    amount: SERVERHUB_PRICE + FIRST_SERVER_COST,
+    memo: "Gambero onboarding: ServerHub unlock + first server",
+  },
+  "onb.hack_app.01": {
+    amount: H4CK_PRICE,
+    memo: "Gambero onboarding: H4CK unlock",
+  },
+};
 
 function asMessageKeys(raw: unknown): GamberoMessageKey[] {
   if (!Array.isArray(raw)) return [];
@@ -65,9 +88,9 @@ export async function ensureGamberoSeeded(): Promise<void> {
   );
   await pool.query(
     `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
-     VALUES ($1, $2, lower($2), 'Don’t ask. Or do. I won’t answer.')
+     VALUES ($1, $2, lower($2), $3)
      ON CONFLICT (account_id) DO NOTHING`,
-    [GAMBERO_ACCOUNT_ID, GAMBERO_NICK],
+    [GAMBERO_ACCOUNT_ID, GAMBERO_NICK, "Don't ask. Or do. I won't answer."],
   );
 }
 
@@ -143,6 +166,24 @@ async function setProgress(
   return rows[0]!;
 }
 
+async function creditOnboardingMoney(
+  accountId: string,
+  amount: number,
+  memo: string,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await applyMoneyDelta(client, accountId, amount, "gambero_onboarding", memo);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 async function deliverMessage(
   playerId: string,
   key: GamberoMessageKey,
@@ -152,6 +193,11 @@ async function deliverMessage(
   if (!progress) return false;
   const sent = asMessageKeys(progress.messages_sent);
   if (sent.includes(key)) return false;
+
+  const credit = ONBOARDING_CREDITS[key];
+  if (credit) {
+    await creditOnboardingMoney(playerId, credit.amount, credit.memo);
+  }
 
   await deliverGamberoBody(playerId, gamberoMessage(key, vars));
   await setProgress(playerId, { messagesSent: [...sent, key] });
@@ -275,6 +321,14 @@ async function catchUpProgress(accountId: string): Promise<void> {
       if (progress.step === "work") {
         if (!(await hasActiveJob(accountId))) return;
         await deliverMessage(accountId, "onb.work.02");
+        await deliverMessage(accountId, "onb.server.01");
+        await setProgress(accountId, { step: "server" });
+        continue;
+      }
+
+      if (progress.step === "server") {
+        if (!(await hasServer(accountId))) return;
+        await deliverMessage(accountId, "onb.server.02");
         await deliverMessage(accountId, "onb.hack_app.01");
         await setProgress(accountId, { step: "hack_app" });
         continue;
@@ -303,14 +357,6 @@ async function catchUpProgress(accountId: string): Promise<void> {
           return;
         }
         await deliverMessage(accountId, "onb.scam.02");
-        await deliverMessage(accountId, "onb.server.01");
-        await setProgress(accountId, { step: "server" });
-        continue;
-      }
-
-      if (progress.step === "server") {
-        if (!(await hasServer(accountId))) return;
-        await deliverMessage(accountId, "onb.server.02");
         await deliverMessage(accountId, "onb.mission.01");
         await setProgress(accountId, {
           step: "mission",
@@ -380,7 +426,9 @@ export async function onAppInstalled(
   accountId: string,
   appId: string,
 ): Promise<void> {
-  if (appId !== "h4ck") return;
+  if (appId !== "h4ck" && appId !== "serverhub" && appId !== "workworkwork") {
+    return;
+  }
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
   await ensureDailyJob(accountId);

@@ -10,10 +10,12 @@ import {
   ENTREPENIOUR_PRICE,
   FIRST_SERVER_COST,
   GLOBALNEWS23_PRICE,
+  H4CK_PRICE,
   MEMORY_CAP_FIRST_SERVER,
   MEMORY_CAP_NO_SERVER,
   MEMORY_COST_MULT,
   SERVERHUB_PRICE,
+  WORKWORKWORK_PRICE,
   SERVER_AXIS_LABELS,
   SPEED_UPGRADE_COST_MULT,
   axisStat,
@@ -149,20 +151,35 @@ async function main() {
     assert(rows[0]!.power_level === 0, "power level 0");
   }
 
-  // Free core installs
+  // MoneyBank stays free; WorkWorkWork / H4CK / ServerHub are paid
   await installStoreApp(accountId, "moneybank");
+  await pool.query(
+    `UPDATE player_state SET money = $2 WHERE account_id = $1`,
+    [accountId, WORKWORKWORK_PRICE + H4CK_PRICE],
+  );
   await installStoreApp(accountId, "workworkwork");
   await installStoreApp(accountId, "h4ck");
   {
     const store = await getStoreStatus(accountId);
     assert(
-      store.catalog.every((c) => (c.listing.free ? c.installed : true)),
-      "free core apps installable",
+      store.catalog.find((c) => c.listing.id === "moneybank")?.listing.free ===
+        true,
+      "MoneyBank remains free",
+    );
+    assert(
+      store.catalog.find((c) => c.listing.id === "workworkwork")?.listing
+        .price === WORKWORKWORK_PRICE,
+      "WorkWorkWork unlock 50",
+    );
+    assert(
+      store.catalog.find((c) => c.listing.id === "h4ck")?.listing.price ===
+        H4CK_PRICE,
+      "H4CK unlock 200",
     );
     assert(
       store.catalog.find((c) => c.listing.id === "serverhub")?.listing.price ===
         SERVERHUB_PRICE,
-      "ServerHub unlock 500",
+      "ServerHub unlock 100",
     );
     assert(
       store.catalog.find((c) => c.listing.id === "entrepeniour")?.listing

@@ -2,44 +2,45 @@ import {
   FIRST_SERVER_COST,
   GAMBERO_MISSION_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_LABEL,
+  H4CK_PRICE,
   SERVERHUB_PRICE,
+  WORKWORKWORK_PRICE,
   gamberoDailyObjectiveLabel,
   type GamberoDailyObjective,
   type GamberoMessageKey,
 } from "@h4ck/shared";
 
+const SERVER_ONBOARDING_STIPEND = SERVERHUB_PRICE + FIRST_SERVER_COST;
+
 /** EN placeholder copy; keys match docs/gambero-copy.md (plain chat, no markdown). */
 const EN: Record<GamberoMessageKey, string> = {
-  "onb.work.01":
-    "Hi. Don’t ask how I found you. The answer is boring and also classified (by me). Open Store, tap Get on WorkWorkWork, then grab any job. Looking employed is the oldest magic trick.",
+  "onb.work.01": `Hi. Don't ask how I found you. The answer is boring and also classified (by me). I dropped ${WORKWORKWORK_PRICE} money in your wallet. Open Store, Get WorkWorkWork (${WORKWORKWORK_PRICE}), then grab any job. Looking employed is the oldest magic trick.`,
   "onb.work.02":
     "Congrats on your very legitimate career. Payday lands when you show up. Vanish for a day and the universe pays you in crumbs. I hate crumbs.",
-  "onb.hack_app.01":
-    "Cover is cute. Teeth are better. Store, then Get on H4CK. It’s free, which is suspicious, which is why I like it.",
-  "onb.hack_app.02":
-    "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We’re going to get along weirdly. Wait for my next ping.",
-  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Real soft public Wi-Fi: a few hours, not a fortress. One hack at a time. Yes, I’m watching. No, I won’t say how.`,
-  "onb.steal.02":
-    "Packets! They live in your memory now, like clingy roommates who also make you stronger. Don’t throw them out. Next trick needs them.",
-  "onb.scam.01":
-    "Same target. Run Scam with those packets. Money walks over. Data stays home. It’s rude and efficient, my favorite combo.",
-  "onb.scam.02":
-    "Listen to that wallet jingle. Keep the packets; sell later if you’re feeling capitalist. Empty memory is for people who trust strangers. Wait...",
-  "onb.server.01":
-    `You’re hacking on dial-up energy. Store Get ServerHub (${SERVERHUB_PRICE}), then buy your first server node (${FIRST_SERVER_COST}). Total ${SERVERHUB_PRICE + FIRST_SERVER_COST}. More memory, less waiting. Big stacks like CivicNet Domo are very hard without server upgrades: don’t confuse that wall with café Wi-Fi. Afford the box when you can. I’m patient. Ish.`,
+  "onb.server.01": `Before teeth, get a rack. I wired ${SERVER_ONBOARDING_STIPEND} money: Store Get ServerHub (${SERVERHUB_PRICE}), then buy your first server node (${FIRST_SERVER_COST}). More memory, less waiting. Big stacks like CivicNet Domo stay very hard without upgrades: don't confuse that wall with café Wi-Fi.`,
   "onb.server.02":
-    "Hear that? That’s the sound of harder targets starting to take you seriously. Also your electricity bill in another life.",
-  "onb.mission.01": `Ambitious job: Steal data on ${GAMBERO_MISSION_TARGET_LABEL}. Very hard without server upgrades: you bought one, and it’s still a grind. Do this and you’re not a tourist anymore.`,
+    "Hear that? That's the sound of harder targets starting to take you seriously. Also your electricity bill in another life.",
+  "onb.hack_app.01": `Cover is cute. Teeth cost ${H4CK_PRICE}. I paid. Store, then Get on H4CK. Suspicious sender, convenient cheque. Install it and wait for my next ping.`,
+  "onb.hack_app.02":
+    "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We're going to get along weirdly. Wait for my next ping.",
+  "onb.steal.01": `First bite: Steal data on ${GAMBERO_STEAL_TARGET_LABEL}. Softest public Wi-Fi on the map: minutes, not a fortress. One hack at a time. Yes, I'm watching. No, I won't say how.`,
+  "onb.steal.02":
+    "Packets! They live in your memory now, like clingy roommates who also make you stronger. Don't throw them out. Next trick needs them.",
+  "onb.scam.01":
+    "Same target. Run Scam with those packets. Money walks over. Data stays home. It's rude and efficient, my favorite combo.",
+  "onb.scam.02":
+    "Listen to that wallet jingle. Keep the packets; sell later if you're feeling capitalist. Empty memory is for people who trust strangers. Wait...",
+  "onb.mission.01": `Ambitious job: Steal data on ${GAMBERO_MISSION_TARGET_LABEL}. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
   "onb.mission.02":
-    "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don’t ghost the shrimp.",
+    "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don't ghost the shrimp.",
   "onb.backup.01":
     "Plot twist nobody likes: cops. Backup freezes the data you have right now. Fresh loot stays naked until you pay again. 10000, expensive on purpose, like a very judgmental insurance.",
   "onb.backup.02":
-    "Snapshot hugged. New packets? Still out in the rain. Don’t confuse “I clicked Backup once” with immortality.",
+    "Snapshot hugged. New packets? Still out in the rain. Don't confuse \"I clicked Backup once\" with immortality.",
   "onb.police.01":
     "Fail enough and a heat bar fills up like a bad mood. Full = they yoink unprotected data and lock your OS. Chat still works. Romantic, right? Clock keeps ticking. Cool off or enjoy the timeout.",
   "onb.police.02":
-    "Map’s yours: work, hack, sell, don’t paint yourself neon for the police. I’ll whisper tomorrow’s job. Or I won’t. (I will.) Sleep suspicious.",
+    "Map's yours: work, hack, sell, don't paint yourself neon for the police. I'll whisper tomorrow's job. Or I won't. (I will.) Sleep suspicious.",
 };
 
 export function gamberoMessage(

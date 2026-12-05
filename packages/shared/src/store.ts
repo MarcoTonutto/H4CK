@@ -44,8 +44,12 @@ export const BITCH_CHANGE_ALL_COST = 100_000_000;
 /** Continuous delete removes 1–10 random foreign copies per hour */
 export const BITCH_DELETE_PER_HOUR_MIN = 1;
 export const BITCH_DELETE_PER_HOUR_MAX = 10;
-/** Store unlock — ServerHub */
-export const SERVERHUB_PRICE = 500;
+/** Store unlock — WorkWorkWork (Gambero funds this in onboarding) */
+export const WORKWORKWORK_PRICE = 50;
+/** Store unlock — H4CK (Gambero funds this in onboarding) */
+export const H4CK_PRICE = 200;
+/** Store unlock — ServerHub (Gambero funds this in onboarding) */
+export const SERVERHUB_PRICE = 100;
 /** Store unlock — GlobalNews23 */
 export const GLOBALNEWS23_PRICE = 1_000;
 /**
@@ -66,15 +70,15 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     id: "workworkwork",
     name: "WorkWorkWork",
     blurb: "Public jobs board. One job at a time. Daily salary.",
-    price: 0,
-    free: true,
+    price: WORKWORKWORK_PRICE,
+    free: false,
   },
   h4ck: {
     id: "h4ck",
     name: "H4CK",
     blurb: "Steal data, run scams, sell packets to NPC buyers.",
-    price: 0,
-    free: true,
+    price: H4CK_PRICE,
+    free: false,
   },
   serverhub: {
     id: "serverhub",

@@ -15,6 +15,8 @@ import {
   HARDENED_RACK_NPC_MONEY,
   HARDENED_RACK_NPC_SEC,
   SERVERHUB_PRICE,
+  WORKWORKWORK_PRICE,
+  H4CK_PRICE,
   GLOBALNEWS23_PRICE,
   AI_AGENTS_PRICE,
   BITCH_PRICE,
@@ -103,14 +105,22 @@ describe("saldi NPC lineari", () => {
 
 describe("costi di sblocco app", () => {
   it("prezzi Store allineati ai documenti", () => {
-    assert.equal(SERVERHUB_PRICE, 500);
+    assert.equal(WORKWORKWORK_PRICE, 50);
+    assert.equal(H4CK_PRICE, 200);
+    assert.equal(SERVERHUB_PRICE, 100);
     assert.equal(GLOBALNEWS23_PRICE, 1_000);
     assert.equal(AI_AGENTS_PRICE, 15_000);
     assert.equal(BITCH_PRICE, 50_000);
     assert.equal(BIG_BLACK_MARKET_PRICE, 100_000);
     assert.equal(ENTREPENIOUR_PRICE, 2_000_000);
 
-    assert.equal(STORE_CATALOG.serverhub.price, 500);
+    assert.equal(STORE_CATALOG.moneybank.price, 0);
+    assert.equal(STORE_CATALOG.moneybank.free, true);
+    assert.equal(STORE_CATALOG.workworkwork.price, 50);
+    assert.equal(STORE_CATALOG.workworkwork.free, false);
+    assert.equal(STORE_CATALOG.h4ck.price, 200);
+    assert.equal(STORE_CATALOG.h4ck.free, false);
+    assert.equal(STORE_CATALOG.serverhub.price, 100);
     assert.equal(STORE_CATALOG.globalnews23.price, 1_000);
     assert.equal(STORE_CATALOG.aiagents.price, 15_000);
     assert.equal(STORE_CATALOG.bitch.price, 50_000);

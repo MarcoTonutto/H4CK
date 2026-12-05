@@ -12,6 +12,9 @@ import {
   npcSalePrice,
   STEAL_QTY_MIN,
   STEAL_QTY_MAX,
+  GAMBERO_STEAL_TARGET_SEC,
+  HACK_TIME_FLOOR_PLAYER_MIN,
+  axisStat,
 } from "@h4ck/shared";
 
 describe("durata e bottino furto", () => {
@@ -33,6 +36,21 @@ describe("durata e bottino furto", () => {
     assert.equal(hackTimeFloorMinutes("npc"), floorNpc);
     assert.equal(hackTimeFloorMinutes("player"), floorNpc);
     assert.equal(stealMinutes(1, 10, floorHard), floorHard);
+  });
+
+  it("primo furto onboarding CafeWiFi (livello 1) con server base = 24 minuti", () => {
+    assert.equal(GAMBERO_STEAL_TARGET_SEC, 1);
+    // Prima (livello 2, senza server): max(15, 120×2/1×2) = 480 minuti = 8 ore
+    assert.equal(stealMinutes(2, 1, HACK_TIME_FLOOR_PLAYER_MIN), 480);
+    // Dopo (livello 1, Bandwidth 10): max(15, 120×1/10×2) = 24 minuti
+    assert.equal(
+      stealMinutes(
+        GAMBERO_STEAL_TARGET_SEC,
+        axisStat(true, 0),
+        HACK_TIME_FLOOR_PLAYER_MIN,
+      ),
+      24,
+    );
   });
 
   it("quantità pacchetti uniforme in [10, 20] e prezzo vendita 100", () => {

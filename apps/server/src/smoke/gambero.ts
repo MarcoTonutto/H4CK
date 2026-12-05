@@ -3,19 +3,26 @@
  */
 import "dotenv/config";
 import {
+  FIRST_SERVER_COST,
   GAMBERO_DAILY_TEMPLATES,
   GAMBERO_MISSION_TARGET_ID,
   GAMBERO_MISSION_TARGET_KIND,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
   GAMBERO_STEAL_TARGET_KIND,
+  GAMBERO_STEAL_TARGET_SEC,
+  H4CK_PRICE,
+  HACK_TIME_FLOOR_PLAYER_MIN,
+  SERVERHUB_PRICE,
+  WORKWORKWORK_PRICE,
+  axisStat,
+  stealMinutes,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import { getGlobalClock } from "../clock.js";
 import { takeJob, addGameDays } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
-import { applyMoneyDelta } from "../economy/ledger.js";
 import { buyFirstServer, createBackup } from "../economy/serverhub.js";
 import {
   forceCompleteJob,
@@ -60,20 +67,6 @@ async function createAccount(email: string): Promise<string> {
   return accountId;
 }
 
-async function fund(accountId: string, amount: number): Promise<void> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await applyMoneyDelta(client, accountId, amount, "smoke", "fund");
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
 async function waitForStep(
   accountId: string,
   step: string,
@@ -91,10 +84,25 @@ async function waitForStep(
   );
 }
 
+async function moneyOf(accountId: string): Promise<number> {
+  const { rows } = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  return Number(rows[0]!.money);
+}
+
 async function main() {
   await ensureGamberoSeeded();
   const stamp = Date.now();
   const accountId = await createAccount(`smoke-gambero-${stamp}@example.com`);
+
+  const firstStealMin = stealMinutes(
+    GAMBERO_STEAL_TARGET_SEC,
+    axisStat(true, 0),
+    HACK_TIME_FLOOR_PLAYER_MIN,
+  );
+  assert(firstStealMin === 24, `first Steal with starter server = 24 min (got ${firstStealMin})`);
 
   let reserved = false;
   try {
@@ -114,11 +122,19 @@ async function main() {
     started?.messagesSent.includes("onb.work.01"),
     "first keyed message sent",
   );
+  assert(
+    (await moneyOf(accountId)) === WORKWORKWORK_PRICE,
+    "Gambero credited WorkWorkWork price",
+  );
 
   const again = await ensureOnboardingStarted(accountId);
   assert(
     again?.messagesSent.filter((k) => k === "onb.work.01").length === 1,
     "work.01 idempotent",
+  );
+  assert(
+    (await moneyOf(accountId)) === WORKWORKWORK_PRICE,
+    "WorkWorkWork credit not doubled",
   );
 
   const { rows: conv } = await pool.query<{ id: string }>(
@@ -139,16 +155,60 @@ async function main() {
     ),
     "Gambero work nudge in chat",
   );
+  assert(
+    !messages.some((m) => /free/i.test(m.body) && m.body.includes("H4CK")),
+    "no free-app claim for H4CK",
+  );
 
   await installStoreApp(accountId, "workworkwork");
+  assert((await moneyOf(accountId)) === 0, "WorkWorkWork spend clears stipend");
   await takeJob(accountId, "software_engineer");
+  const afterSalary = await moneyOf(accountId);
+  assert(afterSalary > 0, "takeJob pays salary");
   await onJobTaken(accountId);
+  await waitForStep(accountId, "server");
+  assert(
+    (await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.server.01",
+    ),
+    "nudge ServerHub before H4CK",
+  );
+  assert(
+    (await moneyOf(accountId)) ===
+      afterSalary + SERVERHUB_PRICE + FIRST_SERVER_COST,
+    "Gambero credited ServerHub + first server on top of salary",
+  );
+
+  const beforeServerSpend = await moneyOf(accountId);
+  await installStoreApp(accountId, "serverhub");
+  await buyFirstServer(accountId);
+  assert(
+    (await moneyOf(accountId)) ===
+      beforeServerSpend - SERVERHUB_PRICE - FIRST_SERVER_COST,
+    "ServerHub + first node spent",
+  );
+  await onServerPurchased(accountId);
   await waitForStep(accountId, "hack_app");
   assert(
     (await getOnboardingStatus(accountId))?.messagesSent.includes(
       "onb.hack_app.01",
     ),
-    "nudge H4CK",
+    "nudge H4CK after server",
+  );
+  assert(
+    (await moneyOf(accountId)) ===
+      beforeServerSpend - SERVERHUB_PRICE - FIRST_SERVER_COST + H4CK_PRICE,
+    "Gambero credited H4CK price after server spend",
+  );
+
+  const serverNudge = await listMessages(accountId, conv[0]!.id);
+  assert(
+    serverNudge.some(
+      (m) =>
+        m.senderNick === GAMBERO_NICK &&
+        m.body.includes("very hard without upgrades"),
+    ),
+    "CivicNet Domo described as hard (not soft)",
   );
 
   await installStoreApp(accountId, "h4ck");
@@ -160,6 +220,12 @@ async function main() {
     ),
     "steal nudge",
   );
+
+  const { rows: cafe } = await pool.query<{ sec_rating: number }>(
+    `SELECT sec_rating FROM world_targets WHERE id = $1`,
+    [GAMBERO_STEAL_TARGET_ID],
+  );
+  assert(cafe[0]?.sec_rating === GAMBERO_STEAL_TARGET_SEC, "CafeWiFi Sec 1");
 
   await startHack(accountId, {
     hackType: "steal_data",
@@ -177,28 +243,6 @@ async function main() {
   });
   const scamDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, scamDone);
-  await waitForStep(accountId, "server");
-
-  assert(
-    (await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.server.01",
-    ),
-    "server nudge after first earnings",
-  );
-  const serverNudge = await listMessages(accountId, conv[0]!.id);
-  assert(
-    serverNudge.some(
-      (m) =>
-        m.senderNick === GAMBERO_NICK &&
-        m.body.includes("very hard without server upgrades"),
-    ),
-    "CivicNet Domo described as hard (not soft)",
-  );
-
-  await fund(accountId, 50_000);
-  await installStoreApp(accountId, "serverhub");
-  await buyFirstServer(accountId);
-  await onServerPurchased(accountId);
   await waitForStep(accountId, "mission");
 
   const h4ck = await getH4ckStatus(accountId);
@@ -210,7 +254,7 @@ async function main() {
     (await getOnboardingStatus(accountId))?.messagesSent.includes(
       "onb.mission.01",
     ),
-    "ambitious CivicNet mission after server",
+    "ambitious CivicNet mission after first scam",
   );
 
   await startHack(accountId, {
@@ -222,6 +266,14 @@ async function main() {
   await onHackFinished(accountId, missionDone);
   await waitForStep(accountId, "backup");
 
+  // Backup costs 10000: top up from scam loot if needed
+  const bal = await moneyOf(accountId);
+  if (bal < 10_000) {
+    await pool.query(
+      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+      [accountId, 10_000 - bal],
+    );
+  }
   await createBackup(accountId);
   await onBackupCreated(accountId);
   await waitForStep(accountId, "done");
