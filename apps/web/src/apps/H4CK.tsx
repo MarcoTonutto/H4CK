@@ -54,6 +54,7 @@ import {
   typeAvailability,
 } from "../lib/h4ckTypeAvailability";
 import { resolveLoadPhase } from "../lib/loadState";
+import { HackEstimateIcons } from "./HackEstimateIcons";
 import { HackJobViz } from "./HackJobViz";
 import styles from "./H4CK.module.css";
 
@@ -662,6 +663,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                             <span className={styles.targetLabel}>
                               <EntityName>{t.label}</EntityName>
                             </span>
+                            <HackEstimateIcons
+                              estimate={t.estimates?.steal_data}
+                            />
                             <span className={styles.targetMeta}>
                               {kindUiLabel(t.kind)}
                             </span>
@@ -759,6 +763,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                         <span className={styles.targetLabel}>
                           <EntityName>{t.label}</EntityName>
                         </span>
+                        <HackEstimateIcons
+                          estimate={t.estimates?.steal_data}
+                        />
                         <span className={styles.targetMeta}>
                           {kindUiLabel(t.kind)}
                           {t.power != null ? ` · power ${t.power}` : ""}
