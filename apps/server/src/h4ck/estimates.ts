@@ -14,8 +14,10 @@ import {
   type HackTarget,
   type HackType,
   type TargetKind,
+  type TemporaryEffectView,
   WORLD_NATION_LIST,
 } from "@h4ck/shared";
+import { applyLoadedTemporaryEffects } from "./temporaryEffects.js";
 import type { AttackerPreview } from "./types.js";
 
 function nationPowerBoundsFromSeed(): { min: number; max: number } {
@@ -81,6 +83,20 @@ export function successChance(
   return Math.round(chance * 1000) / 1000;
 }
 
+function withTemporaryEffects(
+  base: { successChance: number; durationMs: number },
+  attacker: AttackerPreview,
+  effects: TemporaryEffectView[] | undefined,
+): { successChance: number; durationMs: number } {
+  if (!effects || effects.length === 0) return base;
+  return applyLoadedTemporaryEffects({
+    successChance: base.successChance,
+    durationMs: base.durationMs,
+    effects,
+    attackerAccountId: attacker.accountId,
+  });
+}
+
 export function estimateForTarget(
   attacker: AttackerPreview,
   targetKind: TargetKind,
@@ -89,87 +105,118 @@ export function estimateForTarget(
     targetId?: string;
     packetsHeld?: number;
     victimBalance?: number;
+    /** Active temporary effects on this subject (already loaded). */
+    effects?: TemporaryEffectView[];
   },
 ): HackTarget["estimates"] {
-  const stealMs = hackDurationMs({
-    hackType: "steal_data",
-    secTarget,
-    speed: attacker.speed,
-    targetKind,
-    activeJobId: attacker.activeJobId,
-    targetId: opts?.targetId,
-  });
-  const scamMs = hackDurationMs({
-    hackType: "scam",
-    secTarget,
-    speed: attacker.speed,
-    targetKind,
-    activeJobId: attacker.activeJobId,
-    targetId: opts?.targetId,
-  });
-  const stealChance = successChance(
-    attacker.power,
-    secTarget,
-    attacker.activeJobId,
-    "steal_data",
+  const effects = opts?.effects;
+  const stealBase = withTemporaryEffects(
+    {
+      successChance: successChance(
+        attacker.power,
+        secTarget,
+        attacker.activeJobId,
+        "steal_data",
+      ),
+      durationMs: hackDurationMs({
+        hackType: "steal_data",
+        secTarget,
+        speed: attacker.speed,
+        targetKind,
+        activeJobId: attacker.activeJobId,
+        targetId: opts?.targetId,
+      }),
+    },
+    attacker,
+    effects,
   );
-  const scamChance = successChance(
-    attacker.power,
-    secTarget,
-    attacker.activeJobId,
-    "scam",
+  const scamBase = withTemporaryEffects(
+    {
+      successChance: successChance(
+        attacker.power,
+        secTarget,
+        attacker.activeJobId,
+        "scam",
+      ),
+      durationMs: hackDurationMs({
+        hackType: "scam",
+        secTarget,
+        speed: attacker.speed,
+        targetKind,
+        activeJobId: attacker.activeJobId,
+        targetId: opts?.targetId,
+      }),
+    },
+    attacker,
+    effects,
   );
   const packetsHeld = Math.max(0, Math.floor(opts?.packetsHeld ?? 0));
   const victimBalance = Math.max(0, Number(opts?.victimBalance ?? 0));
   const isState = targetKind === "state";
   const scamPct = scamPctFromPackets(packetsHeld);
   const estimatedPayout = computeScamTake(victimBalance, packetsHeld);
-  const spyMs = hackDurationMs({
-    hackType: "spy",
-    secTarget,
-    speed: attacker.speed,
-    targetKind,
-    activeJobId: attacker.activeJobId,
-    targetId: opts?.targetId,
-  });
-  const spyChance = successChance(
-    attacker.power,
-    secTarget,
-    attacker.activeJobId,
-    "spy",
+  const spyBase = withTemporaryEffects(
+    {
+      successChance: successChance(
+        attacker.power,
+        secTarget,
+        attacker.activeJobId,
+        "spy",
+      ),
+      durationMs: hackDurationMs({
+        hackType: "spy",
+        secTarget,
+        speed: attacker.speed,
+        targetKind,
+        activeJobId: attacker.activeJobId,
+        targetId: opts?.targetId,
+      }),
+    },
+    attacker,
+    effects,
   );
   const estimates: NonNullable<HackTarget["estimates"]> = {
-    steal_data: { successChance: stealChance, durationMs: stealMs },
+    steal_data: {
+      successChance: stealBase.successChance,
+      durationMs: stealBase.durationMs,
+    },
     scam: {
-      successChance: scamChance,
-      durationMs: scamMs,
+      successChance: scamBase.successChance,
+      durationMs: scamBase.durationMs,
       packetsHeld,
       scamPct,
       estimatedPayout,
     },
     spy: {
-      successChance: spyChance,
-      durationMs: spyMs,
+      successChance: spyBase.successChance,
+      durationMs: spyBase.durationMs,
     },
   };
   if (isState && opts?.targetId) {
     const disinfoSec = disinfoEffectiveSec(opts.targetId, secTarget);
-    const disinfoMs = hackDurationMs({
-      hackType: "disinfo",
-      secTarget,
-      speed: attacker.speed,
-      targetKind,
-      activeJobId: attacker.activeJobId,
-      targetId: opts.targetId,
-    });
+    const disinfoBase = withTemporaryEffects(
+      {
+        successChance: successChance(
+          attacker.power,
+          disinfoSec,
+          attacker.activeJobId,
+          "disinfo",
+        ),
+        durationMs: hackDurationMs({
+          hackType: "disinfo",
+          secTarget,
+          speed: attacker.speed,
+          targetKind,
+          activeJobId: attacker.activeJobId,
+          targetId: opts.targetId,
+        }),
+      },
+      attacker,
+      effects,
+    );
     estimates.disinfo = {
-      successChance: successChance(
-        attacker.power,
-        disinfoSec,
-        attacker.activeJobId,
-        "disinfo",
-      ),
-      durationMs: disinfoMs,
+      successChance: disinfoBase.successChance,
+      durationMs: disinfoBase.durationMs,
     };
   }
   return estimates;

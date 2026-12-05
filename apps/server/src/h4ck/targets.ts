@@ -21,6 +21,10 @@ import {
 import { resolveTargetSecurity } from "./targetSecurity.js";
 import { estimateForTarget } from "./estimates.js";
 import { requireH4ckInstalled } from "./guards.js";
+import {
+  listAllActiveTemporaryEffectsGrouped,
+  temporaryEffectSubjectKey,
+} from "./temporaryEffects.js";
 import type { AttackerPreview, WorldTargetRow } from "./types.js";
 
 export async function resolveWorldTarget(
@@ -111,6 +115,9 @@ export async function listTargetsFor(
       .map((p) => `${p.subjectKind}:${p.subjectId}`),
   );
   const packetQty = usablePacketQtyMap(packets);
+  const effectsBySubject = attacker
+    ? await listAllActiveTemporaryEffectsGrouped()
+    : new Map();
 
   const targets: HackTarget[] = [];
   for (const t of world) {
@@ -138,6 +145,9 @@ export async function listTargetsFor(
         targetId: t.id,
         packetsHeld: packetQty.get(`${t.kind}:${t.id}`) ?? 0,
         victimBalance: balance,
+        effects: effectsBySubject.get(
+          temporaryEffectSubjectKey(t.kind, t.id),
+        ),
       });
     }
     targets.push(base);
@@ -160,6 +170,9 @@ export async function listTargetsFor(
       base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
         packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
         victimBalance: c.cash,
+        effects: effectsBySubject.get(
+          temporaryEffectSubjectKey("company", c.id),
+        ),
       });
     }
     targets.push(base);
@@ -211,6 +224,9 @@ export async function listTargetsFor(
       base.estimates = estimateForTarget(attacker, "player", secTarget, {
         packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
         victimBalance: Number(p.money),
+        effects: effectsBySubject.get(
+          temporaryEffectSubjectKey("player", p.account_id),
+        ),
       });
     }
     targets.push(base);
@@ -237,6 +253,7 @@ async function loadAttackerPreview(
     throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
   }
   return {
+    accountId,
     power: axisStat(row.has_server, row.power_level),
     speed: axisStat(row.has_server, row.speed_level),
     activeJobId: row.active_job_id,
@@ -273,6 +290,7 @@ export async function searchTargetsFor(
       .map((p) => `${p.subjectKind}:${p.subjectId}`),
   );
   const packetQty = usablePacketQtyMap(packets);
+  const effectsBySubject = await listAllActiveTemporaryEffectsGrouped();
   const now = new Date(getGlobalClock().nowUtc);
   const results: HackTarget[] = [];
 
@@ -319,6 +337,9 @@ export async function searchTargetsFor(
             targetId: id,
             packetsHeld: packetQty.get(key) ?? 0,
             victimBalance: worldNpcTargetAvailableMoney(id, secTarget),
+            effects: effectsBySubject.get(
+              temporaryEffectSubjectKey("npc", id),
+            ),
           });
           results.push(base);
         } else {
@@ -351,6 +372,9 @@ export async function searchTargetsFor(
             {
               packetsHeld: packetQty.get(key) ?? 0,
               victimBalance: player.money,
+              effects: effectsBySubject.get(
+                temporaryEffectSubjectKey("player", player.accountId),
+              ),
             },
           );
           results.push(base);
@@ -389,6 +413,9 @@ export async function searchTargetsFor(
         targetId: t.id,
         packetsHeld: packetQty.get(`npc:${t.id}`) ?? 0,
         victimBalance: worldNpcTargetAvailableMoney(t.id, secTarget),
+        effects: effectsBySubject.get(
+          temporaryEffectSubjectKey("npc", t.id),
+        ),
       });
       pushIfAllowed(base);
     }
@@ -440,6 +467,9 @@ export async function searchTargetsFor(
         base.estimates = estimateForTarget(attacker, "player", secTarget, {
           packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
           victimBalance: Number(p.money),
+          effects: effectsBySubject.get(
+            temporaryEffectSubjectKey("player", p.account_id),
+          ),
         });
         pushIfAllowed(base);
       }
@@ -474,6 +504,9 @@ export async function searchTargetsFor(
       base.estimates = estimateForTarget(attacker, "company", secTarget, {
         packetsHeld: packetQty.get(`company:${t.id}`) ?? 0,
         victimBalance: worldCompanyAvailableMoney(secTarget),
+        effects: effectsBySubject.get(
+          temporaryEffectSubjectKey("company", t.id),
+        ),
       });
       pushIfAllowed(base);
     }
@@ -497,6 +530,9 @@ export async function searchTargetsFor(
         base.estimates = estimateForTarget(attacker, "company", c.secTarget, {
           packetsHeld: packetQty.get(`company:${c.id}`) ?? 0,
           victimBalance: c.cash,
+          effects: effectsBySubject.get(
+            temporaryEffectSubjectKey("company", c.id),
+          ),
         });
         pushIfAllowed(base);
       }
@@ -541,6 +577,9 @@ export async function searchTargetsFor(
         targetId: t.id,
         packetsHeld: packetQty.get(`state:${t.id}`) ?? 0,
         victimBalance: Number(t.money),
+        effects: effectsBySubject.get(
+          temporaryEffectSubjectKey("state", t.id),
+        ),
       });
       pushIfAllowed(base);
     }

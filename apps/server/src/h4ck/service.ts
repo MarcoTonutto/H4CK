@@ -10,3 +10,10 @@ export {
 export { sellPacketToNpc } from "./sell.js";
 export { attemptStartAi } from "./aiGate.js";
 export { packetToView } from "./packets.js";
+export {
+  expireDueTemporaryEffects,
+  listActiveTemporaryEffects,
+  listAllActiveTemporaryEffectsGrouped,
+  insertTemporaryEffect,
+  applyLoadedTemporaryEffects,
+} from "./temporaryEffects.js";
