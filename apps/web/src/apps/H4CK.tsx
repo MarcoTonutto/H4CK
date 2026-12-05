@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   DisinfoDirection,
   H4ckStatusResponse,
@@ -29,15 +29,16 @@ import {
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
+import {
+  gateH4ckDeepLink,
+  matchDeepLinkTarget,
+  type H4ckDeepLinkTarget,
+} from "../lib/h4ckDeepLink";
 import { resolveLoadPhase } from "../lib/loadState";
 import { HackJobViz } from "./HackJobViz";
 import styles from "./H4CK.module.css";
 
-export interface H4ckDeepLinkTarget {
-  targetId: string;
-  targetKind: TargetKind;
-  targetLabel: string;
-}
+export type { H4ckDeepLinkTarget };
 
 interface Props {
   onClose: () => void;
@@ -194,7 +195,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     hackType: HackType;
     label: string;
   } | null>(null);
-  const deepLinkApplied = useState(() => ({ done: false }))[0];
+  const deepLinkAppliedRef = useRef(false);
 
   const reload = useCallback(async () => {
     const status = await fetchH4ck();
@@ -227,62 +228,40 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     };
   }, [reload]);
 
-  // Resolve UserFaces deep link into a full HackTarget (with estimates).
+  // Resolve UserFaces deep link after status loads; set target sync so type
+  // step never renders with step=type and target=null (race on status load).
   useEffect(() => {
-    if (!initialTarget || deepLinkApplied.done || data?.activeJob) return;
+    const gate = gateH4ckDeepLink({
+      initialTarget,
+      alreadyApplied: deepLinkAppliedRef.current,
+      statusReady: data !== null,
+      hasActiveJob: Boolean(data?.activeJob),
+    });
+    if (gate.action !== "apply" || !initialTarget) return;
+
+    deepLinkAppliedRef.current = true;
+    setTarget(gate.fallback);
+    setTargetCategory(gate.category);
+    setStep("type");
+
     let cancelled = false;
-    deepLinkApplied.done = true;
-    const kind: HackTargetCategory =
-      initialTarget.targetKind === "state"
-        ? "nation"
-        : initialTarget.targetKind === "company"
-          ? "company"
-          : "person";
     void searchH4ckTargets({
-      kind,
-      q:
-        kind === "nation"
-          ? initialTarget.targetLabel
-          : initialTarget.targetLabel.slice(0, 24),
+      kind: gate.category,
+      q: gate.searchQuery,
       limit: 40,
     })
       .then((res) => {
         if (cancelled) return;
-        const match =
-          res.results.find(
-            (t) =>
-              t.id === initialTarget.targetId &&
-              t.kind === initialTarget.targetKind,
-          ) ?? null;
-        if (match) {
-          setTarget(match);
-          setTargetCategory(kind);
-          setStep("type");
-        } else {
-          setTarget({
-            id: initialTarget.targetId,
-            kind: initialTarget.targetKind,
-            label: initialTarget.targetLabel,
-            hasUsableIntel: false,
-          });
-          setTargetCategory(kind);
-          setStep("type");
-        }
+        const match = matchDeepLinkTarget(res.results, initialTarget);
+        if (match) setTarget(match);
       })
       .catch(() => {
-        if (cancelled) return;
-        setTarget({
-          id: initialTarget.targetId,
-          kind: initialTarget.targetKind,
-          label: initialTarget.targetLabel,
-          hasUsableIntel: false,
-        });
-        setStep("type");
+        /* keep sync fallback target */
       });
     return () => {
       cancelled = true;
     };
-  }, [initialTarget, data?.activeJob, deepLinkApplied]);
+  }, [initialTarget, data]);
 
   useEffect(() => {
     if (!data?.activeJob) return;

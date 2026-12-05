@@ -98,7 +98,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 3. Confirm data appears (no TTL) and NPC `data_stock` is unchanged.
 4. Open Target again: held-data list shows that person with quantity. Pick them → **Scam** / **Spy** available; types without data stay disabled with a reason.
 5. **Scam** → money moves; data consumed on success. **Spy** → intel snapshot unlock; data not spent.
-6. From UserFaces profile → **Hack** opens H4CK on the type step with that target prefilled.
+6. From UserFaces profile → **Hack** opens H4CK on the type step with that target prefilled (type grid must show immediately; status load must not clear the prefilled target).
 7. **Sell NPC** on the data → wallet += `100×qty`, memory frees.
 8. Fill memory to cap → Steal data / Start AI / Backup / buy data refuse.
 9. Fresh player with &lt;50 data is protected; after 30 game days (or aged `created_at`) they are attackable.
