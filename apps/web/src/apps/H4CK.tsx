@@ -731,7 +731,9 @@ export function H4CKApp({ onClose }: Props) {
                     const est =
                       hackType === "disinfo"
                         ? target.estimates?.disinfo
-                        : target.estimates?.[hackType];
+                        : hackType === "scam"
+                          ? target.estimates?.scam
+                          : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (

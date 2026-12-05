@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–029)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–030)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
@@ -112,15 +112,21 @@ CREATE TABLE IF NOT EXISTS userfaces_profiles (
 CREATE UNIQUE INDEX IF NOT EXISTS userfaces_profiles_nick_lower_uidx
   ON userfaces_profiles (nick_lower);
 
--- Spy unlock scaffold (observer ↔ target). Duration/cost TBD.
+-- Spy unlocks: observer ↔ target with snapshot values (refresh by re-spying).
+-- company/state kinds reserved for a later pass.
 CREATE TABLE IF NOT EXISTS profile_intel_unlocks (
   observer_account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   target_kind         TEXT NOT NULL,
   target_id           TEXT NOT NULL,
   unlocked_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  money               BIGINT,
+  has_server          BOOLEAN,
+  agent_count         INT,
+  data_qty            INT,
+  snapped_at          TIMESTAMPTZ,
   PRIMARY KEY (observer_account_id, target_kind, target_id),
   CONSTRAINT profile_intel_unlocks_kind_chk CHECK (
-    target_kind IN ('player', 'npc')
+    target_kind IN ('player', 'npc', 'company', 'state')
   )
 );
 
@@ -282,7 +288,7 @@ CREATE INDEX IF NOT EXISTS ai_agents_active_ends_idx
 CREATE TABLE IF NOT EXISTS hack_jobs (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   attacker_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam', 'disinfo')),
+  hack_type          TEXT NOT NULL CHECK (hack_type IN ('steal_data', 'scam', 'disinfo', 'spy')),
   target_kind        TEXT NOT NULL
     CHECK (target_kind IN ('npc', 'player', 'company', 'state')),
   target_id          TEXT NOT NULL,
@@ -350,7 +356,8 @@ CREATE TABLE IF NOT EXISTS os_notifications (
       'salary',
       'chat_message',
       'police_lock',
-      'system'
+      'system',
+      'spy_probe'
     )),
   title           TEXT NOT NULL,
   body            TEXT NOT NULL DEFAULT '',

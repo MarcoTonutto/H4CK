@@ -453,6 +453,15 @@ export function fetchUserFacesProfile(
   return request(`/api/userfaces/profile/${encodeURIComponent(nick)}`);
 }
 
+export function startUserFacesSpy(
+  nick: string,
+): Promise<{ job: import("@h4ck/shared").HackJobView }> {
+  return request("/api/userfaces/spy", {
+    method: "POST",
+    body: JSON.stringify({ nick }),
+  });
+}
+
 export function fetchConversations(): Promise<ConversationsResponse> {
   return request<ConversationsResponse>("/api/userfaces/conversations");
 }

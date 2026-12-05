@@ -20,6 +20,7 @@ import {
   reportNick,
   searchUserFaces,
   sendChatMessageHttp,
+  startUserFacesSpy,
   unblockNick,
   unmuteNick,
   upsertUserFacesProfile,
@@ -475,6 +476,31 @@ export function UserFacesApp({
   async function messageFromProfile() {
     if (!viewedProfile?.canMessage) return;
     await startChatWith(viewedProfile.nick);
+  }
+
+  async function onSpyFromProfile() {
+    if (!viewedProfile || viewedProfile.isSelf || actionBusy) return;
+    setActionBusy(true);
+    setError(null);
+    try {
+      const { job } = await startUserFacesSpy(viewedProfile.nick);
+      setFlash(
+        `Spy started vs @${viewedProfile.nick}. Ends ${new Date(job.endsAt).toLocaleTimeString()}.`,
+      );
+      const refreshed = await fetchUserFacesProfile(viewedProfile.nick);
+      setViewedProfile(refreshed.profile);
+      const ends = new Date(job.endsAt).getTime();
+      const waitMs = Math.max(500, ends - Date.now() + 400);
+      window.setTimeout(() => {
+        void fetchUserFacesProfile(viewedProfile.nick)
+          .then((res) => setViewedProfile(res.profile))
+          .catch(() => undefined);
+      }, waitMs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start Spy");
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   async function onSend(e: React.FormEvent) {
@@ -950,6 +976,7 @@ export function UserFacesApp({
                   <CipherIntel
                     unlocked={viewedProfile.intel.unlocked}
                     values={viewedProfile.intel.values}
+                    snappedAt={viewedProfile.intel.snappedAt}
                   />
                   <div className={styles.profileActions}>
                     {viewedProfile.isSelf ? (
@@ -961,10 +988,38 @@ export function UserFacesApp({
                         Edit profile
                       </button>
                     ) : null}
-                    {viewedProfile.canMessage ? (
+                    {!viewedProfile.isSelf &&
+                    viewedProfile.spy.available ? (
                       <button
                         type="button"
                         className={styles.primary}
+                        disabled={actionBusy}
+                        onClick={() => void onSpyFromProfile()}
+                      >
+                        <BusyLabel
+                          busy={actionBusy}
+                          idle={
+                            viewedProfile.intel.unlocked
+                              ? "Spy again"
+                              : `Spy${
+                                  viewedProfile.spy.successChance != null
+                                    ? ` · ${Math.round(viewedProfile.spy.successChance * 100)}%`
+                                    : ""
+                                }`
+                          }
+                          pending="Starting…"
+                        />
+                      </button>
+                    ) : null}
+                    {!viewedProfile.isSelf &&
+                    !viewedProfile.spy.available &&
+                    viewedProfile.spy.reason ? (
+                      <p className={styles.meta}>{viewedProfile.spy.reason}</p>
+                    ) : null}
+                    {viewedProfile.canMessage ? (
+                      <button
+                        type="button"
+                        className={styles.secondary}
                         disabled={busy}
                         onClick={() => void messageFromProfile()}
                       >

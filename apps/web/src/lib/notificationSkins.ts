@@ -19,7 +19,8 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   chat_message: "userfaces",
   police_lock: "system",
   system: "system",
-};
+  spy_probe: "userfaces",
+}
 
 /**
  * Prefer the deep-link app id emitters already set on `href.app`.

@@ -8,6 +8,7 @@ import {
   hackDurationMinutes,
   hackSuccessChance,
   nationIdFromStateTargetId,
+  spySuccessChanceFromSteal,
   statePowerFromSeed,
   worldNpcStealDurationMsOverride,
   type HackTarget,
@@ -48,7 +49,7 @@ export function hackDurationMs(opts: {
   /** When set, Steal may use a per-target fixed duration (e.g. DunaTheDog). */
   targetId?: string | null;
 }): number {
-  if (opts.hackType === "steal_data") {
+  if (opts.hackType === "steal_data" || opts.hackType === "spy") {
     const fixed = worldNpcStealDurationMsOverride(opts.targetId);
     if (fixed != null) return fixed;
   }
@@ -74,8 +75,9 @@ export function successChance(
   if (activeJobId === "network_technician") {
     chance = Math.min(1, chance + NETWORK_TECH_SUCCESS_BONUS);
   }
-  // Steal / scam / disinfo share the raw formula (steal floor removed).
-  void hackType;
+  if (hackType === "spy") {
+    chance = spySuccessChanceFromSteal(chance);
+  }
   return Math.round(chance * 1000) / 1000;
 }
 

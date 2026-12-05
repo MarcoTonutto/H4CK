@@ -21,7 +21,13 @@ import {
 import {
   notifyHackComplete,
   notifyPoliceLock,
+  notifySpyProbe,
 } from "../notifications/service.js";
+import {
+  loadNpcHiddenIntel,
+  loadPlayerHiddenIntel,
+} from "../social/profileView.js";
+import { upsertSpyIntelSnapshot } from "../social/intelUnlock.js";
 import {
   getActiveMissionTargetId,
   hookOnboardingSafe,
@@ -131,10 +137,29 @@ export async function startHack(
       if (free < 1) {
         assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
       }
-    } else if (opts.hackType === "scam") {
-      // Scam v2: at least 1 usable packet on the target is required (any kind,
-      // including nations). Packets are consumed on success.
-      if (opts.packetId) {
+    } else if (opts.hackType === "scam" || opts.hackType === "spy") {
+      // Scam: needs usable data on target; consumes on success.
+      // Spy: same presence gate; data is NOT consumed (packet_id left null).
+      if (opts.hackType === "spy") {
+        if (opts.targetKind !== "npc" && opts.targetKind !== "player") {
+          throw Object.assign(
+            new Error("Spy works on players and person NPCs for now"),
+            { statusCode: 400, code: "SPY_KIND_UNSUPPORTED" },
+          );
+        }
+        const found = await findUsablePacketOnSubject(
+          accountId,
+          opts.targetKind,
+          target.resolvedId,
+        );
+        if (!found) {
+          throw Object.assign(
+            new Error("Spy needs at least 1 data unit on that target"),
+            { statusCode: 400, code: "SPY_NEEDS_DATA" },
+          );
+        }
+        packetId = null;
+      } else if (opts.packetId) {
         const packet = await getPacketForOwner(
           client,
           accountId,
@@ -164,12 +189,12 @@ export async function startHack(
           target.resolvedId,
         );
         packetId = found?.id ?? null;
-      }
-      if (!packetId) {
-        throw Object.assign(
-          new Error("Scam needs at least 1 data unit on that target"),
-          { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
-        );
+        if (!packetId) {
+          throw Object.assign(
+            new Error("Scam needs at least 1 data unit on that target"),
+            { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
+          );
+        }
       }
     } else if (opts.hackType === "disinfo") {
       if (opts.targetKind !== "state") {
@@ -310,6 +335,26 @@ async function finishJob(
       }
     } else if (job.hack_type === "disinfo") {
       result = await applyDisinfoSuccess(client, job);
+    } else if (job.hack_type === "spy") {
+      const values =
+        job.target_kind === "player"
+          ? await loadPlayerHiddenIntel(job.target_id)
+          : await loadNpcHiddenIntel(job.target_id);
+      await upsertSpyIntelSnapshot(
+        job.attacker_id,
+        job.target_kind,
+        job.target_id,
+        values,
+        client,
+      );
+      result = {
+        ok: true,
+        snappedAt: new Date().toISOString(),
+        money: values.money,
+        hasServer: values.hasServer,
+        agentCount: values.agentCount,
+        dataQty: values.dataQty,
+      };
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
       if (job.agent_id && result.ok) {
@@ -415,6 +460,28 @@ async function pushHackIdleEvents(
   } catch {
     /* notification must not fail the job */
   }
+
+  // Spy: always alert the player target (success or fail). NPCs: no real notice.
+  if (
+    view.hackType === "spy" &&
+    view.targetKind === "player" &&
+    (view.status === "succeeded" || view.status === "failed")
+  ) {
+    try {
+      const { rows } = await query<{ nick: string | null }>(
+        `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+        [accountId],
+      );
+      await notifySpyProbe(view.targetId, {
+        observerNick: rows[0]?.nick ?? "Someone",
+        succeeded: view.status === "succeeded",
+        jobId: view.id,
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+
   if (outcome.policeRaid) {
     try {
       await notifyPoliceLock(accountId, {

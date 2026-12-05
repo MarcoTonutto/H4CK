@@ -145,7 +145,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `POST` | `/api/serverhub/backup` | Snapshot 10000; blocked if memory full |
 | `GET` | `/api/memory` | Cap / used / full + blocked actions |
 | `GET` | `/api/h4ck` | Status: data inventory, targets, active job, memory |
-| `POST` | `/api/h4ck/start` | `{ hackType, targetId, targetKind, packetId? }` |
+| `POST` | `/api/h4ck/start` | `{ hackType, targetId, targetKind, packetId? }` — `hackType` includes `spy` |
 | `POST` | `/api/h4ck/steal-data` | Compat helper → starts Steal data (memory gate) |
 | `POST` | `/api/h4ck/sell-npc` | `{ packetId }` — NPC buyer 100×qty |
 | `POST` | `/api/h4ck/start-ai` | Memory gate (prefer `/api/ai-agents`) |
@@ -162,7 +162,8 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/userfaces/me` | Own profile + muted/blocked nicks |
 | `PUT` | `/api/userfaces/me` | `{ nick, bio? }` claim/update |
 | `GET` | `/api/userfaces/search?q=` | Nick prefix search |
-| `GET` | `/api/userfaces/profile/:nick` | Public profile |
+| `GET` | `/api/userfaces/profile/:nick` | Public profile (intel sealed unless self/spy snapshot) |
+| `POST` | `/api/userfaces/spy` | `{ nick }` — start Spy (needs data on target; no money cost) |
 | `GET/POST` | `/api/userfaces/conversations` | List / open DM by nick |
 | `GET/POST` | `/api/userfaces/conversations/:id/messages` | History / send (HTTP) |
 | `POST/DELETE` | `/api/userfaces/mute` | Mute / unmute by nick |

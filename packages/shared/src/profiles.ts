@@ -33,6 +33,22 @@ export interface ProfileIntelPayload {
   unlocked: boolean;
   /** Present only when unlocked is true (or self-view). */
   values?: ProfileHiddenIntel;
+  /**
+   * Snapshot time for spy unlocks (ISO). Null/omitted for live self-view.
+   * Refresh by running Spy again.
+   */
+  snappedAt?: string | null;
+}
+
+export interface ProfileSpyOffer {
+  /** True when the viewer can start Spy on this profile right now. */
+  available: boolean;
+  /** Human-readable block reason when available is false. */
+  reason?: string | null;
+  successChance?: number | null;
+  durationMs?: number | null;
+  /** Running spy job id for this observer→target, if any. */
+  activeJobId?: string | null;
 }
 
 export interface PublicProfileView {
@@ -47,6 +63,8 @@ export interface PublicProfileView {
   isSelf: boolean;
   canMessage: boolean;
   intel: ProfileIntelPayload;
+  /** Spy start affordance (players + person NPCs). */
+  spy: ProfileSpyOffer;
 }
 
 export interface ProfileSearchHit {

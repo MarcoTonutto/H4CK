@@ -22,6 +22,9 @@ import {
   getPublicProfileForViewer,
   searchPublicProfiles,
 } from "../social/profileView.js";
+import { findNpcPersonaByNick } from "@h4ck/shared";
+import { startHack } from "../h4ck/service.js";
+import { getProfileByNick } from "../social/profile.js";
 import {
   blockNick,
   isReportReason,
@@ -141,6 +144,66 @@ export async function userFacesRoutes(app: FastifyInstance) {
       return { profile };
     } catch (err) {
       return sendSocialError(reply, err);
+    }
+  });
+
+  /** Start Spy on a profile nick (players + person NPCs). */
+  app.post("/api/userfaces/spy", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = nickBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid nick" });
+    }
+    try {
+      const nick = parsed.data.nick;
+      const npc = findNpcPersonaByNick(nick);
+      let targetId: string;
+      let targetKind: "player" | "npc";
+      if (npc) {
+        if (npc.id === "npc-gambero") {
+          return reply.status(400).send({
+            error: "Spy is not available on this profile yet",
+            code: "SPY_KIND_UNSUPPORTED",
+          });
+        }
+        targetId = npc.id;
+        targetKind = "npc";
+      } else {
+        const profile = await getProfileByNick(nick);
+        if (!profile) {
+          return reply.status(404).send({ error: "Player not found" });
+        }
+        if (profile.accountId === user.id) {
+          return reply.status(400).send({
+            error: "Cannot spy on yourself",
+            code: "SPY_SELF",
+          });
+        }
+        targetId = profile.accountId;
+        targetKind = "player";
+      }
+      const job = await startHack(user.id, {
+        hackType: "spy",
+        targetId,
+        targetKind,
+      });
+      return { job };
+    } catch (err) {
+      if (err instanceof SocialError) {
+        return sendSocialError(reply, err);
+      }
+      const status =
+        err && typeof err === "object" && "statusCode" in err
+          ? Number((err as { statusCode: number }).statusCode)
+          : 500;
+      return reply.status(status).send({
+        error: err instanceof Error ? err.message : "Could not start Spy",
+        code:
+          err && typeof err === "object" && "code" in err
+            ? (err as { code: string }).code
+            : undefined,
+      });
     }
   });
 
