@@ -11,6 +11,7 @@ import {
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { applyMoneyDelta } from "./ledger.js";
+import { moneyLessThan } from "./moneySafe.js";
 import { getMemoryStatus } from "./memory.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 
@@ -167,7 +168,7 @@ export async function installStoreApp(
     let balanceAfter = Number(state.money);
 
     if (price > 0) {
-      if (balanceAfter < price) {
+      if (moneyLessThan(state.money, price)) {
         throw Object.assign(new Error("Insufficient funds"), {
           statusCode: 400,
         });

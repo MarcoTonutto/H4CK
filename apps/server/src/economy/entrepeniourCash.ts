@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
-import { pool } from "../db/pool.js";
 import type { CompanyCashLedgerKind } from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import { moneyIsNegative } from "./moneySafe.js";
 
 export async function hasAccountantDiscount(accountId: string): Promise<boolean> {
   const { rows } = await pool.query<{ active_job_id: string | null }>(
@@ -34,8 +35,8 @@ export async function applyCompanyCashDelta(
   if (!row) {
     throw Object.assign(new Error("Company missing"), { statusCode: 500 });
   }
-  const balanceAfter = Number(row.cash);
-  if (balanceAfter < 0) {
+  const cashText = row.cash;
+  if (moneyIsNegative(cashText)) {
     throw Object.assign(new Error("Insufficient company funds"), {
       statusCode: 400,
     });
@@ -44,8 +45,8 @@ export async function applyCompanyCashDelta(
   await client.query(
     `INSERT INTO company_cash_ledger
        (company_id, amount, balance_after, kind, memo, game_day)
-     VALUES ($1, $2, $3, $4, $5, $6::date)`,
-    [companyId, amount, balanceAfter, kind, memo, gameDay],
+     VALUES ($1, $2, $3::bigint, $4, $5, $6::date)`,
+    [companyId, amount, cashText, kind, memo, gameDay],
   );
-  return { balanceAfter };
+  return { balanceAfter: Number(cashText) };
 }

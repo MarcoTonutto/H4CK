@@ -7,82 +7,101 @@ import { runMidnightNationPrefDrift } from "../economy/nationPrefs.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 import { runMidnightServerUpkeep } from "../economy/serverhub.js";
 import { syncWorldNpcCompanyMoney } from "../economy/worldTargetMoney.js";
+import { withDistributedLock } from "./distributedLock.js";
 
 const TICK_MS = 60_000;
+const LOCK_KEY = "h4ck:lock:midnight-tick";
+/** Catch-up settlements can take longer than one interval. */
+const LOCK_TTL_MS = 180_000;
 
 /**
  * Lightweight in-process tick: every minute, attempt midnight salary settlement.
  * Idempotent via world_state watermark — safe if the process restarts.
  * Pref drift runs before company finance so same-day income sees drifted prefs.
+ * Redis lock prevents two server instances from running the batch together.
  */
 export function startSalaryTick(log: {
   info: (obj: unknown, msg?: string) => void;
+  warn?: (obj: unknown, msg?: string) => void;
   error: (obj: unknown, msg?: string) => void;
 }): NodeJS.Timeout {
   const run = () => {
-    void runMidnightSalarySettlement()
-      .then((result) => {
-        if (result.settledDay) {
-          log.info(result, "Salary midnight settlement ran");
-        }
-      })
-      .catch((err) => {
-        log.error({ err }, "Salary midnight settlement failed");
-      });
-    void runMidnightServerUpkeep()
-      .then((result) => {
-        if (result.settledDay) {
-          log.info(result, "ServerHub upkeep midnight settlement ran");
-        }
-      })
-      .catch((err) => {
-        log.error({ err }, "ServerHub upkeep midnight settlement failed");
-      });
-    void runMidnightEmployeeProductivity()
-      .then((result) => {
-        if (result.settledDay) {
-          log.info(result, "Employee productivity midnight settlement ran");
-        }
-      })
-      .catch((err) => {
-        log.error({ err }, "Employee productivity midnight settlement failed");
-      });
-    void runMidnightNationPrefDrift()
-      .then((result) => {
-        if (result.settledDay) {
-          log.info(result, "Nation preference drift midnight ran");
-        }
-      })
-      .catch((err) => {
-        log.error({ err }, "Nation preference drift midnight failed");
-      })
-      .then(() => runMidnightCompanyFinance())
-      .then((result) => {
-        if (result?.settledDay) {
-          log.info(result, "Company finance midnight settlement ran");
-        }
-      })
-      .catch((err) => {
-        log.error({ err }, "Company finance midnight settlement failed");
-      })
-      .then(() => runMidnightNationMoneyRecharge())
-      .then((result) => {
-        if (result?.settledDay) {
-          log.info(result, "Nation money recharge midnight ran");
-        }
-      })
-      .catch((err) => {
-        log.error({ err }, "Nation money recharge midnight failed");
-      });
-    void syncWorldNpcCompanyMoney()
-      .then((result) => {
-        if (result.settledDay) {
-          log.info(result, "NPC/company world money synced from Sec");
-        }
-      })
-      .catch((err) => {
-        log.error({ err }, "NPC/company world money sync failed");
-      });
+    void withDistributedLock(
+      LOCK_KEY,
+      LOCK_TTL_MS,
+      async () => {
+        await Promise.all([
+          runMidnightSalarySettlement()
+            .then((result) => {
+              if (result.settledDay) {
+                log.info(result, "Salary midnight settlement ran");
+              }
+            })
+            .catch((err) => {
+              log.error({ err }, "Salary midnight settlement failed");
+            }),
+          runMidnightServerUpkeep()
+            .then((result) => {
+              if (result.settledDay) {
+                log.info(result, "ServerHub upkeep midnight settlement ran");
+              }
+            })
+            .catch((err) => {
+              log.error({ err }, "ServerHub upkeep midnight settlement failed");
+            }),
+          runMidnightEmployeeProductivity()
+            .then((result) => {
+              if (result.settledDay) {
+                log.info(result, "Employee productivity midnight settlement ran");
+              }
+            })
+            .catch((err) => {
+              log.error(
+                { err },
+                "Employee productivity midnight settlement failed",
+              );
+            }),
+          (async () => {
+            try {
+              const drift = await runMidnightNationPrefDrift();
+              if (drift.settledDay) {
+                log.info(drift, "Nation preference drift midnight ran");
+              }
+            } catch (err) {
+              log.error({ err }, "Nation preference drift midnight failed");
+            }
+            try {
+              const finance = await runMidnightCompanyFinance();
+              if (finance?.settledDay) {
+                log.info(finance, "Company finance midnight settlement ran");
+              }
+            } catch (err) {
+              log.error({ err }, "Company finance midnight settlement failed");
+            }
+            try {
+              const recharge = await runMidnightNationMoneyRecharge();
+              if (recharge?.settledDay) {
+                log.info(recharge, "Nation money recharge midnight ran");
+              }
+            } catch (err) {
+              log.error({ err }, "Nation money recharge midnight failed");
+            }
+          })(),
+          syncWorldNpcCompanyMoney()
+            .then((result) => {
+              if (result.settledDay) {
+                log.info(result, "NPC/company world money synced from Sec");
+              }
+            })
+            .catch((err) => {
+              log.error({ err }, "NPC/company world money sync failed");
+            }),
+        ]);
+      },
+      log,
+    ).catch((err) => {
+      log.error({ err }, "Midnight tick failed");
+    });
   };
 
   run();

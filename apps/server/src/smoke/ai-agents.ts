@@ -300,6 +300,7 @@ async function main() {
       2,
     ),
   );
+  console.log("SMOKE OK: ai-agents");
 
   await pool.end();
 }

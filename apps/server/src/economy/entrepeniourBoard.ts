@@ -24,6 +24,7 @@ import {
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { getLiveNationMod } from "./nationPrefs.js";
+import { moneyLessThan } from "./moneySafe.js";
 import { isAppInstalled } from "./store.js";
 import { hasAccountantDiscount } from "./entrepeniourCash.js";
 import {
@@ -182,7 +183,8 @@ export async function getEntrepeniourStatus(
     `SELECT money::text FROM player_state WHERE account_id = $1`,
     [accountId],
   );
-  const money = Number(rows[0]?.money ?? 0);
+  const moneyText = rows[0]?.money ?? "0";
+  const money = Number(moneyText);
   const foundingCostNow = purchasePrice(
     COMPANY_FOUNDING_COST,
     accountantDiscount,
@@ -234,10 +236,13 @@ export async function getEntrepeniourStatus(
     employerName,
     gameDayUtc: clock.gameDayUtc,
     canFound:
-      installed && !company && !employedElsewhere && money >= foundingCostNow,
+      installed &&
+      !company &&
+      !employedElsewhere &&
+      !moneyLessThan(moneyText, foundingCostNow),
     seatOpenCost,
     seatOpenCostNow,
-    canAffordNextSeat: money >= seatOpenCostNow,
+    canAffordNextSeat: !moneyLessThan(moneyText, seatOpenCostNow),
     seatDailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
     initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,

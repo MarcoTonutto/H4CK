@@ -9,7 +9,7 @@ import {
 import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
 import { isGamberoNick } from "../gambero/service.js";
-import { listBlockedNicks, listMutedNicks } from "./relations.js";
+import { listBlockedNicks, listMutedNicks } from "./relationLists.js";
 
 interface ProfileRow {
   account_id: string;

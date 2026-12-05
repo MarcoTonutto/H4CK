@@ -3,6 +3,7 @@
  */
 import "dotenv/config";
 import {
+  DISINFO_TIME_MULT,
   SERVERHUB_PRICE,
   axisStat,
   disinfoShiftPct,
@@ -54,7 +55,8 @@ async function main() {
     "sim opposite",
   );
 
-  // Disinfo keeps max(120m, steal_raw × 2.5); scam is the short 1–5 min window.
+  // Disinfo keeps max(120m, steal_raw × DISINFO_TIME_MULT); scam is the short 1–5 min window.
+  assert(DISINFO_TIME_MULT === 2.5, "DISINFO_TIME_MULT constant");
   const durationOpts = {
     secTarget: 500,
     speed: 10,
@@ -69,7 +71,10 @@ async function main() {
     ...durationOpts,
     hackType: "steal_data",
   });
-  assert(disinfoMin === Math.max(120, (120 * 500) / 10 * 2.5), "disinfo curve");
+  assert(
+    disinfoMin === Math.max(120, ((120 * 500) / 10) * DISINFO_TIME_MULT),
+    "disinfo curve",
+  );
   assert(scamMin <= 5, "scam short window ≤5 min");
   assert(disinfoMin > stealMin, "disinfo slower than steal on same Sec/V");
   assert(disinfoMin > scamMin, "disinfo longer than short scam");
@@ -180,7 +185,7 @@ async function main() {
   }
   assert(blocked, "npc disinfo blocked");
 
-  console.log("disinfo smoke OK");
+  console.log("SMOKE OK: disinfo");
   await pool.end();
 }
 
