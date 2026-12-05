@@ -220,10 +220,12 @@ export async function applySabotageSuccess(
   );
   const packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
   if (packetsHeld < SABOTAGE_PACKETS_CONSUMED) {
+    // Soft-fail after a successful roll: prepaid money is refunded in finishJob.
     return {
       ok: false,
       reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company`,
       packetsHeld,
+      refundSabotageCost: true,
     };
   }
 

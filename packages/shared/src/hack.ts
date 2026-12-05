@@ -320,6 +320,12 @@ export interface HackTarget {
   protected?: boolean;
   protectionReason?: string | null;
   /**
+   * Company targets only: true when the viewer owns this player company.
+   * Used by the type picker so Counter-hack is offered only on your company
+   * (seed / others stay visible but Counter-hack is disabled with a reason).
+   */
+  ownedByViewer?: boolean;
+  /**
    * Soonest active Counter-hack shield expiry on this subject (ISO), if any.
    * Attack estimates already fold stacked shields into chance/duration.
    */

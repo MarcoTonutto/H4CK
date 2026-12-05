@@ -85,4 +85,37 @@ describe("typeAvailability newbie shield", () => {
     assert.equal(gate.available, false);
     assert.match(gate.reason ?? "", /nations/i);
   });
+
+  it("disables Counter-hack on seed and other companies", () => {
+    const seed: HackTarget = {
+      id: "company-civicnet-domo",
+      kind: "company",
+      label: "CivicNet Domo",
+      protected: false,
+      protectionReason: null,
+      ownedByViewer: false,
+      hasUsableIntel: true,
+    };
+    const gate = typeAvailability("counter_hack", seed, status);
+    assert.equal(gate.available, false);
+    assert.match(gate.reason ?? "", /own company/i);
+  });
+
+  it("allows Counter-hack only on the viewer own company", () => {
+    const own: HackTarget = {
+      id: "company-uuid-own",
+      kind: "company",
+      label: "MyCorp",
+      protected: false,
+      protectionReason: null,
+      ownedByViewer: true,
+      hasUsableIntel: false,
+    };
+    const shield = typeAvailability("counter_hack", own, status);
+    assert.equal(shield.available, true);
+    assert.equal(shield.reason, null);
+    const steal = typeAvailability("steal_data", own, status);
+    assert.equal(steal.available, false);
+    assert.match(steal.reason ?? "", /own company/i);
+  });
 });

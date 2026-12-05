@@ -555,6 +555,21 @@ async function finishJob(
     } else if (job.hack_type === "sabotage") {
       result = await applySabotageSuccess(client, job, player);
       if (!result.ok) {
+        // Prepaid 10k at start; if usable data vanished mid-job, refund it.
+        // Data is still consumed only on success (not reserved at start).
+        if (result.refundSabotageCost === true) {
+          await applyMoneyDelta(
+            client,
+            job.attacker_id,
+            SABOTAGE_COST,
+            "sabotage",
+            `Sabotage refund: data unavailable vs ${job.target_label}`,
+          );
+          result = {
+            ...result,
+            refunded: SABOTAGE_COST,
+          };
+        }
         await client.query(
           `UPDATE hack_jobs
            SET status = 'failed', completed_at = now(), result_json = $2::jsonb

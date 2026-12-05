@@ -87,9 +87,11 @@ async function main() {
   assert(bumpedSec === 140, `bumped Sec live (${bumpedSec})`);
 
   const ownerStatus = await getH4ckStatus(ownerId);
+  const ownListed = ownerStatus.targets.find((t) => t.id === company.id);
+  assert(ownListed, "owner sees own company for Counter-hack");
   assert(
-    !ownerStatus.targets.some((t) => t.id === company.id),
-    "owner does not see own company as target",
+    ownListed.ownedByViewer === true,
+    "own company marked ownedByViewer",
   );
 
   const attackerStatus = await getH4ckStatus(attackerId);
@@ -97,6 +99,10 @@ async function main() {
   assert(listed, "attacker lists player company");
   assert(listed.kind === "company", "kind stays company");
   assert(listed.label === "SmokeCorp Targets", "label is company name");
+  assert(
+    listed.ownedByViewer === false,
+    "attacker does not own listed company",
+  );
   assert(
     listed.estimates?.steal_data.successChance != null,
     "steal estimate present",
