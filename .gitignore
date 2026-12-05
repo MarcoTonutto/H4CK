@@ -3,6 +3,9 @@ dist/
 build/
 .env
 .env.local
+.env.production
+deploy/.env.production
+deploy/backups/
 *.log
 .DS_Store
 coverage/
