@@ -230,14 +230,22 @@ export function WorkWorkWorkApp({ onClose }: Props) {
             </>
           ) : (
             <>
-              One active public job only. Full salary is credited automatically
-              when you sign in each UTC day. If you miss a day, you receive{" "}
-              {data ? Math.round(data.partialRate * 100) : 30}% at 00:00 UTC
-              (max {data?.absenceCapDays ?? 30} absence days). Joining a player
+              Take one public job for a safe daily salary. Joining a player
               company replaces public employment.
             </>
           )}
         </p>
+        {!showEmployeeDesk && !ownsPlayerCompany ? (
+          <details className={styles.rulesDetails}>
+            <summary>Details</summary>
+            <p className={styles.blurb}>
+              Full salary is credited when you sign in each game day. If you
+              miss a day, you receive{" "}
+              {data ? Math.round(data.partialRate * 100) : 30}% at midnight
+              (max {data?.absenceCapDays ?? 30} missed days).
+            </p>
+          </details>
+        ) : null}
 
         {phase === "loading" || phase === "idle" ? (
           <LoadingBlock label="Loading employment status…" size={18} />
@@ -323,7 +331,6 @@ export function WorkWorkWorkApp({ onClose }: Props) {
                       <td>{job.dailySalary}</td>
                       <td>
                         {job.perk}
-                        {job.perkDeferred ? " (not active in alpha)" : ""}
                       </td>
                       <td>
                         <button
@@ -460,9 +467,9 @@ function CompanyList({
                 <p className={styles.companyName}>{c.name}</p>
                 <p className={styles.companyMeta}>
                   {c.sectorName} · HQ {c.hqNationName}
-                  {c.ownerNick ? ` · Boss ${c.ownerNick}` : ""} · Prod{" "}
+                  {c.ownerNick ? ` · Boss ${c.ownerNick}` : ""} · Productivity{" "}
                   {formatMoney(c.productivity)} · Income{" "}
-                  {formatMoney(c.dailyIncome)}/day · Slots {c.openSlots}/
+                  {formatMoney(c.dailyIncome)}/day · Open seats {c.openSlots}/
                   {c.employeeCap}
                 </p>
               </div>
@@ -540,8 +547,9 @@ function EmployeeDesk({
         {company.seats.map((seat) => (
           <li key={seat.id}>
             {seat.nationName}
-            {seat.isHq ? " (HQ)" : ""} · mod {formatMod(seat.nationMod)} · seat
-            income {formatMoney(seat.dailyIncome)}/day
+            {seat.isHq ? " (HQ)" : ""} · nation modifier{" "}
+            {formatMod(seat.nationMod)} · seat income{" "}
+            {formatMoney(seat.dailyIncome)}/day
           </li>
         ))}
       </ul>
@@ -551,7 +559,7 @@ function EmployeeDesk({
         <thead>
           <tr>
             <th>Nick</th>
-            <th>Prod</th>
+            <th>Productivity</th>
             <th>Pay / day</th>
             <th>Absence</th>
           </tr>

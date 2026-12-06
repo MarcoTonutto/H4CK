@@ -19,34 +19,34 @@ function formatMoney(value: number): string {
 }
 
 function kindLabel(kind: string): string {
-  if (kind === "salary_full") return "Salary";
-  if (kind === "salary_partial") return "Absence salary";
-  if (kind === "store_install") return "Store install";
-  if (kind === "server_purchase") return "Server";
-  if (kind === "server_upgrade") return "Server upgrade";
-  if (kind === "server_upkeep") return "Server upkeep";
+  if (kind === "salary_full") return "Work salary";
+  if (kind === "salary_partial") return "Missed-day salary";
+  if (kind === "store_install") return "Store purchase";
+  if (kind === "server_purchase") return "ServerHub purchase";
+  if (kind === "server_upgrade") return "ServerHub upgrade";
+  if (kind === "server_upkeep") return "ServerHub upkeep";
   if (kind === "backup") return "Backup";
-  if (kind === "scam_loot") return "Scam loot";
+  if (kind === "scam_loot") return "Scam payout";
   if (kind === "scam_loss") return "Scam loss";
-  if (kind === "npc_data_sale") return "Data sale";
-  if (kind === "market_sale") return "Market sale";
-  if (kind === "market_buy") return "Market buy";
+  if (kind === "npc_data_sale") return "Data sold to NPC";
+  if (kind === "market_sale") return "Data sold to player";
+  if (kind === "market_buy") return "Data bought from player";
   if (kind === "company_found") return "Company founding";
   if (kind === "company_invest") return "Company invest";
   if (kind === "company_seat_open") return "Company seat";
   if (kind === "company_salary") return "Company salary";
-  if (kind === "ai_agent_buy") return "AI agent buy";
-  if (kind === "ai_agent_run") return "AI agent run";
-  if (kind === "gambero_daily") return "Gambero daily";
-  if (kind === "gambero_onboarding") return "Gambero onboarding";
+  if (kind === "ai_agent_buy") return "AI Agents purchase";
+  if (kind === "ai_agent_run") return "AI Agents run";
+  if (kind === "gambero_daily") return "Gambero daily reward";
+  if (kind === "gambero_onboarding") return "Gambero guide reward";
   if (kind === "bitch_continuous_delete") return "B.I.T.C.H. continuous delete";
-  if (kind === "bitch_change_all") return "B.I.T.C.H. change-all";
+  if (kind === "bitch_change_all") return "B.I.T.C.H. change all";
   if (kind === "hidden_port") return "Hidden Port";
   if (kind === "sabotage") return "Sabotage";
   if (kind === "block_services") return "Block Services";
   if (kind === "electoral_interference") return "Electoral Interference";
   if (kind === "counter_hack") return "Counter-hack";
-  if (kind === "dev_cheat") return "DEV grant";
+  if (kind === "dev_cheat") return "Developer grant";
   return kind.replaceAll("_", " ");
 }
 
@@ -137,7 +137,7 @@ export function MoneyBankApp({ onClose }: Props) {
                 {data ? formatMoney(data.money) : "-"}
               </p>
               <p className={styles.day}>
-                Game day (UTC): {data?.gameDayUtc ?? "…"}
+                Salary day: {data?.gameDayUtc ?? "…"}
               </p>
             </>
           )}
@@ -173,7 +173,7 @@ export function MoneyBankApp({ onClose }: Props) {
           <div className={styles.chartHeader}>
             <h2 className={styles.sectionTitle}>Balance over time</h2>
             <p className={styles.chartHint}>
-              Account balance from your ledger (UTC)
+              Balance from your recent movements
             </p>
           </div>
 

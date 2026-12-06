@@ -132,6 +132,23 @@
   color: var(--bbm-dim);
 }
 
+.metaDetails {
+  margin: -8px 0 16px;
+  font-size: 0.75rem;
+  color: var(--bbm-dim);
+}
+
+.metaDetails summary {
+  cursor: pointer;
+  user-select: none;
+  color: var(--bbm-muted);
+}
+
+.metaDetails .meta,
+.metaDetails .hint {
+  margin-top: 8px;
+}
+
 .tabs {
   display: flex;
   gap: 0;

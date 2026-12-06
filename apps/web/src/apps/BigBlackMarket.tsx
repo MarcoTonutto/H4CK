@@ -39,10 +39,18 @@ function formatExpiry(iso: string): string {
   return `${days}d left`;
 }
 
+function subjectKindLabel(kind: MarketPacketOption["subjectKind"]): string {
+  if (kind === "player") return "Player";
+  if (kind === "npc") return "Person";
+  if (kind === "company") return "Company";
+  if (kind === "state") return "Nation";
+  return kind;
+}
+
 function packetLabel(
   p: Pick<MarketPacketOption, "subjectLabel" | "qty" | "subjectKind">,
 ): string {
-  return `${p.subjectLabel} · ×${p.qty} · ${p.subjectKind}`;
+  return `${p.subjectLabel} · ×${p.qty} · ${subjectKindLabel(p.subjectKind)}`;
 }
 
 /** Themed packet picker — native <select> clashes with BBM chrome. */
@@ -124,7 +132,7 @@ function PacketPicker({
                     <EntityName>{p.subjectLabel}</EntityName>
                   </span>
                   <span className={styles.pickerOptionMeta}>
-                    ×{p.qty} · {p.subjectKind}
+                    ×{p.qty} · {subjectKindLabel(p.subjectKind)}
                   </span>
                 </button>
               </li>
@@ -266,7 +274,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
         </button>
         <div>
           <p className={styles.brand}>BigBlackMarket</p>
-          <p className={styles.tagline}>Unlisted data desk</p>
+          <p className={styles.tagline}>Turn data into money</p>
         </div>
       </header>
 
@@ -284,20 +292,34 @@ export function BigBlackMarketApp({ onClose }: Props) {
           <section className={styles.panel}>
             <p className={styles.note}>{data.note}</p>
             <p className={styles.meta}>
-              {`Unlock from Store for ${formatMoney(BIG_BLACK_MARKET_PRICE)}. NPC buyer pays ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data unit. Player sales: buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee.`}
+              {`Unlock from Store for ${formatMoney(BIG_BLACK_MARKET_PRICE)}. Sell to an NPC now, or list for players.`}
             </p>
+            <details className={styles.metaDetails}>
+              <summary>Details</summary>
+              <p className={styles.meta}>
+                {`NPC buyer pays ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data unit. On player sales, buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee.`}
+              </p>
+            </details>
           </section>
         ) : null}
 
         {data?.installed ? (
           <>
-            <p className={styles.note}>{data.note}</p>
+            <p className={styles.note}>
+              Sell stolen data here for money and free Disk space.
+            </p>
             <p className={styles.meta}>
               Wallet {formatMoney(data.money)} · Disk {data.memory.used}/
               {data.memory.cap}
-              {data.memory.full ? " · FULL (buy blocked)" : ""} · Listings{" "}
-              {data.listings.length} · TTL {data.listingTtlDays}d
+              {data.memory.full ? " · Disk full (buying blocked)" : ""} ·{" "}
+              {data.listings.length} listings
             </p>
+            <details className={styles.metaDetails}>
+              <summary>Details</summary>
+              <p className={styles.meta}>
+                Listings expire after {data.listingTtlDays} days. {data.note}
+              </p>
+            </details>
 
             <div className={styles.tabs} role="tablist">
               <button
@@ -387,12 +409,12 @@ export function BigBlackMarketApp({ onClose }: Props) {
               <>
                 <section className={styles.panel}>
                   <h2 className={styles.panelTitle}>
-                    Sell to NPC · {formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)}
-                    /unit
+                    Sell to NPC now ·{" "}
+                    {formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)}/unit
                   </h2>
                   <p className={styles.hint}>
-                    Instant sale. Data leaves your memory. Cancel a listing
-                    first if that stack is published.
+                    Instant cash. Data leaves your Disk now. Cancel a listing
+                    first if that stack is already published.
                   </p>
                   {listable.length === 0 ? (
                     <p className={styles.empty}>
@@ -409,7 +431,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
                               {p.qty}
                             </p>
                             <p className={styles.rowMeta}>
-                              {p.subjectKind} · NPC quote{" "}
+                              {subjectKindLabel(p.subjectKind)} · NPC quote{" "}
                               {formatMoney(p.npcSaleQuote)}
                             </p>
                           </div>
@@ -435,14 +457,20 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 <section className={styles.panel}>
                   <h2 className={styles.panelTitle}>List for players</h2>
                   <p className={styles.hint}>
-                    Data stays in your memory until someone buys. Announcements
-                    expire after {data.listingTtlDays} days. Free list price:
-                    buyer and seller each pay a{" "}
-                    {Math.round(
-                      (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
-                    )}
-                    % fee on sale.
+                    Post a price for other players. Data stays on your Disk
+                    until someone buys.
                   </p>
+                  <details className={styles.metaDetails}>
+                    <summary>Details</summary>
+                    <p className={styles.hint}>
+                      Listings expire after {data.listingTtlDays} days. Buyer
+                      and seller each pay a{" "}
+                      {Math.round(
+                        (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
+                      )}
+                      % fee on sale.
+                    </p>
+                  </details>
                   {listable.length === 0 ? (
                     <p className={styles.empty}>
                       No listable data. Steal data in H4CK first (and cancel

@@ -39,7 +39,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "essentials",
     eyebrow: "GET STARTED",
     title: "Build your OS",
-    copy: "MoneyBank stays free. WorkWorkWork, ServerHub, and H4CK are paid unlocks.",
+    copy: "Start with WorkWorkWork for salary, then ServerHub and H4CK.",
     theme: "ocean",
     artLabel: "OS",
   },
@@ -47,7 +47,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "h4ck",
     eyebrow: "APP OF THE DAY",
     title: "H4CK",
-    copy: "Steal data, run scams, spy, disinfo. Sell in BigBlackMarket.",
+    copy: "Steal and scam targets. Sell the data in BigBlackMarket.",
     theme: "ember",
     appId: "h4ck",
     artLabel: "H4",
@@ -56,7 +56,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "serverhub",
     eyebrow: "FEATURED",
     title: "ServerHub",
-    copy: "Paid unlock. First server, Disk upgrades, and Backup snapshots.",
+    copy: "More Disk, faster hacks, and Backup for data you already hold.",
     theme: "mint",
     appId: "serverhub",
     artLabel: "SH",
@@ -65,7 +65,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "bitch",
     eyebrow: "PRIVACY",
     title: "B.I.T.C.H.",
-    copy: "Ban Invasive Trackers & Clear History. Scan holders, wipe foreign copies.",
+    copy: "Find who holds your data and wipe foreign copies.",
     theme: "midnight",
     appId: "bitch",
     artLabel: "BT",
@@ -74,7 +74,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "aiagents",
     eyebrow: "MID-GAME",
     title: "AI Agents",
-    copy: "Hire bots for parallel steal and scam runs. Heat at half strength.",
+    copy: "Run steal and scam jobs in parallel while you do other work.",
     theme: "mint",
     appId: "aiagents",
     artLabel: "AI",
@@ -83,7 +83,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "bbm",
     eyebrow: "EDITORS' CHOICE",
     title: "BigBlackMarket",
-    copy: "NPC data desk and player listings. Early unlock, quiet money.",
+    copy: "Turn stolen data into money. Sell to an NPC now or list for players.",
     theme: "midnight",
     appId: "bigblackmarket",
     artLabel: "BM",
@@ -92,7 +92,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "entre",
     eyebrow: "NEW",
     title: "Entrepeniour",
-    copy: "Found a company: nation HQ, industry sector, productivity loop.",
+    copy: "Found your company and run boss tools.",
     theme: "ember",
     appId: "entrepeniour",
     artLabel: "EP",
@@ -101,7 +101,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "news",
     eyebrow: "WORLD DESK",
     title: "GlobalNews23",
-    copy: "Read-only geopolitics. Nations atlas, affinities, friends.",
+    copy: "Read the world desk: nations, products, and friends.",
     theme: "violet",
     appId: "globalnews23",
     artLabel: "GN",
@@ -575,7 +575,9 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
 
         {error ? <p className={styles.error}>{error}</p> : null}
         {data?.accountantDiscount ? (
-          <p className={styles.perk}>Accountant active: −3% on paid installs.</p>
+          <p className={styles.perk}>
+            Accountant job perk: −3% on paid Store installs.
+          </p>
         ) : null}
 
         <section className={styles.shelf} aria-label="Top free and paid">
@@ -709,7 +711,9 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
         {data ? (
           <p className={styles.memory}>
             Disk {data.memory.used}/{data.memory.cap}
-            {data.memory.full ? " - full (Steal / Backup / buy blocked)" : ""}
+            {data.memory.full
+              ? " - full. Free space before you steal, backup, or buy data."
+              : ""}
           </p>
         ) : null}
       </main>

@@ -131,7 +131,7 @@ export function CipherIntel({
           ? snappedAt
             ? `Spy snapshot from ${formatSnap(snappedAt)}. Run Spy again to refresh.`
             : "Live view of your own intel."
-          : "Locked until Spy succeeds. Server never sends sealed values."}
+          : "Locked until Spy succeeds in H4CK."}
       </p>
       <div className={styles.grid}>
         <CipherLine

@@ -81,6 +81,21 @@
   font-weight: 700;
 }
 
+.rulesDetails {
+  margin: -4px 0 12px;
+  font-size: 0.85rem;
+  color: #333;
+}
+
+.rulesDetails summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.rulesDetails .blurb {
+  margin-top: 8px;
+}
+
 .blurb {
   margin: 0 0 14px;
   line-height: 1.4;

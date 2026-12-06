@@ -183,15 +183,6 @@ export function BitchApp({ onClose }: Props) {
           </div>
         </header>
 
-        <nav className={styles.menubar} aria-label="B.I.T.C.H. menu">
-          <span className={styles.menuItem} data-active="true">
-            Dashboard
-          </span>
-          <span className={styles.menuItem}>Scan</span>
-          <span className={styles.menuItem}>Tools</span>
-          <span className={styles.menuItem}>Reports</span>
-          <span className={styles.menuItem}>Help</span>
-        </nav>
       </div>
 
       <div className={styles.body}>

@@ -1110,10 +1110,9 @@ export function UserFacesApp({
                 <div className={styles.feedGlyph} aria-hidden="true">
                   UF
                 </div>
-                <h3 className={styles.feedTitle}>Posts coming soon</h3>
+                <h3 className={styles.feedTitle}>Profiles and messages</h3>
                 <p className={styles.feedCopy}>
-                  Alpha is profiles &amp; DMs. The feed lands later. Tap search
-                  or messages above.
+                  Tap search or messages above to find people and open chats.
                 </p>
                 <div className={styles.feedHints}>
                   <button
@@ -1636,7 +1635,7 @@ export function UserFacesApp({
                           <span className={styles.chatText}>
                             <span className={styles.chatNick}>
                               <EntityName prefix="@">{c.peerNick}</EntityName>
-                              {isGambero ? " · ?" : ""}
+                              {isGambero ? " · Guide" : ""}
                               {c.muted ? " · muted" : ""}
                             </span>
                             <span className={styles.chatPreview}>
