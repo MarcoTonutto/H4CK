@@ -270,9 +270,12 @@
 
 .targetRow {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid #1f3d2d;
   background: #0a1a12;
   color: inherit;
@@ -281,6 +284,7 @@
   cursor: pointer;
   font-family: inherit;
   min-height: 48px;
+  overflow: hidden;
 }
 
 .targetRow[data-selected="true"] {
@@ -293,15 +297,34 @@
   cursor: not-allowed;
 }
 
+.targetRowPrimary {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+
+.targetRowSecondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
 .targetLabel {
   flex: 1;
+  min-width: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .targetMeta {
   font-family: var(--app-font-h4ck-mono);
   font-size: 0.72rem;
   color: #6fa889;
+  min-width: 0;
 }
 
 .badge {
