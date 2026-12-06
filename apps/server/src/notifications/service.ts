@@ -1,12 +1,14 @@
 import type {
   OsNotification,
+  OsNotificationChannel,
   OsNotificationHref,
   OsNotificationKind,
 } from "@h4ck/shared";
+import { isMessageNotificationKind } from "@h4ck/shared";
 import { query } from "../db/pool.js";
 import { sendToAccount } from "../realtime/hub.js";
 
-interface NotificationRow {
+export interface NotificationRow {
   id: string;
   kind: OsNotificationKind;
   title: string;
@@ -17,7 +19,7 @@ interface NotificationRow {
   read_at: Date | null;
 }
 
-function toView(row: NotificationRow): OsNotification {
+export function toNotificationView(row: NotificationRow): OsNotification {
   return {
     id: row.id,
     kind: row.kind,
@@ -30,31 +32,88 @@ function toView(row: NotificationRow): OsNotification {
   };
 }
 
-export async function unreadCount(accountId: string): Promise<number> {
-  const { rows } = await query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM os_notifications
+const MESSAGE_KIND_SQL = `'chat_message'`;
+
+function channelKindSql(channel: OsNotificationChannel): string | null {
+  if (channel === "all") return null;
+  if (channel === "messages") return `kind IN (${MESSAGE_KIND_SQL})`;
+  return `kind NOT IN (${MESSAGE_KIND_SQL})`;
+}
+
+export async function unreadCounts(
+  accountId: string,
+): Promise<{ unreadAlerts: number; unreadMessages: number; unreadCount: number }> {
+  const { rows } = await query<{ alerts: string; messages: string }>(
+    `SELECT
+       count(*) FILTER (WHERE kind NOT IN (${MESSAGE_KIND_SQL}))::text AS alerts,
+       count(*) FILTER (WHERE kind IN (${MESSAGE_KIND_SQL}))::text AS messages
+     FROM os_notifications
      WHERE account_id = $1 AND read_at IS NULL`,
     [accountId],
   );
-  return Number(rows[0]?.n ?? 0);
+  const unreadAlerts = Number(rows[0]?.alerts ?? 0);
+  const unreadMessages = Number(rows[0]?.messages ?? 0);
+  return {
+    unreadAlerts,
+    unreadMessages,
+    unreadCount: unreadAlerts + unreadMessages,
+  };
+}
+
+/** @deprecated Prefer unreadCounts; kept for narrow call sites. */
+export async function unreadCount(accountId: string): Promise<number> {
+  const counts = await unreadCounts(accountId);
+  return counts.unreadCount;
+}
+
+export async function pushUnreadCounts(accountId: string): Promise<{
+  unreadAlerts: number;
+  unreadMessages: number;
+  unreadCount: number;
+}> {
+  const counts = await unreadCounts(accountId);
+  sendToAccount(accountId, {
+    type: "notifications.unread",
+    unreadAlerts: counts.unreadAlerts,
+    unreadMessages: counts.unreadMessages,
+    unreadCount: counts.unreadCount,
+  });
+  return counts;
 }
 
 export async function listNotifications(
   accountId: string,
   limit = 40,
-): Promise<{ notifications: OsNotification[]; unreadCount: number }> {
+  channel: OsNotificationChannel = "all",
+): Promise<{
+  notifications: OsNotification[];
+  unreadCount: number;
+  unreadAlerts: number;
+  unreadMessages: number;
+}> {
   const capped = Math.min(Math.max(limit, 1), 100);
+  const kindFilter = channelKindSql(channel);
   const { rows } = await query<NotificationRow>(
     `SELECT id, kind, title, body, href_json, meta_json, created_at, read_at
      FROM os_notifications
      WHERE account_id = $1
+       ${kindFilter ? `AND ${kindFilter}` : ""}
      ORDER BY created_at DESC
      LIMIT $2`,
     [accountId, capped],
   );
+  const counts = await unreadCounts(accountId);
+  const unreadCount =
+    channel === "messages"
+      ? counts.unreadMessages
+      : channel === "alerts"
+        ? counts.unreadAlerts
+        : counts.unreadCount;
   return {
-    notifications: rows.map(toView),
-    unreadCount: await unreadCount(accountId),
+    notifications: rows.map(toNotificationView),
+    unreadCount,
+    unreadAlerts: counts.unreadAlerts,
+    unreadMessages: counts.unreadMessages,
   };
 }
 
@@ -62,7 +121,12 @@ export async function listNotifications(
 export async function listUnreadCatchup(
   accountId: string,
   limit = 5,
-): Promise<{ notifications: OsNotification[]; unreadCount: number }> {
+): Promise<{
+  notifications: OsNotification[];
+  unreadCount: number;
+  unreadAlerts: number;
+  unreadMessages: number;
+}> {
   const capped = Math.min(Math.max(limit, 1), 20);
   const { rows } = await query<NotificationRow>(
     `SELECT id, kind, title, body, href_json, meta_json, created_at, read_at
@@ -72,9 +136,12 @@ export async function listUnreadCatchup(
      LIMIT $2`,
     [accountId, capped],
   );
+  const counts = await unreadCounts(accountId);
   return {
-    notifications: rows.map(toView),
-    unreadCount: await unreadCount(accountId),
+    notifications: rows.map(toNotificationView),
+    unreadCount: counts.unreadCount,
+    unreadAlerts: counts.unreadAlerts,
+    unreadMessages: counts.unreadMessages,
   };
 }
 
@@ -109,10 +176,9 @@ export async function createNotification(
       input.meta ? JSON.stringify(input.meta) : null,
     ],
   );
-  const notification = toView(rows[0]!);
+  const notification = toNotificationView(rows[0]!);
   sendToAccount(accountId, { type: "notification", notification });
-  const count = await unreadCount(accountId);
-  sendToAccount(accountId, { type: "notifications.unread", unreadCount: count });
+  await pushUnreadCounts(accountId);
   return notification;
 }
 
@@ -129,22 +195,27 @@ export async function markNotificationRead(
   );
   const row = rows[0];
   if (!row) return null;
-  const count = await unreadCount(accountId);
-  sendToAccount(accountId, { type: "notifications.unread", unreadCount: count });
-  return toView(row);
+  await pushUnreadCounts(accountId);
+  return toNotificationView(row);
 }
 
 export async function markAllNotificationsRead(
   accountId: string,
-): Promise<{ unreadCount: number }> {
+  channel: OsNotificationChannel = "all",
+): Promise<{
+  unreadCount: number;
+  unreadAlerts: number;
+  unreadMessages: number;
+}> {
+  const kindFilter = channelKindSql(channel);
   await query(
     `UPDATE os_notifications
      SET read_at = now()
-     WHERE account_id = $1 AND read_at IS NULL`,
+     WHERE account_id = $1 AND read_at IS NULL
+       ${kindFilter ? `AND ${kindFilter}` : ""}`,
     [accountId],
   );
-  sendToAccount(accountId, { type: "notifications.unread", unreadCount: 0 });
-  return { unreadCount: 0 };
+  return pushUnreadCounts(accountId);
 }
 
 /** Chat DM received — opens UserFaces on that thread when tapped. */
@@ -428,21 +499,6 @@ export async function notifyHiddenPortProbe(
   });
 }
 
-export async function notifySalary(
-  accountId: string,
-  opts: { amount: number; kind: "salary_full" | "salary_partial"; memo: string },
-): Promise<OsNotification> {
-  const title =
-    opts.kind === "salary_full" ? "Salary deposited" : "Absence salary";
-  return createNotification(accountId, {
-    kind: "salary",
-    title,
-    body: `+${opts.amount} · ${opts.memo}`,
-    href: { app: "moneybank" },
-    meta: { amount: opts.amount, ledgerKind: opts.kind },
-  });
-}
-
 export async function notifyPoliceLock(
   accountId: string,
   opts: {
@@ -467,4 +523,13 @@ export async function notifyPoliceLock(
       confiscatedQty: qty,
     },
   });
+}
+
+export function notificationBelongsToChannel(
+  kind: string,
+  channel: OsNotificationChannel,
+): boolean {
+  if (channel === "all") return true;
+  const isMessage = isMessageNotificationKind(kind);
+  return channel === "messages" ? isMessage : !isMessage;
 }

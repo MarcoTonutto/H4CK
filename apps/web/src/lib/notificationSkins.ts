@@ -16,6 +16,7 @@ const APP_SET = new Set<string>(OS_APP_IDS);
 const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   hack_complete: "h4ck",
   salary: "moneybank",
+  money_move: "moneybank",
   chat_message: "userfaces",
   police_lock: "system",
   system: "system",
@@ -25,7 +26,7 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   company_income_reduced: "entrepeniour",
   nation_services_blocked: "entrepeniour",
   counter_hack_active: "h4ck",
-}
+};
 
 /**
  * Prefer the deep-link app id emitters already set on `href.app`.

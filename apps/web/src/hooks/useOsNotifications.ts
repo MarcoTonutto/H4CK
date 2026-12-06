@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { OsNotification, WsServerMessage } from "@h4ck/shared";
+import {
+  isMessageNotificationKind,
+  type OsNotification,
+  type WsServerMessage,
+} from "@h4ck/shared";
 import {
   fetchNotifications,
   markAllNotificationsRead,
@@ -13,14 +17,35 @@ const BANNER_MS = 6500;
 const WS_RECONNECT_MIN_MS = 800;
 const WS_RECONNECT_MAX_MS = 15_000;
 
+function sortByNewest(items: OsNotification[]): OsNotification[] {
+  return [...items].sort(
+    (a, b) =>
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}
+
+function mergeById(
+  prev: OsNotification[],
+  incoming: OsNotification[],
+  cap = 40,
+): OsNotification[] {
+  const byId = new Map(prev.map((n) => [n.id, n]));
+  for (const n of incoming) byId.set(n.id, n);
+  return sortByNewest(Array.from(byId.values())).slice(0, cap);
+}
+
 export function useOsNotifications(enabled: boolean) {
-  const [items, setItems] = useState<OsNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [alertItems, setAlertItems] = useState<OsNotification[]>([]);
+  const [messageItems, setMessageItems] = useState<OsNotification[]>([]);
+  const [unreadAlerts, setUnreadAlerts] = useState(0);
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const [banner, setBanner] = useState<OsNotification | null>(null);
-  const [trayOpen, setTrayOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [messagesOpen, setMessagesOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [settled, setSettled] = useState(false);
-  const [markAllBusy, setMarkAllBusy] = useState(false);
+  const [markAllAlertsBusy, setMarkAllAlertsBusy] = useState(false);
+  const [markAllMessagesBusy, setMarkAllMessagesBusy] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const bannerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bannerQueue = useRef<OsNotification[]>([]);
@@ -29,13 +54,43 @@ export function useOsNotifications(enabled: boolean) {
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const disposed = useRef(false);
 
-  const reload = useCallback(async () => {
-    const res = await fetchNotifications();
-    setItems(res.notifications);
-    setUnreadCount(res.unreadCount);
-    setSettled(true);
-    return res;
+  const applyCounts = useCallback(
+    (alerts: number, messages: number) => {
+      setUnreadAlerts(alerts);
+      setUnreadMessages(messages);
+    },
+    [],
+  );
+
+  const ingestNotifications = useCallback((notifications: OsNotification[]) => {
+    const alerts = notifications.filter(
+      (n) => !isMessageNotificationKind(n.kind),
+    );
+    const messages = notifications.filter((n) =>
+      isMessageNotificationKind(n.kind),
+    );
+    if (alerts.length > 0) {
+      setAlertItems((prev) => mergeById(prev, alerts));
+    }
+    if (messages.length > 0) {
+      setMessageItems((prev) => mergeById(prev, messages));
+    }
   }, []);
+
+  const reload = useCallback(async () => {
+    const [alertsRes, messagesRes] = await Promise.all([
+      fetchNotifications(40, "alerts"),
+      fetchNotifications(40, "messages"),
+    ]);
+    setAlertItems(alertsRes.notifications);
+    setMessageItems(messagesRes.notifications);
+    applyCounts(
+      alertsRes.unreadAlerts,
+      alertsRes.unreadMessages,
+    );
+    setSettled(true);
+    return { alertsRes, messagesRes };
+  }, [applyCounts]);
 
   const clearBannerTimer = useCallback(() => {
     if (bannerTimer.current) {
@@ -65,7 +120,6 @@ export function useOsNotifications(enabled: boolean) {
       if (fresh.length === 0) return;
 
       if (opts?.live) {
-        // Live events jump the queue — show immediately.
         bannerQueue.current = [];
         clearBannerTimer();
         setBanner(fresh[0]!);
@@ -79,7 +133,6 @@ export function useOsNotifications(enabled: boolean) {
       const wasEmpty = bannerQueue.current.length === 0 && !bannerTimer.current;
       bannerQueue.current.push(...fresh);
       if (wasEmpty) {
-        // Defer so React can paint the shell before the first catch-up toast.
         presentNextBanner();
       }
     },
@@ -87,36 +140,34 @@ export function useOsNotifications(enabled: boolean) {
   );
 
   const mergeCatchup = useCallback(
-    (notifications: OsNotification[], nextUnread: number) => {
+    (
+      notifications: OsNotification[],
+      nextAlerts: number,
+      nextMessages: number,
+    ) => {
       if (notifications.length > 0) {
-        setItems((prev) => {
-          const byId = new Map(prev.map((n) => [n.id, n]));
-          for (const n of notifications) byId.set(n.id, n);
-          return Array.from(byId.values())
-            .sort(
-              (a, b) =>
-                new Date(b.createdAt).getTime() -
-                new Date(a.createdAt).getTime(),
-            )
-            .slice(0, 40);
-        });
+        ingestNotifications(notifications);
       }
-      setUnreadCount(nextUnread);
+      applyCounts(nextAlerts, nextMessages);
       enqueueBanners(notifications.slice(0, MAX_CATCHUP_BANNERS));
     },
-    [enqueueBanners],
+    [applyCounts, enqueueBanners, ingestNotifications],
   );
 
   useEffect(() => {
     if (!enabled) {
       disposed.current = true;
-      setItems([]);
-      setUnreadCount(0);
+      setAlertItems([]);
+      setMessageItems([]);
+      setUnreadAlerts(0);
+      setUnreadMessages(0);
       setBanner(null);
-      setTrayOpen(false);
+      setAlertsOpen(false);
+      setMessagesOpen(false);
       setLoading(false);
       setSettled(false);
-      setMarkAllBusy(false);
+      setMarkAllAlertsBusy(false);
+      setMarkAllMessagesBusy(false);
       bannerQueue.current = [];
       toastedIds.current.clear();
       clearBannerTimer();
@@ -134,7 +185,6 @@ export function useOsNotifications(enabled: boolean) {
 
     let cancelled = false;
     setLoading(true);
-    // Tray/badge from REST; toasts come from WS catch-up / live push.
     void reload()
       .catch(() => {
         if (!cancelled) setSettled(true);
@@ -177,19 +227,21 @@ export function useOsNotifications(enabled: boolean) {
 
         if (payload.type === "notification") {
           const n = payload.notification;
-          setItems((prev) =>
-            [n, ...prev.filter((x) => x.id !== n.id)].slice(0, 40),
-          );
+          ingestNotifications([n]);
           setSettled(true);
           enqueueBanners([n], { live: true });
         }
 
         if (payload.type === "notifications.unread") {
-          setUnreadCount(payload.unreadCount);
+          applyCounts(payload.unreadAlerts, payload.unreadMessages);
         }
 
         if (payload.type === "notifications.catchup") {
-          mergeCatchup(payload.notifications, payload.unreadCount);
+          mergeCatchup(
+            payload.notifications,
+            payload.unreadAlerts,
+            payload.unreadMessages,
+          );
         }
       };
 
@@ -234,6 +286,8 @@ export function useOsNotifications(enabled: boolean) {
     enqueueBanners,
     mergeCatchup,
     clearBannerTimer,
+    applyCounts,
+    ingestNotifications,
   ]);
 
   const dismissBanner = useCallback(() => {
@@ -244,48 +298,115 @@ export function useOsNotifications(enabled: boolean) {
   const markRead = useCallback(async (id: string) => {
     try {
       const { notification } = await markNotificationRead(id);
-      setItems((prev) =>
-        prev.map((n) => (n.id === id ? notification : n)),
-      );
-      setUnreadCount((c) => Math.max(0, c - 1));
+      const patch = (prev: OsNotification[]) =>
+        prev.map((n) => (n.id === id ? notification : n));
+      if (isMessageNotificationKind(notification.kind)) {
+        setMessageItems(patch);
+      } else {
+        setAlertItems(patch);
+      }
     } catch {
       /* ignore */
     }
   }, []);
 
-  const markAllRead = useCallback(async () => {
-    if (markAllBusy) return;
-    setMarkAllBusy(true);
+  const markAllAlertsRead = useCallback(async () => {
+    if (markAllAlertsBusy) return;
+    setMarkAllAlertsBusy(true);
     try {
-      await markAllNotificationsRead();
-      setItems((prev) =>
+      const counts = await markAllNotificationsRead("alerts");
+      setAlertItems((prev) =>
         prev.map((n) =>
           n.readAt ? n : { ...n, readAt: new Date().toISOString() },
         ),
       );
-      setUnreadCount(0);
-      bannerQueue.current = [];
-      clearBannerTimer();
-      setBanner(null);
+      applyCounts(counts.unreadAlerts, counts.unreadMessages);
+      bannerQueue.current = bannerQueue.current.filter((n) =>
+        isMessageNotificationKind(n.kind),
+      );
+      if (banner && !isMessageNotificationKind(banner.kind)) {
+        clearBannerTimer();
+        presentNextBanner();
+      }
     } catch {
       /* ignore */
     } finally {
-      setMarkAllBusy(false);
+      setMarkAllAlertsBusy(false);
     }
-  }, [clearBannerTimer, markAllBusy]);
+  }, [
+    applyCounts,
+    banner,
+    clearBannerTimer,
+    markAllAlertsBusy,
+    presentNextBanner,
+  ]);
+
+  const markAllMessagesRead = useCallback(async () => {
+    if (markAllMessagesBusy) return;
+    setMarkAllMessagesBusy(true);
+    try {
+      const counts = await markAllNotificationsRead("messages");
+      setMessageItems((prev) =>
+        prev.map((n) =>
+          n.readAt ? n : { ...n, readAt: new Date().toISOString() },
+        ),
+      );
+      applyCounts(counts.unreadAlerts, counts.unreadMessages);
+      bannerQueue.current = bannerQueue.current.filter(
+        (n) => !isMessageNotificationKind(n.kind),
+      );
+      if (banner && isMessageNotificationKind(banner.kind)) {
+        clearBannerTimer();
+        presentNextBanner();
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setMarkAllMessagesBusy(false);
+    }
+  }, [
+    applyCounts,
+    banner,
+    clearBannerTimer,
+    markAllMessagesBusy,
+    presentNextBanner,
+  ]);
+
+  const setAlertsTrayOpen = useCallback((open: boolean) => {
+    setAlertsOpen(open);
+    if (open) setMessagesOpen(false);
+  }, []);
+
+  const setMessagesTrayOpen = useCallback((open: boolean) => {
+    setMessagesOpen(open);
+    if (open) setAlertsOpen(false);
+  }, []);
 
   return {
-    items,
-    unreadCount,
+    alertItems,
+    messageItems,
+    unreadAlerts,
+    unreadMessages,
+    /** @deprecated total unread; prefer unreadAlerts / unreadMessages */
+    unreadCount: unreadAlerts + unreadMessages,
     banner,
-    trayOpen,
-    setTrayOpen,
+    alertsOpen,
+    messagesOpen,
+    setAlertsOpen: setAlertsTrayOpen,
+    setMessagesOpen: setMessagesTrayOpen,
+    /** Compat alias for the alerts tray */
+    trayOpen: alertsOpen,
+    setTrayOpen: setAlertsTrayOpen,
     dismissBanner,
     markRead,
-    markAllRead,
+    markAllAlertsRead,
+    markAllMessagesRead,
+    markAllRead: markAllAlertsRead,
     reload,
     loading,
     settled,
-    markAllBusy,
+    markAllAlertsBusy,
+    markAllMessagesBusy,
+    markAllBusy: markAllAlertsBusy,
   };
 }

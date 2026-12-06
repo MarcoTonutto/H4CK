@@ -14,6 +14,7 @@ import { useOsNotifications } from "./hooks/useOsNotifications";
 import { useOsStatus } from "./hooks/useOsStatus";
 import { StatusBar } from "./components/StatusBar";
 import {
+  MessagesBell,
   NotificationBanner,
   NotificationBell,
 } from "./components/NotificationCenter";
@@ -171,10 +172,10 @@ export function App() {
   }, [osStatus.policeLocked, openApp]);
 
   const refreshOs = osStatus.refresh;
-  const latestNotifId =
-    notifications.banner?.id ?? notifications.items[0]?.id ?? null;
+  const latestAlert = notifications.alertItems[0] ?? null;
+  const latestNotifId = notifications.banner?.id ?? latestAlert?.id ?? null;
   const latestNotifKind =
-    notifications.banner?.kind ?? notifications.items[0]?.kind ?? null;
+    notifications.banner?.kind ?? latestAlert?.kind ?? null;
 
   useEffect(() => {
     if (!user || !latestNotifId) return;
@@ -186,7 +187,8 @@ export function App() {
   function openFromNotification(n: OsNotification) {
     void notifications.markRead(n.id);
     notifications.dismissBanner();
-    notifications.setTrayOpen(false);
+    notifications.setAlertsOpen(false);
+    notifications.setMessagesOpen(false);
 
     const href = n.href;
     if (!href) return;
@@ -301,19 +303,34 @@ export function App() {
         logoutBusy={logoutBusy}
         trailingStart={
           user ? (
-            <NotificationBell
-              unreadCount={notifications.unreadCount}
-              open={notifications.trayOpen}
-              onToggle={() =>
-                notifications.setTrayOpen(!notifications.trayOpen)
-              }
-              items={notifications.items}
-              onSelect={openFromNotification}
-              onMarkAllRead={() => void notifications.markAllRead()}
-              loading={notifications.loading}
-              settled={notifications.settled}
-              markAllBusy={notifications.markAllBusy}
-            />
+            <>
+              <MessagesBell
+                unreadCount={notifications.unreadMessages}
+                open={notifications.messagesOpen}
+                onToggle={() =>
+                  notifications.setMessagesOpen(!notifications.messagesOpen)
+                }
+                items={notifications.messageItems}
+                onSelect={openFromNotification}
+                onMarkAllRead={() => void notifications.markAllMessagesRead()}
+                loading={notifications.loading}
+                settled={notifications.settled}
+                markAllBusy={notifications.markAllMessagesBusy}
+              />
+              <NotificationBell
+                unreadCount={notifications.unreadAlerts}
+                open={notifications.alertsOpen}
+                onToggle={() =>
+                  notifications.setAlertsOpen(!notifications.alertsOpen)
+                }
+                items={notifications.alertItems}
+                onSelect={openFromNotification}
+                onMarkAllRead={() => void notifications.markAllAlertsRead()}
+                loading={notifications.loading}
+                settled={notifications.settled}
+                markAllBusy={notifications.markAllAlertsBusy}
+              />
+            </>
           ) : null
         }
       />

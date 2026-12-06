@@ -52,6 +52,8 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
         JSON.stringify({
           type: "notifications.catchup",
           notifications: catchup.notifications,
+          unreadAlerts: catchup.unreadAlerts,
+          unreadMessages: catchup.unreadMessages,
           unreadCount: catchup.unreadCount,
         }),
       );

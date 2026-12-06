@@ -18,10 +18,18 @@ export type WsServerMessage =
   | { type: "chat.message"; message: ChatMessage }
   | { type: "chat.sent"; message: ChatMessage }
   | { type: "notification"; notification: OsNotification }
-  | { type: "notifications.unread"; unreadCount: number }
+  | {
+      type: "notifications.unread";
+      unreadAlerts: number;
+      unreadMessages: number;
+      /** alerts + messages (compat total) */
+      unreadCount: number;
+    }
   /** Missed notifications while offline / disconnected (newest first). */
   | {
       type: "notifications.catchup";
       notifications: OsNotification[];
+      unreadAlerts: number;
+      unreadMessages: number;
       unreadCount: number;
     };
