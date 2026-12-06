@@ -3,6 +3,7 @@
 export * from "./clock.js";
 export * from "./auth.js";
 export * from "./os-apps.js";
+export * from "./home-layout.js";
 export * from "./economy.js";
 export * from "./store.js";
 export * from "./market.js";

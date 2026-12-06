@@ -2,6 +2,7 @@
  * Store catalog ids, unlock prices, listings, and store status API types.
  */
 
+import type { HomeActiveHackView, HomeLayoutItem } from "./home-layout.js";
 import type { OsAppId } from "./os-apps.js";
 import type { MemoryStatus } from "./serverhub.js";
 
@@ -139,10 +140,24 @@ export interface StoreAppStatus {
 export interface StoreStatusResponse {
   catalog: StoreAppStatus[];
   installedAppIds: OsAppId[];
+  /** Resolved home grid (apps + widgets) in player order. */
+  homeLayout: HomeLayoutItem[];
   money: number;
+  /** Running manual H4CK job, if any (for the home hack widget). */
+  activeHackJob: HomeActiveHackView | null;
   accountantDiscount: boolean;
   memory: MemoryStatus;
   gameDayUtc: string;
+}
+
+export interface SaveHomeLayoutRequest {
+  /** Ordered keys (`app:store`, `widget:bank`, …). */
+  items: string[];
+}
+
+export interface SaveHomeLayoutResponse {
+  ok: boolean;
+  homeLayout: HomeLayoutItem[];
 }
 
 export interface InstallAppRequest {

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS player_state (
   salary_absence_days INT NOT NULL DEFAULT 0
     CHECK (salary_absence_days >= 0 AND salary_absence_days <= 30),
   last_backup_at  TIMESTAMPTZ,
+  home_layout     JSONB,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );

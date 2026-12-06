@@ -51,7 +51,7 @@
   top: calc(var(--os-status-h) + env(safe-area-inset-top, 0px) + 8px);
   right: max(12px, env(safe-area-inset-right, 0px));
   left: auto;
-  width: min(320px, calc(100vw - 24px));
+  width: min(320px, calc(100dvw - 24px));
   max-height: min(420px, 70vh);
   display: flex;
   flex-direction: column;

@@ -187,7 +187,7 @@
   left: 0;
   right: auto;
   min-width: 200px;
-  max-width: min(280px, calc(100vw - 24px));
+  max-width: min(280px, calc(100% - 24px));
   padding: 10px;
   border-radius: 12px;
   border: 1px solid var(--os-chrome-line);

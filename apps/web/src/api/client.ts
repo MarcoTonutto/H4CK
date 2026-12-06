@@ -33,6 +33,7 @@ import type {
   SearchProfilesResponse,
   ServerHubStatusResponse,
   StartHackRequest,
+  SaveHomeLayoutResponse,
   StoreStatusResponse,
   UpsertProfileRequest,
   PersonListResponse,
@@ -170,6 +171,15 @@ export function topUpDevBank(): Promise<{
 
 export function fetchStore(): Promise<StoreStatusResponse> {
   return request<StoreStatusResponse>("/api/store");
+}
+
+export function saveHomeLayout(
+  items: string[],
+): Promise<SaveHomeLayoutResponse> {
+  return request<SaveHomeLayoutResponse>("/api/store/home-layout", {
+    method: "PUT",
+    body: JSON.stringify({ items }),
+  });
 }
 
 export function installApp(

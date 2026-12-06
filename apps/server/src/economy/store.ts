@@ -1,9 +1,15 @@
 import {
+  DEFAULT_HOME_APP_ORDER,
   OS_APPS,
   STORE_CATALOG,
   STORE_CATALOG_IDS,
   STORE_CATALOG_LIST,
+  homeItemKey,
   purchasePrice,
+  resolveHomeLayout,
+  sanitizeHomeLayoutKeys,
+  type HomeActiveHackView,
+  type HomeLayoutItem,
   type OsAppId,
   type StoreCatalogId,
   type StoreStatusResponse,
@@ -30,20 +36,7 @@ export async function ensurePreinstalledApps(accountId: string): Promise<void> {
   );
 }
 
-const HOME_ORDER: OsAppId[] = [
-  "store",
-  "userfaces",
-  "moneybank",
-  "workworkwork",
-  "h4ck",
-  "serverhub",
-  "bitch",
-  "aiagents",
-  "bigblackmarket",
-  "entrepeniour",
-  "globalnews23",
-];
-
+/** Installed apps only (no layout), in default catalog order. */
 export async function listInstalledAppIds(
   accountId: string,
 ): Promise<OsAppId[]> {
@@ -58,7 +51,7 @@ export async function listInstalledAppIds(
       installed.add(row.app_id as OsAppId);
     }
   }
-  return HOME_ORDER.filter((id) => installed.has(id));
+  return DEFAULT_HOME_APP_ORDER.filter((id) => installed.has(id));
 }
 
 export async function isAppInstalled(
@@ -84,12 +77,86 @@ async function hasAccountantDiscount(accountId: string): Promise<boolean> {
   return rows[0]?.active_job_id === "accountant";
 }
 
+function parseSavedLayout(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const keys: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry === "string") keys.push(entry);
+  }
+  return keys;
+}
+
+async function loadSavedHomeLayoutKeys(
+  accountId: string,
+): Promise<string[] | null> {
+  const { rows } = await pool.query<{ home_layout: unknown }>(
+    `SELECT home_layout FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  return parseSavedLayout(rows[0]?.home_layout);
+}
+
+async function loadActiveHackJob(
+  accountId: string,
+  h4ckInstalled: boolean,
+): Promise<HomeActiveHackView | null> {
+  if (!h4ckInstalled) return null;
+  const { rows } = await pool.query<{
+    hack_type: string;
+    target_label: string;
+    started_at: Date;
+    ends_at: Date;
+  }>(
+    `SELECT hack_type, target_label, started_at, ends_at
+     FROM hack_jobs
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     LIMIT 1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    hackType: row.hack_type,
+    targetLabel: row.target_label,
+    startedAt: row.started_at.toISOString(),
+    endsAt: row.ends_at.toISOString(),
+  };
+}
+
+export async function getHomeLayout(
+  accountId: string,
+  installed?: OsAppId[],
+): Promise<HomeLayoutItem[]> {
+  const apps = installed ?? (await listInstalledAppIds(accountId));
+  const saved = await loadSavedHomeLayoutKeys(accountId);
+  return resolveHomeLayout(saved, apps);
+}
+
+export async function saveHomeLayout(
+  accountId: string,
+  keys: string[],
+): Promise<HomeLayoutItem[]> {
+  await ensurePreinstalledApps(accountId);
+  const installed = await listInstalledAppIds(accountId);
+  const sanitized = sanitizeHomeLayoutKeys(keys, installed);
+  await pool.query(
+    `INSERT INTO player_state (account_id, home_layout)
+     VALUES ($1, $2::jsonb)
+     ON CONFLICT (account_id) DO UPDATE
+       SET home_layout = EXCLUDED.home_layout,
+           updated_at = now()`,
+    [accountId, JSON.stringify(sanitized)],
+  );
+  return resolveHomeLayout(sanitized, installed);
+}
+
 export async function getStoreStatus(
   accountId: string,
 ): Promise<StoreStatusResponse> {
   await ensurePreinstalledApps(accountId);
   const installed = await listInstalledAppIds(accountId);
   const installedSet = new Set(installed);
+  const homeLayout = await getHomeLayout(accountId, installed);
   const accountantDiscount = await hasAccountantDiscount(accountId);
   const { rows } = await pool.query<{ money: string }>(
     `SELECT money::text FROM player_state WHERE account_id = $1`,
@@ -98,6 +165,15 @@ export async function getStoreStatus(
   const money = Number(rows[0]?.money ?? 0);
   const memory = await getMemoryStatus(accountId);
   const clock = getGlobalClock();
+  const activeHackJob = await loadActiveHackJob(
+    accountId,
+    installedSet.has("h4ck"),
+  );
+
+  // Apps in the order they appear on the home (widgets skipped).
+  const installedAppIds = homeLayout
+    .filter((item): item is { kind: "app"; id: OsAppId } => item.kind === "app")
+    .map((item) => item.id);
 
   return {
     catalog: STORE_CATALOG_LIST.map((listing) => ({
@@ -105,8 +181,10 @@ export async function getStoreStatus(
       installed: installedSet.has(listing.id),
       priceNow: purchasePrice(listing.price, accountantDiscount),
     })),
-    installedAppIds: installed,
+    installedAppIds,
+    homeLayout,
     money,
+    activeHackJob,
     accountantDiscount,
     memory,
     gameDayUtc: clock.gameDayUtc,
@@ -141,8 +219,9 @@ export async function installStoreApp(
     const { rows: stateRows } = await client.query<{
       money: string;
       active_job_id: string | null;
+      home_layout: unknown;
     }>(
-      `SELECT money::text, active_job_id FROM player_state
+      `SELECT money::text, active_job_id, home_layout FROM player_state
        WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
@@ -188,6 +267,30 @@ export async function installStoreApp(
        VALUES ($1, $2, $3)`,
       [accountId, appId, price],
     );
+
+    // Persist append of newly unlocked app/widget when the player already
+    // has a saved layout (resolveHomeLayout puts unknowns at the end).
+    const saved = parseSavedLayout(state.home_layout);
+    if (saved) {
+      const { rows: appRows } = await client.query<{ app_id: string }>(
+        `SELECT app_id FROM installed_apps WHERE account_id = $1`,
+        [accountId],
+      );
+      const installedSet = new Set<OsAppId>(["store"]);
+      for (const row of appRows) {
+        if (row.app_id in OS_APPS) installedSet.add(row.app_id as OsAppId);
+      }
+      const installedList = DEFAULT_HOME_APP_ORDER.filter((id) =>
+        installedSet.has(id),
+      );
+      const keys = resolveHomeLayout(saved, installedList).map(homeItemKey);
+      await client.query(
+        `UPDATE player_state
+         SET home_layout = $2::jsonb, updated_at = now()
+         WHERE account_id = $1`,
+        [accountId, JSON.stringify(keys)],
+      );
+    }
 
     await client.query("COMMIT");
     return { paid: price, balanceAfter };

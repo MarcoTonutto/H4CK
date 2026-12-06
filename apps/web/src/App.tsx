@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  homeItemKey,
   randomEntrepeniourSpelling,
   type AuthUserPublic,
+  type HomeActiveHackView,
+  type HomeLayoutItem,
   type OsAppId,
   type OsNotification,
 } from "@h4ck/shared";
-import { fetchMe, fetchStore, logout } from "./api/client";
+import { fetchMe, fetchStore, logout, saveHomeLayout } from "./api/client";
 import { useGlobalClock } from "./hooks/useGlobalClock";
 import { useOsNotifications } from "./hooks/useOsNotifications";
 import { useOsStatus } from "./hooks/useOsStatus";
@@ -31,7 +34,12 @@ import { AiAgentsApp } from "./apps/AiAgents";
 import { BitchApp } from "./apps/Bitch";
 import styles from "./App.module.css";
 
-const DEFAULT_HOME: OsAppId[] = ["store", "userfaces"];
+const DEFAULT_HOME: HomeLayoutItem[] = [
+  { kind: "app", id: "store" },
+  { kind: "app", id: "userfaces" },
+];
+
+const HOME_POLL_MS = 8_000;
 
 export function App() {
   const clock = useGlobalClock();
@@ -40,7 +48,10 @@ export function App() {
   const [bootstrapped, setBootstrapped] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [openApp, setOpenApp] = useState<OsAppId | null>(null);
-  const [homeApps, setHomeApps] = useState<OsAppId[]>(DEFAULT_HOME);
+  const [homeItems, setHomeItems] = useState<HomeLayoutItem[]>(DEFAULT_HOME);
+  const [homeMoney, setHomeMoney] = useState<number | null>(null);
+  const [activeHack, setActiveHack] = useState<HomeActiveHackView | null>(null);
+  const homeSaveTimer = useRef(0);
   const [entreHomeName, setEntreHomeName] = useState(() =>
     randomEntrepeniourSpelling(),
   );
@@ -61,7 +72,19 @@ export function App() {
 
   const refreshHome = useCallback(async () => {
     const store = await fetchStore();
-    setHomeApps(store.installedAppIds);
+    setHomeItems(store.homeLayout);
+    setHomeMoney(store.money);
+    setActiveHack(store.activeHackJob);
+  }, []);
+
+  const persistHomeOrder = useCallback((next: HomeLayoutItem[]) => {
+    setHomeItems(next);
+    window.clearTimeout(homeSaveTimer.current);
+    homeSaveTimer.current = window.setTimeout(() => {
+      void saveHomeLayout(next.map(homeItemKey)).catch(() => {
+        /* keep optimistic order; next refreshHome corrects */
+      });
+    }, 280);
   }, []);
 
   useEffect(() => {
@@ -74,7 +97,9 @@ export function App() {
           try {
             await refreshHome();
           } catch {
-            setHomeApps(DEFAULT_HOME);
+            setHomeItems(DEFAULT_HOME);
+            setHomeMoney(null);
+            setActiveHack(null);
           }
         }
       })
@@ -89,6 +114,25 @@ export function App() {
     };
   }, [refreshHome]);
 
+  useEffect(() => {
+    if (!user || openApp) return;
+    let cancelled = false;
+    // Refresh as soon as the player returns to home (widgets stay live).
+    void refreshHome().catch(() => {
+      /* keep last known */
+    });
+    const timer = window.setInterval(() => {
+      if (cancelled) return;
+      void refreshHome().catch(() => {
+        /* keep last known */
+      });
+    }, HOME_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [user, openApp, refreshHome]);
+
   async function handleLogout() {
     if (logoutBusy) return;
     setLogoutBusy(true);
@@ -99,7 +143,9 @@ export function App() {
       setOpenApp(null);
       setUfDeepLink(null);
       setH4ckDeepLink(null);
-      setHomeApps(DEFAULT_HOME);
+      setHomeItems(DEFAULT_HOME);
+      setHomeMoney(null);
+      setActiveHack(null);
       setLogoutBusy(false);
     }
   }
@@ -109,7 +155,9 @@ export function App() {
     try {
       await refreshHome();
     } catch {
-      setHomeApps(DEFAULT_HOME);
+      setHomeItems(DEFAULT_HOME);
+      setHomeMoney(null);
+      setActiveHack(null);
     }
   }
 
@@ -293,7 +341,10 @@ export function App() {
               renderOpenApp()
             ) : (
               <HomeGrid
-                appIds={homeApps}
+                items={homeItems}
+                onReorder={persistHomeOrder}
+                money={homeMoney}
+                activeHack={activeHack}
                 policeLocked={osStatus.policeLocked}
                 nameOverrides={{ entrepeniour: entreHomeName }}
                 clock={{

@@ -41,6 +41,7 @@ import {
   getStoreStatus,
   installStoreApp,
   listInstalledAppIds,
+  saveHomeLayout,
 } from "../economy/store.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -218,6 +219,28 @@ async function main() {
     assert(
       store.installedAppIds.includes("serverhub"),
       "serverhub installed",
+    );
+    assert(Array.isArray(store.homeLayout), "homeLayout array");
+    assert(
+      store.homeLayout.some(
+        (item) => item.kind === "widget" && item.id === "bank",
+      ),
+      "bank widget after MoneyBank",
+    );
+    assert(
+      store.homeLayout.some(
+        (item) => item.kind === "widget" && item.id === "hack",
+      ),
+      "hack widget after H4CK",
+    );
+    const reordered = await saveHomeLayout(accountId, [
+      "widget:bank",
+      "app:store",
+      "app:userfaces",
+    ]);
+    assert(
+      reordered[0]?.kind === "widget" && reordered[0].id === "bank",
+      "home layout reorder persists bank first",
     );
   }
 

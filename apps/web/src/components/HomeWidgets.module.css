@@ -1,12 +1,12 @@
-/* Mobile: compact dual cards above the icon grid */
+/* Decorative clock + weather above the reorderable home grid */
 .widgets {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   width: min(100%, 420px);
+  max-width: 100%;
+  min-width: 0;
   flex: 0 0 auto;
-  /* Above icon grid in the mobile column layout */
-  order: -1;
   pointer-events: none;
   user-select: none;
 }
@@ -16,6 +16,7 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  max-width: 100%;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid var(--os-chrome-line);
@@ -151,14 +152,10 @@
   }
 }
 
-/* Desktop: Linux-like widgets along the top-right of the home stage */
 @media (min-width: 900px) {
   .widgets {
-    display: flex;
-    flex-direction: column;
+    width: min(100%, 720px);
     gap: 12px;
-    width: min(240px, 28vw);
-    order: 0;
   }
 
   .card {
@@ -216,17 +213,11 @@
 
   .condition {
     font-size: 0.78rem;
-    white-space: normal;
-    overflow: visible;
-    text-overflow: unset;
   }
 
   .place {
     font-size: 0.68rem;
     letter-spacing: 0.04em;
-    white-space: normal;
-    overflow: visible;
-    text-overflow: unset;
   }
 }
 

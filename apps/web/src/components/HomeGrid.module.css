@@ -5,16 +5,42 @@
   align-items: center;
   justify-content: flex-start;
   gap: 14px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 16px 16px 88px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-x: none;
 }
 
 .grid {
   width: min(100%, 420px);
+  max-width: 100%;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px 4px;
+  align-content: start;
   animation: rise 420ms ease both;
+}
+
+.grid[data-dragging="true"] {
+  user-select: none;
+}
+
+.cell {
+  min-width: 0;
+  max-width: 100%;
+  touch-action: none;
+}
+
+.cell[data-span="full"] {
+  grid-column: 1 / -1;
+}
+
+.cell[data-dragging="true"] {
+  opacity: 0.72;
 }
 
 @keyframes rise {
@@ -28,24 +54,19 @@
   }
 }
 
-/* Desktop: Linux-like sparse desktop icons + side widgets */
 @media (min-width: 900px) {
   .home {
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 28px;
     padding: 28px 32px 96px;
   }
 
   .grid {
-    width: auto;
-    max-width: none;
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 28px 36px;
-    flex: 1 1 auto;
-    min-width: 0;
+    width: min(100%, 720px);
+    gap: 18px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grid {
+    animation: none;
   }
 }

@@ -14,6 +14,8 @@ interface AppIconProps {
   onOpen: (id: OsAppId) => void;
   disabled?: boolean;
   disabledReason?: string;
+  /** When false, parent owns open (e.g. drag-and-drop home grid). */
+  openOnClick?: boolean;
 }
 
 export function AppIcon({
@@ -23,6 +25,7 @@ export function AppIcon({
   onOpen,
   disabled = false,
   disabledReason,
+  openOnClick = true,
 }: AppIconProps) {
   // Re-render when boot preload swaps path → sticky blob URL.
   useSyncExternalStore(
@@ -41,7 +44,7 @@ export function AppIcon({
       disabled={disabled}
       title={disabled ? disabledReason : undefined}
       onClick={() => {
-        if (disabled) return;
+        if (!openOnClick || disabled) return;
         onOpen(id);
       }}
       aria-label={

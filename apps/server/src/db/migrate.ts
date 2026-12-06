@@ -68,6 +68,7 @@ function migrationFile(name: string): string {
  * 036 adds electoral_interference hack type.
  * 037 adds counter_hack hack type + counter_hack_active notification kind.
  * 038 adds Gambero onboarding step `market` (BigBlackMarket after Steal).
+ * 039 adds player_state.home_layout (per-player home grid order).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -263,6 +264,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "038_gambero_market_step",
     resolveSql: () => migrationFile("038_gambero_market_step.sql"),
+  },
+  {
+    id: "039_home_layout",
+    resolveSql: () => migrationFile("039_home_layout.sql"),
   },
 ];
 
