@@ -260,13 +260,17 @@ async function main() {
   );
 
   const serverNudge = await listMessages(accountId, conv[0]!.id);
+  const serverBody =
+    serverNudge.find(
+      (m) => m.senderNick === GAMBERO_NICK && m.body.includes("ServerHub"),
+    )?.body ?? "";
   assert(
-    serverNudge.some(
-      (m) =>
-        m.senderNick === GAMBERO_NICK &&
-        m.body.includes("very hard without upgrades"),
-    ),
-    "CivicNet Domo described as hard (not soft)",
+    serverBody.includes("memory and speed"),
+    "ServerHub nudge explains memory and speed",
+  );
+  assert(
+    !serverBody.includes("CivicNet Domo"),
+    "ServerHub nudge does not push CivicNet Domo as a now-goal",
   );
 
   await installStoreApp(accountId, "h4ck");
