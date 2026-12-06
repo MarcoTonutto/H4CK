@@ -15,7 +15,7 @@ export function HackJobVizSmoke() {
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>Active job · Steal data</h2>
           <HackJobViz hackType="steal_data" />
-          <p className={styles.progress}>{`> STEAL_DATA\n> target smoke-npc\n> progress 42%`}</p>
+          <p className={styles.progress}>{`> Steal data\n> target smoke-npc\n> progress 42%`}</p>
         </section>
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>Active job · Scam</h2>

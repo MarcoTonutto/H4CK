@@ -295,3 +295,20 @@
   font-size: 0.72rem;
   line-height: 1.4;
 }
+
+.hintDetails {
+  margin-top: 4px;
+  color: #6d7a88;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.hintDetails summary {
+  cursor: pointer;
+  color: #9aa8b8;
+  user-select: none;
+}
+
+.hintDetails .hint {
+  margin-top: 6px;
+}

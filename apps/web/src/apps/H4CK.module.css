@@ -219,6 +219,34 @@
   line-height: 1.35;
 }
 
+.typeOption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.typeDetails,
+.confirmDetails,
+.footerDetails {
+  font-size: 0.78rem;
+  color: #6fa889;
+  line-height: 1.35;
+}
+
+.typeDetails summary,
+.confirmDetails summary,
+.footerDetails summary {
+  cursor: pointer;
+  color: #8fd9ae;
+  user-select: none;
+}
+
+.typeDetails p,
+.confirmDetails p,
+.footerDetails p {
+  margin: 6px 0 0;
+}
+
 .targetPicker {
   display: flex;
   flex-direction: column;

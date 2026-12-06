@@ -48,7 +48,7 @@ export function ServerRackVizSmoke() {
         </section>
         <section className={styles.axes}>
           <h2 className={styles.axesTitle}>First Disk</h2>
-          <p className={styles.axesLead}>L1 Disk · CPU/BW/FW base</p>
+          <p className={styles.axesLead}>Level 1 Disk · CPU / Bandwidth / Firewall base</p>
           <ServerRackViz hasServer levels={STARTER} backupCount={0} />
         </section>
         <section className={styles.axes}>

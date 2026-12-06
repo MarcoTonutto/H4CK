@@ -130,7 +130,7 @@ export function ServerHubApp({ onClose }: Props) {
         </button>
         <div className={styles.brandBlock}>
           <p className={styles.brand}>ServerHub</p>
-          <p className={styles.tagline}>Four-axis rack · UTC ops</p>
+          <p className={styles.tagline}>Disk, CPU, Bandwidth, Firewall</p>
         </div>
         <div className={styles.wallet}>
           <span className={styles.walletLabel}>Funds</span>
@@ -159,10 +159,10 @@ export function ServerHubApp({ onClose }: Props) {
               />
               <p className={styles.unitMeta}>
                 {data.hasServer
-                  ? `CPU ${formatStat(data.stats.power)} · BW ${formatStat(data.stats.speed)} · FW ${formatStat(data.stats.security)} · ~${data.approxEasyHackHours}h peer Steal`
-                  : `No server · stats 1 · Disk ${data.memory.cap} · ~${data.approxEasyHackHours}h peer Steal`}
+                  ? `CPU ${formatStat(data.stats.power)} · Bandwidth ${formatStat(data.stats.speed)} · Firewall ${formatStat(data.stats.security)} · Steal about ${data.approxEasyHackHours}h on a peer`
+                  : `No server yet · Disk ${data.memory.cap} · Steal about ${data.approxEasyHackHours}h on a peer`}
                 {data.lastBackupAt
-                  ? ` · Snapshots ${data.backupCount} · last ${new Date(data.lastBackupAt).toISOString().slice(0, 19)}Z`
+                  ? ` · Snapshots ${data.backupCount}`
                   : ""}
               </p>
             </div>
@@ -208,7 +208,7 @@ export function ServerHubApp({ onClose }: Props) {
                       <div className={styles.axisHead}>
                         <span className={styles.axisName}>{axis.label}</span>
                         <span className={styles.axisLevel}>
-                          L{axis.level}
+                          Level {axis.level}
                           {axis.id === "memory"
                             ? ` · cap ${formatStat(axis.value)}`
                             : ` · ${formatStat(axis.value)}`}
@@ -228,7 +228,7 @@ export function ServerHubApp({ onClose }: Props) {
                             canBuy
                               ? label
                               : axis.id === "memory"
-                                ? "Disk maxed?"
+                                ? "Disk at max"
                                 : "Needs server online"
                           }
                           pending="Provisioning…"
@@ -243,7 +243,7 @@ export function ServerHubApp({ onClose }: Props) {
             {error ? <p className={styles.error}>{error}</p> : null}
             {data.accountantDiscount ? (
               <p className={styles.perk}>
-                Accountant: −3% on server upgrades &amp; backup.
+                Accountant job perk: −3% on server upgrades and Backup.
               </p>
             ) : null}
 
@@ -262,10 +262,16 @@ export function ServerHubApp({ onClose }: Props) {
                 />
               </button>
               <p className={styles.hint}>
-                Backup locks in data you hold right now. New data stays at risk
-                until you pay again. Heat fail gradient is unchanged; your
-                Firewall only lengthens attackers&apos; jobs.
+                Backup protects data you hold right now. New data stays at risk
+                until you pay again.
               </p>
+              <details className={styles.hintDetails}>
+                <summary>Details</summary>
+                <p className={styles.hint}>
+                  Firewall lengthens attackers&apos; jobs against you. It does
+                  not change how much risk a failed hack adds.
+                </p>
+              </details>
             </section>
           </>
         ) : null}

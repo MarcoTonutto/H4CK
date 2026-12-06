@@ -71,15 +71,15 @@ interface Props {
 type WizardStep = "target" | "type" | "product" | "confirm";
 
 function hackTypeLabel(t: HackType): string {
-  if (t === "steal_data") return "STEAL_DATA";
-  if (t === "scam") return "SCAM";
-  if (t === "spy") return "SPY";
-  if (t === "hidden_port") return "HIDDEN_PORT";
-  if (t === "sabotage") return "SABOTAGE";
-  if (t === "block_services") return "BLOCK_SERVICES";
-  if (t === "electoral_interference") return "ELECTORAL_INTERFERENCE";
-  if (t === "counter_hack") return "COUNTER_HACK";
-  return "DISINFO";
+  if (t === "steal_data") return "Steal data";
+  if (t === "scam") return "Scam";
+  if (t === "spy") return "Spy";
+  if (t === "hidden_port") return "Hidden Port";
+  if (t === "sabotage") return "Sabotage";
+  if (t === "block_services") return "Block Services";
+  if (t === "electoral_interference") return "Electoral Interference";
+  if (t === "counter_hack") return "Counter-hack";
+  return "Disinfo";
 }
 
 const TARGET_CATEGORIES: Array<{
@@ -94,13 +94,13 @@ const TARGET_CATEGORIES: Array<{
 function kindUiLabel(kind: TargetKind): string {
   switch (kind) {
     case "player":
-      return "player";
+      return "Player";
     case "npc":
-      return "npc";
+      return "Person";
     case "company":
-      return "company";
+      return "Company";
     case "state":
-      return "nation";
+      return "Nation";
     default:
       return kind;
   }
@@ -485,12 +485,12 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         </button>
         <div className={styles.brand}>
           <p className={styles.brandName}>H4CK</p>
-          <p className={styles.brandSub}>Ops console · one job at a time</p>
+          <p className={styles.brandSub}>One job at a time</p>
         </div>
         <div className={styles.meters}>
           <span>
-            MEM {data ? `${data.memory.used}/${data.memory.cap}` : "-"} ({memPct}
-            %)
+            Disk {data ? `${data.memory.used}/${data.memory.cap}` : "-"} (
+            {memPct}%)
           </span>
           <div className={styles.heatMeter} aria-label="Heat tracking">
             <span>
@@ -520,7 +520,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         {error ? <p className={styles.error}>{error}</p> : null}
 
         {phase === "loading" || phase === "idle" ? (
-          <LoadingBlock label="Syncing ops console…" />
+          <LoadingBlock label="Loading H4CK…" />
         ) : null}
 
         {celebration ? (
@@ -796,76 +796,94 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     {
                       id: "steal_data" as const,
                       name: "Steal data",
-                      hint: "Copy data. Victim stock stays. Blocked if memory full.",
+                      hint: "Copy data into your Disk. Victim stock stays.",
+                      details:
+                        "Blocked if Disk is full. Sell data in BigBlackMarket to free space.",
                     },
                     {
                       id: "scam" as const,
                       name: "Scam",
-                      hint: `Needs data on the target. Steals ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1→${SCAM_PACKETS_FOR_CAP} units). Consumes data on success. ~${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} min.`,
+                      hint: "Take money using data you hold on this target.",
+                      details: `Needs data on the target. Takes ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1 to ${SCAM_PACKETS_FOR_CAP} units). Consumes data on success. About ${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} minutes.`,
                     },
                     {
                       id: "spy" as const,
                       name: "Spy",
-                      hint: `Unlock encrypted profile intel (snapshot). Free. Same duration as Steal. Success = Steal + ${Math.round(SPY_SUCCESS_BONUS * 100)}pp, capped at ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. No data required or spent.`,
+                      hint: "Unlock encrypted profile intel as a snapshot.",
+                      details: `Free. Same duration as Steal. Success chance is Steal plus ${Math.round(SPY_SUCCESS_BONUS * 100)} percentage points, capped at ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. No data required or spent.`,
                     },
                     {
                       id: "disinfo" as const,
                       name: "Disinfo",
-                      hint: "Nation × one product × up/down. Public preference push. Shift scales with data held on that nation.",
+                      hint: "Push a nation's public preference on one product.",
+                      details:
+                        "Pick a nation, one product, and up or down. Shift scales with data held on that nation.",
                     },
                     {
                       id: "hidden_port" as const,
                       name: "Hidden Port",
-                      hint: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. On success, your later hits (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP}pp chance (cap ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and ×${HIDDEN_PORT_DURATION_MULT} duration for 24 hours. Target players are notified only if the plant fails.`,
+                      hint: "Plant a backdoor that boosts your later hits here.",
+                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. On success, your later hits (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP} percentage points chance (cap ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and ×${HIDDEN_PORT_DURATION_MULT} duration for 24 hours. Target players are notified only if the plant fails.`,
                     },
                     {
                       id: "sabotage" as const,
                       name: "Sabotage",
-                      hint: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start and consumes ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success compounds −${SABOTAGE_INCOME_REDUCTION_PCT}% on current daily income for 24 hours (×${(1 - SABOTAGE_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Seed companies also cut nation recharge the same way.`,
+                      hint: "Cut a company's daily income for a day.",
+                      details: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start and consumes ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success compounds −${SABOTAGE_INCOME_REDUCTION_PCT}% on current daily income for 24 hours (×${(1 - SABOTAGE_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Seed companies also cut nation recharge the same way.`,
                     },
                     {
                       id: "block_services" as const,
                       name: "Block Services",
-                      hint: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. Each success compounds −${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% on current seat income in that nation (and nation recharge) for 24 hours (×${(1 - BLOCK_SERVICES_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Manual only. Founders with a seat there are notified.`,
+                      hint: "Cut seat income in a nation for a day.",
+                      details: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. Each success compounds −${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% on current seat income in that nation (and nation recharge) for 24 hours (×${(1 - BLOCK_SERVICES_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Manual only. Founders with a seat there are notified.`,
                     },
                     {
                       id: "electoral_interference" as const,
                       name: "Electoral Interference",
-                      hint: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation get ×${ELECTORAL_DISINFO_SHIFT_MULT} preference shift for 24 hours. Manual only; refresh replaces your prior buff.`,
+                      hint: "Prime bigger Disinfo shifts on this nation.",
+                      details: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation get ×${ELECTORAL_DISINFO_SHIFT_MULT} preference shift for 24 hours. Manual only. Refresh replaces your prior buff.`,
                     },
                     {
                       id: "counter_hack" as const,
                       name: "Counter-hack",
-                      hint: `Free shield service. Self, your company, or other players. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min / ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}% — no heat on fail. Each success stacks ${COUNTER_HACK_SUCCESS_DELTA_PP}pp success (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and +${COUNTER_HACK_DURATION_ADD} duration mult for 24 hours. One plant per person per target every 12 hours.`,
+                      hint: "Shield yourself, your company, or another player.",
+                      details: `Free shield service. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min / ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}%. No heat on fail. Each success stacks ${COUNTER_HACK_SUCCESS_DELTA_PP} percentage points success (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and +${COUNTER_HACK_DURATION_ADD} duration mult for 24 hours. One plant per person per target every 12 hours.`,
                     },
                   ] as const
                 ).map((opt) => {
                   const gate = typeAvailability(opt.id, target, data);
                   return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={styles.typeBtn}
-                      data-selected={hackType === opt.id}
-                      disabled={!gate.available}
-                      title={gate.reason ?? undefined}
-                      onClick={() => {
-                        if (!gate.available) return;
-                        setHackType(opt.id);
-                        if (opt.id === "disinfo") {
-                          setStep("product");
-                        } else {
-                          setStep("confirm");
-                        }
-                      }}
-                    >
-                      <span className={styles.typeName}>{opt.name}</span>
-                      <span className={styles.typeHint}>
-                        {gate.available
-                          ? opt.hint
-                          : (gate.reason ?? "Unavailable for this target.")}
-                      </span>
-                    </button>
+                    <div key={opt.id} className={styles.typeOption}>
+                      <button
+                        type="button"
+                        className={styles.typeBtn}
+                        data-selected={hackType === opt.id}
+                        disabled={!gate.available}
+                        title={gate.reason ?? undefined}
+                        onClick={() => {
+                          if (!gate.available) return;
+                          setHackType(opt.id);
+                          if (opt.id === "disinfo") {
+                            setStep("product");
+                          } else {
+                            setStep("confirm");
+                          }
+                        }}
+                      >
+                        <span className={styles.typeName}>{opt.name}</span>
+                        <span className={styles.typeHint}>
+                          {gate.available
+                            ? opt.hint
+                            : (gate.reason ?? "Unavailable for this target.")}
+                        </span>
+                      </button>
+                      {gate.available ? (
+                        <details className={styles.typeDetails}>
+                          <summary>Details</summary>
+                          <p>{opt.details}</p>
+                        </details>
+                      ) : null}
+                    </div>
                   );
                 })}
                 <button
@@ -1008,36 +1026,38 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     }
                     return `ETA ${formatHours(data.approxEasyHackHours)}. `;
                   })()}
-                  Server-authoritative. Continues if you close the app.
-                  {hackType === "disinfo"
-                    ? " Shift uses data held on this nation only (not consumed). Effects are public."
-                    : hackType === "spy"
-                      ? " Spy unlocks a snapshot of encrypted profile intel. Target players get a UserFaces probe notice."
-                      : hackType === "hidden_port"
-                        ? " Plants a 24h backdoor for your later hits and AI Agents on this target. Players are notified only if the plant fails."
-                        : hackType === "sabotage"
-                          ? " Compounds −5% on current daily company income for 24 hours (×0.95 per effect). Founders are notified. Seed companies also cut nation recharge."
-                          : hackType === "block_services"
-                            ? " Compounds −10% on current seat income in that nation for 24 hours (×0.90 per effect; also cuts nation recharge). Founders with a seat there are notified."
-                            : hackType === "electoral_interference"
-                              ? " Primes ×2 Disinfo preference shifts for you and your AI Agents on this nation for 24 hours."
-                              : hackType === "counter_hack"
-                                ? " Free 15-minute / 80% service. Stacked shields sum −15pp and +0.25 duration each. No heat on fail."
-                        : data.gamberoDailyTargetLabel
-                          ? (
-                              <>
-                                {" "}
-                                Gambero daily:{" "}
-                                {data.gamberoDailyObjectiveLabel ?? "Steal data"}{" "}
-                                on{" "}
-                                <EntityName>
-                                  {data.gamberoDailyTargetLabel}
-                                </EntityName>
-                                .
-                              </>
-                            )
-                          : " Free targeting. Gambero jobs arrive via UserFaces chat."}
+                  Continues if you close the app.
+                  {data.gamberoDailyTargetLabel ? (
+                    <>
+                      {" "}
+                      Gambero daily:{" "}
+                      {data.gamberoDailyObjectiveLabel ?? "Steal data"} on{" "}
+                      <EntityName>{data.gamberoDailyTargetLabel}</EntityName>.
+                    </>
+                  ) : (
+                    " Free targeting. Gambero jobs arrive via UserFaces chat."
+                  )}
                 </p>
+                <details className={styles.confirmDetails}>
+                  <summary>Details</summary>
+                  <p className={styles.note}>
+                    {hackType === "disinfo"
+                      ? "Shift uses data held on this nation only (not consumed). Effects are public."
+                      : hackType === "spy"
+                        ? "Spy unlocks a snapshot of encrypted profile intel. Target players get a UserFaces probe notice."
+                        : hackType === "hidden_port"
+                          ? "Plants a 24h backdoor for your later hits and AI Agents on this target. Players are notified only if the plant fails."
+                          : hackType === "sabotage"
+                            ? "Compounds −5% on current daily company income for 24 hours (×0.95 per effect). Founders are notified. Seed companies also cut nation recharge."
+                            : hackType === "block_services"
+                              ? "Compounds −10% on current seat income in that nation for 24 hours (×0.90 per effect; also cuts nation recharge). Founders with a seat there are notified."
+                              : hackType === "electoral_interference"
+                                ? "Primes ×2 Disinfo preference shifts for you and your AI Agents on this nation for 24 hours."
+                                : hackType === "counter_hack"
+                                  ? "Free 15-minute / 80% service. Stacked shields sum −15 percentage points and +0.25 duration each. No heat on fail."
+                                  : "One job at a time. Outcomes arrive as OS notifications when the job ends."}
+                  </p>
+                </details>
                 <button
                   type="button"
                   className={styles.primary}
@@ -1066,13 +1086,17 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           </section>
         ) : null}
 
-        <p className={styles.note}>
-          Sell data in BigBlackMarket. Play day {data?.playDays ?? "-"} /{" "}
-          {data?.constants.newbieProtectionDays ?? 14}. Newbie shield: &lt;
-          {data?.constants.newbieDataThreshold ?? 50} data until then, or until
-          CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo: nation
-          data only · public prefs · globe viz.
-        </p>
+        <p className={styles.note}>Sell data in BigBlackMarket.</p>
+        <details className={styles.footerDetails}>
+          <summary>Details</summary>
+          <p className={styles.note}>
+            Play day {data?.playDays ?? "-"} /{" "}
+            {data?.constants.newbieProtectionDays ?? 14}. Newbie shield: under{" "}
+            {data?.constants.newbieDataThreshold ?? 50} data until then, or until
+            CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo uses
+            nation data only and shows on the public globe.
+          </p>
+        </details>
       </main>
     </div>
   );

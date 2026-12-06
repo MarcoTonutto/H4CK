@@ -91,7 +91,7 @@ function buildAxisTracks(
       level: levels.memoryLevel,
       value: stats.memoryCap,
       nextCost: memoryNext,
-      blurb: "Data cap. Full blocks Steal, Backup, buy data, AI.",
+      blurb: "Hold more data.",
     },
     {
       id: "power",
@@ -99,7 +99,7 @@ function buildAxisTracks(
       level: levels.powerLevel,
       value: stats.power,
       nextCost: powerNext,
-      blurb: "Raises Steal/Scam success vs target Firewall.",
+      blurb: "Higher chance to succeed on hacks.",
     },
     {
       id: "speed",
@@ -107,7 +107,7 @@ function buildAxisTracks(
       level: levels.speedLevel,
       value: stats.speed,
       nextCost: speedNext,
-      blurb: "Shortens hack timers (120×Sec/Bandwidth).",
+      blurb: "Hacks finish faster.",
     },
     {
       id: "security",
@@ -115,7 +115,7 @@ function buildAxisTracks(
       level: levels.securityLevel,
       value: stats.security,
       nextCost: securityNext,
-      blurb: "Your Sec when others attack you (lengthens their job).",
+      blurb: "Defend against attacks on you.",
     },
   ];
 
