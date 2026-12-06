@@ -15,28 +15,36 @@
   position: relative;
 }
 
+/* Overlay so Done does not push the grid (avoids long-press finger miss). */
 .editBar {
-  width: min(100%, 420px);
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 5;
   display: flex;
   justify-content: flex-end;
-  padding: 0 2px;
+  pointer-events: none;
 }
 
 .done {
   appearance: none;
-  border: none;
-  background: transparent;
+  pointer-events: auto;
+  border: 1px solid color-mix(in srgb, var(--os-chrome-line) 80%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--os-chrome) 88%, transparent);
+  backdrop-filter: blur(10px);
   color: var(--os-text);
   font-family: var(--os-font);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 650;
-  padding: 6px 4px;
+  padding: 6px 12px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 22%);
 }
 
 .done:active {
-  opacity: 0.7;
+  opacity: 0.78;
 }
 
 .grid {
@@ -116,7 +124,8 @@
   }
 
   .editBar {
-    width: min(100%, 720px);
+    top: 16px;
+    right: 28px;
   }
 
   .grid {
