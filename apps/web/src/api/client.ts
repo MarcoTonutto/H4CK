@@ -591,10 +591,13 @@ export function reportNick(
 
 export function fetchNotifications(
   limit = 40,
+  channel: "alerts" | "messages" | "all" = "all",
 ): Promise<NotificationsListResponse> {
-  return request<NotificationsListResponse>(
-    `/api/notifications?limit=${encodeURIComponent(String(limit))}`,
-  );
+  const params = new URLSearchParams({
+    limit: String(limit),
+    channel,
+  });
+  return request<NotificationsListResponse>(`/api/notifications?${params}`);
 }
 
 export function markNotificationRead(
@@ -605,8 +608,17 @@ export function markNotificationRead(
   });
 }
 
-export function markAllNotificationsRead(): Promise<{ unreadCount: number }> {
-  return request("/api/notifications/read-all", { method: "POST" });
+export function markAllNotificationsRead(
+  channel: "alerts" | "messages" | "all" = "all",
+): Promise<{
+  unreadCount: number;
+  unreadAlerts: number;
+  unreadMessages: number;
+}> {
+  return request("/api/notifications/read-all", {
+    method: "POST",
+    body: JSON.stringify({ channel }),
+  });
 }
 
 export function fetchEntrepeniour(): Promise<EntrepeniourStatusResponse> {

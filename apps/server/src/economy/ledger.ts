@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
+import { notifyMoneyLedgerEntry } from "../notifications/moneyLedger.js";
 import { moneyIsNegative } from "./moneySafe.js";
 
 export interface LedgerRow {
@@ -14,6 +15,9 @@ export interface LedgerRow {
 /**
  * Credit (or debit with negative amount) money and append a ledger row.
  * Must run inside a transaction when composing with other writes.
+ *
+ * Every ledger row also schedules an OS money alert (salary / money_move)
+ * from this single path so no wallet move is silent.
  */
 export async function applyMoneyDelta(
   client: PoolClient,
@@ -21,7 +25,7 @@ export async function applyMoneyDelta(
   amount: number,
   kind: string,
   memo: string,
-): Promise<{ balanceAfter: number }> {
+): Promise<{ balanceAfter: number; ledgerId: string }> {
   if (!Number.isInteger(amount) || amount === 0) {
     throw new Error("Money delta must be a non-zero integer");
   }
@@ -44,13 +48,30 @@ export async function applyMoneyDelta(
     throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
   }
 
-  await client.query(
+  const { rows: ledgerRows } = await client.query<{ id: string }>(
     `INSERT INTO money_ledger (account_id, amount, balance_after, kind, memo)
-     VALUES ($1, $2, $3::bigint, $4, $5)`,
+     VALUES ($1, $2, $3::bigint, $4, $5)
+     RETURNING id`,
     [accountId, amount, moneyText, kind, memo],
   );
+  const ledgerId = ledgerRows[0]!.id;
 
-  return { balanceAfter: Number(moneyText) };
+  // SAVEPOINT: a notify failure must not poison the money txn.
+  await client.query("SAVEPOINT money_ledger_notify");
+  try {
+    await notifyMoneyLedgerEntry(client, {
+      accountId,
+      ledgerId,
+      amount,
+      kind,
+      memo,
+    });
+    await client.query("RELEASE SAVEPOINT money_ledger_notify");
+  } catch {
+    await client.query("ROLLBACK TO SAVEPOINT money_ledger_notify");
+  }
+
+  return { balanceAfter: Number(moneyText), ledgerId };
 }
 
 export async function listLedger(

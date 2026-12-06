@@ -381,6 +381,7 @@ CREATE TABLE IF NOT EXISTS os_notifications (
     CHECK (kind IN (
       'hack_complete',
       'salary',
+      'money_move',
       'chat_message',
       'police_lock',
       'system',

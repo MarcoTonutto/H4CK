@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { OsNotification } from "@h4ck/shared";
 import { resolveLoadPhase } from "../lib/loadState";
@@ -27,6 +27,25 @@ function IconBell({ className }: { className?: string }) {
     >
       <path d="M6 9a6 6 0 0 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
       <path d="M10 20a2 2 0 0 0 4 0" />
+    </svg>
+  );
+}
+
+function IconMessages({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4 3.2V6.5Z" />
     </svg>
   );
 }
@@ -79,7 +98,7 @@ function SenderAvatar({ nick }: { nick: string }) {
   );
 }
 
-interface BellProps {
+interface TrayBellProps {
   unreadCount: number;
   open: boolean;
   onToggle: () => void;
@@ -89,9 +108,13 @@ interface BellProps {
   loading?: boolean;
   settled?: boolean;
   markAllBusy?: boolean;
+  trayTitle: string;
+  emptyLabel: string;
+  ariaName: string;
+  icon: ReactNode;
 }
 
-export function NotificationBell({
+function TrayBell({
   unreadCount,
   open,
   onToggle,
@@ -101,7 +124,11 @@ export function NotificationBell({
   loading = false,
   settled = false,
   markAllBusy = false,
-}: BellProps) {
+  trayTitle,
+  emptyLabel,
+  ariaName,
+  icon,
+}: TrayBellProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const trayRef = useRef<HTMLDivElement>(null);
   const trayId = useId();
@@ -148,10 +175,10 @@ export function NotificationBell({
             id={trayId}
             className={styles.tray}
             role="dialog"
-            aria-label="Notification log"
+            aria-label={trayTitle}
           >
             <div className={styles.trayHead}>
-              <p className={styles.trayTitle}>Notifications</p>
+              <p className={styles.trayTitle}>{trayTitle}</p>
               <button
                 type="button"
                 className={styles.markAll}
@@ -171,7 +198,7 @@ export function NotificationBell({
                 <LoadingBlock label="Loading…" size={16} />
               ) : null}
               {listPhase === "empty" ? (
-                <p className={styles.empty}>No notifications yet.</p>
+                <p className={styles.empty}>{emptyLabel}</p>
               ) : null}
               {listPhase === "ready"
                 ? items.map((n) => {
@@ -215,20 +242,54 @@ export function NotificationBell({
         type="button"
         className={styles.bell}
         aria-label={
-          unreadCount > 0
-            ? `Notifications, ${unreadCount} unread`
-            : "Notifications"
+          unreadCount > 0 ? `${ariaName}, ${unreadCount} unread` : ariaName
         }
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={trayId}
         onClick={onToggle}
       >
-        <IconBell className={styles.bellIcon} />
+        {icon}
         {badge ? <span className={styles.badge}>{badge}</span> : null}
       </button>
       {tray}
     </div>
+  );
+}
+
+interface BellProps {
+  unreadCount: number;
+  open: boolean;
+  onToggle: () => void;
+  items: OsNotification[];
+  onSelect: (n: OsNotification) => void;
+  onMarkAllRead: () => void;
+  loading?: boolean;
+  settled?: boolean;
+  markAllBusy?: boolean;
+}
+
+export function NotificationBell(props: BellProps) {
+  return (
+    <TrayBell
+      {...props}
+      trayTitle="Notifications"
+      emptyLabel="No notifications yet."
+      ariaName="Notifications"
+      icon={<IconBell className={styles.bellIcon} />}
+    />
+  );
+}
+
+export function MessagesBell(props: BellProps) {
+  return (
+    <TrayBell
+      {...props}
+      trayTitle="Messages"
+      emptyLabel="No messages yet."
+      ariaName="Messages"
+      icon={<IconMessages className={styles.bellIcon} />}
+    />
   );
 }
 

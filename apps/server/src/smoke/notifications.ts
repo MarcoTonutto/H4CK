@@ -193,15 +193,31 @@ async function main() {
     );
 
     const listed = await listNotifications(b);
-    assert(listed.unreadCount >= 2, "unread after offline+online chat");
+    assert(listed.unreadMessages >= 2, "unread messages after offline+online chat");
     assert(
       listed.notifications.some((n) => n.kind === "chat_message"),
       "chat in log",
     );
 
+    const messagesOnly = await listNotifications(b, 40, "messages");
+    assert(
+      messagesOnly.notifications.every((n) => n.kind === "chat_message"),
+      "messages channel is chat-only",
+    );
+    assert(
+      messagesOnly.unreadCount === messagesOnly.unreadMessages,
+      "messages channel unread matches unreadMessages",
+    );
+
+    const alertsOnly = await listNotifications(b, 40, "alerts");
+    assert(
+      alertsOnly.notifications.every((n) => n.kind !== "chat_message"),
+      "alerts channel excludes chat",
+    );
+
     const marked = await markNotificationRead(b, pushed.notification.id);
     assert(marked?.readAt, "marked read");
-    await markAllNotificationsRead(b);
+    await markAllNotificationsRead(b, "messages");
   } finally {
     client?.close();
     wss.close();
@@ -223,19 +239,43 @@ async function main() {
   assert(job.status === "running", "hack started");
   const done = await forceCompleteJob(a, "succeeded");
   assert(done.status === "succeeded", "hack succeeded");
-  const afterHack = await listNotifications(a);
+  const afterHack = await listNotifications(a, 40, "alerts");
   assert(
     afterHack.notifications.some((n) => n.kind === "hack_complete"),
     "hack notification logged",
   );
 
-  // --- Salary notification ---
+  // --- Salary notification (from ledger, single salary kind) ---
   await installStoreApp(a, "workworkwork");
   await takeJob(a, "software_engineer");
-  const afterSalary = await listNotifications(a);
+  const afterSalary = await listNotifications(a, 40, "alerts");
+  const salaryRows = afterSalary.notifications.filter((n) => n.kind === "salary");
+  assert(salaryRows.length >= 1, "salary notification logged from ledger");
   assert(
-    afterSalary.notifications.some((n) => n.kind === "salary"),
-    "salary notification logged",
+    !afterSalary.notifications.some(
+      (n) =>
+        n.kind === "money_move" &&
+        n.meta &&
+        (n.meta.ledgerKind === "salary_full" ||
+          n.meta.ledgerKind === "salary_partial"),
+    ),
+    "salary not duplicated as money_move",
+  );
+
+  // --- Store spend → money_move alert ---
+  await pool.query(
+    `UPDATE player_state SET money = money + 500 WHERE account_id = $1`,
+    [a],
+  );
+  await installStoreApp(a, "serverhub");
+  const afterStore = await listNotifications(a, 40, "alerts");
+  assert(
+    afterStore.notifications.some(
+      (n) =>
+        n.kind === "money_move" &&
+        n.meta?.ledgerKind === "store_install",
+    ),
+    "store install money_move logged",
   );
 
   // --- Police lock tripwire (tracking full) ---
@@ -275,7 +315,7 @@ async function main() {
   );
 
   console.log(
-    "SMOKE OK: notifications (offline catch-up + chat + hack + salary + police)",
+    "SMOKE OK: notifications (channels + money ledger + offline catch-up + chat + hack + salary + police)",
   );
   console.log(
     JSON.stringify(
@@ -283,8 +323,11 @@ async function main() {
         offlinePersist: true,
         catchupWs: true,
         chatWs: true,
+        messageChannel: true,
+        alertChannel: true,
         hackComplete: true,
-        salary: true,
+        salaryFromLedger: true,
+        moneyMoveStore: true,
         policeLock: true,
         apiLog: true,
       },

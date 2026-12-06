@@ -1,0 +1,129 @@
+/**
+ * MoneyBank ledger → OS notification copy helpers.
+ * Server emits one alert per ledger row (with short burst folding).
+ */
+
+/** Fold same-kind money alerts for one account within this window. */
+export const MONEY_NOTIFY_GROUP_WINDOW_MS = 2_000;
+
+export type MoneyOsNotificationKind = "salary" | "money_move";
+
+/** Format a signed money amount with thousands separators (en-US). */
+export function formatMoneySigned(amount: number): string {
+  const abs = Math.abs(amount);
+  const formatted = abs.toLocaleString("en-US");
+  return amount >= 0 ? `+${formatted}` : `-${formatted}`;
+}
+
+/** Short player-facing reason for a ledger kind (+ optional memo). */
+export function moneyMoveReason(kind: string, memo: string): string {
+  const trimmed = memo.trim();
+
+  switch (kind) {
+    case "salary_full":
+      return trimmed || "Salary";
+    case "salary_partial":
+      return trimmed || "Absence salary";
+    case "store_install":
+      return trimmed.replace(/^Installed\s+/i, "Store: ") || "Store purchase";
+    case "server_purchase":
+      return trimmed || "ServerHub purchase";
+    case "server_upgrade":
+      return trimmed || "ServerHub upgrade";
+    case "backup":
+      return trimmed || "ServerHub backup";
+    case "server_upkeep":
+      return trimmed || "ServerHub upkeep";
+    case "scam_loot":
+      return trimmed || "Scam income";
+    case "scam_loss":
+      return trimmed || "Scam loss";
+    case "npc_data_sale": {
+      const m = /×(\d+)/.exec(trimmed);
+      const qty = m?.[1];
+      const label = trimmed
+        .replace(/^NPC buyer\s*·\s*/i, "")
+        .replace(/\s*×\d+\s*$/i, "")
+        .trim();
+      if (qty && label) return `sold ${qty} data on ${label}`;
+      if (qty) return `sold ${qty} data to a character`;
+      return trimmed || "sold data to a character";
+    }
+    case "market_sale":
+      return trimmed || "BigBlackMarket sale";
+    case "market_buy":
+      return trimmed || "BigBlackMarket purchase";
+    case "market_fee":
+      return trimmed || "BigBlackMarket fee";
+    case "company_found":
+      return trimmed || "Company founding";
+    case "company_invest":
+      return trimmed || "Company investment";
+    case "company_seat_open":
+      return trimmed || "Company seat";
+    case "company_salary":
+      return trimmed || "Company salary";
+    case "ai_agent_buy":
+      return trimmed || "AI Agents purchase";
+    case "ai_agent_run":
+      return trimmed || "AI Agents run cost";
+    case "bitch_continuous_delete":
+      return trimmed || "B.I.T.C.H. continuous delete";
+    case "bitch_change_all":
+      return trimmed || "B.I.T.C.H. change-all";
+    case "hidden_port":
+      return trimmed.replace(/^Hidden Port\b/i, "Hidden Port") || "Hidden Port";
+    case "sabotage":
+      return trimmed || "Sabotage";
+    case "block_services":
+      return trimmed || "Block Services";
+    case "electoral_interference":
+      return trimmed || "Electoral Interference";
+    case "counter_hack":
+      return trimmed || "Counter-hack";
+    case "dev_cheat":
+      return trimmed || "DEV money grant";
+    default:
+      return trimmed || kind.replace(/_/g, " ");
+  }
+}
+
+export function moneyNotificationOsKind(kind: string): MoneyOsNotificationKind {
+  return kind === "salary_full" || kind === "salary_partial"
+    ? "salary"
+    : "money_move";
+}
+
+/**
+ * Build title/body for a money alert.
+ * Single move: "+1,500 money" / "sold 15 data on DunaTheDog".
+ * Grouped burst: title keeps net signed total; body notes the count.
+ */
+export function moneyNotificationCopy(opts: {
+  amount: number;
+  kind: string;
+  memo: string;
+  groupedCount?: number;
+}): { osKind: MoneyOsNotificationKind; title: string; body: string } {
+  const groupedCount = Math.max(1, opts.groupedCount ?? 1);
+  const osKind = moneyNotificationOsKind(opts.kind);
+  const signed = formatMoneySigned(opts.amount);
+  const reason = moneyMoveReason(opts.kind, opts.memo);
+
+  if (osKind === "salary") {
+    const title =
+      opts.kind === "salary_partial"
+        ? "Pay after a missed day"
+        : "Salary deposited";
+    const body =
+      groupedCount > 1
+        ? `${signed} money (${groupedCount} deposits): ${reason}`
+        : `${signed} money: ${reason}`;
+    return { osKind, title, body };
+  }
+
+  const title = `${signed} money`;
+  const body =
+    groupedCount > 1 ? `${reason} (${groupedCount} moves)` : reason;
+  return { osKind, title, body };
+}

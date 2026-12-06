@@ -7,29 +7,11 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
-import { notifySalary } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { tickEmployeeProductivityOnLogin } from "./entrepeniour.js";
 
-interface PendingSalaryNotice {
-  accountId: string;
-  amount: number;
-  kind: "salary_full" | "salary_partial";
-  memo: string;
-}
-
-async function flushSalaryNotices(
-  notices: PendingSalaryNotice[],
-): Promise<void> {
-  for (const notice of notices) {
-    try {
-      await notifySalary(notice.accountId, notice);
-    } catch {
-      /* ignore */
-    }
-  }
-}
+/** Salary OS alerts come from applyMoneyDelta (MoneyBank ledger), not here. */
 
 const WORLD_KEY_LAST_SETTLED_DAY = "salary_last_settled_game_day";
 
@@ -116,7 +98,6 @@ async function settleAbsenceArrears(
   client: PoolClient,
   row: PlayerEconomyRow,
   today: string,
-  notices: PendingSalaryNotice[],
 ): Promise<PlayerEconomyRow> {
   if (!isJobId(row.active_job_id) || !row.last_salary_game_day) {
     return row;
@@ -138,12 +119,6 @@ async function settleAbsenceArrears(
         "salary_partial",
         memo,
       );
-      notices.push({
-        accountId: row.account_id,
-        amount,
-        kind: "salary_partial",
-        memo,
-      });
       absence += 1;
     }
     lastSalary = cursor;
@@ -174,7 +149,6 @@ async function payFullForToday(
   client: PoolClient,
   row: PlayerEconomyRow,
   today: string,
-  notices: PendingSalaryNotice[],
 ): Promise<PlayerEconomyRow> {
   if (!isJobId(row.active_job_id)) return row;
   if (row.last_salary_game_day === today) return row;
@@ -188,12 +162,6 @@ async function payFullForToday(
     "salary_full",
     memo,
   );
-  notices.push({
-    accountId: row.account_id,
-    amount: job.dailySalary,
-    kind: "salary_full",
-    memo,
-  });
 
   await client.query(
     `UPDATE player_state
@@ -221,16 +189,15 @@ export async function markAttendanceAndPay(
 ): Promise<void> {
   const today = getGlobalClock(now).gameDayUtc;
   const client = await pool.connect();
-  const notices: PendingSalaryNotice[] = [];
   try {
     await client.query("BEGIN");
     let row = await ensurePlayerState(client, accountId);
 
     if (isJobId(row.active_job_id)) {
-      row = await settleAbsenceArrears(client, row, today, notices);
+      row = await settleAbsenceArrears(client, row, today);
       // Attendance (login/session) always earns full daily salary.
       // Police lock without a session is handled at midnight settlement.
-      row = await payFullForToday(client, row, today, notices);
+      row = await payFullForToday(client, row, today);
     }
 
     await client.query(
@@ -248,7 +215,6 @@ export async function markAttendanceAndPay(
   } finally {
     client.release();
   }
-  await flushSalaryNotices(notices);
   try {
     await tickEmployeeProductivityOnLogin(accountId, now);
   } catch {
@@ -267,7 +233,6 @@ export async function runMidnightSalarySettlement(
   const endedDay = addGameDays(clock.gameDayUtc, -1);
 
   const client = await pool.connect();
-  const notices: PendingSalaryNotice[] = [];
   let paid = 0;
   let settledDay: string | null = endedDay;
   try {
@@ -317,12 +282,6 @@ export async function runMidnightSalarySettlement(
             "salary_full",
             memo,
           );
-          notices.push({
-            accountId: player.account_id,
-            amount: job.dailySalary,
-            kind: "salary_full",
-            memo,
-          });
           await client.query(
             `UPDATE player_state
              SET last_salary_game_day = $2::date,
@@ -353,12 +312,6 @@ export async function runMidnightSalarySettlement(
             "salary_partial",
             memo,
           );
-          notices.push({
-            accountId: player.account_id,
-            amount,
-            kind: "salary_partial",
-            memo,
-          });
           absence += 1;
           paid += 1;
         }
@@ -392,7 +345,6 @@ export async function runMidnightSalarySettlement(
   } finally {
     client.release();
   }
-  await flushSalaryNotices(notices);
   return { settledDay, paid };
 }
 
@@ -409,7 +361,6 @@ export async function takeJob(
 
   const today = getGlobalClock(now).gameDayUtc;
   const client = await pool.connect();
-  const notices: PendingSalaryNotice[] = [];
   try {
     await client.query("BEGIN");
     let row = await ensurePlayerState(client, accountId);
@@ -437,8 +388,8 @@ export async function takeJob(
     row = { ...row, active_job_id: jobId };
 
     // Switching jobs after today's pay: keep the credit already posted.
-    row = await settleAbsenceArrears(client, row, today, notices);
-    row = await payFullForToday(client, row, today, notices);
+    row = await settleAbsenceArrears(client, row, today);
+    row = await payFullForToday(client, row, today);
 
     await client.query(
       `UPDATE player_state
@@ -455,7 +406,6 @@ export async function takeJob(
   } finally {
     client.release();
   }
-  await flushSalaryNotices(notices);
 }
 
 export async function quitJob(accountId: string): Promise<void> {
