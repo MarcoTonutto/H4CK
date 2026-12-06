@@ -413,7 +413,7 @@ CREATE TABLE IF NOT EXISTS gambero_onboarding (
   step                TEXT NOT NULL DEFAULT 'work'
     CHECK (step IN (
       'work', 'server', 'hack_app', 'steal', 'market', 'scam', 'mission',
-      'backup', 'police', 'done'
+      'backup', 'police', 'final_mission', 'done'
     )),
   messages_sent       JSONB NOT NULL DEFAULT '[]'::jsonb,
   mission_target_id   TEXT,

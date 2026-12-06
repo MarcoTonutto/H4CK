@@ -1105,6 +1105,12 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       {data.gamberoDailyObjectiveLabel ?? "Steal data"} on{" "}
                       <EntityName>{data.gamberoDailyTargetLabel}</EntityName>.
                     </>
+                  ) : data.gamberoMissionTargetLabel ? (
+                    <>
+                      {" "}
+                      Gambero sample job (like a daily): Steal data on{" "}
+                      <EntityName>{data.gamberoMissionTargetLabel}</EntityName>.
+                    </>
                   ) : (
                     " Pick any target. Gambero jobs arrive in UserFaces chat."
                   )}

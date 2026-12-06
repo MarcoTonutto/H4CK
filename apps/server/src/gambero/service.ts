@@ -2,6 +2,7 @@ import {
   BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
   GAMBERO_ACCOUNT_ID,
+  GAMBERO_FINAL_MISSION_REWARD,
   GAMBERO_MESSAGE_KEYS,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
@@ -50,6 +51,10 @@ const ONBOARDING_CREDITS: Partial<
   "onb.market.01": {
     amount: BIG_BLACK_MARKET_PRICE,
     memo: "Gambero onboarding: BigBlackMarket unlock",
+  },
+  "onb.final.02": {
+    amount: GAMBERO_FINAL_MISSION_REWARD,
+    memo: "Gambero onboarding: sample daily reward",
   },
 };
 
@@ -118,8 +123,8 @@ export async function getOnboardingStatus(
 }
 
 /**
- * Legacy onboarding mission target. The CivicNet Domo gate was removed;
- * catch-up clears `mission` rows, so this stays null for new progress.
+ * Active onboarding mission target for H4CK hints.
+ * `final_mission` uses DunaTheDog (sample daily). Legacy `mission` is CivicNet Domo.
  */
 export async function getActiveMissionTargetId(
   accountId: string,
@@ -132,7 +137,9 @@ export async function getActiveMissionTargetId(
     [accountId],
   );
   const row = rows[0];
-  if (!row || row.step !== "mission") return null;
+  if (!row) return null;
+  if (row.step === "final_mission") return GAMBERO_STEAL_TARGET_ID;
+  if (row.step !== "mission") return null;
   return row.mission_target_id;
 }
 
@@ -159,8 +166,10 @@ async function setProgress(
     params.push(patch.missionTargetId);
     fields.push(`mission_target_id = $${params.length}`);
   }
-  if (patch.completed) {
+  if (patch.completed === true) {
     fields.push(`completed_at = COALESCE(completed_at, now())`);
+  } else if (patch.completed === false) {
+    fields.push(`completed_at = NULL`);
   }
   const { rows } = await pool.query<ProgressRow>(
     `UPDATE gambero_onboarding
@@ -326,6 +335,29 @@ async function hasSucceededHack(
   return rows.length > 0;
 }
 
+/**
+ * True when a succeeded hack finished after `since` (used for the sample daily,
+ * so the earlier tutorial Steal on the same target does not auto-complete it).
+ */
+async function hasSucceededHackSince(
+  accountId: string,
+  hackType: "steal_data" | "scam",
+  targetId: string,
+  since: Date,
+): Promise<boolean> {
+  const { rows } = await pool.query(
+    `SELECT 1 FROM hack_jobs
+     WHERE attacker_id = $1
+       AND hack_type = $2
+       AND target_id = $3
+       AND status = 'succeeded'
+       AND completed_at > $4
+     LIMIT 1`,
+    [accountId, hackType, targetId, since],
+  );
+  return rows.length > 0;
+}
+
 async function hasServer(accountId: string): Promise<boolean> {
   const { rows } = await pool.query<{ has_server: boolean }>(
     `SELECT has_server FROM player_state WHERE account_id = $1`,
@@ -399,13 +431,28 @@ async function withAdvanceLock(
 async function catchUpProgress(accountId: string): Promise<void> {
   await withAdvanceLock(accountId, async () => {
     let guard = 0;
-    while (guard++ < 14) {
+    while (guard++ < 16) {
       const progress = await getProgress(accountId);
       if (!progress) return;
 
       // Existing players past Steal (incl. done) get BigBlackMarket credit once.
       if (progress.step !== "work" && progress.step !== "server" && progress.step !== "hack_app") {
         await deliverMarketCatchUp(accountId);
+      }
+
+      const sent = asMessageKeys(progress.messages_sent);
+
+      // Players who finished before the sample-daily step still see it once.
+      if (
+        progress.step === "done" &&
+        !sent.includes("onb.final.02")
+      ) {
+        await setProgress(accountId, {
+          step: "final_mission",
+          missionTargetId: GAMBERO_STEAL_TARGET_ID,
+          completed: false,
+        });
+        continue;
       }
 
       if (progress.step === "done") return;
@@ -481,14 +528,50 @@ async function catchUpProgress(accountId: string): Promise<void> {
         await deliverMessage(accountId, "onb.backup.02");
         await deliverMessage(accountId, "onb.police.01");
         await deliverMessage(accountId, "onb.police.02");
-        await setProgress(accountId, { step: "done", completed: true });
-        return;
+        await setProgress(accountId, {
+          step: "final_mission",
+          missionTargetId: GAMBERO_STEAL_TARGET_ID,
+        });
+        continue;
       }
 
       if (progress.step === "police") {
         await deliverMessage(accountId, "onb.police.01");
         await deliverMessage(accountId, "onb.police.02");
-        await setProgress(accountId, { step: "done", completed: true });
+        await setProgress(accountId, {
+          step: "final_mission",
+          missionTargetId: GAMBERO_STEAL_TARGET_ID,
+        });
+        continue;
+      }
+
+      if (progress.step === "final_mission") {
+        if (!sent.includes("onb.final.01")) {
+          await deliverMessage(accountId, "onb.final.01");
+          // Refresh updated_at so the sample Steal must finish after this offer.
+          await setProgress(accountId, {
+            step: "final_mission",
+            missionTargetId: GAMBERO_STEAL_TARGET_ID,
+          });
+          return;
+        }
+        const offeredAt = progress.updated_at;
+        if (
+          !(await hasSucceededHackSince(
+            accountId,
+            "steal_data",
+            GAMBERO_STEAL_TARGET_ID,
+            offeredAt,
+          ))
+        ) {
+          return;
+        }
+        await deliverMessage(accountId, "onb.final.02");
+        await setProgress(accountId, {
+          step: "done",
+          missionTargetId: null,
+          completed: true,
+        });
         return;
       }
 

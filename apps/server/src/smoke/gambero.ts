@@ -8,6 +8,7 @@ import {
   DUNA_THE_DOG_STEAL_DURATION_MS,
   FIRST_SERVER_COST,
   GAMBERO_DAILY_TEMPLATES,
+  GAMBERO_FINAL_MISSION_REWARD,
   GAMBERO_MISSION_TARGET_ID,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
@@ -432,25 +433,96 @@ async function main() {
     "mid-onboarding BigBlackMarket credit not doubled",
   );
 
-  // Backup costs 10000: top up from scam loot if needed
-  const bal = await moneyOf(accountId);
-  if (bal < 10_000) {
-    await pool.query(
-      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
-      [accountId, 10_000 - bal],
-    );
-  }
-  await createBackup(accountId);
+  // First Backup is free (no wallet top-up required).
+  const balBeforeBackup = await moneyOf(accountId);
+  const firstBackup = await createBackup(accountId);
+  assert(firstBackup.paid === 0, "first Backup is free");
+  assert(
+    (await moneyOf(accountId)) === balBeforeBackup,
+    "first Backup does not charge money",
+  );
   await onBackupCreated(accountId);
+  await waitForStep(accountId, "final_mission");
+  assert(
+    (await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.police.02",
+    ),
+    "police tips before sample daily",
+  );
+  assert(
+    (await getOnboardingStatus(accountId))?.messagesSent.includes(
+      "onb.final.01",
+    ),
+    "sample daily offer after Backup",
+  );
+
+  const h4ckFinal = await getH4ckStatus(accountId);
+  assert(
+    h4ckFinal.gamberoMissionTargetId === GAMBERO_STEAL_TARGET_ID,
+    "sample daily exposes DunaTheDog as mission target",
+  );
+  assert(
+    h4ckFinal.gamberoMissionTargetLabel === GAMBERO_STEAL_TARGET_LABEL,
+    "sample daily exposes DunaTheDog label",
+  );
+
+  // Earlier tutorial Steal must not auto-complete the sample daily.
+  await ensureOnboardingStarted(accountId);
+  assert(
+    (await getOnboardingStatus(accountId))?.step === "final_mission",
+    "sample daily waits for a new Steal",
+  );
+
+  const moneyBeforeFinal = await moneyOf(accountId);
+  await startHack(accountId, {
+    hackType: "steal_data",
+    targetId: GAMBERO_STEAL_TARGET_ID,
+    targetKind: GAMBERO_STEAL_TARGET_KIND,
+  });
+  const finalSteal = await forceCompleteJob(accountId, "succeeded");
+  await onHackFinished(accountId, finalSteal);
   await waitForStep(accountId, "done");
 
   const done = await getOnboardingStatus(accountId);
   assert(done?.step === "done", "onboarding completed");
   assert(done?.completedAt, "completed_at set");
-  assert(done?.messagesSent.includes("onb.police.02"), "closing message");
+  assert(done?.messagesSent.includes("onb.final.02"), "sample daily reward message");
+  assert(
+    (await moneyOf(accountId)) === moneyBeforeFinal + GAMBERO_FINAL_MISSION_REWARD,
+    "sample daily pays 5000 once",
+  );
+  const { rows: finalLedger } = await pool.query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM money_ledger
+     WHERE account_id = $1 AND kind = 'gambero_onboarding'
+       AND memo LIKE '%sample daily%'`,
+    [accountId],
+  );
+  assert(finalLedger[0]!.n === 1, "one sample daily ledger row");
 
   const persisted = await ensureOnboardingStarted(accountId);
   assert(persisted?.step === "done", "progress survives re-ensure");
+  assert(
+    (await moneyOf(accountId)) === moneyBeforeFinal + GAMBERO_FINAL_MISSION_REWARD,
+    "sample daily reward not doubled on re-ensure",
+  );
+
+  // Players who finished before final_mission still get the sample daily once.
+  const caughtId = await createAccount(`smoke-gambero-caught-${stamp}@example.com`);
+  await upsertMyProfile(caughtId, `Cat${stamp.toString(36).slice(-6)}`, "caught");
+  await ensureOnboardingStarted(caughtId);
+  await pool.query(
+    `UPDATE gambero_onboarding
+     SET step = 'done', completed_at = now(),
+         messages_sent = '["onb.work.01","onb.police.02"]'::jsonb
+     WHERE account_id = $1`,
+    [caughtId],
+  );
+  await ensureOnboardingStarted(caughtId);
+  await waitForStep(caughtId, "final_mission");
+  assert(
+    (await getOnboardingStatus(caughtId))?.messagesSent.includes("onb.final.01"),
+    "done players without sample daily are reopened",
+  );
 
   // Same game day as completion → no daily yet (copy: tomorrow's whisper)
   const sameDay = await ensureDailyJob(accountId);

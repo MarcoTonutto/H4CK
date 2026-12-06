@@ -71,6 +71,7 @@ function migrationFile(name: string): string {
  * 039 adds player_state.home_layout (per-player home grid order).
  * 040 adds money_move OS notification kind (ledger-driven money alerts).
  * 041 preinstalls GlobalNews23 for existing accounts (ON CONFLICT DO NOTHING; no refund).
+ * 042 adds Gambero onboarding step `final_mission` (sample daily after police tips).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -278,6 +279,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "041_globalnews23_preinstall",
     resolveSql: () => migrationFile("041_globalnews23_preinstall.sql"),
+  },
+  {
+    id: "042_gambero_final_mission",
+    resolveSql: () => migrationFile("042_gambero_final_mission.sql"),
   },
 ];
 

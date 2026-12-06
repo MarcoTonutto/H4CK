@@ -1,5 +1,7 @@
 /** Read H4CK status for an account (tracking decay, active job, targets, constants). */
 import {
+  GAMBERO_STEAL_TARGET_ID,
+  GAMBERO_STEAL_TARGET_LABEL,
   NEWBIE_DATA_THRESHOLD,
   NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
@@ -146,7 +148,16 @@ export async function getH4ckStatus(
       policeLockBaseMs: POLICE_LOCK_BASE_MS,
       policeLockCapMs: POLICE_LOCK_CAP_MS,
     },
-    gamberoMissionTargetId: await getActiveMissionTargetId(accountId),
+    ...(await (async () => {
+      const missionId = await getActiveMissionTargetId(accountId);
+      return {
+        gamberoMissionTargetId: missionId,
+        gamberoMissionTargetLabel:
+          missionId === GAMBERO_STEAL_TARGET_ID
+            ? GAMBERO_STEAL_TARGET_LABEL
+            : null,
+      };
+    })()),
     ...(await (async () => {
       await ensureDailyJob(accountId);
       const daily = await getActiveDailyJob(accountId);

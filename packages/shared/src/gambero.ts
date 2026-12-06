@@ -28,7 +28,8 @@ export const GAMBERO_MISSION_TARGET_KIND = "company" as const;
 
 /**
  * Work → ServerHub (+ first node) → H4CK → Steal → BigBlackMarket → Scam →
- * backup → police. `mission` is legacy only (auto-skipped; was CivicNet Domo).
+ * backup → police → final_mission (sample daily) → done.
+ * `mission` is legacy only (auto-skipped; was CivicNet Domo).
  */
 export const GAMBERO_ONBOARDING_STEPS = [
   "work",
@@ -40,8 +41,12 @@ export const GAMBERO_ONBOARDING_STEPS = [
   "mission",
   "backup",
   "police",
+  "final_mission",
   "done",
 ] as const;
+
+/** One-time reward for the tutorial's last sample-daily mission (Marco 2026-12-06). */
+export const GAMBERO_FINAL_MISSION_REWARD = 5_000;
 
 export type GamberoOnboardingStep = (typeof GAMBERO_ONBOARDING_STEPS)[number];
 
@@ -65,6 +70,8 @@ export const GAMBERO_MESSAGE_KEYS = [
   "onb.backup.02",
   "onb.police.01",
   "onb.police.02",
+  "onb.final.01",
+  "onb.final.02",
 ] as const;
 
 export type GamberoMessageKey = (typeof GAMBERO_MESSAGE_KEYS)[number];

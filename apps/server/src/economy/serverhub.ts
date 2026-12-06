@@ -182,7 +182,11 @@ export async function getServerHubStatus(
     firstServerCost: FIRST_SERVER_COST,
     firstServerCostNow: purchasePrice(FIRST_SERVER_COST, accountantDiscount),
     backupCost: BACKUP_COST,
-    backupCostNow: purchasePrice(BACKUP_COST, accountantDiscount),
+    // First Backup is free (Gambero unlock); later snapshots use BACKUP_COST.
+    backupCostNow:
+      Number(backupRows[0]?.count ?? 0) === 0
+        ? 0
+        : purchasePrice(BACKUP_COST, accountantDiscount),
     accountantDiscount,
     approxEasyHackHours: approxHackHours({
       hasServer: row.has_server,
@@ -372,19 +376,30 @@ export async function createBackup(
     }
     assertPoliceLockInactive(row.police_lock_until);
 
+    const { rows: priorBackups } = await client.query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM data_backups WHERE account_id = $1`,
+      [accountId],
+    );
+    const isFirstBackup = (priorBackups[0]?.n ?? 0) === 0;
     const accountantDiscount = row.active_job_id === "accountant";
-    const price = purchasePrice(BACKUP_COST, accountantDiscount);
-    if (moneyLessThan(row.money, price)) {
+    const price = isFirstBackup
+      ? 0
+      : purchasePrice(BACKUP_COST, accountantDiscount);
+    if (price > 0 && moneyLessThan(row.money, price)) {
       throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
     }
 
-    const { balanceAfter } = await applyMoneyDelta(
-      client,
-      accountId,
-      -price,
-      "backup",
-      "ServerHub Backup snapshot",
-    );
+    let balanceAfter = Number(row.money);
+    if (price > 0) {
+      const delta = await applyMoneyDelta(
+        client,
+        accountId,
+        -price,
+        "backup",
+        "ServerHub Backup snapshot",
+      );
+      balanceAfter = delta.balanceAfter;
+    }
 
     await client.query(
       `INSERT INTO data_backups (account_id, memory_used_snapshot, paid_price)

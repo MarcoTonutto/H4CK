@@ -419,16 +419,19 @@ async function main() {
     client2.release();
   }
 
+  const firstBackup = await createBackup(accountId);
+  assert(firstBackup.paid === 0, "first Backup is free");
+  assert(
+    firstBackup.memoryUsedSnapshot === MEMORY_CAP_FIRST_SERVER - 1,
+    "snapshot records used",
+  );
+
   await pool.query(
     `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
     [accountId, BACKUP_COST],
   );
-  const backup = await createBackup(accountId);
-  assert(backup.paid === BACKUP_COST, "backup cost 10000");
-  assert(
-    backup.memoryUsedSnapshot === MEMORY_CAP_FIRST_SERVER - 1,
-    "snapshot records used",
-  );
+  const secondBackup = await createBackup(accountId);
+  assert(secondBackup.paid === BACKUP_COST, "later Backup still costs 10000");
 
   // Steal starts a real job when H4CK is installed; buy needs a real listing id
   const stealOk = await attemptStealData(accountId, "npc-cafe-wifi");

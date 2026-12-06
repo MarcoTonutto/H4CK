@@ -255,13 +255,18 @@ export function ServerHubApp({ onClose }: Props) {
               >
                 <BusyLabel
                   busy={busy === "backup"}
-                  idle={`Backup · ${formatMoney(data.backupCostNow)}`}
+                  idle={
+                    data.backupCostNow === 0
+                      ? "Backup · Free"
+                      : `Backup · ${formatMoney(data.backupCostNow)}`
+                  }
                   pending="Backing up…"
                 />
               </button>
               <p className={styles.hint}>
-                Backup protects data already on your Disk. New data stays at
-                risk until you pay again.
+                {data.backupCount === 0
+                  ? "Your first Backup is free. It freezes a safety copy of data already on your Disk, like insurance against a police raid. Later Backups cost money. New data stays at risk until you Backup again."
+                  : "Backup protects data already on your Disk. New data stays at risk until you pay again."}
               </p>
               <details className={styles.hintDetails}>
                 <summary>Details</summary>

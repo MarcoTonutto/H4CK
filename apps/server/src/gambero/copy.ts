@@ -1,7 +1,7 @@
 import {
-  BACKUP_COST,
   BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
+  GAMBERO_FINAL_MISSION_REWARD,
   GAMBERO_MISSION_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_LABEL,
   H4CK_PRICE,
@@ -37,18 +37,21 @@ const EN: Record<GamberoMessageKey, string> = {
     "Nice alley. Sell now, or list for players. Either way: money moves, Disk breathes, I stay mysterious. Keep a little data if you still plan to Scam.",
   "onb.scam.01": `Same sleepy dog: **${GAMBERO_STEAL_TARGET_LABEL}**. Run Scam with data you still hold. A tiny wallet jingles. Success spends that data. Rude and efficient, my favorite combo.`,
   "onb.scam.02":
-    "Listen to that wallet jingle. From now on I drop one job a day: good money, mysterious sender, slightly cursed vibes. Don't ghost the shrimp. An empty Disk is for people who trust strangers. Wait...",
+    "Listen to that wallet jingle. An empty Disk is for people who trust strangers. Wait...",
   // Legacy keys: kept for messages already delivered; mission step is auto-skipped.
   "onb.mission.01": `Ambitious job: Steal data on **${GAMBERO_MISSION_TARGET_LABEL}**. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
   "onb.mission.02":
     "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don't ghost the shrimp.",
-  "onb.backup.01": `Plot twist nobody likes: cops. In ServerHub, pay for Backup (${BACKUP_COST}). It freezes the data you hold right now so a raid cannot take that data. Fresh loot stays naked until you pay again. Expensive on purpose, like a very judgmental insurance.{{backupNeed}}`,
+  "onb.backup.01":
+    "Plot twist nobody likes: cops. Open ServerHub and tap Backup. Your first Backup is free. It is a safety copy of the data on your Disk right now, like insurance: a raid cannot take that frozen data. Fresh loot stays naked until you Backup again later (those cost money).{{backupNeed}}",
   "onb.backup.02":
     'Snapshot hugged. New data? Still out in the rain. Don\'t confuse "I clicked Backup once" with immortality.',
   "onb.police.01":
     "Fail enough and the Interception bar fills like a bad mood. Full means a police raid: they yoink unprotected data and lock your OS. Chat still works. Romantic, right? Clock keeps ticking. Cool off or enjoy the timeout.",
   "onb.police.02":
-    "Map's yours: work, hack, sell in BigBlackMarket, don't paint yourself neon for the police. I'll whisper tomorrow's job. Or I won't. (I will.) Sleep suspicious.",
+    "Map's yours so far: work, hack, sell in BigBlackMarket, don't paint yourself neon for the police. One last thing before I let you go...",
+  "onb.final.01": `This is how my daily jobs will look later. One whisper, one clear job, then I pay. Sample job now: Steal data on **${GAMBERO_STEAL_TARGET_LABEL}** again. Do it and I send ${GAMBERO_FINAL_MISSION_REWARD} money. Same shape as tomorrow's jobs, just a tutorial taste.`,
+  "onb.final.02": `Clean enough. ${GAMBERO_FINAL_MISSION_REWARD} money landed. From tomorrow I whisper one job a day: good money, mysterious sender, slightly cursed vibes. Don't ghost the shrimp. Sleep suspicious.`,
 };
 
 export function gamberoMessage(
@@ -65,13 +68,9 @@ export function gamberoMessage(
   return text;
 }
 
-/** Extra sentence for Backup nudge when the wallet is short of {@link BACKUP_COST}. */
-export function gamberoBackupNeedLine(money: number): string {
-  const need = Math.max(0, BACKUP_COST - Math.max(0, Math.floor(money)));
-  if (need <= 0) {
-    return " You already have enough money. Pay in ServerHub when ready.";
-  }
-  return ` You still need ${need} money.`;
+/** Extra nudge for Backup when the first free snapshot is still waiting. */
+export function gamberoBackupNeedLine(_money: number): string {
+  return " Open ServerHub and tap Backup. No money required this first time.";
 }
 
 export function gamberoDailyOfferMessage(opts: {
