@@ -183,7 +183,7 @@ export function ServerHubApp({ onClose }: Props) {
               </div>
               {data.memory.full ? (
                 <p className={styles.warn}>
-                  Disk full. Steal data, new Backup, and buy data are blocked.
+                  Disk full. Steal, Backup, and buying data are blocked until you free space.
                 </p>
               ) : null}
             </section>

@@ -824,7 +824,7 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
     mode === "idle"
       ? `A${agent.slotIndex} · STANDBY`
       : mode === "steal"
-        ? `A${agent.slotIndex} · EXFIL · loot ${loot}`
+        ? `A${agent.slotIndex} · STEAL · loot ${loot}`
         : mode === "scam"
           ? `A${agent.slotIndex} · BAIT · loot ${loot}`
           : `A${agent.slotIndex} · GLOBE · hits ${loot}`;
@@ -1099,9 +1099,9 @@ function ActivateForm({
             disabled={busy}
             onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
           >
-            <option value="easy">Easy (low Sec vs your CPU)</option>
-            <option value="mid">Mid (peer Sec ~ your CPU)</option>
-            <option value="hard">Hard (tough, steal &lt; 5 days)</option>
+            <option value="easy">Easy (soft targets vs your CPU)</option>
+            <option value="mid">Mid (targets near your CPU)</option>
+            <option value="hard">Hard (tough targets, quick steal jobs)</option>
           </select>
         </div>
       )}
@@ -1323,7 +1323,7 @@ export function AiAgentsApp({ onClose }: Props) {
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Roster</h2>
               <p className={styles.panelCopy}>
-                {`No agent cap. First bot is free with the app; next costs climb ×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}. Idle is free. Activate a run (${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days). One job per active agent, plus your manual H4CK job. Working lane density rises on loot.`}
+                {`No agent cap. First bot is free with the app; next costs climb ×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}. Idle is free. Activate a run (${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days). One job per active agent, plus your manual H4CK job. Lanes get busier when loot lands.`}
               </p>
               <div className={styles.row}>
                 <span className={styles.meta}>
@@ -1342,7 +1342,7 @@ export function AiAgentsApp({ onClose }: Props) {
                 <div className={styles.panel}>
                   <p className={styles.panelCopy}>
                     No agents yet. Buy your first bot below to start parallel
-                    ops.
+                    jobs.
                   </p>
                 </div>
               ) : (

@@ -8,9 +8,9 @@ interface Props {
 const STEAL_COLS = [
   "A7F2\n09C1\nB4E8\n7C0D\nE91A\n2F44",
   "3D91\nFF0A\n72C6\n1B08\nA33E\n90DF",
-  "PKT·\nEXFIL\n·OK·\nCHUNK\nSEAL\nQTY+",
+  "DATA\nSTEAL\n·OK·\nCHUNK\nSEAL\nDONE",
   "0x1A\n0x9E\nDUMP\n0x44\n0xC7\n0x2B",
-  "MEM+\nCOPY\nHASH\nSYNC\nBUF·\nFLUSH",
+  "DISK\nCOPY\nHASH\nSYNC\nBUF·\nSAVE",
   "NODE\n→IN\nPIPE\nRAW·\nSTRM\nACK·",
   "SHADOW\n/etc\nmap·\ndedupe\nok··\nraid?",
   "trail\nscrub\npeer\ntunnel\nopen\n···",
@@ -19,9 +19,9 @@ const STEAL_COLS = [
 const STEAL_LOG = [
   "> open tunnel :: peer",
   "> map fs shadow /etc/shadow*",
-  "> chunk 0x4f2a → local buf",
+  "> chunk 0x4f2a → your Disk",
   "> dedupe + compress · ok",
-  "> data seal · qty++",
+  "> data saved · done",
   "> trail scrub · raid?",
 ];
 

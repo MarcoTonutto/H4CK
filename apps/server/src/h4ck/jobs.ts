@@ -168,7 +168,7 @@ export async function startHack(
       // No held-data gate: Spy is free, never consumes packets.
       if (opts.targetKind !== "npc" && opts.targetKind !== "player") {
         throw Object.assign(
-          new Error("Spy works on players and person NPCs for now"),
+          new Error("Spy works on players and people for now"),
           { statusCode: 400, code: "SPY_KIND_UNSUPPORTED" },
         );
       }
@@ -184,7 +184,7 @@ export async function startHack(
         );
         if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
           throw Object.assign(
-            new Error("Data is not usable for Scam"),
+            new Error("This data cannot be used for Scam"),
             { statusCode: 400, code: "INTEL_UNUSABLE" },
           );
         }
@@ -193,7 +193,7 @@ export async function startHack(
           packet.subject_id !== target.resolvedId
         ) {
           throw Object.assign(
-            new Error("Data subject does not match target"),
+            new Error("This data is not on that target"),
             { statusCode: 400 },
           );
         }
@@ -207,7 +207,7 @@ export async function startHack(
         packetId = found?.id ?? null;
         if (!packetId) {
           throw Object.assign(
-            new Error("Scam needs at least 1 data unit on that target"),
+            new Error("Scam needs at least 1 data on that target"),
             { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
           );
         }

@@ -21,11 +21,11 @@ type Discovery = {
 };
 
 const SCAN_TICKS = [
-  "probe · net map",
-  "hash · holder id",
+  "scan · net map",
+  "match · holder",
   "digest · pending",
-  "mirror · copy?",
-  "trace · peer",
+  "mirror · data?",
+  "trace · target",
   "index · refresh",
 ];
 

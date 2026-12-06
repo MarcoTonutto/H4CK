@@ -167,7 +167,7 @@ export async function getMarketStatus(
       gameDayUtc: clock.gameDayUtc,
       listingTtlDays: MARKET_LISTING_TTL_DAYS,
       feeRate: BIG_BLACK_MARKET_FEE_RATE,
-      note: `Install BigBlackMarket from Store (${BIG_BLACK_MARKET_PRICE}) to sell data to an NPC buyer or list it for players.`,
+      note: `Get BigBlackMarket from Store (${BIG_BLACK_MARKET_PRICE}) to sell data for money or list it for players.`,
     };
   }
 
@@ -190,8 +190,8 @@ export async function getMarketStatus(
     listingTtlDays: MARKET_LISTING_TTL_DAYS,
     feeRate: BIG_BLACK_MARKET_FEE_RATE,
     note:
-      `NPC buyer pays ${NPC_DATA_SALE_PRICE_PER_UNIT} per data unit. ` +
-      `Player listings last ${MARKET_LISTING_TTL_DAYS} days; listed data stays in your memory until sold. ` +
+      `Sell now for ${NPC_DATA_SALE_PRICE_PER_UNIT} per data. ` +
+      `Player listings last ${MARKET_LISTING_TTL_DAYS} days; listed data stays on your Disk until sold. ` +
       `Buyer and seller each pay a ${feePct}% fee on player sales.`,
   };
 }
@@ -537,7 +537,7 @@ export async function buyMarketListing(
     if (free < qty) {
       throw Object.assign(
         new Error(
-          `Not enough memory. Need ${qty} free, have ${free}`,
+          `Not enough Disk space. Need ${qty} free, have ${free}`,
         ),
         { statusCode: 409, code: "MEMORY_FULL", action: "buyData" },
       );

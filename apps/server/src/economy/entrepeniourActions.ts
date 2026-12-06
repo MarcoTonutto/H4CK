@@ -681,7 +681,7 @@ export async function setEmployeeSalary(
       if (cl < ENTREPENIOUR_EXTRACT_MIN_COMBAT) {
         throw Object.assign(
           new Error(
-            `Founder salary requires combat level ${ENTREPENIOUR_EXTRACT_MIN_COMBAT}+ (min of CPU and Bandwidth). Yours is ${cl}.`,
+            `Founder salary needs CPU and Bandwidth level ${ENTREPENIOUR_EXTRACT_MIN_COMBAT}+. Yours is ${cl}.`,
           ),
           { statusCode: 400, code: "FOUNDER_COMBAT_GATE" },
         );

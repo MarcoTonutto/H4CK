@@ -265,8 +265,8 @@ async function main() {
       (m) => m.senderNick === GAMBERO_NICK && m.body.includes("ServerHub"),
     )?.body ?? "";
   assert(
-    serverBody.includes("memory and speed"),
-    "ServerHub nudge explains memory and speed",
+    serverBody.includes("Disk space and faster hacks"),
+    "ServerHub nudge explains Disk space and faster hacks",
   );
   assert(
     !serverBody.includes("CivicNet Domo"),

@@ -343,10 +343,12 @@ export function GlobalNews23Nations({ nations, note }: Props) {
           Services blocked · {selected.servicesBlock.activeCount} active · ×
           {selected.servicesBlock.incomeMult}
           {selected.servicesBlock.expiresAt
-            ? ` · until ${new Date(selected.servicesBlock.expiresAt)
-                .toISOString()
-                .slice(0, 16)
-                .replace("T", " ")} UTC`
+            ? ` · until ${new Date(selected.servicesBlock.expiresAt).toLocaleString("en-US", {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}`
             : ""}
         </p>
       ) : null}
@@ -355,10 +357,12 @@ export function GlobalNews23Nations({ nations, note }: Props) {
           Electoral climate unstable ·{" "}
           {selected.electoralInterference.activeCount} active
           {selected.electoralInterference.expiresAt
-            ? ` · until ${new Date(selected.electoralInterference.expiresAt)
-                .toISOString()
-                .slice(0, 16)
-                .replace("T", " ")} UTC`
+            ? ` · until ${new Date(selected.electoralInterference.expiresAt).toLocaleString("en-US", {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}`
             : ""}
         </p>
       ) : null}

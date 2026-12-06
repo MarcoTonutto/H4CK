@@ -127,7 +127,7 @@ export function BitchApp({ onClose }: Props) {
     if (!data || busy) return;
     if (
       !window.confirm(
-        `Invalidate ALL foreign copies of your data for ${formatMoney(data.constants.changeAllCost)}?\nThey stay in thieves' memory but cannot be used for Scam or sale.`,
+        `Invalidate ALL foreign copies of your data for ${formatMoney(data.constants.changeAllCost)}?\nThey stay on thieves' Disk but cannot be used for Scam or sale.`,
       )
     ) {
       return;
@@ -293,7 +293,7 @@ export function BitchApp({ onClose }: Props) {
               <p className={styles.panelCopy}>
                 One-shot invalidate every foreign copy of your data (
                 {formatMoney(data.constants.changeAllCost)}). Does not remove
-                your inventory of others&apos; packs.
+                your inventory of other people&apos;s data.
               </p>
               <div style={{ marginTop: 12 }}>
                 <button

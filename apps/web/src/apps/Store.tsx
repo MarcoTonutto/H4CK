@@ -712,7 +712,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
           <p className={styles.memory}>
             Disk {data.memory.used}/{data.memory.cap}
             {data.memory.full
-              ? " - full. Free space before you steal, backup, or buy data."
+              ? ". Disk full. Free space before you steal, back up, or buy data."
               : ""}
           </p>
         ) : null}

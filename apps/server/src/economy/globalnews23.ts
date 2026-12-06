@@ -125,7 +125,7 @@ async function buildHeadlines(
         id: `friend-${key}`,
         kind: "friendship",
         title: `${card.name} ↔ ${f.name}`,
-        body: `Friendly channel from preference similarity (top-4 L1 match).`,
+        body: `Friendly nations with similar product tastes.`,
         nationIds: [card.id, f.id],
       });
     }
@@ -141,7 +141,7 @@ async function buildHeadlines(
         id: `rival-${key}`,
         kind: "rivalry",
         title: `${card.name} vs ${r.name}`,
-        body: `Cold copy only. Rivalry flagged in the seed graph. No ops desk.`,
+        body: `Cold copy only. Rivalry comes from the seed world map.`,
         nationIds: [card.id, r.id],
       });
     }
@@ -179,6 +179,6 @@ export async function getGlobalNews23Status(
     nations,
     headlines,
     gameDayUtc: clock.gameDayUtc,
-    note: "Live product preferences. Disinfo shifts are public. Friends = top-4 preference similarity.",
+    note: "Live product preferences. Disinfo changes show here. Friend nations have similar tastes.",
   };
 }

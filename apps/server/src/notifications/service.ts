@@ -206,24 +206,24 @@ export async function notifyHackComplete(
   if (opts.status === "succeeded") {
     title = `${verb} succeeded`;
     if (opts.hackType === "steal_data" && typeof opts.result?.qty === "number") {
-      body = `Copied ${opts.result.qty} data from ${opts.targetLabel}`;
+      body = `Stole ${opts.result.qty} data from ${opts.targetLabel}`;
     } else if (opts.hackType === "spy") {
-      body = `Snapshot locked for ${opts.targetLabel}. Refresh by spying again.`;
+      body = `Snapshot saved for ${opts.targetLabel}. Spy again to refresh.`;
     } else if (opts.hackType === "hidden_port") {
       body = `Backdoor planted on ${opts.targetLabel} for 24 hours.`;
     } else if (opts.hackType === "sabotage") {
-      body = `Production disrupted at ${opts.targetLabel} for 24 hours.`;
+      body = `Cut daily income at ${opts.targetLabel} for 24 hours.`;
     } else if (opts.hackType === "block_services") {
-      body = `National services blocked in ${opts.targetLabel} for 24 hours.`;
+      body = `Services blocked in ${opts.targetLabel} for 24 hours.`;
     } else if (opts.hackType === "electoral_interference") {
-      body = `Electoral climate primed in ${opts.targetLabel}: your Disinfo shifts are ×2 for 24 hours.`;
+      body = `Your Disinfo on ${opts.targetLabel} hits twice as hard for 24 hours.`;
     } else if (opts.hackType === "counter_hack") {
-      body = `Shield active on ${opts.targetLabel} for 24 hours (−15pp / ×+0.25 duration per stack).`;
+      body = `Shield on ${opts.targetLabel} for 24 hours. Each stack lowers attacker success by 15 points and makes their jobs longer.`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"
     ) {
-      body = `Took ${opts.result.amount} from ${opts.targetLabel}`;
+      body = `Took ${opts.result.amount} money from ${opts.targetLabel}`;
     } else if (opts.hackType === "disinfo") {
       const shift =
         typeof opts.result?.shiftPct === "number"
@@ -240,14 +240,14 @@ export async function notifyHackComplete(
           ? `Shifted ${opts.targetLabel} ${dir} by ${shift}%`
           : `Preference push landed on ${opts.targetLabel}`;
     } else {
-      body = `Success vs ${opts.targetLabel}`;
+      body = `Success on ${opts.targetLabel}`;
     }
   } else if (opts.status === "failed") {
     title = `${verb} failed`;
-    body = `Failed vs ${opts.targetLabel}. Interception up. Failures fill this bar.`;
+    body = `Failed on ${opts.targetLabel}. Police bar went up.`;
   } else if (opts.status === "cancelled_by_police") {
     title = `${verb} cancelled`;
-    body = `Police cancelled the job vs ${opts.targetLabel}`;
+    body = `Police cancelled the job on ${opts.targetLabel}`;
   }
 
   return createNotification(accountId, {
@@ -274,7 +274,7 @@ export async function notifySpyProbe(
 ): Promise<OsNotification> {
   const title = opts.succeeded ? "You were spied on" : "Spy attempt failed on you";
   const body = opts.succeeded
-    ? `@${opts.observerNick} pulled a snapshot of your hidden intel.`
+    ? `@${opts.observerNick} pulled a snapshot of your hidden stats.`
     : `@${opts.observerNick} tried to spy on you and failed.`;
   return createNotification(targetAccountId, {
     kind: "spy_probe",
@@ -335,7 +335,7 @@ export async function notifyCounterHackActive(
   return createNotification(accountId, {
     kind: "counter_hack_active",
     title: "Counter-hack active",
-    body: `@${opts.planterNick} protected ${opts.subjectLabel} until ${until} UTC.`,
+    body: `@${opts.planterNick} protected ${opts.subjectLabel} until ${until}.`,
     href: { app: "h4ck" },
     meta: {
       jobId: opts.jobId,
@@ -393,8 +393,8 @@ export async function notifyCompanyIncomeReduced(
   const pct = Math.round((1 - opts.incomeMult) * 1000) / 10;
   return createNotification(founderAccountId, {
     kind: "company_income_reduced",
-    title: "Daily income reduced by sabotage",
-    body: `${opts.companyName}: income ${opts.incomeBefore} → ${opts.incomeAfter} (−${pct}% from ${opts.activeCount} active sabotage${opts.activeCount === 1 ? "" : "s"}).`,
+    title: "Daily income cut by sabotage",
+    body: `${opts.companyName}: income ${opts.incomeBefore} to ${opts.incomeAfter} (−${pct}% from ${opts.activeCount} active sabotage${opts.activeCount === 1 ? "" : "s"}).`,
     href: { app: "entrepeniour" },
     meta: {
       companyName: opts.companyName,
@@ -433,11 +433,11 @@ export async function notifySalary(
   opts: { amount: number; kind: "salary_full" | "salary_partial"; memo: string },
 ): Promise<OsNotification> {
   const title =
-    opts.kind === "salary_full" ? "Salary deposited" : "Absence salary";
+    opts.kind === "salary_full" ? "Salary deposited" : "Pay after a missed day";
   return createNotification(accountId, {
     kind: "salary",
     title,
-    body: `+${opts.amount} · ${opts.memo}`,
+    body: `+${opts.amount} money · ${opts.memo}`,
     href: { app: "moneybank" },
     meta: { amount: opts.amount, ledgerKind: opts.kind },
   });

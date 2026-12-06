@@ -9,10 +9,10 @@ export const INTERCEPTION_FIRST_TIP =
   "This bar fills when hacks fail. Full means a police raid.";
 
 export const INTERCEPTION_FAIL_HINT =
-  "Interception up. Failures fill this bar.";
+  "Interception went up. Failed hacks fill this bar.";
 
 export const INTERCEPTION_HIGH_HINT =
-  "Backup protects data you already hold.";
+  "Backup protects data already on your Disk.";
 
 /** Visual mid/high threshold already used on the home bar (`data-level`). */
 export const INTERCEPTION_HIGH_PCT = 80;

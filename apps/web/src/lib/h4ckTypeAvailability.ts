@@ -42,7 +42,7 @@ export function typeAvailability(
   }
   if (hackType === "steal_data") {
     if (status.memory.blocks.stealData) {
-      return { available: false, reason: "Disk full. Free memory first." };
+      return { available: false, reason: "Disk full. Free Disk space first." };
     }
     return { available: true, reason: null };
   }
@@ -59,7 +59,7 @@ export function typeAvailability(
     if (target.kind !== "player" && target.kind !== "npc") {
       return {
         available: false,
-        reason: "Spy works on players and person NPCs for now.",
+        reason: "Spy works on players and people for now.",
       };
     }
     return { available: true, reason: null };

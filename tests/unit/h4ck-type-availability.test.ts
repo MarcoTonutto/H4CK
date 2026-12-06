@@ -19,7 +19,7 @@ describe("typeAvailability newbie shield", () => {
       label: "FreshMeat",
       protected: true,
       protectionReason:
-        "Newbie shield (<50 data, day 0/14, CPU 0/2)",
+        "Newbie shield: under 50 data, first 14 days (day 1), or until CPU level 2.",
       hasUsableIntel: false,
     };
     for (const hackType of [

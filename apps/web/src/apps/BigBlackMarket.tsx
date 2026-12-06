@@ -86,8 +86,8 @@ function buildSellGroups(packets: MarketPacketOption[]): SellGroup[] {
   });
 }
 
-function groupLabel(g: SellGroup): string {
-  return `${g.subjectLabel} · ×${g.qty} · ${subjectKindLabel(g.subjectKind)}`;
+function targetDataLabel(g: SellGroup): string {
+  return `${g.subjectLabel} · ${g.qty} data · ${subjectKindLabel(g.subjectKind)}`;
 }
 
 /** Themed group picker with local search filter (no server calls). */
@@ -155,7 +155,7 @@ function GroupPicker({
         onClick={() => setOpen((v) => !v)}
       >
         <span className={styles.pickerValue}>
-          {selected ? groupLabel(selected) : "Select data group"}
+          {selected ? targetDataLabel(selected) : "Select a target"}
         </span>
         <span className={styles.pickerChevron} aria-hidden="true">
           {open ? "▴" : "▾"}
@@ -168,8 +168,8 @@ function GroupPicker({
             className={styles.pickerSearch}
             type="search"
             value={filter}
-            placeholder="Search your groups"
-            aria-label="Search your groups"
+            placeholder="Search your targets"
+            aria-label="Search your targets"
             onChange={(e) => setFilter(e.target.value)}
             onClick={(e) => e.stopPropagation()}
           />
@@ -177,10 +177,10 @@ function GroupPicker({
             id={listId}
             className={styles.pickerMenu}
             role="listbox"
-            aria-label="Your data groups"
+            aria-label="Your data by target"
           >
             {filtered.length === 0 ? (
-              <li className={styles.pickerEmpty}>No matching groups</li>
+              <li className={styles.pickerEmpty}>No matching targets</li>
             ) : (
               filtered.map((g) => {
                 const active = g.key === (selected?.key ?? "");
@@ -201,7 +201,7 @@ function GroupPicker({
                         <EntityName>{g.subjectLabel}</EntityName>
                       </span>
                       <span className={styles.pickerOptionMeta}>
-                        ×{g.qty} · {subjectKindLabel(g.subjectKind)}
+                        {g.qty} data · {subjectKindLabel(g.subjectKind)}
                       </span>
                     </button>
                   </li>
@@ -330,19 +330,19 @@ export function BigBlackMarketApp({ onClose }: Props) {
 
   async function onSell() {
     if (!selectedGroup) {
-      setError("Pick a data group to sell");
+      setError("Pick a target to sell data on");
       return;
     }
     const sellQty = Math.floor(qty);
     if (!Number.isInteger(sellQty) || sellQty < 1 || sellQty > selectedGroup.qty) {
-      setError(`Quantity must be between 1 and ${selectedGroup.qty}`);
+      setError(`Choose how many data to sell (1 to ${selectedGroup.qty})`);
       return;
     }
 
     if (sellToPlayers) {
       const perUnit = Number(pricePerUnit);
       if (!Number.isInteger(perUnit) || perUnit < 0) {
-        setError("Price per data must be a whole number ≥ 0");
+        setError("Price per data must be a whole number of 0 or more");
         return;
       }
       const totalPrice = perUnit * sellQty;
@@ -375,7 +375,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
       });
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "NPC sale failed");
+        setError(err instanceof Error ? err.message : "Sale failed");
     } finally {
       setBusy(null);
     }
@@ -432,12 +432,12 @@ export function BigBlackMarketApp({ onClose }: Props) {
           <section className={styles.panel}>
             <p className={styles.note}>{data.note}</p>
             <p className={styles.meta}>
-              {`Unlock from Store for ${formatMoney(BIG_BLACK_MARKET_PRICE)}. Sell to an NPC now, or list for players.`}
+              {`Unlock in Store for ${formatMoney(BIG_BLACK_MARKET_PRICE)}. Then sell data for money.`}
             </p>
             <details className={styles.metaDetails}>
               <summary>Details</summary>
               <p className={styles.meta}>
-                {`NPC buyer pays ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data unit. On player sales, buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee.`}
+                {`Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data, or list for players. On player sales, buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee.`}
               </p>
             </details>
           </section>
@@ -446,12 +446,12 @@ export function BigBlackMarketApp({ onClose }: Props) {
         {data?.installed ? (
           <>
             <p className={styles.note}>
-              Sell stolen data here for money and free Disk space.
+              Sell your data for money. Selling also frees Disk space.
             </p>
             <p className={styles.meta}>
-              Wallet {formatMoney(data.money)} · Disk {data.memory.used}/
+              Money {formatMoney(data.money)} · Disk {data.memory.used}/
               {data.memory.cap}
-              {data.memory.full ? " · Disk full (buying blocked)" : ""} ·{" "}
+              {data.memory.full ? " · Disk full (you cannot buy)" : ""} ·{" "}
               {data.listings.length} listings
             </p>
             <details className={styles.metaDetails}>
@@ -549,18 +549,19 @@ export function BigBlackMarketApp({ onClose }: Props) {
               <section className={styles.panel}>
                 <h2 className={styles.panelTitle}>Sell data</h2>
                 <p className={styles.hint}>
-                  Pick a group, choose how many units, then sell to an NPC now
-                  or list for players.
+                  {selectedGroup
+                    ? `Sell ${qty} of your ${maxQty} data on ${selectedGroup.subjectLabel}.`
+                    : "Choose a target, how much data to sell, then sell now or list for players."}
                 </p>
                 {groups.length === 0 ? (
                   <p className={styles.empty}>
-                    No sellable data. Steal data in H4CK first (and cancel any
-                    active listing).
+                    No data to sell. Steal data in H4CK first. If a listing is
+                    active, cancel it first.
                   </p>
                 ) : (
                   <>
                     <div className={styles.label}>
-                      <span id="bbm-group-label">Data group</span>
+                      <span id="bbm-group-label">Target</span>
                       <GroupPicker
                         groups={groups}
                         value={selectedGroup?.key ?? ""}
@@ -571,7 +572,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
 
                     <div className={styles.label}>
                       <span id="bbm-qty-label">
-                        Quantity · {qty} of {maxQty}
+                        How many data · {qty} of {maxQty}
                       </span>
                       <div className={styles.qtyRow}>
                         <input
@@ -593,7 +594,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
                           step={1}
                           value={qty}
                           disabled={busy !== null}
-                          aria-label="Quantity"
+                          aria-label="How many data"
                           onChange={(e) => {
                             const next = Number(e.target.value);
                             if (!Number.isFinite(next)) return;
@@ -608,8 +609,8 @@ export function BigBlackMarketApp({ onClose }: Props) {
                         <p className={styles.switchTitle}>Sell to players</p>
                         <p className={styles.switchHint}>
                           {sellToPlayers
-                            ? "List on the player market. Data stays on Disk until bought."
-                            : `NPC buyer pays ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per unit now.`}
+                            ? "List for players. Data stays on Disk until someone buys."
+                            : `Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data.`}
                         </p>
                       </div>
                       <SellSwitch
@@ -635,17 +636,17 @@ export function BigBlackMarketApp({ onClose }: Props) {
                           />
                         </label>
                         <p className={styles.meta}>
-                          Listing total {formatMoney(listTotal)} · buyer and
+                          Listing total {formatMoney(listTotal)}. Buyer and
                           seller each pay a{" "}
                           {Math.round(
                             (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
                           )}
-                          % fee on sale
+                          % fee when it sells.
                         </p>
                       </>
                     ) : (
                       <p className={styles.meta}>
-                        NPC payout {formatMoney(npcQuote)}
+                        You get {formatMoney(npcQuote)} now
                       </p>
                     )}
 
@@ -666,10 +667,10 @@ export function BigBlackMarketApp({ onClose }: Props) {
                         busy={busy === "sell"}
                         idle={
                           sellToPlayers
-                            ? `Publish listing · ${formatMoney(listTotal)}`
-                            : `Sell to NPC · ${formatMoney(npcQuote)}`
+                            ? `List for players · ${formatMoney(listTotal)}`
+                            : `Sell now · ${formatMoney(npcQuote)}`
                         }
-                        pending={sellToPlayers ? "Publishing…" : "Selling…"}
+                        pending={sellToPlayers ? "Listing…" : "Selling…"}
                       />
                     </button>
                   </>

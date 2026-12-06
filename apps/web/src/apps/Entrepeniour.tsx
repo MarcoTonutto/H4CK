@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   balanceSeriesFromLedger,
-  COMPANY_INCOME_PER_PROD,
-  COMPANY_INCOME_PROD_EXPONENT,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   SEAT_OPEN_BASE_COST,
@@ -666,7 +664,7 @@ function CompanyDashboard({
           <p className={styles.panelHint}>
             {company.employeeCount}/{company.employeeCap} employees (HQ{" "}
             {data.initialEmployeeCap}, +{data.employeeCapPerExtraSeat} per extra
-            seat). Daily pay settles from company cash at midnight UTC.
+            seat). Daily pay settles from company cash at midnight.
           </p>
 
           {canManage ? (
@@ -807,10 +805,12 @@ function CompanyDashboard({
                   {company.sabotage.activeCount} active · ×
                   {company.sabotage.incomeMult}
                   {company.sabotage.expiresAt
-                    ? ` · until ${new Date(company.sabotage.expiresAt)
-                        .toISOString()
-                        .slice(0, 16)
-                        .replace("T", " ")} UTC`
+                    ? ` · until ${new Date(company.sabotage.expiresAt).toLocaleString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`
                     : ""}
                 </dd>
               </div>
@@ -865,8 +865,8 @@ function CompanyDashboard({
             </ul>
           ) : (
             <p className={styles.panelHint}>
-              Settles at midnight. Projected numbers above are
-              server-authoritative.
+              Settles at midnight. Projected numbers above come from your live
+              company books.
             </p>
           )}
         </section>
@@ -933,7 +933,7 @@ function CompanyDashboard({
             ))}
           </ul>
           <p className={styles.panelHint}>
-            {`No seat limit. Each seat costs ${formatMoney(data.seatDailyManagementCost)}/day management and adds its own income (floor(${COMPANY_INCOME_PER_PROD} × prod^${COMPANY_INCOME_PROD_EXPONENT.toFixed(2)} × mod)). Headcount cap: HQ ${data.initialEmployeeCap}, +${data.employeeCapPerExtraSeat} per extra seat. Extra seats: first ${formatMoney(SEAT_OPEN_BASE_COST)}, then ×${SEAT_OPEN_COST_MULTIPLIER} each (${(SEAT_OPEN_BASE_COST * SEAT_OPEN_COST_MULTIPLIER) / 1_000_000}M, ${(SEAT_OPEN_BASE_COST * SEAT_OPEN_COST_MULTIPLIER ** 2) / 1_000_000}M, …).`}
+            {`No seat limit. Each seat costs ${formatMoney(data.seatDailyManagementCost)}/day to manage and earns its own daily income from that nation's bonus and team productivity. Headcount cap: HQ ${data.initialEmployeeCap}, +${data.employeeCapPerExtraSeat} per extra seat. Opening seats: first ${formatMoney(SEAT_OPEN_BASE_COST)}, then ×${SEAT_OPEN_COST_MULTIPLIER} each.`}
           </p>
           {canManage ? (
             availableSeatNations.length === 0 ? (

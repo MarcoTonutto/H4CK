@@ -18,6 +18,17 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+function formatLedgerTime(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return iso;
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function kindLabel(kind: string): string {
   if (kind === "salary_full") return "Work salary";
   if (kind === "salary_partial") return "Missed-day salary";
@@ -136,9 +147,7 @@ export function MoneyBankApp({ onClose }: Props) {
               <p className={styles.balance}>
                 {data ? formatMoney(data.money) : "-"}
               </p>
-              <p className={styles.day}>
-                Salary day: {data?.gameDayUtc ?? "…"}
-              </p>
+              <p className={styles.day}>Pay day: {data?.gameDayUtc ?? "…"}</p>
             </>
           )}
         </section>
@@ -206,11 +215,7 @@ export function MoneyBankApp({ onClose }: Props) {
                     <span className={styles.kind}>{kindLabel(entry.kind)}</span>
                     <span className={styles.memo}>{entry.memo}</span>
                     <time className={styles.time} dateTime={entry.createdAt}>
-                      {new Date(entry.createdAt)
-                        .toISOString()
-                        .replace("T", " ")
-                        .slice(0, 19)}{" "}
-                      UTC
+                      {formatLedgerTime(entry.createdAt)}
                     </time>
                   </div>
                   <div className={styles.rowSide}>

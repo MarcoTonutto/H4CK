@@ -59,7 +59,7 @@ export function isNewbieProtected(input: NewbieShieldInput): {
   if (input.totalData < NEWBIE_DATA_THRESHOLD) {
     return {
       protected: true,
-      reason: `Newbie shield (<${NEWBIE_DATA_THRESHOLD} data, day ${playDays}/${NEWBIE_PROTECTION_DAYS}, CPU ${powerLevel}/${NEWBIE_POWER_LEVEL_EXIT})`,
+      reason: `Newbie shield: under ${NEWBIE_DATA_THRESHOLD} data, first ${NEWBIE_PROTECTION_DAYS} days (day ${playDays + 1}), or until CPU level ${NEWBIE_POWER_LEVEL_EXIT}.`,
       playDays,
     };
   }

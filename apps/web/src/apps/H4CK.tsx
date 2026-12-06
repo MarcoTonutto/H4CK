@@ -163,7 +163,7 @@ function TargetRowButton({
             {qty} data
           </span>
         ) : t.hasUsableIntel ? (
-          <span className={`${styles.badge} ${styles.badgeOk}`}>Intel</span>
+          <span className={`${styles.badge} ${styles.badgeOk}`}>Data</span>
         ) : null}
       </span>
     </button>
@@ -539,11 +539,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           </span>
           <div
             className={styles.heatMeter}
-            aria-label={`${INTERCEPTION_LABEL} tracking`}
+            aria-label={INTERCEPTION_LABEL}
             title={INTERCEPTION_TOOLTIP}
           >
             <span>
-              {INTERCEPTION_LABEL.toUpperCase()}{" "}
+              {INTERCEPTION_LABEL}{" "}
               {data ? `${trackingPct}%` : "-"}
             </span>
             <span className={styles.heatTrack} aria-hidden="true">
@@ -566,8 +566,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       {data?.policeLockUntil &&
       new Date(data.policeLockUntil).getTime() > Date.now() ? (
         <p className={styles.lockBanner} role="status">
-          Police lock until {new Date(data.policeLockUntil).toISOString()}.
-          tools offline; chat still works.
+          Police lock until{" "}
+          {new Date(data.policeLockUntil).toISOString().slice(0, 16).replace("T", " ")}
+          . Tools are offline. Chat still works.
         </p>
       ) : null}
 
@@ -851,7 +852,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     {
                       id: "steal_data" as const,
                       name: "Steal data",
-                      hint: "Copy data into your Disk. Victim stock stays.",
+                      hint: "Copy data onto your Disk. The target keeps theirs.",
                       details:
                         "Blocked if Disk is full. Sell data in BigBlackMarket to free space.",
                     },
@@ -859,50 +860,50 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "scam" as const,
                       name: "Scam",
                       hint: "Take money using data you hold on this target.",
-                      details: `Needs data on the target. Takes ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of available money (log curve, 1 to ${SCAM_PACKETS_FOR_CAP} units). Consumes data on success. About ${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} minutes.`,
+                      details: `Needs data on the target. Takes ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of their available money (more data helps, up to ${SCAM_PACKETS_FOR_CAP}). Uses up that data on success. About ${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} minutes.`,
                     },
                     {
                       id: "spy" as const,
                       name: "Spy",
-                      hint: "Unlock encrypted profile intel as a snapshot.",
-                      details: `Free. Same duration as Steal. Success chance is Steal plus ${Math.round(SPY_SUCCESS_BONUS * 100)} percentage points, capped at ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. No data required or spent.`,
+                      hint: "Unlock hidden money, server, agents, and data on their profile.",
+                      details: `Free. Same duration as Steal. Success chance is Steal plus ${Math.round(SPY_SUCCESS_BONUS * 100)} points, max ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. No data needed or spent.`,
                     },
                     {
                       id: "disinfo" as const,
                       name: "Disinfo",
                       hint: "Push a nation's public preference on one product.",
                       details:
-                        "Pick a nation, one product, and up or down. Shift scales with data held on that nation.",
+                        "Pick a nation, one product, and up or down. More data on that nation means a bigger shift.",
                     },
                     {
                       id: "hidden_port" as const,
                       name: "Hidden Port",
-                      hint: "Plant a backdoor that boosts your later hits here.",
-                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. On success, your later hits (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP} percentage points chance (cap ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and ×${HIDDEN_PORT_DURATION_MULT} duration for 24 hours. Target players are notified only if the plant fails.`,
+                      hint: "Plant a backdoor that helps your later hacks here.",
+                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP} success points (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in half the time for 24 hours. Target players are told only if the plant fails.`,
                     },
                     {
                       id: "sabotage" as const,
                       name: "Sabotage",
                       hint: "Cut a company's daily income for a day.",
-                      details: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start and consumes ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success compounds −${SABOTAGE_INCOME_REDUCTION_PCT}% on current daily income for 24 hours (×${(1 - SABOTAGE_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Seed companies also cut nation recharge the same way.`,
+                      details: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start and uses ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success cuts daily income by another ${SABOTAGE_INCOME_REDUCTION_PCT}% for 24 hours (stacks).`,
                     },
                     {
                       id: "block_services" as const,
                       name: "Block Services",
-                      hint: "Cut seat income in a nation for a day.",
-                      details: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. Same duration and chance as Steal. Each success compounds −${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% on current seat income in that nation (and nation recharge) for 24 hours (×${(1 - BLOCK_SERVICES_INCOME_REDUCTION_PCT / 100).toFixed(2)} per effect, no cap). Manual only. Founders with a seat there are notified.`,
+                      hint: "Cut company seat income in a nation for a day.",
+                      details: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. Each success cuts seat income in that nation by another ${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% for 24 hours (stacks). Manual only. Founders with a seat there are notified.`,
                     },
                     {
                       id: "electoral_interference" as const,
                       name: "Electoral Interference",
-                      hint: "Prime bigger Disinfo shifts on this nation.",
-                      details: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation get ×${ELECTORAL_DISINFO_SHIFT_MULT} preference shift for 24 hours. Manual only. Refresh replaces your prior buff.`,
+                      hint: "Make your next Disinfo on this nation hit harder.",
+                      details: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} when you start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation shift preferences ×${ELECTORAL_DISINFO_SHIFT_MULT} for 24 hours. Manual only. Starting again replaces the old boost.`,
                     },
                     {
                       id: "counter_hack" as const,
                       name: "Counter-hack",
                       hint: "Shield yourself, your company, or another player.",
-                      details: `Free shield service. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min / ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}%. No Interception on fail. Each success stacks ${COUNTER_HACK_SUCCESS_DELTA_PP} percentage points success (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and +${COUNTER_HACK_DURATION_ADD} duration mult for 24 hours. One plant per person per target every 12 hours.`,
+                      details: `Free. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min and ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}% chance. Failed jobs do not fill the police bar. Each success lowers attackers' success by ${Math.abs(COUNTER_HACK_SUCCESS_DELTA_PP)} points (min ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and makes their jobs longer (+${COUNTER_HACK_DURATION_ADD} each) for 24 hours. One shield per person per target every 12 hours.`,
                     },
                   ] as const
                 ).map((opt) => {
@@ -1055,33 +1056,33 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                         est.scamPct != null &&
                         est.estimatedPayout != null
                       ) {
-                        line += `Data ${est.packetsHeld} · take ~${Math.round(est.scamPct * 1000) / 10}% · est. ${est.estimatedPayout}. `;
+                        line += `${est.packetsHeld} data · take ~${Math.round(est.scamPct * 1000) / 10}% · about ${est.estimatedPayout} money. `;
                         if (est.packetsHeld === 0) {
-                          line += "Need ≥1 data unit on this target to start. ";
+                          line += "Need at least 1 data on this target to start. ";
                         } else {
-                          line += `Success consumes that data (up to ${SCAM_PACKETS_FOR_CAP}). `;
+                          line += `Success uses up that data (up to ${SCAM_PACKETS_FOR_CAP}). `;
                         }
                       }
                       if (hackType === "hidden_port") {
-                        line += `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} at start. `;
+                        line += `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. `;
                       }
                       if (hackType === "sabotage") {
-                        line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} at start; consumes ${SABOTAGE_PACKETS_CONSUMED} data on success. `;
+                        line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start; uses ${SABOTAGE_PACKETS_CONSUMED} data on success. `;
                       }
                       if (hackType === "block_services") {
-                        line += `Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} at start. `;
+                        line += `Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} when you start. `;
                       }
                       if (hackType === "electoral_interference") {
-                        line += `Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} at start. `;
+                        line += `Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} when you start. `;
                       }
                       if (hackType === "counter_hack") {
-                        line += "Free service. ";
+                        line += "Free. ";
                       }
                       return line;
                     }
-                    return `ETA ${formatHours(data.approxEasyHackHours)}. `;
+                    return `About ${formatHours(data.approxEasyHackHours)}. `;
                   })()}
-                  Continues if you close the app.
+                  Keeps running if you close the app.
                   {data.gamberoDailyTargetLabel ? (
                     <>
                       {" "}
@@ -1090,27 +1091,27 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       <EntityName>{data.gamberoDailyTargetLabel}</EntityName>.
                     </>
                   ) : (
-                    " Free targeting. Gambero jobs arrive via UserFaces chat."
+                    " Pick any target. Gambero jobs arrive in UserFaces chat."
                   )}
                 </p>
                 <details className={styles.confirmDetails}>
                   <summary>Details</summary>
                   <p className={styles.note}>
                     {hackType === "disinfo"
-                      ? "Shift uses data held on this nation only (not consumed). Effects are public."
+                      ? "Uses data you hold on this nation (does not spend it). The shift is public."
                       : hackType === "spy"
-                        ? "Spy unlocks a snapshot of encrypted profile intel. Target players get a UserFaces probe notice."
+                        ? "Unlocks a snapshot of hidden profile stats. Target players get a notice."
                         : hackType === "hidden_port"
-                          ? "Plants a 24h backdoor for your later hits and AI Agents on this target. Players are notified only if the plant fails."
+                          ? "Plants a 24-hour backdoor for your later hacks and AI Agents on this target. Players are told only if the plant fails."
                           : hackType === "sabotage"
-                            ? "Compounds −5% on current daily company income for 24 hours (×0.95 per effect). Founders are notified. Seed companies also cut nation recharge."
+                            ? "Cuts company daily income by another 5% for 24 hours (stacks). Founders are notified."
                             : hackType === "block_services"
-                              ? "Compounds −10% on current seat income in that nation for 24 hours (×0.90 per effect; also cuts nation recharge). Founders with a seat there are notified."
+                              ? "Cuts seat income in that nation by another 10% for 24 hours (stacks). Founders with a seat there are notified."
                               : hackType === "electoral_interference"
-                                ? "Primes ×2 Disinfo preference shifts for you and your AI Agents on this nation for 24 hours."
+                                ? "Your Disinfo on this nation hits twice as hard for 24 hours (you and your AI Agents)."
                                 : hackType === "counter_hack"
-                                  ? "Free 15-minute / 80% service. Stacked shields sum −15 percentage points and +0.25 duration each. No Interception on fail."
-                                  : "One job at a time. Outcomes arrive as OS notifications when the job ends."}
+                                  ? "Free 15-minute job at 80% chance. Each shield lowers attacker success and makes their jobs longer. Failed shields do not fill the police bar."
+                                  : "One job at a time. You get a notification when it ends."}
                   </p>
                 </details>
                 <button
@@ -1134,8 +1135,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
             {data.memory.full ? (
               <p className={styles.note}>
-                Disk full. Steal data, new Backup, buy data, and Start AI are
-                blocked until you free space (sell data in BigBlackMarket).
+                Disk full. You cannot Steal, Backup, buy data, or start Steal AI
+                Agents until you free space. Sell data in BigBlackMarket.
               </p>
             ) : null}
           </section>
@@ -1145,7 +1146,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         <details className={styles.footerDetails}>
           <summary>Details</summary>
           <p className={styles.note}>
-            Play day {data?.playDays ?? "-"} /{" "}
+            Play day {data?.playDays ?? "-"} of{" "}
             {data?.constants.newbieProtectionDays ?? 14}. Newbie shield: under{" "}
             {data?.constants.newbieDataThreshold ?? 50} data until then, or until
             CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo uses
