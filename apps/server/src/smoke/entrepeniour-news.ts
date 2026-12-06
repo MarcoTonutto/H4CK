@@ -213,26 +213,12 @@ async function main() {
     assert(zeroPay.employees[0]!.dailySalary === 0, "salary 0 allowed");
     assert(zeroPay.finance.dailySalaries === 0, "zero salary in expenses");
 
-    let gated = false;
-    try {
-      await setEmployeeSalary(accountId, accountId, 250);
-    } catch (err) {
-      gated =
-        err instanceof Error &&
-        "code" in err &&
-        (err as { code: string }).code === "FOUNDER_COMBAT_GATE";
-    }
-    assert(gated, "founder salary blocked below combat 9");
-
-    await pool.query(
-      `UPDATE player_state
-       SET has_server = TRUE, power_level = 9, speed_level = 9, security_level = 9
-       WHERE account_id = $1`,
-      [accountId],
-    );
-
+    // No combat gate on founder salary / extract (Marco 2026-12-06).
     const updated = await setEmployeeSalary(accountId, accountId, 250);
-    assert(updated.employees[0]!.dailySalary === 250, "salary editable at combat 9");
+    assert(
+      updated.employees[0]!.dailySalary === 250,
+      "founder salary editable without combat gate",
+    );
     assert(updated.finance.dailySalaries === 250, "salary in expenses");
     const uncapped = await setEmployeeSalary(accountId, accountId, 50_000);
     assert(

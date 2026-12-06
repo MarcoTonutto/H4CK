@@ -3,11 +3,9 @@ import {
   COMPANY_NAME_MAX,
   COMPANY_NAME_MIN,
   DEFAULT_EMPLOYEE_DAILY_SALARY,
-  ENTREPENIOUR_EXTRACT_MIN_COMBAT,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   WORLD_NATIONS,
-  combatLevel,
   employeeCapForSeatCount,
   isIndustrySectorId,
   isWorldNationId,
@@ -660,33 +658,8 @@ export async function setEmployeeSalary(
       throw Object.assign(new Error("Employee not found"), { statusCode: 404 });
     }
 
-    // Founder wallet extract: combat gate on set; paid at midnight settle
-    // (no net-% cap — company pays the set salary when cash allows).
-    if (target.is_founder && dailySalary > 0) {
-      const { rows: axisRows } = await client.query<{
-        has_server: boolean;
-        power_level: number;
-        speed_level: number;
-      }>(
-        `SELECT has_server, power_level, speed_level
-         FROM player_state WHERE account_id = $1`,
-        [ownerAccountId],
-      );
-      const axis = axisRows[0];
-      const cl = combatLevel(
-        Boolean(axis?.has_server),
-        axis?.power_level ?? 0,
-        axis?.speed_level ?? 0,
-      );
-      if (cl < ENTREPENIOUR_EXTRACT_MIN_COMBAT) {
-        throw Object.assign(
-          new Error(
-            `Founder salary needs CPU and Bandwidth level ${ENTREPENIOUR_EXTRACT_MIN_COMBAT}+. Yours is ${cl}.`,
-          ),
-          { statusCode: 400, code: "FOUNDER_COMBAT_GATE" },
-        );
-      }
-    }
+    // Founder and employee salaries: any integer ≥ MIN, no combat gate, no % cap.
+    // Paid at midnight settle up to company cash.
 
     const { rows: updated } = await client.query(
       `UPDATE company_employees

@@ -18,6 +18,7 @@ import {
   COUNTER_HACK_SUCCESS_FLOOR,
   ELECTORAL_DISINFO_SHIFT_MULT,
   ELECTORAL_INTERFERENCE_COST,
+  formatNationPowerLabel,
   HIDDEN_PORT_COST,
   HIDDEN_PORT_DURATION_MULT,
   HIDDEN_PORT_SUCCESS_CHANCE_CAP,
@@ -153,7 +154,9 @@ function TargetRowButton({
         <HackEstimateIcons estimate={t.estimates?.steal_data} />
         <span className={styles.targetMeta}>
           {kindUiLabel(t.kind)}
-          {showPower && t.power != null ? ` · power ${t.power}` : ""}
+          {showPower && t.power != null
+            ? ` · ${formatNationPowerLabel(t.power)}`
+            : ""}
         </span>
         {t.protected ? (
           <span className={styles.badge}>Protected</span>
@@ -776,7 +779,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
                 {targetCategory === "nation" ? (
                   <p className={styles.searchHint}>
-                    Nations ranked by power (strongest first).
+                    Nations ranked by Nation power (strongest first).
                   </p>
                 ) : null}
 

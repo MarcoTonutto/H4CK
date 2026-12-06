@@ -93,8 +93,7 @@
   max-width: 100%;
 }
 
-.headerBio,
-.headerFame {
+.headerBio {
   display: block;
   color: var(--uf-muted);
   font-size: 0.78rem;
@@ -104,11 +103,6 @@
   white-space: nowrap;
   max-width: 100%;
   font-weight: 500;
-}
-
-.headerFame {
-  font-size: 0.72rem;
-  font-weight: 700;
 }
 
 .wordmark {

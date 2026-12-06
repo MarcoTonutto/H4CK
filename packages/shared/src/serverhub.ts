@@ -113,22 +113,6 @@ export function serverDailyUpkeep(levels: {
   return Math.floor(SERVER_UPKEEP_BASE * Math.pow(SERVER_UPKEEP_GROWTH, avg));
 }
 
-/**
- * Combat level used for Entrepeniour extract gate: min(CPU, Bandwidth).
- * No server → 0.
- */
-export function combatLevel(
-  hasServer: boolean,
-  powerLevel: number,
-  speedLevel: number,
-): number {
-  if (!hasServer) return 0;
-  return Math.min(
-    Math.max(0, Math.floor(powerLevel)),
-    Math.max(0, Math.floor(speedLevel)),
-  );
-}
-
 /** Cumulative spend to reach `toLevel` from 0 on one combat axis (no refunds). */
 export function axisUpgradeCumulativeCost(
   toLevel: number,

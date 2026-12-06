@@ -1,8 +1,6 @@
 import {
-  ENTREPENIOUR_EXTRACT_MIN_COMBAT,
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
-  combatLevel,
   isIndustrySectorId,
   isWorldNationId,
   blockServicesIncomeMultiplier,
@@ -359,23 +357,6 @@ async function settleCompanyFinanceDay(
       }
     }
 
-    const { rows: ownerAxis } = await client.query<{
-      has_server: boolean;
-      power_level: number;
-      speed_level: number;
-    }>(
-      `SELECT has_server, power_level, speed_level
-       FROM player_state WHERE account_id = $1`,
-      [company.owner_account_id],
-    );
-    const ownerCombat = combatLevel(
-      Boolean(ownerAxis[0]?.has_server),
-      ownerAxis[0]?.power_level ?? 0,
-      ownerAxis[0]?.speed_level ?? 0,
-    );
-    const founderCanExtract =
-      ownerCombat >= ENTREPENIOUR_EXTRACT_MIN_COMBAT;
-
     const nonFounders = employees.filter((e) => !e.is_founder);
     const founders = employees.filter((e) => e.is_founder);
     const nonFounderSalaryTotal = nonFounders.reduce(
@@ -417,10 +398,9 @@ async function settleCompanyFinanceDay(
       }
     }
 
-    // Founder extract: combat gate only; pays set salary up to company cash.
-    // Non-founder salaries above already paid without combat gate (known).
+    // Founder salary: no combat gate, no % cap; pays set amount up to company cash.
     for (const emp of founders) {
-      if (!founderCanExtract || emp.daily_salary <= 0 || cash <= 0) continue;
+      if (emp.daily_salary <= 0 || cash <= 0) continue;
       const due = Math.min(emp.daily_salary, cash);
       if (due <= 0) continue;
       const { balanceAfter } = await applyCompanyCashDelta(

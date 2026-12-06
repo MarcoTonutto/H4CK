@@ -43,6 +43,7 @@ export const SEAT_OPEN_COST_MULTIPLIER = 3;
  * Default / bounds for editable employee daily salaries (company expense).
  * No salary floor: employer may set 0 (locked 2026-12-02).
  * No max salary: boss may set any non-negative integer (locked 2026-12-03).
+ * No combat / extract gate on founder or employee pay (locked 2026-12-06).
  */
 export const DEFAULT_EMPLOYEE_DAILY_SALARY = 100;
 export const MIN_EMPLOYEE_DAILY_SALARY = 0;
@@ -55,11 +56,6 @@ export const MIN_EMPLOYEE_DAILY_SALARY = 0;
 export const COMPANY_INCOME_PER_PROD = 260;
 /** Exponent on seatProdSum before ×260 × nationMod. */
 export const COMPANY_INCOME_PROD_EXPONENT = 1.3;
-/**
- * Founder wallet extract (daily salary) requires combat ≥ this
- * (`min(CPU, Bandwidth)` levels with a server).
- */
-export const ENTREPENIOUR_EXTRACT_MIN_COMBAT = 9;
 
 /** Minimum invest transfer from player wallet → company cash. */
 export const MIN_COMPANY_INVEST = 1;

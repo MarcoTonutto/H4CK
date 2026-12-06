@@ -169,6 +169,11 @@ export function statePowerFromSeed(nationId: WorldNationId): number {
   return stateTempPower(statePowerPartsFromSeed(nationId));
 }
 
+/** Player-facing nation ranking label in H4CK (never the short form "power N"). */
+export function formatNationPowerLabel(power: number): string {
+  return `Nation power ${Math.max(0, Math.floor(power))}`;
+}
+
 /**
  * Alpha company level proxy when no employee rows exist yet.
  * Real rule: average of employee player levels (memory_used).

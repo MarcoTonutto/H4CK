@@ -953,7 +953,6 @@ export function UserFacesApp({
                 <span className={styles.headerBio}>
                   {me.profile.bio || "No bio yet"}
                 </span>
-                <span className={styles.headerFame}>Fame {me.profile.fame}</span>
               </button>
               <div className={styles.avatarWrap} ref={menuRef}>
                 <button
@@ -1038,8 +1037,7 @@ export function UserFacesApp({
                       Targets
                     </button>
                     <p className={styles.menuMeta}>
-                      {wsState === "on" ? "Live" : "Offline"} · fame{" "}
-                      {me.profile.fame}
+                      {wsState === "on" ? "Live" : "Offline"}
                     </p>
                   </div>
                 ) : null}
@@ -1159,14 +1157,9 @@ export function UserFacesApp({
                       <p className={styles.profileBio}>
                         {viewedProfile.bio || "No description yet."}
                       </p>
-                      {viewedProfile.fame != null ? (
-                        <p className={styles.meta}>
-                          Fame {viewedProfile.fame}
-                          {viewedProfile.kind === "npc" ? " · NPC" : ""}
-                        </p>
-                      ) : (
+                      {viewedProfile.kind === "npc" ? (
                         <p className={styles.meta}>NPC profile</p>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                   <CipherIntel
@@ -1331,9 +1324,7 @@ export function UserFacesApp({
                     rows={3}
                   />
                 </label>
-                <p className={styles.meta}>
-                  Fame {me.profile.fame} · posts coming later
-                </p>
+                <p className={styles.meta}>Posts coming later</p>
                 <button
                   type="submit"
                   className={styles.primary}
@@ -1556,11 +1547,7 @@ export function UserFacesApp({
                           <EntityName prefix="@">{r.nick}</EntityName>
                           <p className={styles.resultBio}>
                             {r.bio || "No bio"}
-                            {r.kind === "player" && r.fame != null
-                              ? ` · fame ${r.fame}`
-                              : r.kind === "npc"
-                                ? " · NPC"
-                                : ""}
+                            {r.kind === "npc" ? " · NPC" : ""}
                           </p>
                         </div>
                       </button>
