@@ -13,10 +13,15 @@
   backdrop-filter: blur(12px);
   box-shadow: 0 8px 18px rgb(0 0 0 / 24%);
   color: var(--os-text);
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
-  cursor: grab;
+  cursor: default;
   animation: rise 420ms ease both;
+}
+
+.widget[data-editing="true"] {
+  touch-action: none;
+  cursor: grab;
 }
 
 .widget[data-dragging="true"] {

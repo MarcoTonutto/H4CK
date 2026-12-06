@@ -7,6 +7,8 @@ interface HomeAppWidgetProps {
   id: HomeWidgetId;
   money: number | null;
   dragging?: boolean;
+  /** Home edit / reorder mode (long-press). */
+  editing?: boolean;
   onPointerDown?: (event: ReactPointerEvent) => void;
 }
 
@@ -26,6 +28,7 @@ export function HomeAppWidget({
   id,
   money,
   dragging = false,
+  editing = false,
   onPointerDown,
 }: HomeAppWidgetProps) {
   return (
@@ -33,6 +36,7 @@ export function HomeAppWidget({
       className={styles.widget}
       data-widget={id}
       data-dragging={dragging ? "true" : "false"}
+      data-editing={editing ? "true" : "false"}
       aria-label="MoneyBank balance"
       onPointerDown={onPointerDown}
     >
