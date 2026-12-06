@@ -67,7 +67,7 @@ async function main() {
   assert(p === 90, "two misses under 100 → −5 each");
   assert(COMPANY_FOUNDING_COST === 0, "founding is free");
   assert(ENTREPENIOUR_PRICE === 2_000_000, "Entrepeniour Store unlock 2M");
-  assert(GLOBALNEWS23_PRICE === 1_000, "GlobalNews23 Store unlock 1000");
+  assert(GLOBALNEWS23_PRICE === 0, "GlobalNews23 Store unlock free");
   assert(WORLD_NATION_IDS.length === 23, "23 nations");
   assert(INDUSTRY_SECTOR_IDS.length === 20, "20 sectors");
 
@@ -128,7 +128,7 @@ async function main() {
   const accountId = accounts[0]!.id;
   await pool.query(`INSERT INTO player_state (account_id, money) VALUES ($1, $2)`, [
     accountId,
-    ENTREPENIOUR_PRICE + GLOBALNEWS23_PRICE + SEAT_OPEN_BASE_COST + 50_000,
+    ENTREPENIOUR_PRICE + SEAT_OPEN_BASE_COST + 50_000,
   ]);
   await pool.query(
     `INSERT INTO installed_apps (account_id, app_id, paid_price)
@@ -139,10 +139,6 @@ async function main() {
   {
     const paid = await installStoreApp(accountId, "entrepeniour");
     assert(paid.paid === ENTREPENIOUR_PRICE, "Entrepeniour unlock 2M");
-  }
-  {
-    const paid = await installStoreApp(accountId, "globalnews23");
-    assert(paid.paid === GLOBALNEWS23_PRICE, "GlobalNews23 unlock 1000");
   }
 
   {

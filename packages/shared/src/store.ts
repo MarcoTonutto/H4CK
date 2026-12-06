@@ -35,7 +35,7 @@ export const BIG_BLACK_MARKET_PRICE = 800;
 /** Buyer + seller each pay this fraction of list price (sink) */
 export const BIG_BLACK_MARKET_FEE_RATE = 0.02;
 /** Store unlock — AI Agents (parallel steal/scam bots) */
-export const AI_AGENTS_PRICE = 15_000;
+export const AI_AGENTS_PRICE = 10_000;
 /** Store unlock — B.I.T.C.H. (Ban Invasive Trackers & Clear History) */
 export const BITCH_PRICE = 50_000;
 /** Continuous-delete daily fee while the switch stays ON */
@@ -51,8 +51,8 @@ export const WORKWORKWORK_PRICE = 50;
 export const H4CK_PRICE = 200;
 /** Store unlock — ServerHub (Gambero funds this in onboarding) */
 export const SERVERHUB_PRICE = 100;
-/** Store unlock — GlobalNews23 */
-export const GLOBALNEWS23_PRICE = 1_000;
+/** Store unlock — GlobalNews23 (free core app; preinstalled) */
+export const GLOBALNEWS23_PRICE = 0;
 /**
  * Store unlock — Entrepeniour (2M). Founding a company is free;
  * this is the app unlock cost only.
@@ -121,7 +121,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "GlobalNews23",
     blurb: "Read the world: nations, products, and friends.",
     price: GLOBALNEWS23_PRICE,
-    free: false,
+    free: true,
   },
 };
 

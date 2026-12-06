@@ -23,12 +23,29 @@ import {
   BIG_BLACK_MARKET_PRICE,
   ENTREPENIOUR_PRICE,
   STORE_CATALOG,
+  memoryCapForLevel,
   memoryUpgradeCost,
+  MEMORY_CAP_PER_LEVEL,
+  MEMORY_COST_MULT,
   serverHubNextUpgradeCost,
   serverHubVizMaxLevel,
   SERVERHUB_VIZ_COST_CAP,
   type ServerAxisId,
 } from "@h4ck/shared";
+
+describe("Disk capacità e costo", () => {
+  it("cap ×5 per livello; costo ×11; viz Disk tetto derivato = 6", () => {
+    assert.equal(MEMORY_CAP_PER_LEVEL, 5);
+    assert.equal(MEMORY_COST_MULT, 11);
+    assert.equal(memoryCapForLevel(0), 100);
+    assert.equal(memoryCapForLevel(1), 1000);
+    assert.equal(memoryCapForLevel(2), 5000);
+    assert.equal(memoryCapForLevel(3), 25_000);
+    assert.equal(memoryUpgradeCost(0), 1000);
+    assert.equal(memoryUpgradeCost(1), 11_000);
+    assert.equal(serverHubVizMaxLevel("memory"), 6);
+  });
+});
 
 describe("costo upgrade ServerHub", () => {
   it("base 2200; Bandwidth ×1.50; CPU e Firewall ×1.82", () => {
@@ -167,8 +184,8 @@ describe("costi di sblocco app", () => {
     assert.equal(WORKWORKWORK_PRICE, 50);
     assert.equal(H4CK_PRICE, 200);
     assert.equal(SERVERHUB_PRICE, 100);
-    assert.equal(GLOBALNEWS23_PRICE, 1_000);
-    assert.equal(AI_AGENTS_PRICE, 15_000);
+    assert.equal(GLOBALNEWS23_PRICE, 0);
+    assert.equal(AI_AGENTS_PRICE, 10_000);
     assert.equal(BITCH_PRICE, 50_000);
     assert.equal(BIG_BLACK_MARKET_PRICE, 800);
     assert.equal(ENTREPENIOUR_PRICE, 2_000_000);
@@ -180,8 +197,9 @@ describe("costi di sblocco app", () => {
     assert.equal(STORE_CATALOG.h4ck.price, 200);
     assert.equal(STORE_CATALOG.h4ck.free, false);
     assert.equal(STORE_CATALOG.serverhub.price, 100);
-    assert.equal(STORE_CATALOG.globalnews23.price, 1_000);
-    assert.equal(STORE_CATALOG.aiagents.price, 15_000);
+    assert.equal(STORE_CATALOG.globalnews23.price, 0);
+    assert.equal(STORE_CATALOG.globalnews23.free, true);
+    assert.equal(STORE_CATALOG.aiagents.price, 10_000);
     assert.equal(STORE_CATALOG.bitch.price, 50_000);
     assert.equal(STORE_CATALOG.bigblackmarket.price, 800);
     assert.equal(STORE_CATALOG.entrepeniour.price, 2_000_000);

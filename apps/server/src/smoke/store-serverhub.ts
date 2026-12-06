@@ -52,12 +52,13 @@ async function main() {
   // Pure formula checks
   assert(memoryCapForLevel(0) === MEMORY_CAP_NO_SERVER, "cap L0 = 100");
   assert(memoryCapForLevel(1) === MEMORY_CAP_FIRST_SERVER, "cap L1 = 1000");
-  assert(memoryCapForLevel(2) === 10_000, "cap L2 = 10000");
+  assert(memoryCapForLevel(2) === 5_000, "cap L2 = 5000");
   assert(memoryUpgradeCost(0) === FIRST_SERVER_COST, "first server 1000");
   assert(
     memoryUpgradeCost(1) === FIRST_SERVER_COST * MEMORY_COST_MULT,
-    "memory L1→2 ×5",
+    "memory L1→2 ×11",
   );
+  assert(MEMORY_COST_MULT === 11, "Disk cost ×11");
   assert(
     axisUpgradeCost(0, "power") === AXIS_UPGRADE_BASE_COST,
     "power first 2200",
@@ -190,7 +191,16 @@ async function main() {
     assert(
       store.catalog.find((c) => c.listing.id === "globalnews23")?.listing
         .price === GLOBALNEWS23_PRICE,
-      "GlobalNews23 unlock 1000",
+      "GlobalNews23 free unlock",
+    );
+    assert(
+      store.catalog.find((c) => c.listing.id === "globalnews23")?.listing
+        .free === true,
+      "GlobalNews23 is free",
+    );
+    assert(
+      store.installedAppIds.includes("globalnews23"),
+      "GlobalNews23 preinstalled",
     );
     const blurbs: Record<string, string> = {
       moneybank: "See your money and every payment.",
@@ -209,13 +219,10 @@ async function main() {
     }
   }
 
-  // Paid unlocks: ServerHub / Entrepeniour / GlobalNews23
+  // Paid unlocks: ServerHub / Entrepeniour (GlobalNews23 is free/preinstalled)
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
-    [
-      accountId,
-      SERVERHUB_PRICE + ENTREPENIOUR_PRICE + GLOBALNEWS23_PRICE,
-    ],
+    [accountId, SERVERHUB_PRICE + ENTREPENIOUR_PRICE],
   );
   {
     const sh = await installStoreApp(accountId, "serverhub");
@@ -225,10 +232,7 @@ async function main() {
     const ep = await installStoreApp(accountId, "entrepeniour");
     assert(ep.paid === ENTREPENIOUR_PRICE, `Entrepeniour paid ${ep.paid}`);
   }
-  {
-    const gn = await installStoreApp(accountId, "globalnews23");
-    assert(gn.paid === GLOBALNEWS23_PRICE, `GlobalNews23 paid ${gn.paid}`);
-  }
+  assert(GLOBALNEWS23_PRICE === 0, "GlobalNews23 price 0");
   {
     const store = await getStoreStatus(accountId);
     assert(

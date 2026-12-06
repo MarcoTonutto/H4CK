@@ -63,6 +63,8 @@ function buildAxisTracks(
   hasServer: boolean,
   levels: ServerAxesLevels,
   accountantDiscount: boolean,
+  /** Stored Disk cap (gates); may differ from formula until next Disk upgrade. */
+  storedMemoryCap: number,
 ): ServerAxisTrackView[] {
   const stats = serverAxesStats(hasServer, levels);
 
@@ -89,7 +91,7 @@ function buildAxisTracks(
       id: "memory",
       label: SERVER_AXIS_LABELS.memory,
       level: levels.memoryLevel,
-      value: stats.memoryCap,
+      value: storedMemoryCap,
       nextCost: memoryNext,
       blurb: "Hold more data.",
     },
@@ -171,7 +173,12 @@ export async function getServerHubStatus(
     memory: memoryStatusFromRow(row),
     levels,
     stats,
-    axes: buildAxisTracks(row.has_server, levels, accountantDiscount),
+    axes: buildAxisTracks(
+      row.has_server,
+      levels,
+      accountantDiscount,
+      row.memory_cap,
+    ),
     firstServerCost: FIRST_SERVER_COST,
     firstServerCostNow: purchasePrice(FIRST_SERVER_COST, accountantDiscount),
     backupCost: BACKUP_COST,
@@ -216,14 +223,15 @@ export async function upgradeServerAxis(
       money: string;
       has_server: boolean;
       memory_level: number;
+      memory_used: number;
       power_level: number;
       speed_level: number;
       security_level: number;
       active_job_id: string | null;
       police_lock_until: Date | null;
     }>(
-      `SELECT money::text, has_server, memory_level, power_level, speed_level,
-              security_level, active_job_id, police_lock_until
+      `SELECT money::text, has_server, memory_level, memory_used, power_level,
+              speed_level, security_level, active_job_id, police_lock_until
        FROM player_state WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
@@ -253,7 +261,8 @@ export async function upgradeServerAxis(
     if (axis === "memory") {
       listPrice = memoryUpgradeCost(row.memory_level);
       levelAfter = row.memory_level + 1;
-      nextCap = memoryCapForLevel(levelAfter);
+      // Never shrink below used space (legacy ×10 caps may exceed the new ×5 curve).
+      nextCap = Math.max(memoryCapForLevel(levelAfter), row.memory_used);
       if (!row.has_server) setHasServer = true;
     } else if (axis === "power") {
       listPrice = axisUpgradeCost(row.power_level, "power");

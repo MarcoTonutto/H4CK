@@ -162,7 +162,7 @@ export async function getGlobalNews23Status(
       nations: [],
       headlines: [],
       gameDayUtc: clock.gameDayUtc,
-      note: "Get GlobalNews23 from Store to see nation product moods.",
+      note: "GlobalNews23 is a free core app. It should already be on your home.",
     };
   }
 

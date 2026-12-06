@@ -225,7 +225,7 @@ export function GlobalNews23App({ onClose }: Props) {
 
           {data && !data.installed ? (
             <p className={styles.note}>
-              Install GlobalNews23 from the Store to read the world board.
+              GlobalNews23 is free and should already be on your home.
             </p>
           ) : null}
 

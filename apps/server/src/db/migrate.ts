@@ -274,6 +274,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "040_money_move_notifications",
     resolveSql: () => migrationFile("040_money_move_notifications.sql"),
   },
+  {
+    id: "041_globalnews23_preinstall",
+    resolveSql: () => migrationFile("041_globalnews23_preinstall.sql"),
+  },
 ];
 
 async function migrate() {

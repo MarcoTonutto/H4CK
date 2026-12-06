@@ -76,7 +76,7 @@ export const OS_APPS: Record<
   globalnews23: {
     name: "GlobalNews23",
     label: "News",
-    preinstalled: false,
+    preinstalled: true,
     system: false,
   },
 };

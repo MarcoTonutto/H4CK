@@ -21,19 +21,21 @@ import { moneyLessThan } from "./moneySafe.js";
 import { getMemoryStatus } from "./memory.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 
-const PREINSTALLED_APP: OsAppId = "userfaces";
+const PREINSTALLED_APPS: readonly OsAppId[] = ["userfaces", "globalnews23"];
 
 export function isStoreCatalogId(value: string): value is StoreCatalogId {
   return (STORE_CATALOG_IDS as readonly string[]).includes(value);
 }
 
 export async function ensurePreinstalledApps(accountId: string): Promise<void> {
-  await pool.query(
-    `INSERT INTO installed_apps (account_id, app_id, paid_price)
-     VALUES ($1, $2, 0)
-     ON CONFLICT DO NOTHING`,
-    [accountId, PREINSTALLED_APP],
-  );
+  for (const appId of PREINSTALLED_APPS) {
+    await pool.query(
+      `INSERT INTO installed_apps (account_id, app_id, paid_price)
+       VALUES ($1, $2, 0)
+       ON CONFLICT DO NOTHING`,
+      [accountId, appId],
+    );
+  }
 }
 
 /** Installed apps only (no layout), in default catalog order. */
@@ -59,7 +61,7 @@ export async function isAppInstalled(
   appId: OsAppId | StoreCatalogId,
 ): Promise<boolean> {
   if (appId === "store") return true;
-  if (appId === PREINSTALLED_APP) {
+  if ((PREINSTALLED_APPS as readonly string[]).includes(appId)) {
     await ensurePreinstalledApps(accountId);
   }
   const { rows } = await pool.query<{ app_id: string }>(
@@ -211,7 +213,7 @@ export async function installStoreApp(
     );
     await client.query(
       `INSERT INTO installed_apps (account_id, app_id, paid_price)
-       VALUES ($1, 'userfaces', 0)
+       VALUES ($1, 'userfaces', 0), ($1, 'globalnews23', 0)
        ON CONFLICT DO NOTHING`,
       [accountId],
     );
