@@ -803,6 +803,26 @@ async function main() {
       players.results.some((t) => t.id === victimId && t.kind === "player"),
       "person search finds player nick prefix",
     );
+    // Contains match (not prefix-only): mid-string query must still hit.
+    if (victimNick.length >= 4) {
+      const mid = victimNick.slice(1, Math.min(4, victimNick.length));
+      const midHits = await searchTargetsFor(attackerId, {
+        category: "person",
+        q: mid,
+      });
+      assert(
+        midHits.results.some((t) => t.id === victimId && t.kind === "player"),
+        "person search finds player nick by contains (mid-string)",
+      );
+    }
+    const cafeMid = await searchTargetsFor(attackerId, {
+      category: "person",
+      q: "WiFi",
+    });
+    assert(
+      cafeMid.results.some((t) => t.id === "npc-cafe-wifi"),
+      "person search finds CafeWiFi by mid-string contains",
+    );
 
     const cos = await searchTargetsFor(attackerId, {
       category: "company",

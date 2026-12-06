@@ -51,6 +51,10 @@ import {
   dataHeldOnTarget,
   typeAvailability,
 } from "../lib/h4ckTypeAvailability";
+import {
+  normalizeTargetSearchQuery,
+  shouldFetchTargetSearch,
+} from "../lib/h4ckTargetSearch";
 import { resolveLoadPhase } from "../lib/loadState";
 import { HackEstimateIcons } from "./HackEstimateIcons";
 import { HackJobViz } from "./HackJobViz";
@@ -105,6 +109,55 @@ function kindUiLabel(kind: TargetKind): string {
 function formatHours(hours: number): string {
   if (hours >= 1) return `~${hours}h`;
   return `~${Math.round(hours * 60)}m`;
+}
+
+/** Two-line target row: name on line 1; icons, kind, badges on line 2. */
+function TargetRowButton({
+  target: t,
+  selected,
+  onSelect,
+  showPower = false,
+  forceDataBadge = false,
+}: {
+  target: HackTarget;
+  selected: boolean;
+  onSelect: (t: HackTarget) => void;
+  showPower?: boolean;
+  forceDataBadge?: boolean;
+}) {
+  const qty = dataHeldOnTarget(t);
+  return (
+    <button
+      type="button"
+      className={styles.targetRow}
+      data-selected={selected}
+      disabled={Boolean(t.protected)}
+      onClick={() => onSelect(t)}
+    >
+      <span className={styles.targetRowPrimary}>
+        <span className={styles.targetLabel}>
+          <EntityName>{t.label}</EntityName>
+        </span>
+      </span>
+      <span className={styles.targetRowSecondary}>
+        <HackEstimateIcons estimate={t.estimates?.steal_data} />
+        <span className={styles.targetMeta}>
+          {kindUiLabel(t.kind)}
+          {showPower && t.power != null ? ` · power ${t.power}` : ""}
+        </span>
+        {t.protected ? (
+          <span className={styles.badge}>Protected</span>
+        ) : null}
+        {forceDataBadge || qty > 0 ? (
+          <span className={`${styles.badge} ${styles.badgeOk}`}>
+            {qty} data
+          </span>
+        ) : t.hasUsableIntel ? (
+          <span className={`${styles.badge} ${styles.badgeOk}`}>Intel</span>
+        ) : null}
+      </span>
+    </button>
+  );
 }
 
 /** Compact remaining / planned duration: `1d 3h 32m` (omit zero units). */
@@ -246,42 +299,48 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     };
   }, [data?.activeJob, reload]);
 
-  // Held person data list (Scam) + search (Steal / Spy) / nation list.
+  // Held-data list for the current kind (does not share cancel with text search).
   useEffect(() => {
     if (step !== "target" || data?.activeJob) return;
 
     let cancelled = false;
-
-    if (targetCategory === "person") {
-      setHeldBusy(true);
-      void searchH4ckTargets({
-        kind: "person",
-        usableOnly: true,
-        limit: 40,
+    setHeldBusy(true);
+    void searchH4ckTargets({
+      kind: targetCategory,
+      usableOnly: true,
+      limit: 40,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setHeldTargets(res.results);
+        setHeldSettled(true);
       })
-        .then((res) => {
-          if (cancelled) return;
-          setHeldTargets(res.results);
-          setHeldSettled(true);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setHeldTargets([]);
-          setHeldSettled(true);
-        })
-        .finally(() => {
-          if (!cancelled) setHeldBusy(false);
-        });
-    } else {
-      setHeldTargets([]);
-      setHeldSettled(true);
-      setHeldBusy(false);
-    }
+      .catch(() => {
+        if (cancelled) return;
+        setHeldTargets([]);
+        setHeldSettled(true);
+      })
+      .finally(() => {
+        if (!cancelled) setHeldBusy(false);
+      });
 
-    const needsQuery =
-      targetCategory === "person" || targetCategory === "company";
-    const q = targetQuery.trim();
-    if (needsQuery && q.length < 1) {
+    return () => {
+      cancelled = true;
+    };
+  }, [step, data?.activeJob, targetCategory]);
+
+  // Text / nation list (separate cancel flag from held-data fetch).
+  useEffect(() => {
+    if (step !== "target" || data?.activeJob) return;
+
+    let cancelled = false;
+    const q = normalizeTargetSearchQuery(targetQuery);
+    const shouldFetch = shouldFetchTargetSearch({
+      category: targetCategory,
+      query: targetQuery,
+    });
+
+    if (!shouldFetch) {
       setTargetResults([]);
       setTargetSearchSettled(true);
       setTargetSearchBusy(false);
@@ -290,11 +349,13 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       };
     }
 
+    const debounceMs =
+      targetCategory === "person" || targetCategory === "company" ? 180 : 0;
     const handle = window.setTimeout(() => {
       setTargetSearchBusy(true);
       void searchH4ckTargets({
         kind: targetCategory,
-        q: needsQuery ? q : q || undefined,
+        q: q || undefined,
       })
         .then((res) => {
           if (cancelled) return;
@@ -312,7 +373,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         .finally(() => {
           if (!cancelled) setTargetSearchBusy(false);
         });
-    }, needsQuery ? 180 : 0);
+    }, debounceMs);
 
     return () => {
       cancelled = true;
@@ -395,12 +456,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     error,
     settled: data !== null,
     isEmpty: false,
-  });
-  const packetsPhase = resolveLoadPhase({
-    loading,
-    error,
-    settled: data !== null,
-    isEmpty: data !== null && data.packets.length === 0,
   });
 
   const memPct = data
@@ -617,60 +672,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
                 {targetCategory === "person" ? (
                   <>
-                    <p className={styles.fieldLabel}>Your data (Scam)</p>
-                    <p className={styles.searchHint}>
-                      People you already hold data on. Sorted by data quantity.
-                      Scam uses this list (no search).
-                    </p>
-                    <div className={styles.targetList} aria-live="polite">
-                      {heldBusy && !heldSettled ? (
-                        <Skeleton lines={3} tone="row" />
-                      ) : null}
-                      {heldSettled && heldTargets.length === 0 ? (
-                        <p className={styles.empty}>
-                          No person data held yet. Steal data first, then Scam.
-                        </p>
-                      ) : null}
-                      {heldTargets.map((t) => {
-                        const qty = dataHeldOnTarget(t);
-                        return (
-                          <button
-                            key={`held:${t.kind}:${t.id}`}
-                            type="button"
-                            className={styles.targetRow}
-                            data-selected={
-                              target?.id === t.id && target?.kind === t.kind
-                            }
-                            disabled={Boolean(t.protected)}
-                            onClick={() => selectTarget(t)}
-                          >
-                            <span className={styles.targetLabel}>
-                              <EntityName>{t.label}</EntityName>
-                            </span>
-                            <HackEstimateIcons
-                              estimate={t.estimates?.steal_data}
-                            />
-                            <span className={styles.targetMeta}>
-                              {kindUiLabel(t.kind)}
-                            </span>
-                            {t.protected ? (
-                              <span className={styles.badge}>Protected</span>
-                            ) : null}
-                            <span
-                              className={`${styles.badge} ${styles.badgeOk}`}
-                            >
-                              {qty} data
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
                     <label
                       className={styles.fieldLabel}
                       htmlFor="h4ck-target-search"
                     >
-                      Search person (Steal / Spy)
+                      Search person
                     </label>
                     <input
                       id="h4ck-target-search"
@@ -719,7 +725,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                 ) : null}
 
                 {targetCategory !== "person" ||
-                targetQuery.trim().length > 0 ? (
+                normalizeTargetSearchQuery(targetQuery).length > 0 ? (
                   <div className={styles.targetList} aria-live="polite">
                     {targetSearchBusy && !targetSearchSettled ? (
                       <Skeleton lines={3} tone="row" />
@@ -728,52 +734,51 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       <p className={styles.empty}>
                         {targetCategory === "nation"
                           ? "No nations available."
-                          : targetQuery.trim().length < 1
+                          : normalizeTargetSearchQuery(targetQuery).length < 1
                             ? "Type to search targets."
                             : "No matching targets."}
                       </p>
                     ) : null}
                     {targetResults.map((t) => (
-                      <button
+                      <TargetRowButton
                         key={`${t.kind}:${t.id}`}
-                        type="button"
-                        className={styles.targetRow}
-                        data-selected={
+                        target={t}
+                        selected={
                           target?.id === t.id && target?.kind === t.kind
                         }
-                        disabled={Boolean(t.protected)}
-                        onClick={() => selectTarget(t)}
-                      >
-                        <span className={styles.targetLabel}>
-                          <EntityName>{t.label}</EntityName>
-                        </span>
-                        <HackEstimateIcons
-                          estimate={t.estimates?.steal_data}
-                        />
-                        <span className={styles.targetMeta}>
-                          {kindUiLabel(t.kind)}
-                          {t.power != null ? ` · power ${t.power}` : ""}
-                        </span>
-                        {t.protected ? (
-                          <span className={styles.badge}>Protected</span>
-                        ) : null}
-                        {dataHeldOnTarget(t) > 0 ? (
-                          <span
-                            className={`${styles.badge} ${styles.badgeOk}`}
-                          >
-                            {dataHeldOnTarget(t)} data
-                          </span>
-                        ) : t.hasUsableIntel ? (
-                          <span
-                            className={`${styles.badge} ${styles.badgeOk}`}
-                          >
-                            Intel
-                          </span>
-                        ) : null}
-                      </button>
+                        onSelect={selectTarget}
+                        showPower
+                      />
                     ))}
                   </div>
                 ) : null}
+
+                <p className={styles.fieldLabel}>Your data</p>
+                <p className={styles.searchHint}>
+                  Targets you already hold data on, sorted by data quantity.
+                  Useful for Scam and other types that need data.
+                </p>
+                <div className={styles.targetList} aria-live="polite">
+                  {heldBusy && !heldSettled ? (
+                    <Skeleton lines={3} tone="row" />
+                  ) : null}
+                  {heldSettled && heldTargets.length === 0 ? (
+                    <p className={styles.empty}>
+                      No data held for this kind yet. Steal data first.
+                    </p>
+                  ) : null}
+                  {heldTargets.map((t) => (
+                    <TargetRowButton
+                      key={`held:${t.kind}:${t.id}`}
+                      target={t}
+                      selected={
+                        target?.id === t.id && target?.kind === t.kind
+                      }
+                      onSelect={selectTarget}
+                      forceDataBadge
+                    />
+                  ))}
+                </div>
               </div>
             ) : null}
 
@@ -1061,37 +1066,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           </section>
         ) : null}
 
-        <section className={styles.panel}>
-          <h2 className={styles.panelTitle}>Data in memory</h2>
-          <p className={styles.note}>
-            Sell data in BigBlackMarket (NPC buyer or player listing).
-          </p>
-          {packetsPhase === "loading" || packetsPhase === "idle" ? (
-            <Skeleton lines={3} tone="row" />
-          ) : null}
-          {packetsPhase === "empty" ? (
-            <p className={styles.empty}>No data in memory.</p>
-          ) : null}
-          {packetsPhase === "ready" && data
-            ? data.packets.map((p) => (
-                <div key={p.id} className={styles.packetRow}>
-                  <div className={styles.packetInfo}>
-                    <p className={styles.packetTitle}>
-                      <EntityName>{p.subjectLabel}</EntityName> · ×{p.qty}
-                    </p>
-                    <p className={styles.packetMeta}>
-                      {p.subjectKind} · {p.source} ·{" "}
-                      {p.usableForScamSale ? "usable" : "locked"}
-                      {p.backedUp ? " · backed up" : " · at risk"} · no TTL
-                    </p>
-                  </div>
-                </div>
-              ))
-            : null}
-        </section>
-
         <p className={styles.note}>
-          Play day {data?.playDays ?? "-"} /{" "}
+          Sell data in BigBlackMarket. Play day {data?.playDays ?? "-"} /{" "}
           {data?.constants.newbieProtectionDays ?? 14}. Newbie shield: &lt;
           {data?.constants.newbieDataThreshold ?? 50} data until then, or until
           CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo: nation

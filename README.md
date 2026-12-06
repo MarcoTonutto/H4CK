@@ -95,8 +95,8 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 1. Install **H4CK** from Store. Open the app (wizard starts on **Target**).
 2. Pick a person (search) → choose **Steal data** → confirm. Wait for job end (or use Dev force-complete in Vite).
-3. Confirm data appears (no TTL) and NPC `data_stock` is unchanged.
-4. Open Target again: held-data list shows that person with quantity (Scam). Or search a person for **Steal** / **Spy** without held data.
+3. Confirm MEM used rises (no TTL) and NPC `data_stock` is unchanged; the target shows under **Your data** on the Target step.
+4. Open Target again: search a person (substring match on nick or NPC name), or pick from **Your data** below the search (targets you already hold data on, sorted by quantity; useful for Scam).
 5. **Scam** → money moves; data consumed on success. **Spy** → intel snapshot unlock; no data required or spent.
 6. From UserFaces profile → **Hack** opens H4CK on the type step with that target prefilled (type grid must show immediately; status load must not clear the prefilled target).
 7. Sell data in **BigBlackMarket** (NPC or player listing), not in H4CK.
