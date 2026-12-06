@@ -103,7 +103,7 @@ export function fetchMe(): Promise<MeResponse> {
   return request<MeResponse>("/api/auth/me");
 }
 
-/** Heat bar + police lock for shell chrome (no salary side effects). */
+/** Interception bar (API field tracking) + police lock for shell chrome. */
 export function fetchOsStatus(): Promise<OsStatusResponse> {
   return request<OsStatusResponse>("/api/os/status");
 }

@@ -244,7 +244,7 @@ export async function notifyHackComplete(
     }
   } else if (opts.status === "failed") {
     title = `${verb} failed`;
-    body = `Failed vs ${opts.targetLabel}. Tracking rose`;
+    body = `Failed vs ${opts.targetLabel}. Interception up. Failures fill this bar.`;
   } else if (opts.status === "cancelled_by_police") {
     title = `${verb} cancelled`;
     body = `Police cancelled the job vs ${opts.targetLabel}`;

@@ -1287,7 +1287,7 @@ export function AiAgentsApp({ onClose }: Props) {
         <div className={styles.brandBlock}>
           <p className={styles.brand}>AI Agents</p>
           <p className={styles.tagline}>
-            Parallel bots · heat ×{data?.constants.heatScale ?? 1}
+            Parallel bots · Interception ×{data?.constants.heatScale ?? 1}
           </p>
         </div>
         <div className={styles.wallet}>

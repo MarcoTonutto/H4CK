@@ -123,7 +123,7 @@ export const GAMBERO_DAILY_TEMPLATES: readonly GamberoDailyTemplate[] = [
     objective: "steal",
     rewardMoney: 350,
     brief:
-      "Island fisheries, walls made of hope and wet rope. Scoop the data; don't drown in heat.",
+      "Island fisheries, walls made of hope and wet rope. Scoop the data; don't drown in Interception.",
   },
   {
     id: "daily.04",

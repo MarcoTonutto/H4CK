@@ -12,7 +12,7 @@ const STEAL_COLS = [
   "0x1A\n0x9E\nDUMP\n0x44\n0xC7\n0x2B",
   "MEM+\nCOPY\nHASH\nSYNC\nBUF·\nFLUSH",
   "NODE\n→IN\nPIPE\nRAW·\nSTRM\nACK·",
-  "SHADOW\n/etc\nmap·\ndedupe\nok··\nheat?",
+  "SHADOW\n/etc\nmap·\ndedupe\nok··\nraid?",
   "trail\nscrub\npeer\ntunnel\nopen\n···",
 ];
 
@@ -22,7 +22,7 @@ const STEAL_LOG = [
   "> chunk 0x4f2a → local buf",
   "> dedupe + compress · ok",
   "> data seal · qty++",
-  "> trail scrub · heat?",
+  "> trail scrub · raid?",
 ];
 
 const SCAM_TICKS = [

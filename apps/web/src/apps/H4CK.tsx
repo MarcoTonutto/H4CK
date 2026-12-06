@@ -55,6 +55,16 @@ import {
   normalizeTargetSearchQuery,
   shouldFetchTargetSearch,
 } from "../lib/h4ckTargetSearch";
+import {
+  INTERCEPTION_FAIL_HINT,
+  INTERCEPTION_FIRST_TIP,
+  INTERCEPTION_HIGH_HINT,
+  INTERCEPTION_HIGH_PCT,
+  INTERCEPTION_LABEL,
+  INTERCEPTION_TOOLTIP,
+  hasSeenInterceptionIntro,
+  markInterceptionIntroSeen,
+} from "../lib/interceptionUi";
 import { resolveLoadPhase } from "../lib/loadState";
 import { HackEstimateIcons } from "./HackEstimateIcons";
 import { HackJobViz } from "./HackJobViz";
@@ -215,7 +225,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     hackType: HackType;
     label: string;
   } | null>(null);
+  const [interceptionHint, setInterceptionHint] = useState<string | null>(null);
   const deepLinkAppliedRef = useRef(false);
+  const prevTrackingRef = useRef<number | null>(null);
+  const introShownRef = useRef(false);
 
   const reload = useCallback(async () => {
     const status = await fetchH4ck();
@@ -298,6 +311,27 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       window.clearInterval(reloadId);
     };
   }, [data?.activeJob, reload]);
+
+  useEffect(() => {
+    if (data == null) return;
+    const tracking = data.tracking;
+    const prev = prevTrackingRef.current;
+    prevTrackingRef.current = tracking;
+
+    if (!introShownRef.current && !hasSeenInterceptionIntro()) {
+      introShownRef.current = true;
+      markInterceptionIntroSeen();
+      setInterceptionHint(INTERCEPTION_FIRST_TIP);
+      const timer = window.setTimeout(() => setInterceptionHint(null), 12_000);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (prev != null && tracking > prev + 0.001) {
+      setInterceptionHint(INTERCEPTION_FAIL_HINT);
+      const timer = window.setTimeout(() => setInterceptionHint(null), 8_000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [data]);
 
   // Held-data list for the current kind (does not share cancel with text search).
   useEffect(() => {
@@ -469,6 +503,17 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     ? progressPct(data.activeJob.startedAt, data.activeJob.endsAt)
     : 0;
 
+  const trackingPct = data ? Math.round(data.tracking * 100) : 0;
+  const policeLockedNow = Boolean(
+    data?.policeLockUntil &&
+      new Date(data.policeLockUntil).getTime() > Date.now(),
+  );
+  const interceptionSoftHint =
+    interceptionHint ??
+    (trackingPct >= INTERCEPTION_HIGH_PCT && !policeLockedNow
+      ? INTERCEPTION_HIGH_HINT
+      : null);
+
   void tick;
 
   return (
@@ -492,18 +537,28 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             Disk {data ? `${data.memory.used}/${data.memory.cap}` : "-"} (
             {memPct}%)
           </span>
-          <div className={styles.heatMeter} aria-label="Heat tracking">
+          <div
+            className={styles.heatMeter}
+            aria-label={`${INTERCEPTION_LABEL} tracking`}
+            title={INTERCEPTION_TOOLTIP}
+          >
             <span>
-              HEAT {data ? `${Math.round(data.tracking * 100)}%` : "-"}
+              {INTERCEPTION_LABEL.toUpperCase()}{" "}
+              {data ? `${trackingPct}%` : "-"}
             </span>
             <span className={styles.heatTrack} aria-hidden="true">
               <span
                 className={styles.heatFill}
                 style={{
-                  width: `${data ? Math.round(data.tracking * 100) : 0}%`,
+                  width: `${data ? trackingPct : 0}%`,
                 }}
               />
             </span>
+            {interceptionSoftHint ? (
+              <p className={styles.heatHint} role="status">
+                {interceptionSoftHint}
+              </p>
+            ) : null}
           </div>
         </div>
       </header>
@@ -555,7 +610,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             {data.devCheats ? (
               <div className={styles.devRow} aria-label="Developer cheats">
                 <p className={styles.devHint}>
-                  DEV - force outcome now (fail heat by target: player{" "}
+                  DEV - force outcome now (fail Interception by target: player{" "}
                   {Math.round(data.constants.heatFailRanges.player.min * 100)}{" "}
                   to{" "}
                   {Math.round(data.constants.heatFailRanges.player.max * 100)}
@@ -592,7 +647,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                   >
                     <BusyLabel
                       busy={busy}
-                      idle="Force fail (heat)"
+                      idle="Force fail (Interception)"
                       pending="Failing…"
                     />
                   </button>
@@ -847,7 +902,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "counter_hack" as const,
                       name: "Counter-hack",
                       hint: "Shield yourself, your company, or another player.",
-                      details: `Free shield service. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min / ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}%. No heat on fail. Each success stacks ${COUNTER_HACK_SUCCESS_DELTA_PP} percentage points success (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and +${COUNTER_HACK_DURATION_ADD} duration mult for 24 hours. One plant per person per target every 12 hours.`,
+                      details: `Free shield service. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min / ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}%. No Interception on fail. Each success stacks ${COUNTER_HACK_SUCCESS_DELTA_PP} percentage points success (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and +${COUNTER_HACK_DURATION_ADD} duration mult for 24 hours. One plant per person per target every 12 hours.`,
                     },
                   ] as const
                 ).map((opt) => {
@@ -1054,7 +1109,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                               : hackType === "electoral_interference"
                                 ? "Primes ×2 Disinfo preference shifts for you and your AI Agents on this nation for 24 hours."
                                 : hackType === "counter_hack"
-                                  ? "Free 15-minute / 80% service. Stacked shields sum −15 percentage points and +0.25 duration each. No heat on fail."
+                                  ? "Free 15-minute / 80% service. Stacked shields sum −15 percentage points and +0.25 duration each. No Interception on fail."
                                   : "One job at a time. Outcomes arrive as OS notifications when the job ends."}
                   </p>
                 </details>

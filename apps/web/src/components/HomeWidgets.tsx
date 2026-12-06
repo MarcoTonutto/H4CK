@@ -1,7 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HomeActiveHackView } from "@h4ck/shared";
 import type { GlobalClockView } from "../hooks/useGlobalClock";
 import { formatRemaining } from "../lib/formatDuration";
+import {
+  INTERCEPTION_FAIL_HINT,
+  INTERCEPTION_FIRST_TIP,
+  INTERCEPTION_HIGH_HINT,
+  INTERCEPTION_HIGH_PCT,
+  INTERCEPTION_LABEL,
+  INTERCEPTION_TOOLTIP,
+  hasSeenInterceptionIntro,
+  markInterceptionIntroSeen,
+} from "../lib/interceptionUi";
 import styles from "./HomeWidgets.module.css";
 
 function hackTypeLabel(type: string): string {
@@ -17,7 +27,7 @@ function hackTypeLabel(type: string): string {
   return type;
 }
 
-function HeatBar({
+function InterceptionBar({
   tracking,
   policeLocked,
 }: {
@@ -25,28 +35,65 @@ function HeatBar({
   policeLocked: boolean;
 }) {
   const pct = Math.max(0, Math.min(100, Math.round(tracking * 100)));
+  const level = pct >= INTERCEPTION_HIGH_PCT ? "high" : pct >= 45 ? "mid" : "low";
+  const [showIntro, setShowIntro] = useState(false);
+  const [showFailHint, setShowFailHint] = useState(false);
+  const prevTracking = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (hasSeenInterceptionIntro()) return;
+    setShowIntro(true);
+    markInterceptionIntroSeen();
+    const timer = window.setTimeout(() => setShowIntro(false), 12_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const prev = prevTracking.current;
+    prevTracking.current = tracking;
+    if (prev == null) return;
+    if (tracking <= prev + 0.001) return;
+    setShowFailHint(true);
+    const timer = window.setTimeout(() => setShowFailHint(false), 8_000);
+    return () => window.clearTimeout(timer);
+  }, [tracking]);
+
+  const softHint = showFailHint
+    ? INTERCEPTION_FAIL_HINT
+    : showIntro
+      ? INTERCEPTION_FIRST_TIP
+      : level === "high" && !policeLocked
+        ? INTERCEPTION_HIGH_HINT
+        : null;
+
   return (
     <div
       className={styles.heat}
       data-locked={policeLocked ? "true" : "false"}
-      data-level={pct >= 80 ? "high" : pct >= 45 ? "mid" : "low"}
+      data-level={level}
       role="meter"
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={pct}
       aria-label={
         policeLocked
-          ? `Police lock active, heat ${pct} percent`
-          : `Heat ${pct} percent`
+          ? `Police lock active, Interception ${pct} percent`
+          : `${INTERCEPTION_LABEL} ${pct} percent. ${INTERCEPTION_TOOLTIP}`
       }
+      title={INTERCEPTION_TOOLTIP}
     >
       <div className={styles.heatLabelRow}>
-        <span className={styles.heatLabel}>Heat</span>
+        <span className={styles.heatLabel}>{INTERCEPTION_LABEL}</span>
         <span className={styles.heatPct}>{pct}%</span>
       </div>
       <span className={styles.heatTrack} aria-hidden="true">
         <span className={styles.heatFill} style={{ width: `${pct}%` }} />
       </span>
+      {softHint ? (
+        <p className={styles.heatHint} role="status">
+          {softHint}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -90,7 +137,7 @@ function HackCountdownCard({
           <p className={styles.clockDate}>Start one in H4CK</p>
         </>
       )}
-      <HeatBar tracking={tracking} policeLocked={policeLocked} />
+      <InterceptionBar tracking={tracking} policeLocked={policeLocked} />
     </article>
   );
 }
@@ -100,7 +147,7 @@ interface HomeWidgetsProps {
     GlobalClockView,
     "timeWithSeconds" | "dateLabel" | "gameDayUtc" | "synced"
   >;
-  /** When true, show the H4CK countdown + heat card next to the clock. */
+  /** When true, show the H4CK countdown + Interception card next to the clock. */
   h4ckInstalled: boolean;
   activeHack: HomeActiveHackView | null;
   tracking: number;

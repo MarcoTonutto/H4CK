@@ -64,7 +64,7 @@ function sampleHistory(slot: number): AiAgentHistoryEntry[] {
       targetLabel: "CafeWiFi_NPC",
       at: new Date(now - 8 * 60_000).toISOString(),
       ok: false,
-      outcome: "Failed · heat up",
+      outcome: "Failed · Interception up",
     },
     {
       id: "hist-ok-1",
@@ -88,7 +88,7 @@ function sampleHistory(slot: number): AiAgentHistoryEntry[] {
       targetLabel: "CityHallDesk",
       at: new Date(now - 95 * 60_000).toISOString(),
       ok: false,
-      outcome: "Failed · heat up",
+      outcome: "Failed · Interception up",
     },
   ];
 }

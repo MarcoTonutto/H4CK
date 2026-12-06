@@ -6,7 +6,7 @@ import { OS_APPS, type OsAppId } from "./os-apps.js";
 
 /**
  * Widgets gated by an installed app and shown in the reorderable home grid.
- * The H4CK countdown + heat card lives next to the clock (decorative strip),
+ * The H4CK countdown + Interception card lives next to the clock (decorative strip),
  * not in this list.
  */
 export const HOME_WIDGET_IDS = ["bank"] as const;

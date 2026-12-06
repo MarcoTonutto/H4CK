@@ -83,5 +83,5 @@ export function gamberoDailyOfferMessage(opts: {
 }
 
 export function gamberoDailyDoneMessage(rewardMoney: number): string {
-  return `Clean-ish. ${rewardMoney} money landed. Don't get heroic before midnight: heroes fill heat bars.`;
+  return `Clean-ish. ${rewardMoney} money landed. Don't get heroic before midnight: heroes fill Interception bars.`;
 }
