@@ -65,41 +65,49 @@ describe("costo upgrade ServerHub", () => {
 });
 
 describe("tetto visuale ServerHub a 1 miliardo", () => {
-  it("livello in cui il prossimo upgrade costa almeno 1 000 000 000", () => {
-    const expected: Record<ServerAxisId, number> = {
-      memory: 6,
-      power: 22,
-      speed: 33,
-      security: 22,
-    };
+  it("deriva il livello tetto dalle funzioni di costo reali (niente livelli fissi)", () => {
+    const axes: ServerAxisId[] = ["memory", "power", "speed", "security"];
 
-    for (const axis of Object.keys(expected) as ServerAxisId[]) {
+    for (const axis of axes) {
       const maxLevel = serverHubVizMaxLevel(axis);
-      assert.equal(maxLevel, expected[axis], axis);
+      assert.ok(Number.isInteger(maxLevel) && maxLevel >= 0, axis);
+
+      // Independent scan of the same cost functions: first level at/above the cap.
+      let derived = -1;
+      for (let level = 0; level < 256; level++) {
+        const cost =
+          axis === "memory"
+            ? memoryUpgradeCost(level)
+            : axisUpgradeCost(level, axis);
+        if (cost >= SERVERHUB_VIZ_COST_CAP) {
+          derived = level;
+          break;
+        }
+      }
+      assert.equal(maxLevel, derived, axis);
 
       const atCap = serverHubNextUpgradeCost(axis, maxLevel);
-      const before =
-        maxLevel > 0 ? serverHubNextUpgradeCost(axis, maxLevel - 1) : 0;
       assert.ok(
         atCap >= SERVERHUB_VIZ_COST_CAP,
         `${axis} cost at max level must reach cap`,
       );
       if (maxLevel > 0) {
+        const before = serverHubNextUpgradeCost(axis, maxLevel - 1);
         assert.ok(
           before < SERVERHUB_VIZ_COST_CAP,
           `${axis} previous level must stay under cap`,
         );
       }
-    }
 
-    // Sanity: shared helpers match the known Disk / combat cost functions.
-    assert.equal(serverHubNextUpgradeCost("memory", 6), memoryUpgradeCost(6));
-    assert.equal(serverHubNextUpgradeCost("power", 22), axisUpgradeCost(22, "power"));
-    assert.equal(serverHubNextUpgradeCost("speed", 33), axisUpgradeCost(33, "speed"));
-    assert.equal(
-      serverHubNextUpgradeCost("security", 22),
-      axisUpgradeCost(22, "security"),
-    );
+      // Next-upgrade helper must match the axis-specific cost function.
+      assert.equal(
+        serverHubNextUpgradeCost(axis, maxLevel),
+        axis === "memory"
+          ? memoryUpgradeCost(maxLevel)
+          : axisUpgradeCost(maxLevel, axis),
+        axis,
+      );
+    }
   });
 });
 
