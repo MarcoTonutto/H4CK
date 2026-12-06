@@ -9,7 +9,6 @@
   flex: 0 0 auto;
   pointer-events: none;
   user-select: none;
-  align-self: stretch;
 }
 
 /* One card only: keep clock at two app columns, no empty second card */
