@@ -330,7 +330,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
                       <td>{job.name}</td>
                       <td>{job.dailySalary}</td>
                       <td>
-                        {job.perk}
+                        {job.perkDeferred ? "" : job.perk}
                       </td>
                       <td>
                         <button
