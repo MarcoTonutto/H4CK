@@ -420,11 +420,11 @@ async function maybeDigest(
   const gained = people - settings.last_digest_people;
   await createNotification(accountId, {
     kind: "system",
-    title: "B.I.T.C.H. scan digest",
+    title: "B.I.T.C.H. scan update",
     body:
       gained === 1
-        ? `1 new holder has a copy of your data (${people} people total).`
-        : `${gained} new holders have copies of your data (${people} people total).`,
+        ? `1 new person holds a copy of your data (${people} people total).`
+        : `${gained} new people hold copies of your data (${people} people total).`,
     href: { app: "bitch" },
     meta: { people, gained },
   });

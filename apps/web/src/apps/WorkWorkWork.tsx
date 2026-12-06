@@ -300,7 +300,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
             </div>
           ) : (
             <p className={styles.unemployed}>
-              Public status: <b>UNEMPLOYED</b>. Select a vacancy below.
+              Public status: <b>Not employed</b>. Select a vacancy below.
             </p>
           )
         ) : null}
@@ -315,7 +315,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
                 <tr>
                   <th>Position</th>
                   <th>Pay / day</th>
-                  <th>Benefit note</th>
+                  <th>Perk</th>
                   <th>Action</th>
                 </tr>
               </thead>

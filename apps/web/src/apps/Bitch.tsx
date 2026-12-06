@@ -200,8 +200,8 @@ export function BitchApp({ onClose }: Props) {
             <h2 className={styles.panelTitle}>Not installed</h2>
             <p className={styles.panelCopy}>
               Unlock B.I.T.C.H. from Store (
-              {formatMoney(data.constants.unlockPrice)}) to scan who holds
-              copies of your data and wipe foreign trackers.
+              {formatMoney(data.constants.unlockPrice)}) to see who holds
+              copies of your data and remove foreign data.
             </p>
           </section>
         ) : null}
@@ -231,7 +231,7 @@ export function BitchApp({ onClose }: Props) {
                 </div>
               </div>
               <p className={styles.alphaNote}>
-                Alpha: people only · companies / nations arrive in beta
+                For now: people only. Companies and nations come later.
               </p>
               <div className={styles.crawlerSlot}>
                 <BitchCrawlerViz
@@ -275,8 +275,8 @@ export function BitchApp({ onClose }: Props) {
                     {formatMoney(data.constants.continuousDeleteFee)} when
                     turned on, then every 24h. Deletes{" "}
                     {data.constants.deletePerHourMin} to{" "}
-                    {data.constants.deletePerHourMax} foreign copies each hour
-                    (including backed-up).
+                    {data.constants.deletePerHourMax} foreign copies of your
+                    data each hour (even backed-up copies).
                   </p>
                 </div>
                 <Switch

@@ -77,7 +77,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   h4ck: {
     id: "h4ck",
     name: "H4CK",
-    blurb: "Steal and scam targets. Data goes to Disk, not cash here.",
+    blurb: "Steal and scam targets. Sell data in BigBlackMarket for money.",
     price: H4CK_PRICE,
     free: false,
   },

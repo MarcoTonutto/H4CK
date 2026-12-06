@@ -1332,7 +1332,7 @@ export function UserFacesApp({
                   />
                 </label>
                 <p className={styles.meta}>
-                  Fame {me.profile.fame} · feed coming later
+                  Fame {me.profile.fame} · posts coming later
                 </p>
                 <button
                   type="submit"
@@ -1705,7 +1705,7 @@ export function UserFacesApp({
                     </>
                   ) : (
                     <p className={styles.menuHint}>
-                      Mute/block won’t stick on Gambero.
+                      Mute and block do not work on Gambero.
                     </p>
                   )}
                   <button

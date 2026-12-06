@@ -250,7 +250,7 @@ export async function getEntrepeniourStatus(
       ? "Your company desk: hire, fire, salaries, cashflow, invest, and seats. Each nation seat earns from team productivity and nation bonus. Founder pay needs CPU and Bandwidth level 9+."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
-        : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. The 1,000,000 sink is the Store unlock.",
+        : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs 2,000,000.",
   };
 }
 

@@ -37,7 +37,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
         <p className={styles.eyebrow}>Future Hackers</p>
         <h1 className={styles.title}>Sign in to your OS</h1>
         <p className={styles.sub}>
-          Email + password stub. Google / Apple hooks land later.
+          Sign in with email and password.
         </p>
 
         <form className={styles.form} onSubmit={onSubmit}>

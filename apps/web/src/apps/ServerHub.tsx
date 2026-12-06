@@ -133,7 +133,7 @@ export function ServerHubApp({ onClose }: Props) {
           <p className={styles.tagline}>Disk, CPU, Bandwidth, Firewall</p>
         </div>
         <div className={styles.wallet}>
-          <span className={styles.walletLabel}>Funds</span>
+          <span className={styles.walletLabel}>Money</span>
           <span className={styles.walletValue}>
             {data ? formatMoney(data.money) : "-"}
           </span>
@@ -159,10 +159,10 @@ export function ServerHubApp({ onClose }: Props) {
               />
               <p className={styles.unitMeta}>
                 {data.hasServer
-                  ? `CPU ${formatStat(data.stats.power)} · Bandwidth ${formatStat(data.stats.speed)} · Firewall ${formatStat(data.stats.security)} · Steal about ${data.approxEasyHackHours}h on a peer`
-                  : `No server yet · Disk ${data.memory.cap} · Steal about ${data.approxEasyHackHours}h on a peer`}
+                  ? `CPU ${formatStat(data.stats.power)} · Bandwidth ${formatStat(data.stats.speed)} · Firewall ${formatStat(data.stats.security)} · Steal on a similar player ~${data.approxEasyHackHours}h`
+                  : `No server yet · Disk ${data.memory.cap} · Steal on a similar player ~${data.approxEasyHackHours}h`}
                 {data.lastBackupAt
-                  ? ` · Snapshots ${data.backupCount}`
+                  ? ` · Backups ${data.backupCount}`
                   : ""}
               </p>
             </div>
@@ -231,7 +231,7 @@ export function ServerHubApp({ onClose }: Props) {
                                 ? "Disk at max"
                                 : "Needs server online"
                           }
-                          pending="Provisioning…"
+                          pending="Upgrading…"
                         />
                       </button>
                     </li>
@@ -257,19 +257,19 @@ export function ServerHubApp({ onClose }: Props) {
               >
                 <BusyLabel
                   busy={busy === "backup"}
-                  idle={`Backup snapshot · ${formatMoney(data.backupCostNow)}`}
-                  pending="Snapshotting…"
+                  idle={`Backup · ${formatMoney(data.backupCostNow)}`}
+                  pending="Backing up…"
                 />
               </button>
               <p className={styles.hint}>
-                Backup protects data you hold right now. New data stays at risk
-                until you pay again.
+                Backup protects data already on your Disk. New data stays at
+                risk until you pay again.
               </p>
               <details className={styles.hintDetails}>
                 <summary>Details</summary>
                 <p className={styles.hint}>
-                  Firewall lengthens attackers&apos; jobs against you. It does
-                  not change how much risk a failed hack adds.
+                  Firewall slows attackers. It does not change how fast the
+                  police bar fills when hacks fail.
                 </p>
               </details>
             </section>

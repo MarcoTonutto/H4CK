@@ -65,13 +65,13 @@ export function HackJobViz({ hackType }: Props) {
             {"> seed narrative data"}
           </span>
           <span style={{ animationDelay: "0.9s" }}>
-            {"> preference field · push"}
+            {"> public opinion · push"}
           </span>
           <span style={{ animationDelay: "1.35s" }}>
             {"> public desk · sync"}
           </span>
           <span style={{ animationDelay: "1.8s" }}>
-            {"> friendship graph · recompute"}
+            {"> ally list · update"}
           </span>
         </div>
       </div>

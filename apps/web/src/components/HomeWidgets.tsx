@@ -77,7 +77,7 @@ function InterceptionBar({
       aria-valuenow={pct}
       aria-label={
         policeLocked
-          ? `Police lock active, Interception ${pct} percent`
+          ? `Police lock on. Interception ${pct} percent`
           : `${INTERCEPTION_LABEL} ${pct} percent. ${INTERCEPTION_TOOLTIP}`
       }
       title={INTERCEPTION_TOOLTIP}

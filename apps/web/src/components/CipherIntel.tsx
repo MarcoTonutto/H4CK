@@ -124,13 +124,13 @@ export function CipherIntel({
       aria-live="polite"
     >
       <h3 className={styles.title}>
-        {unlocked ? "Hidden intel" : "Encrypted intel"}
+        {unlocked ? "Hidden stats" : "Locked stats"}
       </h3>
       <p className={styles.hint}>
         {unlocked
           ? snappedAt
             ? `Spy snapshot from ${formatSnap(snappedAt)}. Run Spy again to refresh.`
-            : "Live view of your own intel."
+            : "Live view of your own stats."
           : "Locked until Spy succeeds in H4CK."}
       </p>
       <div className={styles.grid}>

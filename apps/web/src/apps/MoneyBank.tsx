@@ -31,7 +31,7 @@ function formatLedgerTime(iso: string): string {
 
 function kindLabel(kind: string): string {
   if (kind === "salary_full") return "Work salary";
-  if (kind === "salary_partial") return "Missed-day salary";
+  if (kind === "salary_partial") return "Pay after a missed day";
   if (kind === "store_install") return "Store purchase";
   if (kind === "server_purchase") return "ServerHub purchase";
   if (kind === "server_upgrade") return "ServerHub upgrade";
@@ -39,7 +39,7 @@ function kindLabel(kind: string): string {
   if (kind === "backup") return "Backup";
   if (kind === "scam_loot") return "Scam payout";
   if (kind === "scam_loss") return "Scam loss";
-  if (kind === "npc_data_sale") return "Data sold to NPC";
+  if (kind === "npc_data_sale") return "Data sold now";
   if (kind === "market_sale") return "Data sold to player";
   if (kind === "market_buy") return "Data bought from player";
   if (kind === "company_found") return "Company founding";

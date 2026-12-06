@@ -650,7 +650,7 @@ function CompanyDashboard({
                   {e.isFounder ? (
                     <span className={styles.badge}>founder</span>
                   ) : null}
-                  <span className={styles.prod}>prod {e.productivity}</span>
+                  <span className={styles.prod}>output {e.productivity}</span>
                 </li>
               ))}
             </ul>
@@ -779,7 +779,7 @@ function CompanyDashboard({
                 <span className={styles.salaryName}>
                   <EntityName>{e.nick ?? "You"}</EntityName>
                 </span>
-                <span>prod {e.productivity}</span>
+                <span>output {e.productivity}</span>
                 <span>absence {e.absenceDays}d</span>
                 {e.isFounder ? (
                   <span className={styles.badge}>founder</span>

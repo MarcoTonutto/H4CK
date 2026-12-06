@@ -162,7 +162,7 @@ export async function getGlobalNews23Status(
       nations: [],
       headlines: [],
       gameDayUtc: clock.gameDayUtc,
-      note: "Install GlobalNews23 to read live nation product preferences.",
+      note: "Get GlobalNews23 from Store to see nation product moods.",
     };
   }
 
