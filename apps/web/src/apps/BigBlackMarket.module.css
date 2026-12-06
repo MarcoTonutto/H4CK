@@ -102,10 +102,11 @@
 
 .tagline {
   margin: 3px 0 0;
-  font-size: 0.72rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  text-transform: none;
   color: var(--bbm-accent);
+  line-height: 1.3;
 }
 
 .main {

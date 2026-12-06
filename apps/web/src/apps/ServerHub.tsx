@@ -130,7 +130,9 @@ export function ServerHubApp({ onClose }: Props) {
         </button>
         <div className={styles.brandBlock}>
           <p className={styles.brand}>ServerHub</p>
-          <p className={styles.tagline}>Disk, CPU, Bandwidth, Firewall</p>
+          <p className={styles.tagline}>
+            Grow Disk space, speed up hacks, and back up data.
+          </p>
         </div>
         <div className={styles.wallet}>
           <span className={styles.walletLabel}>Money</span>
@@ -180,10 +182,10 @@ export function ServerHubApp({ onClose }: Props) {
             </section>
 
             <section className={styles.axes} aria-label="Server axes">
-              <h2 className={styles.axesTitle}>Upgrade tracks</h2>
+              <h2 className={styles.axesTitle}>Upgrades</h2>
               <p className={styles.axesLead}>
-                Disk first. CPU / Bandwidth / Firewall unlock after the node is
-                online.
+                Buy Disk first. CPU, Bandwidth, and Firewall open after your
+                server is online.
               </p>
               <ul className={styles.axisList}>
                 {data.axes.map((axis) => {
@@ -201,7 +203,7 @@ export function ServerHubApp({ onClose }: Props) {
                         <span className={styles.axisLevel}>
                           Level {axis.level}
                           {axis.id === "memory"
-                            ? ` · cap ${formatStat(axis.value)}`
+                            ? ` · Disk ${formatStat(axis.value)}`
                             : ` · ${formatStat(axis.value)}`}
                         </span>
                       </div>

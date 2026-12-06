@@ -76,14 +76,25 @@
   cursor: pointer;
 }
 
-.brand {
-  margin: 0;
+.brandBlock {
   margin-left: auto;
   text-align: right;
+}
+
+.brand {
+  margin: 0;
   font-size: clamp(2rem, 8vw, 2.45rem);
   line-height: 1.05;
   font-weight: 800;
   letter-spacing: -0.03em;
+}
+
+.tagline {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--store-secondary);
+  letter-spacing: 0;
 }
 
 .main {

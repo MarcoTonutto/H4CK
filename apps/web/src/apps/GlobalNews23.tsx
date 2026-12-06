@@ -183,8 +183,10 @@ export function GlobalNews23App({ onClose }: Props) {
           ✕
         </button>
         <div className={styles.titleBlock}>
-          <p className={styles.edition}>World desk · read-only</p>
           <h1 className={styles.brand}>GlobalNews23</h1>
+          <p className={styles.edition}>
+            Read the world: nations, products, and friends.
+          </p>
         </div>
         <p className={styles.day}>{data?.gameDayUtc ?? "-"}</p>
       </header>
@@ -223,7 +225,7 @@ export function GlobalNews23App({ onClose }: Props) {
 
           {data && !data.installed ? (
             <p className={styles.note}>
-              Install GlobalNews23 from the Store to open the geopolitics desk.
+              Install GlobalNews23 from the Store to read the world board.
             </p>
           ) : null}
 

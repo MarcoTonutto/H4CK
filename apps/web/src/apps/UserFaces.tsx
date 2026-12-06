@@ -1108,9 +1108,11 @@ export function UserFacesApp({
                 <div className={styles.feedGlyph} aria-hidden="true">
                   UF
                 </div>
-                <h3 className={styles.feedTitle}>Profiles and messages</h3>
+                <h3 className={styles.feedTitle}>
+                  Find people, chat, and open profiles.
+                </h3>
                 <p className={styles.feedCopy}>
-                  Tap search or messages above to find people and open chats.
+                  Use search or messages above to get started.
                 </p>
                 <div className={styles.feedHints}>
                   <button

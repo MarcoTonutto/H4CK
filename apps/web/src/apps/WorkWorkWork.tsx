@@ -230,8 +230,8 @@ export function WorkWorkWorkApp({ onClose }: Props) {
             </>
           ) : (
             <>
-              Take one public job for a safe daily salary. Joining a player
-              company replaces public employment.
+              Take a job and get paid every day. Joining a player company
+              replaces the public job.
             </>
           )}
         </p>
@@ -239,10 +239,10 @@ export function WorkWorkWorkApp({ onClose }: Props) {
           <details className={styles.rulesDetails}>
             <summary>Details</summary>
             <p className={styles.blurb}>
-              Full salary is credited when you sign in each game day. If you
-              miss a day, you receive{" "}
+              Full pay lands when you sign in each game day. If you miss a day,
+              you still get{" "}
               {data ? Math.round(data.partialRate * 100) : 30}% at midnight
-              (max {data?.absenceCapDays ?? 30} missed days).
+              (up to {data?.absenceCapDays ?? 30} missed days).
             </p>
           </details>
         ) : null}

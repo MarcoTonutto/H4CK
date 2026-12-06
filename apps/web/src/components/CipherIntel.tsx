@@ -129,7 +129,7 @@ export function CipherIntel({
       <p className={styles.hint}>
         {unlocked
           ? snappedAt
-            ? `Spy snapshot from ${formatSnap(snappedAt)}. Run Spy again to refresh.`
+            ? `Spy view from ${formatSnap(snappedAt)}. Run Spy again in H4CK to refresh.`
             : "Live view of your own stats."
           : "Locked until Spy succeeds in H4CK."}
       </p>

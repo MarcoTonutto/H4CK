@@ -413,6 +413,22 @@
   color: #5a6a7e;
 }
 
+.panelDetails {
+  margin: -4px 0 12px;
+  font-size: 0.82rem;
+  color: #5a6a7e;
+}
+
+.panelDetails summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #17324f;
+}
+
+.panelDetails .panelHint {
+  margin: 6px 0 0;
+}
+
 .salaryList,
 .statsList,
 .ledgerList {

@@ -1287,12 +1287,11 @@ export function AiAgentsApp({ onClose }: Props) {
         <div className={styles.brandBlock}>
           <p className={styles.brand}>AI Agents</p>
           <p className={styles.tagline}>
-            Parallel bots · police bar fills ×
-            {data?.constants.heatScale ?? 1} on fails
+            Run steal and scam jobs while you do other work.
           </p>
         </div>
         <div className={styles.wallet}>
-          <span className={styles.walletLabel}>Funds</span>
+          <span className={styles.walletLabel}>Money</span>
           <span className={styles.walletValue}>
             {data ? formatMoney(data.money) : "-"}
           </span>
@@ -1313,8 +1312,8 @@ export function AiAgentsApp({ onClose }: Props) {
           <section className={styles.panel}>
             <h2 className={styles.panelTitle}>Not installed</h2>
             <p className={styles.panelCopy}>
-              Unlock AI Agents from Store to hire parallel steal/scam bots.
-              Privacy crawler tools live in B.I.T.C.H.
+              Unlock AI Agents from Store to run steal and scam jobs while you
+              do other work. To clear copies of your data, use B.I.T.C.H.
             </p>
           </section>
         ) : null}
@@ -1322,10 +1321,18 @@ export function AiAgentsApp({ onClose }: Props) {
         {data?.installed ? (
           <>
             <section className={styles.panel}>
-              <h2 className={styles.panelTitle}>Roster</h2>
+              <h2 className={styles.panelTitle}>Your bots</h2>
               <p className={styles.panelCopy}>
-                {`No agent cap. First bot is free with the app; next costs climb ×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}. Idle is free. Activate a run (${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days). One job per active agent, plus your manual H4CK job. Lanes get busier when loot lands.`}
+                Buy bots that steal and scam on their own. Idle bots cost
+                nothing. Each active bot runs one job at a time, alongside your
+                manual H4CK job.
               </p>
+              <details className={styles.panelDetails}>
+                <summary>Details</summary>
+                <p className={styles.panelCopy}>
+                  {`First bot is free with the app. Later bots cost more (×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}). A run lasts ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. Failed agent jobs fill the police bar faster (×${data.constants.heatScale}).`}
+                </p>
+              </details>
               <div className={styles.row}>
                 <span className={styles.meta}>
                   {data.ownedCount} owned
@@ -1342,8 +1349,8 @@ export function AiAgentsApp({ onClose }: Props) {
               {data.agents.length === 0 ? (
                 <div className={styles.panel}>
                   <p className={styles.panelCopy}>
-                    No agents yet. Buy your first bot below to start parallel
-                    jobs.
+                    No agents yet. Buy your first bot below to start jobs while
+                    you work.
                   </p>
                 </div>
               ) : (

@@ -533,7 +533,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         </button>
         <div className={styles.brand}>
           <p className={styles.brandName}>H4CK</p>
-          <p className={styles.brandSub}>One job at a time</p>
+          <p className={styles.brandSub}>
+            Steal data from targets, or scam them for money.
+          </p>
         </div>
         <div className={styles.meters}>
           <span>
@@ -570,7 +572,12 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       new Date(data.policeLockUntil).getTime() > Date.now() ? (
         <p className={styles.lockBanner} role="status">
           Police lock until{" "}
-          {new Date(data.policeLockUntil).toISOString().slice(0, 16).replace("T", " ")}
+          {new Date(data.policeLockUntil).toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
           . Tools are offline. Chat still works.
         </p>
       ) : null}
@@ -869,7 +876,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "spy" as const,
                       name: "Spy",
                       hint: "Unlock hidden money, server, agents, and data on their profile.",
-                      details: `Free. Same duration as Steal. Success chance is Steal plus ${Math.round(SPY_SUCCESS_BONUS * 100)} points, max ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%. No data needed or spent.`,
+                      details: `Free. Same duration as Steal. A bit easier than Steal (plus ${Math.round(SPY_SUCCESS_BONUS * 100)}%, max ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%). No data needed or spent.`,
                     },
                     {
                       id: "disinfo" as const,
@@ -882,7 +889,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "hidden_port" as const,
                       name: "Hidden Port",
                       hint: "Plant a backdoor that helps your later hacks here.",
-                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP} success points (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in ×${HIDDEN_PORT_DURATION_MULT} the time for 24 hours. Target players are told only if the plant fails.`,
+                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your AI Agents) on this target are ${HIDDEN_PORT_SUCCESS_DELTA_PP}% more likely to succeed (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in ${HIDDEN_PORT_DURATION_MULT === 0.5 ? "half" : `${HIDDEN_PORT_DURATION_MULT}×`} the time for 24 hours. Target players are told only if the plant fails.`,
                     },
                     {
                       id: "sabotage" as const,
@@ -900,13 +907,13 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "electoral_interference" as const,
                       name: "Electoral Interference",
                       hint: "Make your next Disinfo on this nation hit harder.",
-                      details: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} when you start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation shift preferences ×${ELECTORAL_DISINFO_SHIFT_MULT} for 24 hours. Manual only. Starting again replaces the old boost.`,
+                      details: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} when you start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation hit ${ELECTORAL_DISINFO_SHIFT_MULT === 2 ? "twice" : `${ELECTORAL_DISINFO_SHIFT_MULT}×`} as hard for 24 hours. Manual only. Starting again replaces the old boost.`,
                     },
                     {
                       id: "counter_hack" as const,
                       name: "Counter-hack",
                       hint: "Shield yourself, your company, or another player.",
-                      details: `Free. Fixed ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min and ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}% chance. Failed jobs do not fill the police bar. Each success lowers attackers' success by ${Math.abs(COUNTER_HACK_SUCCESS_DELTA_PP)} points (min ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and makes their jobs longer (+${COUNTER_HACK_DURATION_ADD} each) for 24 hours. One shield per person per target every 12 hours.`,
+                      details: `Free. Takes ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min with a ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}% chance. Failed jobs do not fill the police bar. Each success lowers attackers' chance by ${Math.abs(COUNTER_HACK_SUCCESS_DELTA_PP)}% (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and makes their jobs longer (+${COUNTER_HACK_DURATION_ADD} each) for 24 hours. One shield per person per target every 12 hours.`,
                     },
                   ] as const
                 ).map((opt) => {
@@ -1024,11 +1031,16 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                 {target.counterHackUntil && hackType !== "counter_hack" ? (
                   <p className={styles.note}>
                     Protected by counter-hack until{" "}
-                    {new Date(target.counterHackUntil)
-                      .toISOString()
-                      .slice(0, 16)
-                      .replace("T", " ")}{" "}
-                    UTC.
+                    {new Date(target.counterHackUntil).toLocaleString(
+                      undefined,
+                      {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      },
+                    )}
+                    .
                   </p>
                 ) : null}
                 <p className={styles.note}>
@@ -1145,15 +1157,15 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           </section>
         ) : null}
 
-        <p className={styles.note}>Sell data in BigBlackMarket.</p>
+        <p className={styles.note}>Sell data in BigBlackMarket for money.</p>
         <details className={styles.footerDetails}>
           <summary>Details</summary>
           <p className={styles.note}>
             Play day {data?.playDays ?? "-"} of{" "}
-            {data?.constants.newbieProtectionDays ?? 14}. Newbie shield: under{" "}
+            {data?.constants.newbieProtectionDays ?? 14}. Early shield: under{" "}
             {data?.constants.newbieDataThreshold ?? 50} data until then, or until
-            CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo uses
-            nation data only and shows on the public globe.
+            CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo needs
+            nation data and shows on the public map.
           </p>
         </details>
       </main>

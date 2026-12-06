@@ -308,7 +308,9 @@ export function EntrepeniourApp({ onClose }: Props) {
         </button>
         <div className={styles.brandBlock}>
           <h1 className={styles.brand}>{brand}</h1>
-          <p className={styles.tagline}>Incorporate · HQ · Industry</p>
+          <p className={styles.tagline}>
+            Found your company and manage your team.
+          </p>
         </div>
       </header>
 
@@ -370,17 +372,16 @@ export function EntrepeniourApp({ onClose }: Props) {
               {data.foundingCostNow > 0 ? (
                 <>
                   Pay <b>{formatMoney(data.foundingCostNow)}</b>
-                  {data.accountantDiscount ? " (Accountant discount)" : ""}.{" "}
+                  {data.accountantDiscount ? " (Accountant job perk)" : ""}.{" "}
                 </>
               ) : (
-                <>Incorporation is free. </>
+                <>Founding is free. </>
               )}
-              Pick a product sector first, then an HQ nation. Bonuses update per
-              product. One company per account in alpha. To join someone
-              else&apos;s company, use WorkWorkWork.
+              Pick a product first, then a home nation. One company per account
+              for now. To join someone else&apos;s company, use WorkWorkWork.
             </p>
             <p className={styles.wallet}>
-              Wallet: <b>{formatMoney(data.money)}</b>
+              Money: <b>{formatMoney(data.money)}</b>
             </p>
 
             <label className={styles.field}>
@@ -484,8 +485,8 @@ export function EntrepeniourApp({ onClose }: Props) {
                 busy={busy}
                 idle={
                   data.foundingCostNow > 0
-                    ? `Incorporate - ${formatMoney(data.foundingCostNow)}`
-                    : "Incorporate - Free"
+                    ? `Found company - ${formatMoney(data.foundingCostNow)}`
+                    : "Found company - Free"
                 }
                 pending="Filing…"
               />
@@ -878,7 +879,7 @@ function CompanyDashboard({
           {canManage ? (
             <>
               <p className={styles.panelHint}>
-                Move money from your wallet into company cash. Wallet:{" "}
+                Move money from your account into company cash. Money:{" "}
                 <b>{formatMoney(data.money)}</b>
               </p>
               <div className={styles.investRow}>
@@ -933,8 +934,15 @@ function CompanyDashboard({
             ))}
           </ul>
           <p className={styles.panelHint}>
-            {`No seat limit. Each seat costs ${formatMoney(data.seatDailyManagementCost)}/day to manage and earns its own daily income from that nation's bonus and team productivity. Headcount cap: HQ ${data.initialEmployeeCap}, +${data.employeeCapPerExtraSeat} per extra seat. Opening seats: first ${formatMoney(SEAT_OPEN_BASE_COST)}, then ×${SEAT_OPEN_COST_MULTIPLIER} each.`}
+            Open seats in more nations to earn there. Each seat has a daily
+            management cost and its own income.
           </p>
+          <details className={styles.panelDetails}>
+            <summary>Details</summary>
+            <p className={styles.panelHint}>
+              {`Management ${formatMoney(data.seatDailyManagementCost)}/day per seat. Headcount: home nation ${data.initialEmployeeCap}, +${data.employeeCapPerExtraSeat} per extra seat. First seat open costs ${formatMoney(SEAT_OPEN_BASE_COST)}, then ×${SEAT_OPEN_COST_MULTIPLIER} each.`}
+            </p>
+          </details>
           {canManage ? (
             availableSeatNations.length === 0 ? (
               <p className={styles.note}>All nations already have a seat.</p>
@@ -944,10 +952,10 @@ function CompanyDashboard({
                   Next seat price:{" "}
                   <b>{formatMoney(data.seatOpenCostNow)}</b>
                   {data.accountantDiscount ? " (Accountant discount)" : ""}.
-                  Wallet: {formatMoney(data.money)}.{" "}
+                  Money: {formatMoney(data.money)}.{" "}
                   {data.canAffordNextSeat
                     ? "Ready to open."
-                    : "Insufficient funds."}
+                    : "Not enough money."}
                 </p>
                 <div className={styles.investRow}>
                   <select

@@ -127,7 +127,7 @@ export function BitchApp({ onClose }: Props) {
     if (!data || busy) return;
     if (
       !window.confirm(
-        `Invalidate ALL foreign copies of your data for ${formatMoney(data.constants.changeAllCost)}?\nThey stay on thieves' Disk but cannot be used for Scam or sale.`,
+        `Wipe ALL copies of your data that others hold for ${formatMoney(data.constants.changeAllCost)}?\nThey stay on Disk but cannot be used for Scam or sale.`,
       )
     ) {
       return;
@@ -172,11 +172,11 @@ export function BitchApp({ onClose }: Props) {
           <div className={styles.brandBlock}>
             <p className={styles.brand}>B.I.T.C.H.</p>
             <p className={styles.tagline}>
-              Ban Invasive Trackers &amp; Clear History · v1.0 Suite
+              Find who holds your data and remove those copies.
             </p>
           </div>
           <div className={styles.wallet}>
-            <span className={styles.walletLabel}>Funds</span>
+            <span className={styles.walletLabel}>Money</span>
             <span className={styles.walletValue}>
               {data ? formatMoney(data.money) : "-"}
             </span>
@@ -200,8 +200,8 @@ export function BitchApp({ onClose }: Props) {
             <h2 className={styles.panelTitle}>Not installed</h2>
             <p className={styles.panelCopy}>
               Unlock B.I.T.C.H. from Store (
-              {formatMoney(data.constants.unlockPrice)}) to see who holds
-              copies of your data and remove foreign data.
+              {formatMoney(data.constants.unlockPrice)}) to find who holds your
+              data and remove those copies.
             </p>
           </section>
         ) : null}
@@ -254,8 +254,8 @@ export function BitchApp({ onClose }: Props) {
                 <div className={styles.rowText}>
                   <p className={styles.rowTitle}>Continuous scan</p>
                   <p className={styles.rowHint}>
-                    Free after unlock. Hourly digest when new holders appear.
-                    Off = no notifications.
+                    Free after unlock. Warns you when someone new holds your
+                    data. Off means no alerts.
                   </p>
                 </div>
                 <Switch
@@ -272,12 +272,19 @@ export function BitchApp({ onClose }: Props) {
                 <div className={styles.rowText}>
                   <p className={styles.rowTitle}>Continuous delete</p>
                   <p className={styles.rowHint}>
-                    {formatMoney(data.constants.continuousDeleteFee)} when
-                    turned on, then every 24h. Deletes{" "}
-                    {data.constants.deletePerHourMin} to{" "}
-                    {data.constants.deletePerHourMax} foreign copies of your
-                    data each hour (even backed-up copies).
+                    Keeps deleting other people&apos;s copies of your data over
+                    time.
                   </p>
+                  <details className={styles.hintDetails}>
+                    <summary>Details</summary>
+                    <p className={styles.rowHint}>
+                      Costs {formatMoney(data.constants.continuousDeleteFee)}{" "}
+                      when turned on, then every 24 hours. Removes{" "}
+                      {data.constants.deletePerHourMin} to{" "}
+                      {data.constants.deletePerHourMax} copies each hour,
+                      including backed-up copies.
+                    </p>
+                  </details>
                 </div>
                 <Switch
                   on={data.continuousDeleteEnabled}
@@ -289,12 +296,18 @@ export function BitchApp({ onClose }: Props) {
             </section>
 
             <section className={styles.panel}>
-              <h2 className={styles.panelTitle}>Change-all</h2>
+              <h2 className={styles.panelTitle}>Wipe all copies</h2>
               <p className={styles.panelCopy}>
-                One-shot invalidate every foreign copy of your data (
-                {formatMoney(data.constants.changeAllCost)}). Does not remove
-                your inventory of other people&apos;s data.
+                Remove every copy of your data that other people hold, in one
+                shot.
               </p>
+              <details className={styles.hintDetails}>
+                <summary>Details</summary>
+                <p className={styles.panelCopy}>
+                  Costs {formatMoney(data.constants.changeAllCost)}. Does not
+                  remove data you hold about other people.
+                </p>
+              </details>
               <div style={{ marginTop: 12 }}>
                 <button
                   type="button"
@@ -304,8 +317,8 @@ export function BitchApp({ onClose }: Props) {
                 >
                   <BusyLabel
                     busy={busy === "change"}
-                    idle={`Invalidate all · ${formatMoney(data.constants.changeAllCost)}`}
-                    pending="Invalidating…"
+                    idle={`Wipe all · ${formatMoney(data.constants.changeAllCost)}`}
+                    pending="Wiping…"
                   />
                 </button>
               </div>

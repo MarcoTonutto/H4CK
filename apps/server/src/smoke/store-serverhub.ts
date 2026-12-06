@@ -192,6 +192,21 @@ async function main() {
         .price === GLOBALNEWS23_PRICE,
       "GlobalNews23 unlock 1000",
     );
+    const blurbs: Record<string, string> = {
+      moneybank: "See your money and every payment.",
+      workworkwork: "Take a job and get paid every day.",
+      h4ck: "Steal data from targets, or scam them for money.",
+      serverhub: "Grow Disk space, speed up hacks, and back up data.",
+      bitch: "Find who holds your data and remove those copies.",
+      aiagents: "Run steal and scam jobs while you do other work.",
+      bigblackmarket: "Turn your data into money.",
+      entrepeniour: "Found your company and manage your team.",
+      globalnews23: "Read the world: nations, products, and friends.",
+    };
+    for (const [id, expected] of Object.entries(blurbs)) {
+      const got = store.catalog.find((c) => c.listing.id === id)?.listing.blurb;
+      assert(got === expected, `${id} blurb player-facing (${got})`);
+    }
   }
 
   // Paid unlocks: ServerHub / Entrepeniour / GlobalNews23
@@ -293,6 +308,18 @@ async function main() {
   assert(SERVER_AXIS_LABELS.power === "CPU", "CPU label");
   assert(SERVER_AXIS_LABELS.speed === "Bandwidth", "Bandwidth label");
   assert(SERVER_AXIS_LABELS.security === "Firewall", "Firewall label");
+  const axisBlurbs: Record<string, string> = {
+    memory: "Hold more data.",
+    power: "Higher chance to succeed on hacks.",
+    speed: "Hacks finish faster.",
+    security: "Defend against attacks on you.",
+  };
+  for (const axis of hubBefore.axes) {
+    assert(
+      axis.blurb === axisBlurbs[axis.id],
+      `${axis.id} blurb player-facing (${axis.blurb})`,
+    );
+  }
 
   const bought = await upgradeServerAxis(accountId, "memory");
   assert(bought.paid === FIRST_SERVER_COST, "server cost 1000");

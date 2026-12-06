@@ -133,7 +133,7 @@ export function MoneyBankApp({ onClose }: Props) {
         </button>
         <div className={styles.brandBlock}>
           <p className={styles.brand}>MoneyBank</p>
-          <p className={styles.tagline}>Personal account</p>
+          <p className={styles.tagline}>See your money and every payment.</p>
         </div>
       </header>
 

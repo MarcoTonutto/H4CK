@@ -39,7 +39,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "essentials",
     eyebrow: "GET STARTED",
     title: "Build your OS",
-    copy: "Start with WorkWorkWork for salary, then ServerHub and H4CK.",
+    copy: "Start with WorkWorkWork for a daily job, then ServerHub and H4CK.",
     theme: "ocean",
     artLabel: "OS",
   },
@@ -47,7 +47,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "h4ck",
     eyebrow: "APP OF THE DAY",
     title: "H4CK",
-    copy: "Steal and scam targets. Sell the data in BigBlackMarket.",
+    copy: "Steal data from targets, or scam them for money.",
     theme: "ember",
     appId: "h4ck",
     artLabel: "H4",
@@ -56,7 +56,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "serverhub",
     eyebrow: "FEATURED",
     title: "ServerHub",
-    copy: "More Disk, faster hacks, and Backup for data you already hold.",
+    copy: "Grow Disk space, speed up hacks, and back up data.",
     theme: "mint",
     appId: "serverhub",
     artLabel: "SH",
@@ -65,7 +65,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "bitch",
     eyebrow: "PRIVACY",
     title: "B.I.T.C.H.",
-    copy: "Find who holds your data and wipe foreign copies.",
+    copy: "Find who holds your data and remove those copies.",
     theme: "midnight",
     appId: "bitch",
     artLabel: "BT",
@@ -74,7 +74,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "aiagents",
     eyebrow: "MID-GAME",
     title: "AI Agents",
-    copy: "Run steal and scam jobs in parallel while you do other work.",
+    copy: "Run steal and scam jobs while you do other work.",
     theme: "mint",
     appId: "aiagents",
     artLabel: "AI",
@@ -83,7 +83,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "bbm",
     eyebrow: "EDITORS' CHOICE",
     title: "BigBlackMarket",
-    copy: "Turn stolen data into money. Sell to an NPC now or list for players.",
+    copy: "Turn your data into money.",
     theme: "midnight",
     appId: "bigblackmarket",
     artLabel: "BM",
@@ -92,7 +92,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "entre",
     eyebrow: "NEW",
     title: "Entrepeniour",
-    copy: "Found your company and run boss tools.",
+    copy: "Found your company and manage your team.",
     theme: "ember",
     appId: "entrepeniour",
     artLabel: "EP",
@@ -101,7 +101,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "news",
     eyebrow: "WORLD DESK",
     title: "GlobalNews23",
-    copy: "Read the world desk: nations, products, and friends.",
+    copy: "Read the world: nations, products, and friends.",
     theme: "violet",
     appId: "globalnews23",
     artLabel: "GN",
@@ -434,7 +434,10 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
         >
           ‹ Home
         </button>
-        <h1 className={styles.brand}>Apps</h1>
+        <div className={styles.brandBlock}>
+          <h1 className={styles.brand}>Apps</h1>
+          <p className={styles.tagline}>Buy apps to unlock new tools.</p>
+        </div>
       </header>
 
       <main className={styles.main}>

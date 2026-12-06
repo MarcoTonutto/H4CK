@@ -414,7 +414,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
         </button>
         <div>
           <p className={styles.brand}>BigBlackMarket</p>
-          <p className={styles.tagline}>Turn data into money</p>
+          <p className={styles.tagline}>Turn your data into money.</p>
         </div>
       </header>
 
@@ -446,7 +446,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
         {data?.installed ? (
           <>
             <p className={styles.note}>
-              Sell your data for money. Selling also frees Disk space.
+              Turn your data into money. Selling also frees Disk space.
             </p>
             <p className={styles.meta}>
               Money {formatMoney(data.money)} · Disk {data.memory.used}/
