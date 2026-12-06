@@ -56,7 +56,7 @@ async function main() {
   assert(memoryUpgradeCost(0) === FIRST_SERVER_COST, "first server 1000");
   assert(
     memoryUpgradeCost(1) === FIRST_SERVER_COST * MEMORY_COST_MULT,
-    "memory L1→2 ×11",
+    "memory L1→2 ×5",
   );
   assert(
     axisUpgradeCost(0, "power") === AXIS_UPGRADE_BASE_COST,

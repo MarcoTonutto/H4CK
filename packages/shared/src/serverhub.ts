@@ -10,7 +10,7 @@
 export const MEMORY_CAP_NO_SERVER = 100;
 export const MEMORY_CAP_FIRST_SERVER = 1000;
 export const MEMORY_CAP_PER_LEVEL = 10;
-export const MEMORY_COST_MULT = 11;
+export const MEMORY_COST_MULT = 5;
 export const FIRST_SERVER_COST = 1000;
 export const BACKUP_COST = 10_000;
 
@@ -73,7 +73,7 @@ export function memoryCapForLevel(memoryLevel: number): number {
 
 /**
  * Cost to raise memory from `currentLevel` → currentLevel+1.
- * Level 0→1 = first server (1000); then ×11 each step.
+ * Level 0→1 = first server (1000); then ×5 each step.
  */
 export function memoryUpgradeCost(currentLevel: number): number {
   const level = Math.max(0, Math.floor(currentLevel));
