@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -12,6 +13,11 @@ import {
   type OsAppId,
 } from "@h4ck/shared";
 import type { GlobalClockView } from "../hooks/useGlobalClock";
+import {
+  HOME_LONG_PRESS_MS,
+  shouldCancelLongPress,
+  shouldStartEditDrag,
+} from "../lib/homeReorder";
 import { AppIcon } from "./AppIcon";
 import { HomeAppWidget } from "./HomeAppWidget";
 import { HomeWidgets } from "./HomeWidgets";
@@ -36,7 +42,17 @@ interface HomeGridProps {
   tracking: number;
 }
 
-const DRAG_THRESHOLD_PX = 8;
+type PressSession = {
+  key: string;
+  openApp?: OsAppId;
+  startX: number;
+  startY: number;
+  pointerId: number;
+  /** Drag reorder active (only while editing). */
+  dragging: boolean;
+  /** Long-press timer cancelled by move or release. */
+  longPressFired: boolean;
+};
 
 export function HomeGrid({
   items,
@@ -50,42 +66,66 @@ export function HomeGrid({
   h4ckInstalled,
   tracking,
 }: HomeGridProps) {
+  const [editing, setEditing] = useState(false);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
-  const dragRef = useRef<{
-    key: string;
-    startX: number;
-    startY: number;
-    active: boolean;
-    pointerId: number;
-  } | null>(null);
+  const pressRef = useRef<PressSession | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
   const listRef = useRef(items);
   listRef.current = items;
 
-  const finishDrag = useCallback(() => {
-    dragRef.current = null;
-    setDraggingKey(null);
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current != null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
   }, []);
+
+  const exitEditing = useCallback(() => {
+    clearLongPressTimer();
+    pressRef.current = null;
+    editingRef.current = false;
+    setDraggingKey(null);
+    setEditing(false);
+  }, [clearLongPressTimer]);
+
+  const enterEditing = useCallback((key: string) => {
+    // Sync ref immediately so moves before the next paint still enter drag.
+    editingRef.current = true;
+    setEditing(true);
+    const press = pressRef.current;
+    if (press && press.key === key) {
+      press.longPressFired = true;
+    }
+  }, []);
+
+  const finishPress = useCallback(() => {
+    clearLongPressTimer();
+    pressRef.current = null;
+    setDraggingKey(null);
+  }, [clearLongPressTimer]);
 
   const moveDrag = useCallback(
     (clientX: number, clientY: number) => {
-      const drag = dragRef.current;
-      if (!drag) return;
+      const press = pressRef.current;
+      if (!press || !editingRef.current) return;
 
-      const dx = clientX - drag.startX;
-      const dy = clientY - drag.startY;
-      if (!drag.active) {
-        if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-        drag.active = true;
-        setDraggingKey(drag.key);
+      const dx = clientX - press.startX;
+      const dy = clientY - press.startY;
+      if (!press.dragging) {
+        if (!shouldStartEditDrag(dx, dy)) return;
+        press.dragging = true;
+        setDraggingKey(press.key);
       }
 
       const el = document.elementFromPoint(clientX, clientY);
       const cell = el?.closest?.("[data-home-key]") as HTMLElement | null;
       const overKey = cell?.dataset.homeKey;
-      if (!overKey || overKey === drag.key) return;
+      if (!overKey || overKey === press.key) return;
 
       const current = listRef.current;
-      const from = current.findIndex((item) => homeItemKey(item) === drag.key);
+      const from = current.findIndex((item) => homeItemKey(item) === press.key);
       const to = current.findIndex((item) => homeItemKey(item) === overKey);
       if (from < 0 || to < 0 || from === to) return;
 
@@ -99,44 +139,118 @@ export function HomeGrid({
   );
 
   const onItemPointerDown = useCallback(
-    (key: string, event: ReactPointerEvent) => {
+    (key: string, event: ReactPointerEvent, openApp?: OsAppId) => {
       if (event.button !== 0) return;
-      dragRef.current = {
+      event.stopPropagation();
+      clearLongPressTimer();
+      pressRef.current = {
         key,
+        openApp,
         startX: event.clientX,
         startY: event.clientY,
-        active: false,
         pointerId: event.pointerId,
+        dragging: false,
+        longPressFired: false,
       };
       (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+
+      if (editingRef.current) {
+        // Already editing: wait for move threshold before dragging.
+        return;
+      }
+
+      longPressTimerRef.current = setTimeout(() => {
+        longPressTimerRef.current = null;
+        const press = pressRef.current;
+        if (!press || press.key !== key) return;
+        enterEditing(key);
+      }, HOME_LONG_PRESS_MS);
     },
-    [],
+    [clearLongPressTimer, enterEditing],
   );
 
   const onItemPointerMove = useCallback(
     (event: ReactPointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag || drag.pointerId !== event.pointerId) return;
+      const press = pressRef.current;
+      if (!press || press.pointerId !== event.pointerId) return;
+
+      const dx = event.clientX - press.startX;
+      const dy = event.clientY - press.startY;
+
+      if (!editingRef.current) {
+        // Outside edit mode: cancel long press if the pointer moves (scroll / swipe).
+        if (shouldCancelLongPress(dx, dy)) {
+          clearLongPressTimer();
+          pressRef.current = null;
+        }
+        return;
+      }
+
       moveDrag(event.clientX, event.clientY);
     },
-    [moveDrag],
+    [clearLongPressTimer, moveDrag],
   );
 
   const onItemPointerUp = useCallback(
-    (event: ReactPointerEvent, openApp?: OsAppId) => {
-      const drag = dragRef.current;
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      const wasDrag = drag.active;
-      finishDrag();
-      if (!wasDrag && openApp) {
+    (event: ReactPointerEvent) => {
+      const press = pressRef.current;
+      if (!press || press.pointerId !== event.pointerId) return;
+      const wasDragging = press.dragging;
+      const wasEditing = editingRef.current;
+      const openApp = press.openApp;
+      const longPressFired = press.longPressFired;
+      finishPress();
+
+      // Tap opens an app only when not editing and this was not a long press.
+      if (!wasEditing && !wasDragging && !longPressFired && openApp) {
         onOpenApp(openApp);
       }
     },
-    [finishDrag, onOpenApp],
+    [finishPress, onOpenApp],
   );
 
+  const onItemPointerCancel = useCallback(
+    (event: ReactPointerEvent) => {
+      const press = pressRef.current;
+      if (press && press.pointerId !== event.pointerId) return;
+      finishPress();
+    },
+    [finishPress],
+  );
+
+  /** Tap empty home chrome (not an icon / widget cell) exits edit mode. */
+  const onHomeBackgroundPointerDown = useCallback(
+    (event: ReactPointerEvent) => {
+      if (!editingRef.current) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("[data-home-key]")) return;
+      if (target?.closest?.("[data-home-done]")) return;
+      exitEditing();
+    },
+    [exitEditing],
+  );
+
+  useEffect(() => () => clearLongPressTimer(), [clearLongPressTimer]);
+
   return (
-    <section className={styles.home} aria-label="Home screen">
+    <section
+      className={styles.home}
+      aria-label="Home screen"
+      data-editing={editing ? "true" : "false"}
+      onPointerDown={onHomeBackgroundPointerDown}
+    >
+      {editing ? (
+        <div className={styles.editBar}>
+          <button
+            type="button"
+            className={styles.done}
+            data-home-done="true"
+            onClick={exitEditing}
+          >
+            Done
+          </button>
+        </div>
+      ) : null}
       <HomeWidgets
         clock={clock}
         h4ckInstalled={h4ckInstalled}
@@ -146,11 +260,13 @@ export function HomeGrid({
       />
       <div
         className={styles.grid}
+        data-editing={editing ? "true" : "false"}
         data-dragging={draggingKey ? "true" : "false"}
       >
-        {items.map((item) => {
+        {items.map((item, index) => {
           const key = homeItemKey(item);
           const isDragging = draggingKey === key;
+          const jiggleDelay = `${(index % 5) * -35}ms`;
 
           if (item.kind === "widget") {
             return (
@@ -160,15 +276,18 @@ export function HomeGrid({
                 data-home-key={key}
                 data-span="2"
                 data-dragging={isDragging ? "true" : "false"}
+                style={{ ["--jiggle-delay" as string]: jiggleDelay }}
                 onPointerDown={(e) => onItemPointerDown(key, e)}
                 onPointerMove={onItemPointerMove}
-                onPointerUp={(e) => onItemPointerUp(e)}
-                onPointerCancel={finishDrag}
+                onPointerUp={onItemPointerUp}
+                onPointerCancel={onItemPointerCancel}
+                onContextMenu={(e) => e.preventDefault()}
               >
                 <HomeAppWidget
                   id={item.id}
                   money={money}
                   dragging={isDragging}
+                  editing={editing}
                 />
               </div>
             );
@@ -182,12 +301,14 @@ export function HomeGrid({
               className={styles.cell}
               data-home-key={key}
               data-dragging={isDragging ? "true" : "false"}
-              onPointerDown={(e) => onItemPointerDown(key, e)}
-              onPointerMove={onItemPointerMove}
-              onPointerUp={(e) =>
-                onItemPointerUp(e, disabled ? undefined : item.id)
+              style={{ ["--jiggle-delay" as string]: jiggleDelay }}
+              onPointerDown={(e) =>
+                onItemPointerDown(key, e, disabled ? undefined : item.id)
               }
-              onPointerCancel={finishDrag}
+              onPointerMove={onItemPointerMove}
+              onPointerUp={onItemPointerUp}
+              onPointerCancel={onItemPointerCancel}
+              onContextMenu={(e) => e.preventDefault()}
             >
               <AppIcon
                 id={item.id}

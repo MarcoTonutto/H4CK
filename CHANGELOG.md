@@ -5,6 +5,12 @@ Format: version → date (UTC). Alpha builds are pre-releases.
 
 ## Unreleased
 
+### Home long-press reorder (2026-12-06)
+
+- Home icon / MoneyBank widget reorder starts only after a **long press** (touch and mouse)
+- Edit mode: iPhone-style jiggle, drag on the 4-column grid, exit via **Done** or tap outside; taps do not open apps while editing
+- Normal tap still opens; page scroll stays free; `prefers-reduced-motion` skips jiggle and uses an outline highlight
+
 ### BigBlackMarket data sale + early unlock (2026-12-06)
 
 - **BigBlackMarket** Store unlock **800** (was 100 000); Gambero funds it in onboarding after first Steal on DunaTheDog

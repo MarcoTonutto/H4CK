@@ -12,6 +12,31 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-x: none;
+  position: relative;
+}
+
+.editBar {
+  width: min(100%, 420px);
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 2px;
+}
+
+.done {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--os-text);
+  font-family: var(--os-font);
+  font-size: 0.95rem;
+  font-weight: 650;
+  padding: 6px 4px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.done:active {
+  opacity: 0.7;
 }
 
 .grid {
@@ -25,14 +50,26 @@
   animation: rise 420ms ease both;
 }
 
-.grid[data-dragging="true"] {
+.grid[data-dragging="true"],
+.grid[data-editing="true"] {
   user-select: none;
 }
 
 .cell {
   min-width: 0;
   max-width: 100%;
+  /* Allow vertical page scroll until edit mode; then capture for drag. */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.home[data-editing="true"] .cell {
   touch-action: none;
+  animation: home-jiggle 0.28s ease-in-out infinite;
+  animation-delay: var(--jiggle-delay, 0ms);
+  transform-origin: center center;
 }
 
 .cell[data-span="2"] {
@@ -41,6 +78,7 @@
 
 .cell[data-dragging="true"] {
   opacity: 0.72;
+  z-index: 2;
 }
 
 @keyframes rise {
@@ -54,9 +92,31 @@
   }
 }
 
+@keyframes home-jiggle {
+  0% {
+    transform: rotate(-1.35deg) translateY(0);
+  }
+  25% {
+    transform: rotate(0.9deg) translateY(-0.4px);
+  }
+  50% {
+    transform: rotate(1.35deg) translateY(0);
+  }
+  75% {
+    transform: rotate(-0.9deg) translateY(0.4px);
+  }
+  100% {
+    transform: rotate(-1.35deg) translateY(0);
+  }
+}
+
 @media (min-width: 900px) {
   .home {
     padding: 28px 32px 96px;
+  }
+
+  .editBar {
+    width: min(100%, 720px);
   }
 
   .grid {
@@ -68,5 +128,16 @@
 @media (prefers-reduced-motion: reduce) {
   .grid {
     animation: none;
+  }
+
+  .home[data-editing="true"] .cell {
+    animation: none;
+    outline: 2px solid color-mix(in srgb, var(--os-text) 55%, transparent);
+    outline-offset: 2px;
+    border-radius: 16px;
+  }
+
+  .home[data-editing="true"] .cell[data-span="2"] {
+    border-radius: 14px;
   }
 }

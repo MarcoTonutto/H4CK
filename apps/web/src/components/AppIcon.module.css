@@ -13,7 +13,8 @@
   cursor: pointer;
   font-family: var(--os-font);
   -webkit-tap-highlight-color: transparent;
-  touch-action: none;
+  /* Parent HomeGrid cell owns pan vs drag via touch-action. */
+  touch-action: inherit;
   transition: transform 120ms ease, opacity 120ms ease;
 }
 
