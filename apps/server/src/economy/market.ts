@@ -20,7 +20,9 @@ import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import {
+  carveUsableQtyOnSubject,
   getPacketForOwner,
+  lockUsableScamPacketsOnSubject,
   markPacketSold,
   type PacketRow,
 } from "../h4ck/packets.js";
@@ -112,6 +114,7 @@ async function listablePacketsFor(
     id: string;
     subject_label: string;
     subject_kind: TargetKind;
+    subject_id: string;
     qty: number;
     usable_for_scam_sale: boolean;
     listed: boolean;
@@ -119,6 +122,7 @@ async function listablePacketsFor(
     `SELECT dp.id,
             dp.subject_label,
             dp.subject_kind,
+            dp.subject_id,
             dp.qty,
             dp.usable_for_scam_sale,
             EXISTS (
@@ -137,6 +141,7 @@ async function listablePacketsFor(
     id: row.id,
     subjectLabel: row.subject_label,
     subjectKind: row.subject_kind,
+    subjectId: row.subject_id,
     qty: row.qty,
     usableForScamSale: row.usable_for_scam_sale,
     listed: row.listed,
@@ -191,10 +196,63 @@ export async function getMarketStatus(
   };
 }
 
+async function assertPacketNotListed(
+  client: PoolClient,
+  packetId: string,
+): Promise<void> {
+  const { rows: existing } = await client.query(
+    `SELECT 1 FROM market_listings
+     WHERE packet_id = $1 AND status = 'active' AND expires_at > now()`,
+    [packetId],
+  );
+  if (existing.length > 0) {
+    throw Object.assign(new Error("Data already listed"), {
+      statusCode: 409,
+    });
+  }
+}
+
+async function insertListingForPacket(
+  client: PoolClient,
+  accountId: string,
+  packet: PacketRow,
+  price: number,
+  dataQty: number,
+): Promise<MarketListing> {
+  const { rows } = await client.query<ListingRow>(
+    `INSERT INTO market_listings (
+       seller_account_id, packet_id, subject_kind, subject_id, subject_label,
+       data_qty, price, expires_at
+     ) VALUES (
+       $1, $2, $3, $4, $5, $6, $7,
+       now() + ($8::text || ' days')::interval
+     )
+     RETURNING *,
+       (SELECT nick FROM userfaces_profiles WHERE account_id = $1) AS seller_nick`,
+    [
+      accountId,
+      packet.id,
+      packet.subject_kind,
+      packet.subject_id,
+      packet.subject_label,
+      dataQty,
+      price,
+      String(MARKET_LISTING_TTL_DAYS),
+    ],
+  );
+  return listingToView(rows[0]!, accountId);
+}
+
+/**
+ * List data for players. Legacy: whole `packetId`.
+ * Partial: optional `qty` on that packet, or `subjectKind`+`subjectId`+`qty`.
+ * `price` is the total listing price (buyer pays this + fee).
+ */
 export async function createMarketListing(
   accountId: string,
   packetId: string,
   price: number,
+  qty?: number,
 ): Promise<MarketListing> {
   await requireMarketInstalled(accountId);
   await assertAccountNotPoliceLocked(accountId);
@@ -218,41 +276,118 @@ export async function createMarketListing(
       );
     }
 
-    const { rows: existing } = await client.query(
-      `SELECT 1 FROM market_listings
-       WHERE packet_id = $1 AND status = 'active' AND expires_at > now()`,
-      [packetId],
-    );
-    if (existing.length > 0) {
-      throw Object.assign(new Error("Data already listed"), {
-        statusCode: 409,
+    await assertPacketNotListed(client, packetId);
+
+    const listQty =
+      qty == null ? packet.qty : Math.max(0, Math.floor(qty));
+    if (!Number.isInteger(listQty) || listQty <= 0) {
+      throw Object.assign(new Error("Quantity must be a positive integer"), {
+        statusCode: 400,
       });
     }
+    if (listQty > packet.qty) {
+      throw Object.assign(
+        new Error(`Not enough data. Need ${listQty}, have ${packet.qty}`),
+        { statusCode: 400, code: "INSUFFICIENT_DATA" },
+      );
+    }
 
-    const { rows } = await client.query<ListingRow>(
-      `INSERT INTO market_listings (
-         seller_account_id, packet_id, subject_kind, subject_id, subject_label,
-         data_qty, price, expires_at
-       ) VALUES (
-         $1, $2, $3, $4, $5, $6, $7,
-         now() + ($8::text || ' days')::interval
-       )
-       RETURNING *,
-         (SELECT nick FROM userfaces_profiles WHERE account_id = $1) AS seller_nick`,
-      [
-        accountId,
-        packet.id,
-        packet.subject_kind,
-        packet.subject_id,
-        packet.subject_label,
-        packet.qty,
-        price,
-        String(MARKET_LISTING_TTL_DAYS),
-      ],
+    let listedPacket = packet;
+    if (listQty < packet.qty) {
+      // Split: leave remainder on the original row, carve listed qty.
+      await client.query(
+        `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
+        [packet.id, listQty],
+      );
+      const { rows: carved } = await client.query<PacketRow>(
+        `INSERT INTO data_packets (
+           owner_account_id, subject_kind, subject_id, subject_label,
+           qty, source, usable_for_scam_sale, still_occupies_memory
+         ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, TRUE)
+         RETURNING *`,
+        [
+          accountId,
+          packet.subject_kind,
+          packet.subject_id,
+          packet.subject_label,
+          listQty,
+          packet.source,
+        ],
+      );
+      listedPacket = carved[0]!;
+    }
+
+    const listing = await insertListingForPacket(
+      client,
+      accountId,
+      listedPacket,
+      price,
+      listQty,
     );
 
     await client.query("COMMIT");
-    return listingToView(rows[0]!, accountId);
+    return listing;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** List `qty` usable units on a subject (FIFO carve, then list). */
+export async function createMarketListingFromSubject(
+  accountId: string,
+  subjectKind: TargetKind,
+  subjectId: string,
+  qty: number,
+  price: number,
+): Promise<MarketListing> {
+  await requireMarketInstalled(accountId);
+  await assertAccountNotPoliceLocked(accountId);
+
+  if (!Number.isInteger(price) || price < 0) {
+    throw Object.assign(new Error("Price must be a non-negative integer"), {
+      statusCode: 400,
+    });
+  }
+
+  const listQty = Math.max(0, Math.floor(qty));
+  if (!Number.isInteger(listQty) || listQty <= 0) {
+    throw Object.assign(new Error("Quantity must be a positive integer"), {
+      statusCode: 400,
+    });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await expireDueListings(client);
+
+    const packets = await lockUsableScamPacketsOnSubject(
+      client,
+      accountId,
+      subjectKind,
+      subjectId,
+    );
+    const carved = await carveUsableQtyOnSubject(
+      client,
+      accountId,
+      packets,
+      listQty,
+    );
+    await assertPacketNotListed(client, carved.id);
+
+    const listing = await insertListingForPacket(
+      client,
+      accountId,
+      carved,
+      price,
+      listQty,
+    );
+
+    await client.query("COMMIT");
+    return listing;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

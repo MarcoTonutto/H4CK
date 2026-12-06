@@ -243,7 +243,10 @@ export function fetchMarket(): Promise<MarketStatusResponse> {
 }
 
 export function createMarketListing(body: {
-  packetId: string;
+  packetId?: string;
+  subjectKind?: MarketStatusResponse["listablePackets"][number]["subjectKind"];
+  subjectId?: string;
+  qty?: number;
   price: number;
 }): Promise<{ ok: boolean; listing: MarketStatusResponse["listings"][number] }> {
   return request("/api/market/list", {
@@ -316,12 +319,15 @@ export function startHack(
   });
 }
 
-export function sellPacketNpc(
-  packetId: string,
-): Promise<{ ok: boolean; paid: number; balanceAfter: number; qty: number }> {
+export function sellPacketNpc(body: {
+  packetId?: string;
+  subjectKind?: MarketStatusResponse["listablePackets"][number]["subjectKind"];
+  subjectId?: string;
+  qty?: number;
+}): Promise<{ ok: boolean; paid: number; balanceAfter: number; qty: number }> {
   return request("/api/market/sell-npc", {
     method: "POST",
-    body: JSON.stringify({ packetId }),
+    body: JSON.stringify(body),
   });
 }
 

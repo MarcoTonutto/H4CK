@@ -466,9 +466,10 @@ export interface StartHackRequest {
   direction?: "up" | "down";
 }
 
-export interface SellNpcRequest {
-  packetId: string;
-}
+/** Immediate NPC sale: whole/partial packet, or subject + qty. */
+export type SellNpcRequest =
+  | { packetId: string; qty?: number }
+  | { subjectKind: TargetKind; subjectId: string; qty: number };
 
 export interface StartAiHookRequest {
   /** Optional agent id (legacy hook; prefer /api/ai-agents) */

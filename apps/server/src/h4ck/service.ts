@@ -7,7 +7,7 @@ export {
   completeAllDueHackJobs,
   forceCompleteJob,
 } from "./jobs.js";
-export { sellPacketToNpc } from "./sell.js";
+export { sellPacketToNpc, sellSubjectQtyToNpc } from "./sell.js";
 export { attemptStartAi } from "./aiGate.js";
 export { packetToView } from "./packets.js";
 export {

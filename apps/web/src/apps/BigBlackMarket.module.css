@@ -280,9 +280,148 @@
   border-color: var(--bbm-accent);
 }
 
+.qtyRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--bbm-accent);
+  height: 28px;
+}
+
+.qtyInput {
+  width: 72px;
+  flex-shrink: 0;
+  min-height: 42px;
+  border: 1px solid var(--bbm-line);
+  background: #080a0e;
+  color: var(--bbm-text);
+  padding: 0 10px;
+  font: inherit;
+  text-align: center;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+.qtyInput:focus {
+  border-color: var(--bbm-accent);
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 4px 0 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--bbm-line);
+  border-bottom: 1px solid var(--bbm-line);
+}
+
+.switchCopy {
+  min-width: 0;
+  flex: 1;
+}
+
+.switchTitle {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bbm-text);
+}
+
+.switchHint {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--bbm-dim);
+}
+
+.sellSwitch {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 1px solid var(--bbm-line);
+  background: #080a0e;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 0;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.sellSwitch[data-on="true"] {
+  border-color: var(--bbm-accent);
+  background: #1a0c10;
+}
+
+.sellSwitchKnob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  background: var(--bbm-dim);
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+.sellSwitch[data-on="true"] .sellSwitchKnob {
+  transform: translateX(22px);
+  background: var(--bbm-accent);
+}
+
+.sellSwitch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .picker {
   position: relative;
   width: 100%;
+}
+
+.pickerMenuWrap {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  border: 1px solid var(--bbm-line);
+  background: #080a0e;
+  box-shadow: 0 16px 36px rgb(0 0 0 / 55%);
+  animation: pickerIn 140ms ease both;
+}
+
+.pickerSearch {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 40px;
+  border: none;
+  border-bottom: 1px solid var(--bbm-line);
+  background: #0c1016;
+  color: var(--bbm-text);
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.pickerSearch:focus {
+  border-bottom-color: var(--bbm-accent);
+}
+
+.pickerEmpty {
+  padding: 12px;
+  color: var(--bbm-dim);
+  font-size: 0.8rem;
 }
 
 .pickerTrigger {
@@ -335,20 +474,11 @@
 }
 
 .pickerMenu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
   margin: 0;
   padding: 4px;
   list-style: none;
-  max-height: min(240px, 42vh);
+  max-height: min(220px, 38vh);
   overflow: auto;
-  border: 1px solid var(--bbm-line);
-  background: #080a0e;
-  box-shadow: 0 16px 36px rgb(0 0 0 / 55%);
-  animation: pickerIn 140ms ease both;
 }
 
 @keyframes pickerIn {
@@ -417,6 +547,11 @@
   border: 1px solid var(--bbm-accent);
   background: linear-gradient(180deg, #3a1520 0%, #220c12 100%);
   color: #ffd0d5;
+}
+
+.panel > .primary {
+  width: 100%;
+  margin-top: 4px;
 }
 
 .primary:hover:not(:disabled) {

@@ -50,6 +50,7 @@ export interface MarketPacketOption {
   id: string;
   subjectLabel: string;
   subjectKind: TargetKind;
+  subjectId: string;
   qty: number;
   usableForScamSale: boolean;
   /** Already listed on an active BigBlackMarket announcement */
@@ -72,11 +73,27 @@ export interface MarketStatusResponse {
   note: string;
 }
 
-export interface CreateMarketListingRequest {
+/** Legacy whole-packet list, or partial qty on that packet. */
+export interface CreateMarketListingByPacketRequest {
   packetId: string;
-  /** Free seller price in in-game money (integer ≥ 0) */
+  /** Total listing price in in-game money (integer ≥ 0) */
+  price: number;
+  /** When set, list only this many units (split remainder stays unsold) */
+  qty?: number;
+}
+
+/** List `qty` usable units on a subject (FIFO across packets). */
+export interface CreateMarketListingBySubjectRequest {
+  subjectKind: TargetKind;
+  subjectId: string;
+  qty: number;
+  /** Total listing price in in-game money (integer ≥ 0) */
   price: number;
 }
+
+export type CreateMarketListingRequest =
+  | CreateMarketListingByPacketRequest
+  | CreateMarketListingBySubjectRequest;
 
 export interface CancelMarketListingRequest {
   listingId: string;

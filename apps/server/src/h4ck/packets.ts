@@ -245,6 +245,78 @@ export async function consumeScamPacketsLocked(
   return freed;
 }
 
+/**
+ * Move `qty` usable (non-listed) units on a subject into a fresh packet.
+ * Memory used stays the same: units are only reshuffled for listing/sale.
+ * Caller must already hold usable packet locks for the subject.
+ */
+export async function carveUsableQtyOnSubject(
+  client: PoolClient,
+  accountId: string,
+  packets: PacketRow[],
+  qty: number,
+): Promise<PacketRow> {
+  const want = Math.max(0, Math.floor(qty));
+  if (want <= 0) {
+    throw Object.assign(new Error("Quantity must be a positive integer"), {
+      statusCode: 400,
+    });
+  }
+  const available = packets.reduce((sum, p) => sum + p.qty, 0);
+  if (want > available) {
+    throw Object.assign(
+      new Error(`Not enough data. Need ${want}, have ${available}`),
+      { statusCode: 400, code: "INSUFFICIENT_DATA" },
+    );
+  }
+
+  // Whole single packet: reuse it without rewrite.
+  if (packets.length === 1 && packets[0]!.qty === want) {
+    return packets[0]!;
+  }
+
+  let remaining = want;
+  let subjectKind: TargetKind | null = null;
+  let subjectId: string | null = null;
+  let subjectLabel: string | null = null;
+
+  for (const packet of packets) {
+    if (remaining <= 0) break;
+    const take = Math.min(packet.qty, remaining);
+    if (take <= 0) continue;
+    subjectKind = packet.subject_kind;
+    subjectId = packet.subject_id;
+    subjectLabel = packet.subject_label;
+
+    if (take >= packet.qty) {
+      await client.query(`DELETE FROM data_packets WHERE id = $1`, [
+        packet.id,
+      ]);
+      remaining -= packet.qty;
+    } else {
+      await client.query(
+        `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
+        [packet.id, take],
+      );
+      remaining -= take;
+    }
+  }
+
+  if (!subjectKind || !subjectId || !subjectLabel) {
+    throw Object.assign(new Error("Data not found"), { statusCode: 404 });
+  }
+
+  const { rows } = await client.query<PacketRow>(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, $2, $3, $4, $5, 'steal', TRUE, TRUE)
+     RETURNING *`,
+    [accountId, subjectKind, subjectId, subjectLabel, want],
+  );
+  return rows[0]!;
+}
+
 /** Sum of held (in-memory) data qty on a subject — used by Disinfo shift. */
 export async function sumHeldDataQtyOnSubject(
   accountId: string,

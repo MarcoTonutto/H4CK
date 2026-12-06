@@ -17,11 +17,15 @@ import {
   buyMarketListing,
   cancelMarketListing,
   createMarketListing,
+  createMarketListingFromSubject,
   getMarketStatus,
 } from "../economy/market.js";
 import { setMemoryUsedForTests } from "../economy/memory.js";
 import { installStoreApp } from "../economy/store.js";
-import { sellPacketToNpc } from "../h4ck/service.js";
+import {
+  sellPacketToNpc,
+  sellSubjectQtyToNpc,
+} from "../h4ck/service.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -238,11 +242,95 @@ async function main() {
   }
   assert(gateBlocked, "NPC sale requires BigBlackMarket");
 
+  // Partial NPC sale by subject + qty (45 → sell 15, keep 30)
+  const partialSeller = await makeAccount("D");
+  await fund(partialSeller, BIG_BLACK_MARKET_PRICE);
+  await installStoreApp(partialSeller, "bigblackmarket");
+  await seedPacket(partialSeller, 45);
+  const moneyBeforePartial = Number(
+    (
+      await pool.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1`,
+        [partialSeller],
+      )
+    ).rows[0]!.money,
+  );
+  const partialNpc = await sellSubjectQtyToNpc(
+    partialSeller,
+    "npc",
+    "npc-cafe-wifi",
+    15,
+  );
+  assert(partialNpc.qty === 15, "partial NPC sold 15");
+  assert(partialNpc.paid === 15 * 100, "partial NPC paid 100×15");
+  assert(
+    partialNpc.balanceAfter === moneyBeforePartial + 1500,
+    "partial NPC credited",
+  );
+  const { rows: remainAfterNpc } = await pool.query<{ qty: string }>(
+    `SELECT COALESCE(SUM(qty), 0)::text AS qty
+     FROM data_packets
+     WHERE owner_account_id = $1
+       AND subject_kind = 'npc'
+       AND subject_id = 'npc-cafe-wifi'
+       AND still_occupies_memory = TRUE`,
+    [partialSeller],
+  );
+  assert(Number(remainAfterNpc[0]!.qty) === 30, "30 remain after NPC partial");
+
+  // Partial listing by subject + qty (list 30 at total 3900 = 130/unit)
+  const partialList = await createMarketListingFromSubject(
+    partialSeller,
+    "npc",
+    "npc-cafe-wifi",
+    30,
+    3900,
+  );
+  assert(partialList.dataQty === 30, "partial list qty 30");
+  assert(partialList.price === 3900, "partial list total price");
+  const { rows: remainAfterList } = await pool.query<{ qty: string }>(
+    `SELECT COALESCE(SUM(dp.qty), 0)::text AS qty
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND dp.subject_kind = 'npc'
+       AND dp.subject_id = 'npc-cafe-wifi'
+       AND dp.still_occupies_memory = TRUE
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = dp.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )`,
+    [partialSeller],
+  );
+  assert(Number(remainAfterList[0]!.qty) === 0, "all remaining listed");
+
+  // Partial qty on a single packetId (split remainder)
+  const splitSeller = await makeAccount("E");
+  await fund(splitSeller, BIG_BLACK_MARKET_PRICE);
+  await installStoreApp(splitSeller, "bigblackmarket");
+  const fatPacket = await seedPacket(splitSeller, 20);
+  const splitList = await createMarketListing(splitSeller, fatPacket, 800, 8);
+  assert(splitList.dataQty === 8, "packetId partial list qty");
+  const { rows: splitRemain } = await pool.query<{ qty: number }>(
+    `SELECT qty FROM data_packets WHERE id = $1`,
+    [fatPacket],
+  );
+  assert(splitRemain[0]!.qty === 12, "packet remainder after split list");
+  const splitNpc = await sellPacketToNpc(splitSeller, fatPacket, 5);
+  assert(splitNpc.qty === 5, "packetId partial NPC qty");
+  assert(splitNpc.paid === 500, "packetId partial NPC paid");
+  const { rows: afterSplitNpc } = await pool.query<{ qty: number }>(
+    `SELECT qty FROM data_packets WHERE id = $1`,
+    [fatPacket],
+  );
+  assert(afterSplitNpc[0]!.qty === 7, "packet remainder after split NPC");
+
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
-    [sellerId, buyerId, noBmId],
+    [sellerId, buyerId, noBmId, partialSeller, splitSeller],
   ]);
 
-  console.log("SMOKE OK: bigblackmarket listing + buy + NPC sale");
+  console.log("SMOKE OK: bigblackmarket listing + buy + NPC sale + partial");
   console.log(
     JSON.stringify(
       {
@@ -250,6 +338,8 @@ async function main() {
         listingTtlDays: MARKET_LISTING_TTL_DAYS,
         paid: bought.paid,
         qty: bought.qty,
+        partialNpcQty: partialNpc.qty,
+        partialListQty: partialList.dataQty,
       },
       null,
       2,

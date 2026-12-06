@@ -5,9 +5,13 @@ import { attemptBuyData } from "../economy/hooks.js";
 import {
   cancelMarketListing,
   createMarketListing,
+  createMarketListingFromSubject,
   getMarketStatus,
 } from "../economy/market.js";
-import { sellPacketToNpc } from "../h4ck/sell.js";
+import {
+  sellPacketToNpc,
+  sellSubjectQtyToNpc,
+} from "../h4ck/sell.js";
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -27,10 +31,21 @@ function errorPayload(err: unknown, fallback: string) {
   };
 }
 
-const createSchema = z.object({
-  packetId: z.string().uuid(),
-  price: z.number().int().min(0),
-});
+const targetKindSchema = z.enum(["npc", "player", "company", "state"]);
+
+const createSchema = z.union([
+  z.object({
+    packetId: z.string().uuid(),
+    price: z.number().int().min(0),
+    qty: z.number().int().positive().optional(),
+  }),
+  z.object({
+    subjectKind: targetKindSchema,
+    subjectId: z.string().min(1),
+    qty: z.number().int().positive(),
+    price: z.number().int().min(0),
+  }),
+]);
 
 const cancelSchema = z.object({
   listingId: z.string().uuid(),
@@ -40,9 +55,17 @@ const buySchema = z.object({
   listingId: z.string().uuid(),
 });
 
-const sellNpcSchema = z.object({
-  packetId: z.string().uuid(),
-});
+const sellNpcSchema = z.union([
+  z.object({
+    packetId: z.string().uuid(),
+    qty: z.number().int().positive().optional(),
+  }),
+  z.object({
+    subjectKind: targetKindSchema,
+    subjectId: z.string().min(1),
+    qty: z.number().int().positive(),
+  }),
+]);
 
 export async function marketRoutes(app: FastifyInstance) {
   app.get("/api/market", async (request, reply) => {
@@ -61,11 +84,22 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
-      const listing = await createMarketListing(
-        user.id,
-        parsed.data.packetId,
-        parsed.data.price,
-      );
+      const body = parsed.data;
+      const listing =
+        "packetId" in body
+          ? await createMarketListing(
+              user.id,
+              body.packetId,
+              body.price,
+              body.qty,
+            )
+          : await createMarketListingFromSubject(
+              user.id,
+              body.subjectKind,
+              body.subjectId,
+              body.qty,
+              body.price,
+            );
       return { ok: true, listing };
     } catch (err: unknown) {
       return reply
@@ -120,7 +154,16 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
-      const result = await sellPacketToNpc(user.id, parsed.data.packetId);
+      const body = parsed.data;
+      const result =
+        "packetId" in body
+          ? await sellPacketToNpc(user.id, body.packetId, body.qty)
+          : await sellSubjectQtyToNpc(
+              user.id,
+              body.subjectKind,
+              body.subjectId,
+              body.qty,
+            );
       return { ok: true, ...result };
     } catch (err: unknown) {
       return reply
