@@ -4,14 +4,17 @@
 
 import { OS_APPS, type OsAppId } from "./os-apps.js";
 
-/** Widgets gated by an installed app. */
-export const HOME_WIDGET_IDS = ["bank", "hack"] as const;
+/**
+ * Widgets gated by an installed app and shown in the reorderable home grid.
+ * The H4CK countdown + heat card lives next to the clock (decorative strip),
+ * not in this list.
+ */
+export const HOME_WIDGET_IDS = ["bank"] as const;
 export type HomeWidgetId = (typeof HOME_WIDGET_IDS)[number];
 
 /** App that must be installed before the widget appears. */
 export const HOME_WIDGET_REQUIRES_APP: Record<HomeWidgetId, OsAppId> = {
   bank: "moneybank",
-  hack: "h4ck",
 };
 
 export type HomeLayoutItem =
@@ -116,7 +119,7 @@ export function sanitizeHomeLayoutKeys(
   return resolveHomeLayout(keys, installedApps).map(homeItemKey);
 }
 
-/** Compact active manual hack for the home H4CK widget. */
+/** Compact active manual hack for the home H4CK countdown card. */
 export interface HomeActiveHackView {
   hackType: string;
   targetLabel: string;

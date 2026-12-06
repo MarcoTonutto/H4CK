@@ -1,4 +1,4 @@
-/* Decorative clock + weather above the reorderable home grid */
+/* Decorative clock (+ H4CK countdown when installed) above the reorderable home grid */
 .widgets {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -9,6 +9,13 @@
   flex: 0 0 auto;
   pointer-events: none;
   user-select: none;
+  align-self: stretch;
+}
+
+/* One card only: keep clock at two app columns, no empty second card */
+.widgets[data-slots="1"] {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 210px);
 }
 
 .card {
@@ -27,7 +34,7 @@
   animation: rise 420ms ease both;
 }
 
-.card[data-widget="weather"] {
+.card[data-widget="hack"] {
   animation-delay: 60ms;
 }
 
@@ -49,6 +56,17 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.05;
   color: color-mix(in srgb, var(--os-text) 94%, #c8d4e0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.idleValue {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--os-text);
 }
 
 .clockDate {
@@ -58,87 +76,69 @@
   letter-spacing: 0.01em;
   color: var(--os-muted);
   line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.weatherRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.glyphWrap {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  border: 1px solid rgb(255 255 255 / 10%);
-  background: rgb(255 255 255 / 4%);
-  color: var(--os-accent);
-}
-
-.glyphWrap[data-kind="rain"],
-.glyphWrap[data-kind="storm"],
-.glyphWrap[data-kind="fog"],
-.glyphWrap[data-kind="overcast"] {
-  color: color-mix(in srgb, var(--os-accent) 55%, #9eb7d0);
-}
-
-.glyph {
-  width: 28px;
-  height: 28px;
-  display: block;
-}
-
-.weatherCopy {
-  min-width: 0;
+.heat {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 3px;
+  margin-top: 4px;
 }
 
-.temp {
-  margin: 0;
-  font-family: var(--os-mono);
-  font-size: 1.2rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+.heatLabelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.tempUnit {
-  margin-left: 2px;
-  font-size: 0.7rem;
+.heatLabel {
+  font-size: 0.58rem;
   font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--os-muted);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--os-muted) 92%, #fff 8%);
 }
 
-.condition {
-  margin: 0;
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--os-text) 88%, transparent);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.heatPct {
+  font-family: var(--os-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--os-text);
 }
 
-.place {
-  margin: 0;
-  font-size: 0.62rem;
-  letter-spacing: 0.03em;
-  color: var(--os-muted);
-  white-space: nowrap;
+.heatTrack {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(183 245 207 / 12%);
   overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.heatFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5f8a3c 0%, #7aa34a 100%);
+  transition: width 240ms ease, background 240ms ease;
+}
+
+.heat[data-level="mid"] .heatFill {
+  background: linear-gradient(90deg, #8a7a32 0%, #c9853a 100%);
+}
+
+.heat[data-level="high"] .heatFill {
+  background: linear-gradient(90deg, #c9853a 0%, #d45a3a 70%, #c03333 100%);
+}
+
+.heat[data-locked="true"] .heatFill {
+  background: linear-gradient(90deg, #d4523a 0%, #ff6b52 100%);
 }
 
 @keyframes rise {
@@ -158,6 +158,10 @@
     gap: 12px;
   }
 
+  .widgets[data-slots="1"] {
+    width: min(100%, 360px);
+  }
+
   .card {
     gap: 6px;
     padding: 14px 16px;
@@ -175,54 +179,39 @@
     letter-spacing: 0.04em;
   }
 
+  .idleValue {
+    font-size: 1.05rem;
+  }
+
   .clockDate {
     font-size: 0.78rem;
     letter-spacing: 0.02em;
-    line-height: 1.3;
-    display: block;
-    -webkit-line-clamp: unset;
-    overflow: visible;
   }
 
-  .weatherRow {
-    gap: 12px;
+  .heat {
+    margin-top: 6px;
+    gap: 4px;
   }
 
-  .glyphWrap {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+  .heatLabel {
+    font-size: 0.62rem;
   }
 
-  .glyph {
-    width: 34px;
-    height: 34px;
+  .heatPct {
+    font-size: 0.72rem;
   }
 
-  .weatherCopy {
-    gap: 2px;
-  }
-
-  .temp {
-    font-size: 1.45rem;
-  }
-
-  .tempUnit {
-    font-size: 0.78rem;
-  }
-
-  .condition {
-    font-size: 0.78rem;
-  }
-
-  .place {
-    font-size: 0.68rem;
-    letter-spacing: 0.04em;
+  .heatTrack {
+    height: 7px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card {
     animation: none;
+  }
+
+  .heatFill {
+    transition: none;
   }
 }

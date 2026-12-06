@@ -228,10 +228,8 @@ async function main() {
       "bank widget after MoneyBank",
     );
     assert(
-      store.homeLayout.some(
-        (item) => item.kind === "widget" && item.id === "hack",
-      ),
-      "hack widget after H4CK",
+      store.homeLayout.every((item) => item.kind === "app" || item.id === "bank"),
+      "only MoneyBank widget is reorderable; H4CK countdown is decorative",
     );
     const reordered = await saveHomeLayout(accountId, [
       "widget:bank",

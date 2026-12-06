@@ -35,8 +35,8 @@
   touch-action: none;
 }
 
-.cell[data-span="full"] {
-  grid-column: 1 / -1;
+.cell[data-span="2"] {
+  grid-column: span 2;
 }
 
 .cell[data-dragging="true"] {

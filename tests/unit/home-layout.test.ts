@@ -35,7 +35,6 @@ describe("home-layout", () => {
         "app:moneybank",
         "app:h4ck",
         "widget:bank",
-        "widget:hack",
       ],
     );
   });
@@ -54,15 +53,24 @@ describe("home-layout", () => {
     );
   });
 
-  it("ignora chiavi sconosciute e duplicati", () => {
+  it("ignora la chiave legacy widget hack e i duplicati", () => {
     const keys = sanitizeHomeLayoutKeys(
-      ["app:store", "nope", "app:store", "widget:bank", "app:moneybank"],
-      ["store", "userfaces", "moneybank"],
+      [
+        "app:store",
+        "nope",
+        "app:store",
+        "widget:bank",
+        "widget:hack",
+        "app:moneybank",
+        "app:h4ck",
+      ],
+      ["store", "userfaces", "moneybank", "h4ck"],
     );
     assert.deepEqual(keys, [
       "app:store",
       "widget:bank",
       "app:moneybank",
+      "app:h4ck",
       "app:userfaces",
     ]);
   });

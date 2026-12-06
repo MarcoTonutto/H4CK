@@ -59,10 +59,12 @@
   display: block;
 }
 
-.heat {
+.fakeBattery {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
+  pointer-events: none;
+  user-select: none;
 }
 
 .battery {
@@ -73,8 +75,8 @@
 
 .batteryBody {
   position: relative;
-  width: 38px;
-  height: 17px;
+  width: 28px;
+  height: 14px;
   border-radius: 3px;
   border: 1.5px solid color-mix(in srgb, var(--os-text) 55%, transparent);
   background: rgb(0 0 0 / 45%);
@@ -87,52 +89,19 @@
   inset: 1px auto 1px 1px;
   max-width: calc(100% - 2px);
   border-radius: 1.5px;
-  background: linear-gradient(
-    90deg,
-    #6b8f3a 0%,
-    #a67c2e 55%,
-    #b84a32 100%
-  );
-  transition: width 240ms ease, background 240ms ease;
+  background: color-mix(in srgb, var(--os-text) 72%, #9eb0c2);
 }
 
-.heat[data-level="low"] .batteryFill {
-  background: linear-gradient(90deg, #5f8a3c 0%, #7aa34a 100%);
+.fakeBattery[data-level="low"] .batteryFill {
+  background: color-mix(in srgb, var(--os-text) 55%, #9eb0c2);
 }
 
-.heat[data-level="mid"] .batteryFill {
-  background: linear-gradient(90deg, #8a7a32 0%, #c9853a 100%);
+.fakeBattery[data-level="mid"] .batteryFill {
+  background: color-mix(in srgb, var(--os-text) 72%, #9eb0c2);
 }
 
-.heat[data-level="high"] .batteryFill {
-  background: linear-gradient(90deg, #c9853a 0%, #d4523a 70%, #c03333 100%);
-}
-
-.heat[data-locked="true"] .batteryFill {
-  background: linear-gradient(90deg, #d4523a 0%, #ff6b52 100%);
-}
-
-.heat[data-locked="true"] .batteryBody {
-  border-color: color-mix(in srgb, #ff9a86 70%, transparent);
-}
-
-.batteryPct {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  z-index: 1;
-  font-size: 0.58rem;
-  font-weight: 750;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-  text-shadow:
-    0 0 3px rgb(0 0 0 / 95%),
-    0 0 1px rgb(0 0 0 / 100%),
-    0 1px 1px rgb(0 0 0 / 80%);
-  line-height: 1;
-  pointer-events: none;
+.fakeBattery[data-level="high"] .batteryFill {
+  background: color-mix(in srgb, var(--os-text) 88%, #c8d4e0);
 }
 
 .batteryCap {
@@ -141,16 +110,6 @@
   border-radius: 0 1.5px 1.5px 0;
   background: color-mix(in srgb, var(--os-text) 55%, transparent);
   flex: 0 0 auto;
-}
-
-.heat[data-locked="true"] .batteryCap {
-  background: color-mix(in srgb, #ff9a86 70%, transparent);
-}
-
-.spacer {
-  display: block;
-  width: 38px;
-  height: 17px;
 }
 
 .account {
@@ -246,9 +205,5 @@
 @media (prefers-reduced-motion: reduce) {
   .menu {
     animation: none;
-  }
-
-  .batteryFill {
-    transition: none;
   }
 }

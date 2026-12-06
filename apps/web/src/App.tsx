@@ -299,8 +299,6 @@ export function App() {
         user={user}
         onLogout={() => void handleLogout()}
         logoutBusy={logoutBusy}
-        tracking={user ? osStatus.tracking : null}
-        policeLocked={osStatus.policeLocked}
         trailingStart={
           user ? (
             <NotificationBell
@@ -345,6 +343,10 @@ export function App() {
                 onReorder={persistHomeOrder}
                 money={homeMoney}
                 activeHack={activeHack}
+                h4ckInstalled={homeItems.some(
+                  (item) => item.kind === "app" && item.id === "h4ck",
+                )}
+                tracking={osStatus.tracking}
                 policeLocked={osStatus.policeLocked}
                 nameOverrides={{ entrepeniour: entreHomeName }}
                 clock={{

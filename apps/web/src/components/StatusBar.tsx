@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AuthUserPublic } from "@h4ck/shared";
 import { APP_VERSION } from "../version";
 import { BusyLabel } from "./Loading";
@@ -11,9 +11,6 @@ interface StatusBarProps {
   onLogout?: () => void;
   logoutBusy?: boolean;
   trailingStart?: ReactNode;
-  /** Heat / tracking 0–1 */
-  tracking?: number | null;
-  policeLocked?: boolean;
 }
 
 function avatarInitials(email: string): string {
@@ -25,10 +22,21 @@ function avatarInitials(email: string): string {
   return local.slice(0, 2).toUpperCase() || "?";
 }
 
-/** Decorative Wi‑Fi glyph — placeholder for future shell meaning; no interaction. */
-function FakeWifiIcon() {
+/** Random fill 0.35–1.0, chosen once per page load (no device APIs). */
+function randomFillLevel(): number {
+  return 0.35 + Math.random() * 0.65;
+}
+
+/** Decorative Wi-Fi glyph with a random arc fill; no network reading. */
+function FakeWifiIcon({ level }: { level: number }) {
+  const arcs = level >= 0.85 ? 3 : level >= 0.55 ? 2 : 1;
   return (
-    <span className={styles.wifi} aria-hidden="true" title="">
+    <span
+      className={styles.wifi}
+      aria-hidden="true"
+      title=""
+      data-level={arcs}
+    >
       <svg
         className={styles.wifiSvg}
         viewBox="0 0 24 24"
@@ -43,7 +51,7 @@ function FakeWifiIcon() {
           stroke="currentColor"
           strokeWidth="1.7"
           strokeLinecap="round"
-          opacity="0.35"
+          opacity={arcs >= 3 ? 0.95 : 0.22}
         />
         <path
           className={styles.wifiArc}
@@ -52,7 +60,7 @@ function FakeWifiIcon() {
           stroke="currentColor"
           strokeWidth="1.7"
           strokeLinecap="round"
-          opacity="0.6"
+          opacity={arcs >= 2 ? 0.85 : 0.22}
         />
         <path
           className={styles.wifiArc}
@@ -61,7 +69,7 @@ function FakeWifiIcon() {
           stroke="currentColor"
           strokeWidth="1.7"
           strokeLinecap="round"
-          opacity="0.85"
+          opacity={0.95}
         />
         <circle cx="12" cy="18.2" r="1.35" fill="currentColor" />
       </svg>
@@ -69,39 +77,21 @@ function FakeWifiIcon() {
   );
 }
 
-function HeatBattery({
-  tracking,
-  policeLocked,
-}: {
-  tracking: number;
-  policeLocked: boolean;
-}) {
-  const pct = Math.max(0, Math.min(100, Math.round(tracking * 100)));
+/** Decorative battery with a random fill; no device battery reading. */
+function FakeBatteryIcon({ level }: { level: number }) {
+  const pct = Math.max(35, Math.min(100, Math.round(level * 100)));
   return (
     <div
-      className={styles.heat}
-      data-locked={policeLocked ? "true" : "false"}
+      className={styles.fakeBattery}
+      aria-hidden="true"
       data-level={pct >= 80 ? "high" : pct >= 45 ? "mid" : "low"}
-      title={
-        policeLocked ? "Police lock active" : `Heat ${pct}%`
-      }
-      aria-label={
-        policeLocked
-          ? `Police lock active, heat ${pct} percent`
-          : `Heat ${pct} percent`
-      }
-      role="meter"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
     >
-      <span className={styles.battery} aria-hidden="true">
+      <span className={styles.battery}>
         <span className={styles.batteryBody}>
           <span
             className={styles.batteryFill}
             style={{ width: `${pct}%` }}
           />
-          <span className={styles.batteryPct}>{pct}%</span>
         </span>
         <span className={styles.batteryCap} />
       </span>
@@ -116,12 +106,12 @@ export function StatusBar({
   onLogout,
   logoutBusy = false,
   trailingStart = null,
-  tracking = null,
-  policeLocked = false,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
+  const wifiLevel = useMemo(() => randomFillLevel(), []);
+  const batteryLevel = useMemo(() => randomFillLevel(), []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -209,12 +199,8 @@ export function StatusBar({
       </div>
       <div className={styles.trailing}>
         {user ? trailingStart : null}
-        <FakeWifiIcon />
-        {user && tracking != null ? (
-          <HeatBattery tracking={tracking} policeLocked={policeLocked} />
-        ) : (
-          <span className={styles.spacer} aria-hidden="true" />
-        )}
+        <FakeWifiIcon level={wifiLevel} />
+        <FakeBatteryIcon level={batteryLevel} />
       </div>
     </header>
   );

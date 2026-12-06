@@ -32,6 +32,8 @@ interface HomeGridProps {
   >;
   money: number | null;
   activeHack: HomeActiveHackView | null;
+  h4ckInstalled: boolean;
+  tracking: number;
 }
 
 const DRAG_THRESHOLD_PX = 8;
@@ -45,6 +47,8 @@ export function HomeGrid({
   clock,
   money,
   activeHack,
+  h4ckInstalled,
+  tracking,
 }: HomeGridProps) {
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const dragRef = useRef<{
@@ -133,7 +137,13 @@ export function HomeGrid({
 
   return (
     <section className={styles.home} aria-label="Home screen">
-      <HomeWidgets clock={clock} />
+      <HomeWidgets
+        clock={clock}
+        h4ckInstalled={h4ckInstalled}
+        activeHack={activeHack}
+        tracking={tracking}
+        policeLocked={policeLocked}
+      />
       <div
         className={styles.grid}
         data-dragging={draggingKey ? "true" : "false"}
@@ -148,7 +158,8 @@ export function HomeGrid({
                 key={key}
                 className={styles.cell}
                 data-home-key={key}
-                data-span="full"
+                data-span="2"
+                data-dragging={isDragging ? "true" : "false"}
                 onPointerDown={(e) => onItemPointerDown(key, e)}
                 onPointerMove={onItemPointerMove}
                 onPointerUp={(e) => onItemPointerUp(e)}
@@ -157,7 +168,6 @@ export function HomeGrid({
                 <HomeAppWidget
                   id={item.id}
                   money={money}
-                  activeHack={activeHack}
                   dragging={isDragging}
                 />
               </div>
