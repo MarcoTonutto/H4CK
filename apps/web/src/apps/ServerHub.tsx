@@ -7,7 +7,7 @@ import {
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
-import { ServerRackViz } from "./ServerRackViz";
+import { ServerAxisViz } from "./ServerAxisViz";
 import styles from "./ServerHub.module.css";
 
 interface Props {
@@ -151,21 +151,12 @@ export function ServerHubApp({ onClose }: Props) {
 
         {data ? (
           <>
-            <div className={styles.rackWrap} aria-label="Server rack">
-              <ServerRackViz
-                hasServer={data.hasServer}
-                levels={data.levels}
-                backupCount={data.backupCount}
-              />
-              <p className={styles.unitMeta}>
-                {data.hasServer
-                  ? `CPU ${formatStat(data.stats.power)} · Bandwidth ${formatStat(data.stats.speed)} · Firewall ${formatStat(data.stats.security)} · Steal on a similar player ~${data.approxEasyHackHours}h`
-                  : `No server yet · Disk ${data.memory.cap} · Steal on a similar player ~${data.approxEasyHackHours}h`}
-                {data.lastBackupAt
-                  ? ` · Backups ${data.backupCount}`
-                  : ""}
-              </p>
-            </div>
+            <p className={styles.unitMeta}>
+              {data.hasServer
+                ? `CPU ${formatStat(data.stats.power)} · Bandwidth ${formatStat(data.stats.speed)} · Firewall ${formatStat(data.stats.security)} · Steal on a similar player ~${data.approxEasyHackHours}h`
+                : `No server yet · Disk ${data.memory.cap} · Steal on a similar player ~${data.approxEasyHackHours}h`}
+              {data.lastBackupAt ? ` · Backups ${data.backupCount}` : ""}
+            </p>
 
             <section className={styles.meter} aria-label="Disk usage">
               <div className={styles.meterHead}>
@@ -215,6 +206,11 @@ export function ServerHubApp({ onClose }: Props) {
                         </span>
                       </div>
                       <p className={styles.axisBlurb}>{axis.blurb}</p>
+                      <ServerAxisViz
+                        axis={axis.id}
+                        level={axis.level}
+                        hasServer={data.hasServer}
+                      />
                       <button
                         type="button"
                         className={styles.axisBuy}

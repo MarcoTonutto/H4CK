@@ -28,10 +28,10 @@ async function boot() {
   }
 
   if (smoke === "serverhub-viz") {
-    const { ServerRackVizSmoke } = await import("./apps/ServerRackVizSmoke");
+    const { ServerAxisVizSmoke } = await import("./apps/ServerAxisVizSmoke");
     createRoot(root!).render(
       <StrictMode>
-        <ServerRackVizSmoke />
+        <ServerAxisVizSmoke />
       </StrictMode>,
     );
     return;

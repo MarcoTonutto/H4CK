@@ -108,17 +108,8 @@
   width: 100%;
 }
 
-.rackWrap {
-  margin-bottom: 16px;
-}
-
-.rackWrap .unitMeta {
-  margin: -10px 2px 0;
-  padding: 0 2px 2px;
-}
-
 .unitMeta {
-  margin: 0;
+  margin: 0 0 14px;
   font-size: 0.72rem;
   color: #8492a3;
   line-height: 1.35;
