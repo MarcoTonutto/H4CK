@@ -879,7 +879,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "hidden_port" as const,
                       name: "Hidden Port",
                       hint: "Plant a backdoor that helps your later hacks here.",
-                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP} success points (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in half the time for 24 hours. Target players are told only if the plant fails.`,
+                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your AI Agents) on this target get +${HIDDEN_PORT_SUCCESS_DELTA_PP} success points (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in ×${HIDDEN_PORT_DURATION_MULT} the time for 24 hours. Target players are told only if the plant fails.`,
                     },
                     {
                       id: "sabotage" as const,
