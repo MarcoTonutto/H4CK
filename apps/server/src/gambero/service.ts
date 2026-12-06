@@ -16,7 +16,7 @@ import {
 import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { deliverGamberoBody } from "./chat.js";
-import { gamberoMessage } from "./copy.js";
+import { gamberoBackupNeedLine, gamberoMessage } from "./copy.js";
 import { ensureDailyJob, onDailyHackFinished } from "./daily.js";
 
 interface ProgressRow {
@@ -182,11 +182,12 @@ async function setProgress(
 async function deliverMessage(
   playerId: string,
   key: GamberoMessageKey,
-  vars?: { target?: string },
+  vars?: { target?: string; backupNeed?: string },
 ): Promise<boolean> {
   const credit = ONBOARDING_CREDITS[key];
   const client = await pool.connect();
   let delivered = false;
+  let moneyAfterCredit: number | null = null;
   try {
     await client.query("BEGIN");
     const { rows } = await client.query<ProgressRow>(
@@ -218,6 +219,14 @@ async function deliverMessage(
       );
     }
 
+    if (key === "onb.backup.01") {
+      const { rows: moneyRows } = await client.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1`,
+        [playerId],
+      );
+      moneyAfterCredit = Number(moneyRows[0]?.money ?? 0);
+    }
+
     const nextSent = [...sent, key];
     await client.query(
       `UPDATE gambero_onboarding
@@ -235,7 +244,14 @@ async function deliverMessage(
   }
 
   if (delivered) {
-    await deliverGamberoBody(playerId, gamberoMessage(key, vars));
+    const messageVars =
+      key === "onb.backup.01"
+        ? {
+            ...vars,
+            backupNeed: gamberoBackupNeedLine(moneyAfterCredit ?? 0),
+          }
+        : vars;
+    await deliverGamberoBody(playerId, gamberoMessage(key, messageVars));
   }
   return delivered;
 }
