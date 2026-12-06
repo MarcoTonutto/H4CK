@@ -23,6 +23,11 @@ import {
   BIG_BLACK_MARKET_PRICE,
   ENTREPENIOUR_PRICE,
   STORE_CATALOG,
+  memoryUpgradeCost,
+  serverHubNextUpgradeCost,
+  serverHubVizMaxLevel,
+  SERVERHUB_VIZ_COST_CAP,
+  type ServerAxisId,
 } from "@h4ck/shared";
 
 describe("costo upgrade ServerHub", () => {
@@ -55,6 +60,45 @@ describe("costo upgrade ServerHub", () => {
     assert.equal(
       axisUpgradeCost(3, "security"),
       Math.floor(base * Math.pow(1.82, 3)),
+    );
+  });
+});
+
+describe("tetto visuale ServerHub a 1 miliardo", () => {
+  it("livello in cui il prossimo upgrade costa almeno 1 000 000 000", () => {
+    const expected: Record<ServerAxisId, number> = {
+      memory: 6,
+      power: 22,
+      speed: 33,
+      security: 22,
+    };
+
+    for (const axis of Object.keys(expected) as ServerAxisId[]) {
+      const maxLevel = serverHubVizMaxLevel(axis);
+      assert.equal(maxLevel, expected[axis], axis);
+
+      const atCap = serverHubNextUpgradeCost(axis, maxLevel);
+      const before =
+        maxLevel > 0 ? serverHubNextUpgradeCost(axis, maxLevel - 1) : 0;
+      assert.ok(
+        atCap >= SERVERHUB_VIZ_COST_CAP,
+        `${axis} cost at max level must reach cap`,
+      );
+      if (maxLevel > 0) {
+        assert.ok(
+          before < SERVERHUB_VIZ_COST_CAP,
+          `${axis} previous level must stay under cap`,
+        );
+      }
+    }
+
+    // Sanity: shared helpers match the known Disk / combat cost functions.
+    assert.equal(serverHubNextUpgradeCost("memory", 6), memoryUpgradeCost(6));
+    assert.equal(serverHubNextUpgradeCost("power", 22), axisUpgradeCost(22, "power"));
+    assert.equal(serverHubNextUpgradeCost("speed", 33), axisUpgradeCost(33, "speed"));
+    assert.equal(
+      serverHubNextUpgradeCost("security", 22),
+      axisUpgradeCost(22, "security"),
     );
   });
 });

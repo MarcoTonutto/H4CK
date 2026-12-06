@@ -97,6 +97,37 @@ export function axisUpgradeCost(
 }
 
 /**
+ * Cost of the next upgrade on any ServerHub axis (Disk uses memory curve).
+ * Presentation helpers (upgrade viz) use this; it does not change balance.
+ */
+export function serverHubNextUpgradeCost(
+  axis: ServerAxisId,
+  currentLevel: number,
+): number {
+  if (axis === "memory") return memoryUpgradeCost(currentLevel);
+  return axisUpgradeCost(currentLevel, axis);
+}
+
+/**
+ * Upgrade list price at which ServerHub axis animations stop gaining detail.
+ * Not a game balance cap: presentation only.
+ */
+export const SERVERHUB_VIZ_COST_CAP = 1_000_000_000;
+
+/**
+ * First axis level whose next upgrade costs at least {@link SERVERHUB_VIZ_COST_CAP}.
+ * Beyond this level the compact upgrade viz keeps the same detail.
+ */
+export function serverHubVizMaxLevel(axis: ServerAxisId): number {
+  for (let level = 0; level < 256; level++) {
+    if (serverHubNextUpgradeCost(axis, level) >= SERVERHUB_VIZ_COST_CAP) {
+      return level;
+    }
+  }
+  return 255;
+}
+
+/**
  * Daily server upkeep for a player who owns a server.
  * `floor(45 × 1.2^((power+speed+security)/3))`.
  */

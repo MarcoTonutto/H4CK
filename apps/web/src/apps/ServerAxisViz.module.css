@@ -6,6 +6,7 @@
   --cpu: #5ec8ff;
   --bw: #7ad4ff;
   --fw: #ff8a4a;
+  --cpu-pulse: 1.6s;
   position: relative;
   height: 64px;
   margin: 0 0 8px;
@@ -34,23 +35,10 @@
   display: grid;
   grid-template-rows: repeat(3, 1fr);
   grid-auto-flow: column;
-  gap: 3px;
+  gap: 2px;
   height: 100%;
   padding: 8px 10px;
   box-sizing: border-box;
-}
-
-.diskGrid[data-cols="4"] {
-  grid-template-columns: repeat(4, 1fr);
-}
-.diskGrid[data-cols="6"] {
-  grid-template-columns: repeat(6, 1fr);
-}
-.diskGrid[data-cols="8"] {
-  grid-template-columns: repeat(8, 1fr);
-}
-.diskGrid[data-cols="10"] {
-  grid-template-columns: repeat(10, 1fr);
 }
 
 .diskBlock {
@@ -81,24 +69,11 @@
 .cpuGrid {
   position: relative;
   display: grid;
-  gap: 6px;
+  gap: 4px;
   height: 100%;
-  padding: 8px 12px;
+  padding: 6px 10px;
   box-sizing: border-box;
   place-content: center;
-}
-
-.cpuGrid[data-cols="2"] {
-  grid-template-columns: repeat(2, 18px);
-}
-.cpuGrid[data-cols="3"] {
-  grid-template-columns: repeat(3, 16px);
-}
-.cpuGrid[data-cols="4"] {
-  grid-template-columns: repeat(4, 14px);
-}
-.cpuGrid[data-rows="3"] {
-  gap: 5px;
 }
 
 .cpuCore {
@@ -126,14 +101,14 @@
 }
 
 .cpuCore[data-on="true"] .cpuPulse {
-  animation: corePulse 1.6s ease-in-out infinite;
+  animation: corePulse var(--cpu-pulse, 1.6s) ease-in-out infinite;
 }
 
 .cpuBus {
   pointer-events: none;
   position: absolute;
-  left: 10%;
-  right: 10%;
+  left: 8%;
+  right: 8%;
   top: 50%;
   height: 1px;
   background: linear-gradient(
@@ -144,7 +119,7 @@
     #5ec8ff66 80%,
     transparent
   );
-  opacity: 0.7;
+  opacity: 0.75;
 }
 
 @keyframes coreIdle {
@@ -174,21 +149,33 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 5px;
+  gap: 3px;
   height: 100%;
-  padding: 8px 10px;
+  padding: 6px 10px;
   box-sizing: border-box;
+}
+
+.bwStage[data-lanes="5"],
+.bwStage[data-lanes="6"] {
+  gap: 2px;
+  padding-top: 5px;
+  padding-bottom: 5px;
 }
 
 .bwLane {
   position: relative;
-  height: 8px;
+  height: 7px;
   overflow: hidden;
+}
+
+.bwStage[data-lanes="5"] .bwLane,
+.bwStage[data-lanes="6"] .bwLane {
+  height: 6px;
 }
 
 .bwChannel {
   position: absolute;
-  inset: 3px 0;
+  inset: 2px 0;
   background: linear-gradient(90deg, #1a2833, #243644 40%, #1a2833);
   border-top: 1px solid #2f3d4a;
   border-bottom: 1px solid #2f3d4a;
@@ -202,8 +189,8 @@
   position: absolute;
   top: 1px;
   left: -12%;
-  width: 14px;
-  height: 6px;
+  width: 12px;
+  height: 5px;
   border-radius: 1px;
   background: linear-gradient(90deg, #5ec8ff, #c8f0ff);
   box-shadow: 0 0 6px #5ec8ff88;
@@ -308,11 +295,7 @@
   .diskGrid,
   .cpuGrid,
   .bwStage {
-    padding: 6px 8px;
-  }
-
-  .cpuGrid[data-cols="4"] {
-    grid-template-columns: repeat(4, 12px);
+    padding: 5px 8px;
   }
 }
 
@@ -339,16 +322,20 @@
   .bwPacket {
     /* Static packets parked along the lane instead of flowing. */
     left: auto;
-    right: 18%;
+    right: 12%;
     opacity: 0.85;
   }
 
   .bwLane .bwPacket:nth-child(3) {
-    right: 42%;
+    right: 32%;
   }
 
   .bwLane .bwPacket:nth-child(4) {
-    right: 66%;
+    right: 52%;
+  }
+
+  .bwLane .bwPacket:nth-child(5) {
+    right: 72%;
   }
 
   .fwRing {
