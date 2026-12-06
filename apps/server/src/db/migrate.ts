@@ -70,6 +70,7 @@ function migrationFile(name: string): string {
  * 038 adds Gambero onboarding step `market` (BigBlackMarket after Steal).
  * 039 adds player_state.home_layout (per-player home grid order).
  * 040 adds money_move OS notification kind (ledger-driven money alerts).
+ * 041 preinstalls GlobalNews23 for existing accounts (ON CONFLICT DO NOTHING; no refund).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [

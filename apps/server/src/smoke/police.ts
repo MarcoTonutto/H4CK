@@ -139,7 +139,7 @@ async function main() {
   const stamp = Date.now();
   const accountId = await makeAccount(`smoke-police-${stamp}@example.com`);
 
-  // Fund before paid Store unlocks (ServerHub 500+) and Backup
+  // Fund before paid Store unlocks (ServerHub 100+) and Backup
   await pool.query(
     `UPDATE player_state SET money = 50_000 WHERE account_id = $1`,
     [accountId],
