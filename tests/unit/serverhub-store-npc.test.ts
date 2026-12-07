@@ -22,6 +22,7 @@ import {
   BITCH_PRICE,
   BIG_BLACK_MARKET_PRICE,
   ENTREPENIOUR_PRICE,
+  OS_APPS,
   STORE_CATALOG,
   memoryCapForLevel,
   memoryUpgradeCost,
@@ -199,6 +200,9 @@ describe("costi di sblocco app", () => {
     assert.equal(STORE_CATALOG.serverhub.price, 100);
     assert.equal(STORE_CATALOG.globalnews23.price, 0);
     assert.equal(STORE_CATALOG.globalnews23.free, true);
+    assert.equal(OS_APPS.globalnews23.preinstalled, false);
+    assert.equal(OS_APPS.moneybank.preinstalled, false);
+    assert.equal(OS_APPS.userfaces.preinstalled, true);
     assert.equal(STORE_CATALOG.aiagents.price, 10_000);
     assert.equal(STORE_CATALOG.bitch.price, 50_000);
     assert.equal(STORE_CATALOG.bigblackmarket.price, 800);

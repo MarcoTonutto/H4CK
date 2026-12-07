@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS world_state (
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Store installs (UserFaces + GlobalNews23 preinstalled; Store is system / always on home)
+-- Store installs (UserFaces preinstalled; GlobalNews23 free via Store; Store is system / always on home)
 CREATE TABLE IF NOT EXISTS installed_apps (
   account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   app_id       TEXT NOT NULL,

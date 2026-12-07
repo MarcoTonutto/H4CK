@@ -199,8 +199,8 @@ async function main() {
       "GlobalNews23 is free",
     );
     assert(
-      store.installedAppIds.includes("globalnews23"),
-      "GlobalNews23 preinstalled",
+      !store.installedAppIds.includes("globalnews23"),
+      "GlobalNews23 not preinstalled",
     );
     const blurbs: Record<string, string> = {
       moneybank: "See your money and every payment.",
@@ -219,7 +219,18 @@ async function main() {
     }
   }
 
-  // Paid unlocks: ServerHub / Entrepeniour (GlobalNews23 is free/preinstalled)
+  // Free Store download (same path as MoneyBank): GlobalNews23
+  {
+    const gn = await installStoreApp(accountId, "globalnews23");
+    assert(gn.paid === 0, `GlobalNews23 paid ${gn.paid}`);
+    const store = await getStoreStatus(accountId);
+    assert(
+      store.installedAppIds.includes("globalnews23"),
+      "GlobalNews23 installed after free Get",
+    );
+  }
+
+  // Paid unlocks: ServerHub / Entrepeniour
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
     [accountId, SERVERHUB_PRICE + ENTREPENIOUR_PRICE],

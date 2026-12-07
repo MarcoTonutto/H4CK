@@ -51,7 +51,7 @@ export const WORKWORKWORK_PRICE = 50;
 export const H4CK_PRICE = 200;
 /** Store unlock — ServerHub (Gambero funds this in onboarding) */
 export const SERVERHUB_PRICE = 100;
-/** Store unlock — GlobalNews23 (free core app; preinstalled) */
+/** Store unlock — GlobalNews23 (free; download from Store like MoneyBank) */
 export const GLOBALNEWS23_PRICE = 0;
 /**
  * Store unlock — Entrepeniour (2M). Founding a company is free;

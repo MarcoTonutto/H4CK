@@ -162,7 +162,7 @@ export async function getGlobalNews23Status(
       nations: [],
       headlines: [],
       gameDayUtc: clock.gameDayUtc,
-      note: "GlobalNews23 is a free core app. It should already be on your home.",
+      note: "GlobalNews23 is free. Get it from the Store, then open it from home.",
     };
   }
 

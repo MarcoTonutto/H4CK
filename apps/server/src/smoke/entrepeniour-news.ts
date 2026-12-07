@@ -159,8 +159,12 @@ async function main() {
   }
 
   {
+    const before = await getGlobalNews23Status(accountId);
+    assert(!before.installed, "GlobalNews23 not preinstalled");
+    const paid = await installStoreApp(accountId, "globalnews23");
+    assert(paid.paid === 0, "GlobalNews23 free Get");
     const news = await getGlobalNews23Status(accountId);
-    assert(news.installed, "GlobalNews23 installed");
+    assert(news.installed, "GlobalNews23 installed after free Get");
     assert(news.nations.length === 23, "news nations");
     assert(news.headlines.length > 20, "headlines seeded");
     assert(news.brand === "GlobalNews23", "brand rename");

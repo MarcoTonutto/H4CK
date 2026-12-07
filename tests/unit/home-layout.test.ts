@@ -81,4 +81,22 @@ describe("home-layout", () => {
       id: "store",
     });
   });
+
+  it("non mostra GlobalNews23 finche non e installata", () => {
+    const without = resolveHomeLayout(null, ["store", "userfaces", "moneybank"]);
+    assert.equal(
+      without.some((item) => item.kind === "app" && item.id === "globalnews23"),
+      false,
+    );
+    const withNews = resolveHomeLayout(null, [
+      "store",
+      "userfaces",
+      "moneybank",
+      "globalnews23",
+    ]);
+    assert.equal(
+      withNews.some((item) => item.kind === "app" && item.id === "globalnews23"),
+      true,
+    );
+  });
 });

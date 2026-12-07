@@ -21,7 +21,7 @@ import { moneyLessThan } from "./moneySafe.js";
 import { getMemoryStatus } from "./memory.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 
-const PREINSTALLED_APPS: readonly OsAppId[] = ["userfaces", "globalnews23"];
+const PREINSTALLED_APPS: readonly OsAppId[] = ["userfaces"];
 
 export function isStoreCatalogId(value: string): value is StoreCatalogId {
   return (STORE_CATALOG_IDS as readonly string[]).includes(value);
@@ -213,7 +213,7 @@ export async function installStoreApp(
     );
     await client.query(
       `INSERT INTO installed_apps (account_id, app_id, paid_price)
-       VALUES ($1, 'userfaces', 0), ($1, 'globalnews23', 0)
+       VALUES ($1, 'userfaces', 0)
        ON CONFLICT DO NOTHING`,
       [accountId],
     );
