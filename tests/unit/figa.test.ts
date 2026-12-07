@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   FIGA_ATTACK_TICKS,
-  FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS,
-  FIGA_CHAMPION_PRIZE_START,
+  FIGA_CHAMPION_PRIZE,
   FIGA_COUNTDOWN_TOTAL_TICKS,
   FIGA_EXPOSED_TICKS,
   FIGA_GUARD_BREAK_HITS,
@@ -15,8 +14,7 @@ import {
   FIGA_SPEED_BONUS_FULL_TICKS,
   FIGA_SPEED_BONUS_ZERO_TICKS,
   createFigaFight,
-  figaChampionPrizeAfterTakeovers,
-  figaChampionPrizeCap,
+  figaChampionPrizeAmount,
   figaEnemyMaxHp,
   figaMulberry32,
   figaPointsForLevel,
@@ -89,12 +87,9 @@ describe("figa scoring", () => {
     assert.equal(FIGA_MAX_LEVEL, 38);
   });
 
-  it("premio campione cresce ×10 fino al 15° sorpasso poi resta fisso", () => {
-    assert.equal(FIGA_CHAMPION_PRIZE_START, 10);
-    assert.equal(FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS, 15);
-    assert.equal(figaChampionPrizeAfterTakeovers(0), "10");
-    assert.equal(figaChampionPrizeAfterTakeovers(14), "1000000000000000");
-    assert.equal(figaChampionPrizeCap(), "1000000000000000");
+  it("premio campione fisso 10000 a ogni cambio di primo posto", () => {
+    assert.equal(FIGA_CHAMPION_PRIZE, 10_000);
+    assert.equal(figaChampionPrizeAmount(), "10000");
   });
 
   it("vita nemico scala col livello", () => {

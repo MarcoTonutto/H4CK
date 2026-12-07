@@ -1,17 +1,16 @@
 /**
  * Local smoke for F.I.G.A.: free Store install, defend/strike timing,
- * deterministic submit with ×2.3 + speed bonus, auto leaderboard + champion
- * prize ×10 capped after 15th takeover.
+ * deterministic submit with ×2.3 + speed bonus, auto leaderboard + fixed
+ * champion prize (10 000) paid once whenever first place changes hands.
  */
 import "dotenv/config";
 import {
   FIGA_ARENA_WIDTH,
-  FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS,
+  FIGA_CHAMPION_PRIZE,
   FIGA_MAX_FIGHT_TICKS,
   FIGA_PRICE,
   createFigaFight,
-  figaChampionPrizeAfterTakeovers,
-  figaChampionPrizeCap,
+  figaChampionPrizeAmount,
   figaMulberry32,
   replayFigaRun,
   stepFigaFight,
@@ -142,13 +141,10 @@ async function main() {
 
   assert(FIGA_PRICE === 0, "F.I.G.A. Store price is 0");
   assert(FIGA_ARENA_WIDTH === 320, "arena width lock");
+  assert(FIGA_CHAMPION_PRIZE === 10_000, "fixed champion prize 10000");
   assert(
-    FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS === 15,
-    "prize grows through 15 takeovers",
-  );
-  assert(
-    figaChampionPrizeCap() === "1000000000000000",
-    `prize cap 10^15 (got ${figaChampionPrizeCap()})`,
+    figaChampionPrizeAmount() === "10000",
+    `prize string 10000 (got ${figaChampionPrizeAmount()})`,
   );
 
   await pool.query(`DELETE FROM figa_runs`);
@@ -157,7 +153,7 @@ async function main() {
     `UPDATE figa_meta
      SET champion_account_id = NULL,
          prize_takeovers = 0,
-         next_prize = '10',
+         next_prize = '10000',
          updated_at = now()
      WHERE id = 1`,
   );
@@ -191,12 +187,21 @@ async function main() {
     `A score matches replay ${expectA} (got ${submitA.score})`,
   );
   assert(submitA.becameChampion === true, "A becomes champion on submit");
-  assert(submitA.prizePaid === "10", `A prize 10 (got ${submitA.prizePaid})`);
+  assert(
+    submitA.prizePaid === "10000",
+    `A prize 10000 (got ${submitA.prizePaid})`,
+  );
+  assert(
+    submitA.nextChampionPrize === "10000",
+    "next prize stays 10000 after first payout",
+  );
 
   {
     const ledger = await listLedger(a, 10);
     assert(
-      ledger.some((e) => e.kind === "figa_champion" && Number(e.amount) === 10),
+      ledger.some(
+        (e) => e.kind === "figa_champion" && Number(e.amount) === 10_000,
+      ),
       "A figa_champion ledger",
     );
   }
@@ -218,25 +223,23 @@ async function main() {
   const submitA2 = await submitFigaRun(a, runA2.runId, runA2.logs);
   assert(submitA2.levelsCleared === 3, "A cleared 3");
   assert(submitA2.becameChampion === false, "self improve while #1 unpaid");
+  assert(submitA2.prizePaid === null, "no second pay for same reign");
 
   const runB = await startWinnableRun(b, 4);
   const submitB = await submitFigaRun(b, runB.runId, runB.logs);
   assert(submitB.score > submitA2.score, "B beats A's best");
   assert(submitB.becameChampion === true, "B becomes champion");
-  assert(submitB.prizePaid === "100", `B prize 100 (got ${submitB.prizePaid})`);
+  assert(
+    submitB.prizePaid === "10000",
+    `B prize 10000 (got ${submitB.prizePaid})`,
+  );
 
   const status = await getFigaStatus(b);
   assert(status.isCurrentChampion === true, "B current champion");
+  assert(status.nextChampionPrize === "10000", "status next prize fixed");
+  assert(status.hasChampionBadge === true, "B has Arena Champion badge");
 
-  await pool.query(
-    `UPDATE figa_meta
-     SET prize_takeovers = $1,
-         next_prize = $2,
-         champion_account_id = $3,
-         updated_at = now()
-     WHERE id = 1`,
-    [FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS - 1, figaChampionPrizeCap(), b],
-  );
+  // Same player taking #1 again after being overtaken still gets 10000 once.
   await pool.query(
     `UPDATE figa_player
      SET best_score = $2, updated_at = now()
@@ -244,13 +247,22 @@ async function main() {
     [a, submitB.score + 1_000_000],
   );
   clearFigaRateLimitsForTests();
-  const runCap = await startWinnableRun(a, 1);
-  const submitCap = await submitFigaRun(a, runCap.runId, runCap.logs);
-  assert(submitCap.becameChampion === true, "A takes #1 at prize cap");
+  const runRetake = await startWinnableRun(a, 1);
+  const submitRetake = await submitFigaRun(a, runRetake.runId, runRetake.logs);
+  assert(submitRetake.becameChampion === true, "A retakes #1");
   assert(
-    submitCap.prizePaid === figaChampionPrizeCap(),
-    `capped prize paid (got ${submitCap.prizePaid})`,
+    submitRetake.prizePaid === "10000",
+    `retake prize 10000 (got ${submitRetake.prizePaid})`,
   );
+
+  {
+    const ledger = await listLedger(a, 20);
+    const championPays = ledger.filter((e) => e.kind === "figa_champion");
+    assert(
+      championPays.length === 2,
+      `A paid twice across two reigns (got ${championPays.length})`,
+    );
+  }
 
   // Spam mash must lose on level 1 (strike whenever able).
   {

@@ -663,7 +663,7 @@ CREATE TABLE IF NOT EXISTS figa_meta (
   id                   SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   champion_account_id  UUID REFERENCES accounts (id) ON DELETE SET NULL,
   prize_takeovers      INTEGER NOT NULL DEFAULT 0 CHECK (prize_takeovers >= 0),
-  next_prize           TEXT NOT NULL DEFAULT '10',
+  next_prize           TEXT NOT NULL DEFAULT '10000',
   updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
