@@ -76,6 +76,8 @@ function migrationFile(name: string): string {
  * 044 adds F.I.G.A. scores, runs, and champion prize meta.
  * 045 allows negative company cash, lifetime seats_opened_count, red-day tracking,
  *     and company cash negative / auto-close notification kinds.
+ * 046 makes F.I.G.A. best scores always appear on the leaderboard.
+ * 047 sets F.I.G.A. champion prize to a fixed 10 000 (no ×10 ladder).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -303,6 +305,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "046_figa_always_leaderboard",
     resolveSql: () => migrationFile("046_figa_always_leaderboard.sql"),
+  },
+  {
+    id: "047_figa_fixed_champion_prize",
+    resolveSql: () => migrationFile("047_figa_fixed_champion_prize.sql"),
   },
 ];
 

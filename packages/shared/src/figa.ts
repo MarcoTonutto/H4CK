@@ -10,13 +10,11 @@
 /** Store / OS id */
 export const FIGA_APP_ID = "figa" as const;
 
-/** First champion prize (money). Each later takeover multiplies by 10. */
-export const FIGA_CHAMPION_PRIZE_START = 10;
 /**
- * After this many takeovers the next prize stops growing (stays at the
- * 15th payout value). 10 × 10^14 is still a safe JS integer.
+ * Fixed money paid each time first place changes hands.
+ * Improving while already #1 does not pay again.
  */
-export const FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS = 15;
+export const FIGA_CHAMPION_PRIZE = 10_000;
 
 /** Level 1 base points. Each next level is ×2.3 of the previous (integer). */
 export const FIGA_LEVEL1_BASE_POINTS = 100;
@@ -608,22 +606,9 @@ export function replayFigaRun(opts: {
   };
 }
 
-/**
- * Next champion prize after `takeovers` successful first-place changes.
- * Grows ×10 each takeover through the 15th payout, then stays fixed
- * (never overflows past a safe integer payment).
- */
-export function figaChampionPrizeAfterTakeovers(takeovers: number): string {
-  const n = Math.max(0, Math.floor(takeovers));
-  // Exponent for 10 × 10^exp: after 0 → 10; after 14 → 15th prize; after 15+ → same.
-  const exponent = Math.min(n, FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS - 1);
-  if (exponent === 0) return String(FIGA_CHAMPION_PRIZE_START);
-  return `${FIGA_CHAMPION_PRIZE_START}${"0".repeat(exponent)}`;
-}
-
-/** Fixed prize paid from the 15th takeover onward. */
-export function figaChampionPrizeCap(): string {
-  return figaChampionPrizeAfterTakeovers(FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS);
+/** Always the fixed champion prize (for status / UI). */
+export function figaChampionPrizeAmount(): string {
+  return String(FIGA_CHAMPION_PRIZE);
 }
 
 export interface FigaLeaderboardEntry {

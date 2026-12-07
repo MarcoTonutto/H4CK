@@ -1,16 +1,16 @@
 /**
  * F.I.G.A. server: run seeds, deterministic score validation, leaderboard,
- * and champion prize (×10 per takeover, paid once when taking #1).
+ * and fixed champion prize (paid once when first place changes hands).
  * Best scores always appear on the leaderboard (no publish switch).
  */
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import {
-  FIGA_CHAMPION_PRIZE_START,
+  FIGA_CHAMPION_PRIZE,
   FIGA_MAX_LEVEL,
   FIGA_RUN_TTL_MS,
   FIGA_SUBMIT_MIN_INTERVAL_MS,
-  figaChampionPrizeAfterTakeovers,
+  figaChampionPrizeAmount,
   replayFigaRun,
   validateFigaInputEvents,
   type FigaInputEvent,
@@ -61,7 +61,12 @@ async function ensureMeta(client: PoolClient): Promise<void> {
     `INSERT INTO figa_meta (id, next_prize, prize_takeovers)
      VALUES (1, $1, 0)
      ON CONFLICT (id) DO NOTHING`,
-    [String(FIGA_CHAMPION_PRIZE_START)],
+    [figaChampionPrizeAmount()],
+  );
+  // Keep stored next_prize aligned with the fixed prize (legacy ×10 rows).
+  await client.query(
+    `UPDATE figa_meta SET next_prize = $1 WHERE id = 1 AND next_prize IS DISTINCT FROM $1`,
+    [figaChampionPrizeAmount()],
   );
 }
 
@@ -187,20 +192,12 @@ async function maybePayChampionPrize(
   let becameChampion = false;
   let prizePaid: string | null = null;
   let badge = hasChampionBadge;
-  let nextPrize = meta.next_prize;
-  let takeovers = meta.prize_takeovers;
+  const nextPrize = figaChampionPrizeAmount();
 
+  // Pay only when #1 changes hands (not when the current champion improves).
   if (topId === accountId && meta.champion_account_id !== accountId) {
     becameChampion = true;
-    const prize = figaChampionPrizeAfterTakeovers(meta.prize_takeovers);
-    const prizeNumber = Number(prize);
-    if (!Number.isSafeInteger(prizeNumber) || prizeNumber <= 0) {
-      throw figaError(
-        "Champion prize is too large to pay safely",
-        500,
-        "PRIZE_OVERFLOW",
-      );
-    }
+    const prizeNumber = FIGA_CHAMPION_PRIZE;
 
     await applyMoneyDelta(
       client,
@@ -209,10 +206,9 @@ async function maybePayChampionPrize(
       "figa_champion",
       "F.I.G.A. arena champion prize",
     );
-    prizePaid = prize;
+    prizePaid = nextPrize;
     badge = true;
-    takeovers = meta.prize_takeovers + 1;
-    nextPrize = figaChampionPrizeAfterTakeovers(takeovers);
+    const takeovers = meta.prize_takeovers + 1;
 
     await client.query(
       `UPDATE figa_player
@@ -253,8 +249,7 @@ export async function getFigaStatus(
       bestScore: 0,
       hasChampionBadge: false,
       isCurrentChampion: false,
-      nextChampionPrize:
-        metaRows[0]?.next_prize ?? String(FIGA_CHAMPION_PRIZE_START),
+      nextChampionPrize: figaChampionPrizeAmount(),
       championPrizeTakeovers: metaRows[0]?.prize_takeovers ?? 0,
       seenTutorial: false,
       leaderboard: [],
@@ -296,7 +291,7 @@ export async function getFigaStatus(
     bestScore: Number(row.best_score),
     hasChampionBadge: row.has_champion_badge,
     isCurrentChampion: meta.champion_account_id === accountId,
-    nextChampionPrize: meta.next_prize,
+    nextChampionPrize: figaChampionPrizeAmount(),
     championPrizeTakeovers: meta.prize_takeovers,
     seenTutorial: row.seen_tutorial,
     leaderboard: entries,
