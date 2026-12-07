@@ -16,6 +16,7 @@ export const OS_APP_IDS = [
   "entrepeniour",
   "globalnews23",
   "figa",
+  "admin",
 ] as const;
 
 export type OsAppId = (typeof OS_APP_IDS)[number];
@@ -85,5 +86,15 @@ export const OS_APPS: Record<
     label: "Arena",
     preinstalled: false,
     system: false,
+  },
+  /**
+   * Admin tools: installed only when the account is an admin (CLI grant).
+   * Never listed in the Store catalog for other players.
+   */
+  admin: {
+    name: "Admin",
+    label: "Admin",
+    preinstalled: false,
+    system: true,
   },
 };

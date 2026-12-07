@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS accounts (
   -- OAuth hooks (Google / Apple) — unused in email/password stub
   google_sub      TEXT UNIQUE,
   apple_sub       TEXT UNIQUE,
+  -- Admin role: set only via CLI (npm run admin:grant / admin:revoke)
+  is_admin        BOOLEAN NOT NULL DEFAULT FALSE,
+  -- When set, login and play are refused; sessions are cleared on block
+  blocked_at      TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -25,6 +29,36 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE INDEX IF NOT EXISTS sessions_account_id_idx ON sessions(account_id);
 CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions(expires_at);
+
+CREATE INDEX IF NOT EXISTS accounts_is_admin_idx
+  ON accounts (is_admin)
+  WHERE is_admin = TRUE;
+
+CREATE INDEX IF NOT EXISTS accounts_blocked_at_idx
+  ON accounts (blocked_at)
+  WHERE blocked_at IS NOT NULL;
+
+-- Admin action audit (who, what, when). Actor may be null for CLI grants.
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_account_id   UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  actor_label        TEXT NOT NULL DEFAULT 'cli',
+  action             TEXT NOT NULL,
+  target_account_id  UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  target_nick        TEXT,
+  detail             JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT admin_audit_log_action_nonempty CHECK (char_length(action) BETWEEN 1 AND 64)
+);
+
+CREATE INDEX IF NOT EXISTS admin_audit_log_created_idx
+  ON admin_audit_log (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS admin_audit_log_actor_idx
+  ON admin_audit_log (actor_account_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS admin_audit_log_target_idx
+  ON admin_audit_log (target_account_id, created_at DESC);
 
 -- Core player economy
 CREATE TABLE IF NOT EXISTS player_state (

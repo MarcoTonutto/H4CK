@@ -1,0 +1,671 @@
+/**
+ * Admin tools: player lookup, money/app edits, block/delete, game stats.
+ * Every mutating call must go through assertAdminAccount (or CLI helpers).
+ * Does not touch F.I.G.A. leaderboard scores.
+ */
+import {
+  ADMIN_DELETE_CONFIRM_PHRASE,
+  ADMIN_MONEY_LEDGER_KIND,
+  OS_APPS,
+  STORE_CATALOG_IDS,
+  isAdminDeleteConfirmPhrase,
+  type AdminGameStats,
+  type AdminPlayerDetail,
+  type AdminPlayerListItem,
+  type AdminRecentAction,
+  type AdminAuditAction,
+  type OsAppId,
+  type StoreCatalogId,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { pool } from "../db/pool.js";
+import { applyMoneyDelta } from "./ledger.js";
+import { isStoreCatalogId, listInstalledAppIds } from "./store.js";
+
+const ADMIN_APP_ID: OsAppId = "admin";
+
+function httpError(message: string, statusCode: number): Error {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+export async function assertAdminAccount(accountId: string): Promise<void> {
+  const { rows } = await pool.query<{ is_admin: boolean; blocked_at: Date | null }>(
+    `SELECT is_admin, blocked_at FROM accounts WHERE id = $1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw httpError("Unauthorized", 401);
+  }
+  if (row.blocked_at) {
+    throw httpError("Account blocked", 403);
+  }
+  if (!row.is_admin) {
+    throw httpError("Admin access required", 403);
+  }
+}
+
+async function writeAudit(
+  client: PoolClient,
+  opts: {
+    actorAccountId: string | null;
+    actorLabel: string;
+    action: AdminAuditAction;
+    targetAccountId: string | null;
+    targetNick: string | null;
+    detail?: Record<string, unknown>;
+  },
+): Promise<void> {
+  await client.query(
+    `INSERT INTO admin_audit_log (
+       actor_account_id, actor_label, action,
+       target_account_id, target_nick, detail
+     ) VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+    [
+      opts.actorAccountId,
+      opts.actorLabel,
+      opts.action,
+      opts.targetAccountId,
+      opts.targetNick,
+      JSON.stringify(opts.detail ?? {}),
+    ],
+  );
+}
+
+async function resolveNick(accountId: string): Promise<string | null> {
+  const { rows } = await pool.query<{ nick: string }>(
+    `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+    [accountId],
+  );
+  return rows[0]?.nick ?? null;
+}
+
+async function findAccountByNick(
+  nick: string,
+): Promise<{ id: string; email: string; nick: string } | null> {
+  const normalized = nick.trim();
+  if (!normalized) return null;
+  const { rows } = await pool.query<{
+    id: string;
+    email: string;
+    nick: string;
+  }>(
+    `SELECT a.id, a.email, p.nick
+     FROM userfaces_profiles p
+     JOIN accounts a ON a.id = p.account_id
+     WHERE p.nick_lower = lower($1)
+     LIMIT 1`,
+    [normalized],
+  );
+  return rows[0] ?? null;
+}
+
+async function installAdminApp(
+  client: PoolClient,
+  accountId: string,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, $2, 0)
+     ON CONFLICT DO NOTHING`,
+    [accountId, ADMIN_APP_ID],
+  );
+}
+
+async function uninstallAdminApp(
+  client: PoolClient,
+  accountId: string,
+): Promise<void> {
+  await client.query(
+    `DELETE FROM installed_apps WHERE account_id = $1 AND app_id = $2`,
+    [accountId, ADMIN_APP_ID],
+  );
+}
+
+async function destroyAllSessions(
+  client: PoolClient,
+  accountId: string,
+): Promise<number> {
+  const { rowCount } = await client.query(
+    `DELETE FROM sessions WHERE account_id = $1`,
+    [accountId],
+  );
+  return rowCount ?? 0;
+}
+
+/** CLI: grant admin by UserFaces nick and install the Admin app. */
+export async function grantAdminByNick(nick: string): Promise<{
+  accountId: string;
+  nick: string;
+  email: string;
+}> {
+  const found = await findAccountByNick(nick);
+  if (!found) {
+    throw httpError(`No player with UserFaces name "${nick.trim()}"`, 404);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `UPDATE accounts
+       SET is_admin = TRUE, updated_at = now()
+       WHERE id = $1`,
+      [found.id],
+    );
+    await installAdminApp(client, found.id);
+    await writeAudit(client, {
+      actorAccountId: null,
+      actorLabel: "cli",
+      action: "grant_admin",
+      targetAccountId: found.id,
+      targetNick: found.nick,
+      detail: { via: "admin:grant" },
+    });
+    await client.query("COMMIT");
+    return { accountId: found.id, nick: found.nick, email: found.email };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** CLI: revoke admin by UserFaces nick and remove the Admin app. */
+export async function revokeAdminByNick(nick: string): Promise<{
+  accountId: string;
+  nick: string;
+  email: string;
+}> {
+  const found = await findAccountByNick(nick);
+  if (!found) {
+    throw httpError(`No player with UserFaces name "${nick.trim()}"`, 404);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `UPDATE accounts
+       SET is_admin = FALSE, updated_at = now()
+       WHERE id = $1`,
+      [found.id],
+    );
+    await uninstallAdminApp(client, found.id);
+    await writeAudit(client, {
+      actorAccountId: null,
+      actorLabel: "cli",
+      action: "revoke_admin",
+      targetAccountId: found.id,
+      targetNick: found.nick,
+      detail: { via: "admin:revoke" },
+    });
+    await client.query("COMMIT");
+    return { accountId: found.id, nick: found.nick, email: found.email };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getAdminGameStats(): Promise<AdminGameStats> {
+  const { rows } = await pool.query<{
+    player_count: string;
+    blocked_count: string;
+    admin_count: string;
+    money_sum: string | null;
+    session_count: string;
+    installed_rows: string;
+  }>(
+    `SELECT
+       (SELECT COUNT(*)::text FROM accounts) AS player_count,
+       (SELECT COUNT(*)::text FROM accounts WHERE blocked_at IS NOT NULL) AS blocked_count,
+       (SELECT COUNT(*)::text FROM accounts WHERE is_admin = TRUE) AS admin_count,
+       (SELECT COALESCE(SUM(money), 0)::text FROM player_state) AS money_sum,
+       (SELECT COUNT(*)::text FROM sessions WHERE expires_at > now()) AS session_count,
+       (SELECT COUNT(*)::text FROM installed_apps) AS installed_rows`,
+  );
+  const row = rows[0]!;
+  return {
+    playerCount: Number(row.player_count),
+    blockedCount: Number(row.blocked_count),
+    adminCount: Number(row.admin_count),
+    moneyInCirculation: Number(row.money_sum ?? 0),
+    activeSessionCount: Number(row.session_count),
+    installedAppRows: Number(row.installed_rows),
+  };
+}
+
+export async function listAdminPlayers(
+  actorAccountId: string,
+  query: string,
+  limit = 40,
+): Promise<{ players: AdminPlayerListItem[]; total: number }> {
+  await assertAdminAccount(actorAccountId);
+  const q = query.trim();
+  const capped = Math.min(Math.max(1, limit), 100);
+
+  const params: unknown[] = [];
+  let where = "";
+  if (q) {
+    params.push(`%${q.toLowerCase()}%`);
+    where = `WHERE (
+      lower(a.email) LIKE $1
+      OR (p.nick_lower IS NOT NULL AND p.nick_lower LIKE $1)
+    )`;
+  }
+
+  const countRes = await pool.query<{ total: string }>(
+    `SELECT COUNT(*)::text AS total
+     FROM accounts a
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
+     ${where}`,
+    params,
+  );
+  const total = Number(countRes.rows[0]?.total ?? 0);
+
+  const listParams = [...params, capped];
+  const limitPlaceholder = `$${listParams.length}`;
+  const { rows } = await pool.query<{
+    id: string;
+    email: string;
+    is_admin: boolean;
+    blocked_at: Date | null;
+    created_at: Date;
+    nick: string | null;
+    money: string | null;
+  }>(
+    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.created_at,
+            p.nick, ps.money::text AS money
+     FROM accounts a
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
+     LEFT JOIN player_state ps ON ps.account_id = a.id
+     ${where}
+     ORDER BY a.created_at DESC
+     LIMIT ${limitPlaceholder}`,
+    listParams,
+  );
+
+  const players: AdminPlayerListItem[] = rows.map((row) => ({
+    accountId: row.id,
+    nick: row.nick,
+    email: row.email,
+    money: Number(row.money ?? 0),
+    isAdmin: row.is_admin,
+    blocked: row.blocked_at != null,
+    createdAt: row.created_at.toISOString(),
+  }));
+
+  return { players, total };
+}
+
+async function loadRecentActions(
+  accountId: string,
+): Promise<AdminRecentAction[]> {
+  const { rows: moneyRows } = await pool.query<{
+    id: string;
+    amount: string;
+    balance_after: string;
+    kind: string;
+    memo: string;
+    created_at: Date;
+  }>(
+    `SELECT id, amount::text, balance_after::text, kind, memo, created_at
+     FROM money_ledger
+     WHERE account_id = $1
+     ORDER BY created_at DESC
+     LIMIT 20`,
+    [accountId],
+  );
+
+  const { rows: hackRows } = await pool.query<{
+    id: string;
+    hack_type: string;
+    target_label: string;
+    status: string;
+    created_at: Date;
+    ends_at: Date | null;
+  }>(
+    `SELECT id, hack_type, target_label, status, created_at, ends_at
+     FROM hack_jobs
+     WHERE attacker_id = $1 AND agent_id IS NULL
+     ORDER BY created_at DESC
+     LIMIT 20`,
+    [accountId],
+  );
+
+  const actions: AdminRecentAction[] = [
+    ...moneyRows.map(
+      (row): AdminRecentAction => ({
+        kind: "money",
+        id: row.id,
+        amount: Number(row.amount),
+        balanceAfter: Number(row.balance_after),
+        ledgerKind: row.kind,
+        memo: row.memo,
+        createdAt: row.created_at.toISOString(),
+      }),
+    ),
+    ...hackRows.map(
+      (row): AdminRecentAction => ({
+        kind: "hack",
+        id: row.id,
+        hackType: row.hack_type,
+        targetLabel: row.target_label,
+        status: row.status,
+        createdAt: row.created_at.toISOString(),
+        endedAt: row.ends_at ? row.ends_at.toISOString() : null,
+      }),
+    ),
+  ];
+
+  actions.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  return actions.slice(0, 30);
+}
+
+export async function getAdminPlayerDetail(
+  actorAccountId: string,
+  targetAccountId: string,
+): Promise<AdminPlayerDetail> {
+  await assertAdminAccount(actorAccountId);
+
+  const { rows } = await pool.query<{
+    id: string;
+    email: string;
+    is_admin: boolean;
+    blocked_at: Date | null;
+    created_at: Date;
+    nick: string | null;
+    money: string | null;
+  }>(
+    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.created_at,
+            p.nick, ps.money::text AS money
+     FROM accounts a
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
+     LEFT JOIN player_state ps ON ps.account_id = a.id
+     WHERE a.id = $1`,
+    [targetAccountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw httpError("Player not found", 404);
+  }
+
+  const installedApps = await listInstalledAppIds(targetAccountId);
+  const installedSet = new Set(installedApps);
+  const unlockableApps = STORE_CATALOG_IDS.filter((id) => !installedSet.has(id));
+  const recentActions = await loadRecentActions(targetAccountId);
+
+  return {
+    accountId: row.id,
+    nick: row.nick,
+    email: row.email,
+    money: Number(row.money ?? 0),
+    isAdmin: row.is_admin,
+    blocked: row.blocked_at != null,
+    blockedAt: row.blocked_at ? row.blocked_at.toISOString() : null,
+    createdAt: row.created_at.toISOString(),
+    installedApps,
+    unlockableApps,
+    recentActions,
+  };
+}
+
+export async function adminAdjustMoney(
+  actorAccountId: string,
+  targetAccountId: string,
+  amount: number,
+  memo?: string,
+): Promise<{ balanceAfter: number }> {
+  await assertAdminAccount(actorAccountId);
+
+  if (!Number.isInteger(amount) || amount === 0) {
+    throw httpError("Amount must be a non-zero whole number", 400);
+  }
+  if (Math.abs(amount) > 1_000_000_000_000) {
+    throw httpError("Amount too large", 400);
+  }
+
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const target = await client.query<{ id: string }>(
+      `SELECT id FROM accounts WHERE id = $1 FOR UPDATE`,
+      [targetAccountId],
+    );
+    if (!target.rows[0]) {
+      throw httpError("Player not found", 404);
+    }
+    await client.query(
+      `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+      [targetAccountId],
+    );
+    const cleanMemo =
+      (memo ?? "").trim().slice(0, 160) ||
+      (amount > 0 ? "Admin added money" : "Admin removed money");
+    const result = await applyMoneyDelta(
+      client,
+      targetAccountId,
+      amount,
+      ADMIN_MONEY_LEDGER_KIND,
+      cleanMemo,
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "adjust_money",
+      targetAccountId,
+      targetNick: nick,
+      detail: { amount, memo: cleanMemo, balanceAfter: result.balanceAfter },
+    });
+    await client.query("COMMIT");
+    return { balanceAfter: result.balanceAfter };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminUnlockApp(
+  actorAccountId: string,
+  targetAccountId: string,
+  appId: string,
+): Promise<{ appId: StoreCatalogId }> {
+  await assertAdminAccount(actorAccountId);
+
+  if (!isStoreCatalogId(appId)) {
+    throw httpError("That app cannot be unlocked this way", 400);
+  }
+  if (!(appId in OS_APPS)) {
+    throw httpError("That app cannot be unlocked this way", 400);
+  }
+
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const target = await client.query<{ id: string }>(
+      `SELECT id FROM accounts WHERE id = $1 FOR UPDATE`,
+      [targetAccountId],
+    );
+    if (!target.rows[0]) {
+      throw httpError("Player not found", 404);
+    }
+    await client.query(
+      `INSERT INTO installed_apps (account_id, app_id, paid_price)
+       VALUES ($1, $2, 0)
+       ON CONFLICT DO NOTHING`,
+      [targetAccountId, appId],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "unlock_app",
+      targetAccountId,
+      targetNick: nick,
+      detail: { appId },
+    });
+    await client.query("COMMIT");
+    return { appId };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminBlockAccount(
+  actorAccountId: string,
+  targetAccountId: string,
+): Promise<{ sessionsClosed: number }> {
+  await assertAdminAccount(actorAccountId);
+  if (actorAccountId === targetAccountId) {
+    throw httpError("You cannot block your own account", 400);
+  }
+
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ id: string; is_admin: boolean }>(
+      `SELECT id, is_admin FROM accounts WHERE id = $1 FOR UPDATE`,
+      [targetAccountId],
+    );
+    if (!rows[0]) {
+      throw httpError("Player not found", 404);
+    }
+    await client.query(
+      `UPDATE accounts
+       SET blocked_at = COALESCE(blocked_at, now()), updated_at = now()
+       WHERE id = $1`,
+      [targetAccountId],
+    );
+    const sessionsClosed = await destroyAllSessions(client, targetAccountId);
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "block_account",
+      targetAccountId,
+      targetNick: nick,
+      detail: { sessionsClosed },
+    });
+    await client.query("COMMIT");
+    return { sessionsClosed };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminUnblockAccount(
+  actorAccountId: string,
+  targetAccountId: string,
+): Promise<void> {
+  await assertAdminAccount(actorAccountId);
+
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ id: string }>(
+      `SELECT id FROM accounts WHERE id = $1 FOR UPDATE`,
+      [targetAccountId],
+    );
+    if (!rows[0]) {
+      throw httpError("Player not found", 404);
+    }
+    await client.query(
+      `UPDATE accounts
+       SET blocked_at = NULL, updated_at = now()
+       WHERE id = $1`,
+      [targetAccountId],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "unblock_account",
+      targetAccountId,
+      targetNick: nick,
+      detail: {},
+    });
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminDeleteAccount(
+  actorAccountId: string,
+  targetAccountId: string,
+  confirmIdentity: string,
+  confirmPhrase: string,
+): Promise<void> {
+  await assertAdminAccount(actorAccountId);
+  if (actorAccountId === targetAccountId) {
+    throw httpError("You cannot delete your own account", 400);
+  }
+  if (!isAdminDeleteConfirmPhrase(confirmPhrase)) {
+    throw httpError(
+      `Type ${ADMIN_DELETE_CONFIRM_PHRASE} to confirm deletion`,
+      400,
+    );
+  }
+
+  const { rows } = await pool.query<{
+    id: string;
+    email: string;
+    nick: string | null;
+  }>(
+    `SELECT a.id, a.email, p.nick
+     FROM accounts a
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
+     WHERE a.id = $1`,
+    [targetAccountId],
+  );
+  const target = rows[0];
+  if (!target) {
+    throw httpError("Player not found", 404);
+  }
+
+  const identity = confirmIdentity.trim();
+  const expected = target.nick ?? target.email;
+  if (identity !== expected) {
+    throw httpError(
+      "Confirmation name does not match this player",
+      400,
+    );
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "delete_account",
+      targetAccountId,
+      targetNick: target.nick,
+      detail: { email: target.email, confirmedAs: identity },
+    });
+    await destroyAllSessions(client, targetAccountId);
+    await client.query(`DELETE FROM accounts WHERE id = $1`, [targetAccountId]);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}

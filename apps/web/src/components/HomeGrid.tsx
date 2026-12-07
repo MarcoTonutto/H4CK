@@ -294,7 +294,8 @@ export function HomeGrid({
           }
 
           const app = OS_APPS[item.id];
-          const disabled = policeLocked && item.id !== "userfaces";
+          const disabled =
+            policeLocked && item.id !== "userfaces" && item.id !== "admin";
           return (
             <div
               key={key}
@@ -318,7 +319,9 @@ export function HomeGrid({
                 openOnClick={false}
                 disabled={disabled}
                 disabledReason={
-                  disabled ? "Police lock - only chat works" : undefined
+                  disabled
+                    ? "Police lock - only chat and Admin work"
+                    : undefined
                 }
               />
             </div>

@@ -1,0 +1,200 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { ADMIN_DELETE_CONFIRM_PHRASE } from "@h4ck/shared";
+import { requireUser } from "../auth/session.js";
+import {
+  adminAdjustMoney,
+  adminBlockAccount,
+  adminDeleteAccount,
+  adminUnblockAccount,
+  adminUnlockApp,
+  assertAdminAccount,
+  getAdminGameStats,
+  getAdminPlayerDetail,
+  listAdminPlayers,
+} from "../economy/admin.js";
+import { isStoreCatalogId } from "../economy/store.js";
+
+function errorStatus(err: unknown): number {
+  if (err && typeof err === "object" && "statusCode" in err) {
+    return Number((err as { statusCode: number }).statusCode);
+  }
+  return 500;
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
+const moneySchema = z.object({
+  amount: z.number().int(),
+  memo: z.string().max(160).optional(),
+});
+
+const unlockSchema = z.object({
+  appId: z.string().min(1).max(64),
+});
+
+const deleteSchema = z.object({
+  confirmIdentity: z.string().min(1).max(320),
+  confirmPhrase: z.string().min(1).max(32),
+});
+
+export async function adminRoutes(app: FastifyInstance) {
+  app.get("/api/admin/status", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      await assertAdminAccount(user.id);
+      const stats = await getAdminGameStats();
+      return { isAdmin: true, stats };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Admin access denied") });
+    }
+  });
+
+  app.get("/api/admin/players", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const q =
+      typeof (request.query as { q?: unknown }).q === "string"
+        ? (request.query as { q: string }).q
+        : "";
+    try {
+      const result = await listAdminPlayers(user.id, q);
+      return { players: result.players, total: result.total, query: q };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Failed to list players") });
+    }
+  });
+
+  app.get<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await getAdminPlayerDetail(user.id, request.params.accountId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to load player") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/money",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = moneySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid money amount" });
+      }
+      try {
+        const result = await adminAdjustMoney(
+          user.id,
+          request.params.accountId,
+          parsed.data.amount,
+          parsed.data.memo,
+        );
+        return { ok: true, ...result };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to change money") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/unlock-app",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = unlockSchema.safeParse(request.body);
+      if (!parsed.success || !isStoreCatalogId(parsed.data.appId)) {
+        return reply.status(400).send({ error: "Invalid app" });
+      }
+      try {
+        const result = await adminUnlockApp(
+          user.id,
+          request.params.accountId,
+          parsed.data.appId,
+        );
+        return { ok: true, ...result };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to unlock app") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/block",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        const result = await adminBlockAccount(
+          user.id,
+          request.params.accountId,
+        );
+        return { ok: true, ...result };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to block account") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/unblock",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        await adminUnblockAccount(user.id, request.params.accountId);
+        return { ok: true };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to unblock account") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/delete",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = deleteSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: `Deletion requires the player name and the word ${ADMIN_DELETE_CONFIRM_PHRASE}`,
+        });
+      }
+      try {
+        await adminDeleteAccount(
+          user.id,
+          request.params.accountId,
+          parsed.data.confirmIdentity,
+          parsed.data.confirmPhrase,
+        );
+        return { ok: true };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to delete account") });
+      }
+    },
+  );
+}

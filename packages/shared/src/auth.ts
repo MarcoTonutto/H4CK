@@ -6,6 +6,8 @@ export interface AuthUserPublic {
   id: string;
   email: string;
   createdAt: string;
+  /** True only when the account has the admin role (CLI grant). */
+  isAdmin: boolean;
 }
 
 export interface RegisterRequest {

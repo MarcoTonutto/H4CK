@@ -32,7 +32,8 @@ export type LedgerKind =
   | "electoral_interference"
   | "counter_hack"
   | "figa_champion"
-  | "dev_cheat";
+  | "dev_cheat"
+  | "admin_adjust";
 
 /**
  * DEV-only MoneyBank grant per click (never auto-applied; NODE_ENV=production

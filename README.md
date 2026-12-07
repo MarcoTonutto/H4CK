@@ -77,6 +77,7 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 15. **Police / Interception**: UI label **Interception** (API field stays `tracking`). Fail bump is a **continuous gradient** by target (player ~**5 to 30%** vs data-level, company **20 to 50%** avg-employee proxy, state **50 to 100%** temp power, NPC ~**10%** flat); decay ~**1 week**; raid confiscates unprotected data; lock **30 min + 1 min / 10 data** (cap **3h**); Interception → **half** after raid; Backup marks data protected; Interception bar on the home H4CK countdown card (when H4CK is installed) + lock countdown (UserFaces only); OS notification. Server security on Interception = **future**
 16. **OS shell** status bar: `[game clock] … [fake wifi][fake battery]` (random decorative fill, no device APIs); no game-name brand; home = 4-column grid (MoneyBank widget spans 2 columns) + decorative clock / H4CK countdown above; reorder enters only after long-press (jiggle edit mode, Done / tap-outside to exit; respects prefers-reduced-motion); wires UserFaces, Store, ServerHub, H4CK, AI Agents, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23, F.I.G.A.
 17. **Entrepeniour**: Store unlock **2_000_000**; **own company only** (found + boss tools); founding is **free**; pick nation + one of **20** bipolar sectors; productivity = **Σ** employee prod × nation affinity × **HQ 1.5**; income **per seat** `floor(260 × prod^1.30 × nationMod)` then summed; seat mgmt **10_000**/day; extra seat wallet cost **10_000_000** then **×3** each (30M, 90M, …); headcount cap HQ **10** + **5**/extra seat; P2P accept·reject applicants / fire (join/leave/search live in WorkWorkWork; **no** hire-by-nick); employee & founder salaries any integer ≥0 (company pays as set; no combat gate, no % cap); employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
+17b. **Admin**: CLI-only role (`npm run admin:grant -- <UserFacesNick>` / `admin:revoke`); Admin OS app installed only for admins (never in Store); view players / adjust money / unlock Store apps / block or delete accounts / game stats; audit log; blocked accounts cannot log in (sessions cleared). Does **not** edit F.I.G.A. leaderboard scores
 18. **GlobalNews23**: free Store download (not preinstalled; same flow as MoneyBank); geopolitics desk (23 nations, live product prefs, friends from preference similarity); modern world atlas with political overlays; prefs shift via H4CK/AI Agents **Disinfo**
 19. **F.I.G.A.**: free Store download (not preinstalled). One-button duel (still = guard; strike 0.3s then 0.7s exposed; 4th blocked strike in a row breaks guard; round countdown 3/2/1/GO); level **n** base points = previous ×**2.3** (level 1 = **100**, integer `floor(prev×23/10)`); clear-speed bonus up to **+50%** of that level on combat ticks after countdown (full at ≤**480** ticks / 8s @60 Hz, zero at ≥**1800** ticks / 30s, linear in between); run soft-cap **38** fights; server replays the command log; best score always on the top-**20** board; champion prize **10 000** fixed each time first place changes hands (no pay while improving as current #1); in-app **Arena Champion** badge only
 20. This README
@@ -179,6 +180,13 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `POST` | `/api/figa/tutorial-seen` | Mark tutorial seen |
 | `POST` | `/api/figa/start` | Start run → `{ runId, seed }` |
 | `POST` | `/api/figa/submit` | `{ runId, fightLogs }` — server replay; score always on board; pays champion prize only on new #1 |
+| `GET` | `/api/admin/status` | Admin only: game stats (players, money in circulation, …) |
+| `GET` | `/api/admin/players` | Admin only: search players (`?q=`) |
+| `GET` | `/api/admin/players/:id` | Admin only: player detail (money, apps, recent actions) |
+| `POST` | `/api/admin/players/:id/money` | Admin only: `{ amount, memo? }` credit/debit |
+| `POST` | `/api/admin/players/:id/unlock-app` | Admin only: `{ appId }` Store catalog unlock |
+| `POST` | `/api/admin/players/:id/block` / `unblock` | Admin only: block (closes sessions) or unblock |
+| `POST` | `/api/admin/players/:id/delete` | Admin only: `{ confirmIdentity, confirmPhrase: "DELETE" }` |
 | `WS` | `/ws` | Session cookie auth; `chat.send` / `chat.message` |
 
 ## Scripts

@@ -78,6 +78,7 @@ function migrationFile(name: string): string {
  *     and company cash negative / auto-close notification kinds.
  * 046 makes F.I.G.A. best scores always appear on the leaderboard.
  * 047 sets F.I.G.A. champion prize to a fixed 10 000 (no ×10 ladder).
+ * 048 adds admin role, blocked accounts, and admin_audit_log.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -309,6 +310,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "047_figa_fixed_champion_prize",
     resolveSql: () => migrationFile("047_figa_fixed_champion_prize.sql"),
+  },
+  {
+    id: "048_admin",
+    resolveSql: () => migrationFile("048_admin.sql"),
   },
 ];
 

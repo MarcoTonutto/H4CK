@@ -1,0 +1,283 @@
+/**
+ * Local smoke for Admin: CLI grant/revoke, non-admin 403, money/app edits,
+ * block closes sessions, delete requires explicit confirmation.
+ */
+import "dotenv/config";
+import {
+  ADMIN_DELETE_CONFIRM_PHRASE,
+  STORE_CATALOG_IDS,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import {
+  createSessionToken,
+  hashPassword,
+  hashToken,
+} from "../auth/crypto.js";
+import {
+  adminAdjustMoney,
+  adminBlockAccount,
+  adminDeleteAccount,
+  adminUnlockApp,
+  assertAdminAccount,
+  getAdminGameStats,
+  getAdminPlayerDetail,
+  grantAdminByNick,
+  listAdminPlayers,
+  revokeAdminByNick,
+} from "../economy/admin.js";
+import { loginAccount } from "../auth/service.js";
+import { config } from "../config.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function makeAccount(
+  tag: string,
+  nick: string,
+): Promise<{ id: string; email: string; nick: string }> {
+  const stamp = `${Date.now()}`.slice(-8);
+  const email = `smoke-admin-${tag}-${stamp}@example.com`;
+  const passwordHash = await hashPassword("smoketest-password");
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2)
+     RETURNING id`,
+    [email, passwordHash],
+  );
+  const accountId = rows[0]!.id;
+  await pool.query(`INSERT INTO player_state (account_id, money) VALUES ($1, 500)`, [
+    accountId,
+  ]);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'userfaces', 0)`,
+    [accountId],
+  );
+  await pool.query(
+    `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+     VALUES ($1, $2, lower($2), '')`,
+    [accountId, nick],
+  );
+  return { id: accountId, email, nick };
+}
+
+async function insertSession(accountId: string): Promise<string> {
+  const token = createSessionToken();
+  const tokenHash = hashToken(token);
+  const expiresAt = new Date(
+    Date.now() + config.sessionTtlSeconds * 1000,
+  ).toISOString();
+  await pool.query(
+    `INSERT INTO sessions (account_id, token_hash, expires_at)
+     VALUES ($1, $2, $3)`,
+    [accountId, tokenHash, expiresAt],
+  );
+  return token;
+}
+
+async function main() {
+  const stamp = `${Date.now()}`.slice(-6);
+  const adminNick = `Adm${stamp}`;
+  const playerNick = `Ply${stamp}`;
+  const otherNick = `Oth${stamp}`;
+
+  const admin = await makeAccount("admin", adminNick);
+  const player = await makeAccount("player", playerNick);
+  const other = await makeAccount("other", otherNick);
+
+  // Non-admin must be refused before grant.
+  let refused = false;
+  try {
+    await assertAdminAccount(player.id);
+  } catch (err: unknown) {
+    refused =
+      err instanceof Error &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 403;
+  }
+  assert(refused, "non-admin assertAdminAccount must be 403");
+
+  refused = false;
+  try {
+    await listAdminPlayers(player.id, "");
+  } catch (err: unknown) {
+    refused =
+      !!err &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 403;
+  }
+  assert(refused, "non-admin list players must be 403");
+
+  const granted = await grantAdminByNick(adminNick);
+  assert(granted.accountId === admin.id, "grant targets admin account");
+
+  const { rows: adminFlag } = await pool.query<{ is_admin: boolean }>(
+    `SELECT is_admin FROM accounts WHERE id = $1`,
+    [admin.id],
+  );
+  assert(adminFlag[0]?.is_admin === true, "is_admin true after grant");
+
+  const { rows: adminApp } = await pool.query<{ app_id: string }>(
+    `SELECT app_id FROM installed_apps WHERE account_id = $1 AND app_id = 'admin'`,
+    [admin.id],
+  );
+  assert(adminApp.length === 1, "Admin app installed on grant");
+
+  // Admin app must never be in Store catalog.
+  assert(
+    !(STORE_CATALOG_IDS as readonly string[]).includes("admin"),
+    "Admin must not be in Store catalog",
+  );
+
+  await assertAdminAccount(admin.id);
+  const stats = await getAdminGameStats();
+  assert(stats.playerCount >= 3, `playerCount ${stats.playerCount}`);
+  assert(stats.adminCount >= 1, `adminCount ${stats.adminCount}`);
+  assert(
+    Number.isFinite(stats.moneyInCirculation),
+    "moneyInCirculation finite",
+  );
+
+  const listed = await listAdminPlayers(admin.id, playerNick);
+  assert(listed.total >= 1, "search finds player");
+  assert(
+    listed.players.some((p) => p.accountId === player.id),
+    "player in list",
+  );
+
+  const before = await getAdminPlayerDetail(admin.id, player.id);
+  assert(before.money === 500, `money before ${before.money}`);
+  assert(before.installedApps.includes("userfaces"), "userfaces installed");
+
+  const money = await adminAdjustMoney(admin.id, player.id, 250, "smoke grant");
+  assert(money.balanceAfter === 750, `balanceAfter ${money.balanceAfter}`);
+
+  await adminUnlockApp(admin.id, player.id, "moneybank");
+  const afterUnlock = await getAdminPlayerDetail(admin.id, player.id);
+  assert(
+    afterUnlock.installedApps.includes("moneybank"),
+    "moneybank unlocked",
+  );
+  assert(
+    afterUnlock.recentActions.some(
+      (a) => a.kind === "money" && a.ledgerKind === "admin_adjust",
+    ),
+    "recent actions include admin_adjust",
+  );
+
+  // Non-admin still cannot adjust money.
+  refused = false;
+  try {
+    await adminAdjustMoney(player.id, other.id, 10);
+  } catch (err: unknown) {
+    refused =
+      !!err &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 403;
+  }
+  assert(refused, "non-admin money adjust must be 403");
+
+  await insertSession(player.id);
+  await insertSession(player.id);
+  const { rows: sessionsBefore } = await pool.query<{ c: string }>(
+    `SELECT COUNT(*)::text AS c FROM sessions WHERE account_id = $1`,
+    [player.id],
+  );
+  assert(Number(sessionsBefore[0]?.c) >= 2, "sessions exist before block");
+
+  const blocked = await adminBlockAccount(admin.id, player.id);
+  assert(blocked.sessionsClosed >= 2, "block closes sessions");
+  const { rows: sessionsAfter } = await pool.query<{ c: string }>(
+    `SELECT COUNT(*)::text AS c FROM sessions WHERE account_id = $1`,
+    [player.id],
+  );
+  assert(Number(sessionsAfter[0]?.c) === 0, "no sessions after block");
+
+  let loginBlocked = false;
+  try {
+    await loginAccount(player.email, "smoketest-password");
+  } catch (err: unknown) {
+    loginBlocked =
+      !!err &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 403;
+  }
+  assert(loginBlocked, "blocked account cannot log in");
+
+  // Delete requires exact confirmation.
+  let deleteRejected = false;
+  try {
+    await adminDeleteAccount(admin.id, other.id, "wrong", "DELETE");
+  } catch (err: unknown) {
+    deleteRejected =
+      !!err &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 400;
+  }
+  assert(deleteRejected, "wrong identity rejects delete");
+
+  await adminDeleteAccount(
+    admin.id,
+    other.id,
+    otherNick,
+    ADMIN_DELETE_CONFIRM_PHRASE,
+  );
+  const { rows: gone } = await pool.query<{ id: string }>(
+    `SELECT id FROM accounts WHERE id = $1`,
+    [other.id],
+  );
+  assert(gone.length === 0, "account deleted");
+
+  const { rows: audit } = await pool.query<{ action: string }>(
+    `SELECT action FROM admin_audit_log
+     WHERE target_account_id = $1 OR detail->>'email' IS NOT NULL
+     ORDER BY created_at DESC
+     LIMIT 20`,
+    [player.id],
+  );
+  const actions = new Set(audit.map((r) => r.action));
+  assert(actions.has("adjust_money"), "audit adjust_money");
+  assert(actions.has("unlock_app"), "audit unlock_app");
+  assert(actions.has("block_account"), "audit block_account");
+
+  await revokeAdminByNick(adminNick);
+  const { rows: revoked } = await pool.query<{ is_admin: boolean }>(
+    `SELECT is_admin FROM accounts WHERE id = $1`,
+    [admin.id],
+  );
+  assert(revoked[0]?.is_admin === false, "is_admin false after revoke");
+  const { rows: adminAppGone } = await pool.query<{ app_id: string }>(
+    `SELECT app_id FROM installed_apps WHERE account_id = $1 AND app_id = 'admin'`,
+    [admin.id],
+  );
+  assert(adminAppGone.length === 0, "Admin app removed on revoke");
+
+  refused = false;
+  try {
+    await assertAdminAccount(admin.id);
+  } catch (err: unknown) {
+    refused =
+      !!err &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 403;
+  }
+  assert(refused, "revoked admin must be 403");
+
+  console.log("SMOKE OK: admin");
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await pool.end();
+  });

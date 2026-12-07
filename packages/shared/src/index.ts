@@ -32,3 +32,4 @@ export * from "./entrepeniour.js";
 export * from "./globalnews23.js";
 export * from "./disinfo.js";
 export * from "./figa.js";
+export * from "./admin.js";

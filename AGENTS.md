@@ -2,7 +2,7 @@
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
-Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A.
+Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Admin.
 
 ## Mappa del monorepo
 
@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`047`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`048`) |
 
 ### Dove vivono le cose di gioco
 
@@ -30,6 +30,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **Nazioni / preferenze prodotto** | `globalnews23.ts`, `disinfo.ts` | `economy/globalnews23.ts`, `nationPrefs.ts`, `nationMoney.ts` | `nation_sector_prefs` (+ stati in `world_targets`) |
 | **Store / ServerHub / polizia / memoria** | `store.ts`, `serverhub.ts`, `heat.ts`, `economy.ts` | `economy/store.ts`, `serverhub.ts`, `police.ts`, `memory.ts` | `installed_apps`, `data_backups`, colonne su `player_state` |
 | **F.I.G.A.** (duello a un tasto + classifica) | `figa.ts` | `economy/figa.ts`, `routes/figa.ts` | `figa_player`, `figa_meta`, `figa_runs` |
+| **Admin** (solo admin; CLI grant/revoke) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
 
@@ -56,6 +57,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `disinfo.ts` / `globalnews23.ts` / `world.ts` | Drift preferenze; tipi GlobalNews23; nazioni mondo |
 | `bitch.ts` / `gambero.ts` / `jobs.ts` / `bank.ts` | Tipi B.I.T.C.H.; Gambero; lavori/stipendio; ledger |
 | `figa.ts` | F.I.G.A.: sim duello a un tasto (difesa/colpo/esposto, guardia al 4°), punteggio ×2.3 + bonus velocità, premio campione, tipi API |
+| `admin.ts` | Admin: tipi API, conferma cancellazione `DELETE`, azioni audit (niente classifica F.I.G.A.) |
 | `auth.ts` / `os-apps.ts` / `home-layout.ts` / `os-status.ts` / `userfaces.ts` / `notifications.ts` / `money-notifications.ts` / `ws.ts` / `clock.ts` | Auth, catalogo app OS, ordine home + widget, stato OS, UserFaces, notifiche (canali alert/messaggi + copy soldi), WebSocket, orologio |
 
 Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):

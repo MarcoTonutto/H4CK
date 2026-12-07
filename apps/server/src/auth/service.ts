@@ -13,13 +13,18 @@ interface AccountRow {
   email: string;
   password_hash: string;
   created_at: Date;
+  is_admin: boolean;
+  blocked_at: Date | null;
 }
 
-function toPublic(row: Pick<AccountRow, "id" | "email" | "created_at">): AuthUserPublic {
+function toPublic(
+  row: Pick<AccountRow, "id" | "email" | "created_at" | "is_admin">,
+): AuthUserPublic {
   return {
     id: row.id,
     email: row.email,
     createdAt: row.created_at.toISOString(),
+    isAdmin: Boolean(row.is_admin),
   };
 }
 
@@ -40,7 +45,7 @@ export async function registerAccount(
     const { rows } = await query<AccountRow>(
       `INSERT INTO accounts (email, password_hash)
        VALUES ($1, $2)
-       RETURNING id, email, password_hash, created_at`,
+       RETURNING id, email, password_hash, created_at, is_admin, blocked_at`,
       [normalized, passwordHash],
     );
     const account = rows[0];
@@ -86,7 +91,8 @@ export async function loginAccount(
 ): Promise<{ user: AuthUserPublic; sessionToken: string }> {
   const normalized = email.trim().toLowerCase();
   const { rows } = await query<AccountRow>(
-    `SELECT id, email, password_hash, created_at FROM accounts WHERE email = $1`,
+    `SELECT id, email, password_hash, created_at, is_admin, blocked_at
+     FROM accounts WHERE email = $1`,
     [normalized],
   );
   const account = rows[0];
@@ -100,6 +106,12 @@ export async function loginAccount(
   if (!ok) {
     throw Object.assign(new Error("Invalid email or password"), {
       statusCode: 401,
+    });
+  }
+
+  if (account.blocked_at) {
+    throw Object.assign(new Error("This account is blocked"), {
+      statusCode: 403,
     });
   }
 
@@ -129,14 +141,20 @@ export async function getUserBySessionToken(
   if (!token) return null;
   const tokenHash = hashToken(token);
   const { rows } = await query<AccountRow>(
-    `SELECT a.id, a.email, a.password_hash, a.created_at
+    `SELECT a.id, a.email, a.password_hash, a.created_at, a.is_admin, a.blocked_at
      FROM sessions s
      JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash],
   );
   const account = rows[0];
-  return account ? toPublic(account) : null;
+  if (!account) return null;
+  if (account.blocked_at) {
+    // Drop the stale session so a blocked account cannot keep playing.
+    await query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash]);
+    return null;
+  }
+  return toPublic(account);
 }
 
 export async function destroySession(token: string | undefined): Promise<void> {

@@ -89,6 +89,8 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "F.I.G.A. champion prize";
     case "dev_cheat":
       return trimmed || "DEV money grant";
+    case "admin_adjust":
+      return trimmed || "Admin money change";
     default:
       return trimmed || kind.replace(/_/g, " ");
   }
