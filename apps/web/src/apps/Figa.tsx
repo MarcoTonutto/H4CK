@@ -84,20 +84,20 @@ async function loadSprites(): Promise<SpritePack> {
     eKo,
   ] = await Promise.all([
     loadImage("/figa/figa-arena.jpg"),
-    loadImage("/figa/figa-hit-fx.jpg"),
-    loadImage("/figa/figa-parry-fx.jpg"),
-    loadImage("/figa/figa-player-idle.jpg"),
-    loadImage("/figa/figa-player-attack.jpg"),
-    loadImage("/figa/figa-player-hurt.jpg"),
-    loadImage("/figa/figa-player-ko.jpg"),
-    loadImage("/figa/figa-enemy1-idle.jpg"),
-    loadImage("/figa/figa-enemy1-attack.jpg"),
-    loadImage("/figa/figa-enemy2-idle.jpg"),
-    loadImage("/figa/figa-enemy2-attack.jpg"),
-    loadImage("/figa/figa-enemy3-idle.jpg"),
-    loadImage("/figa/figa-enemy3-attack.jpg"),
-    loadImage("/figa/figa-enemy-hurt.jpg"),
-    loadImage("/figa/figa-enemy-ko.jpg"),
+    loadImage("/figa/figa-hit-fx.png"),
+    loadImage("/figa/figa-parry-fx.png"),
+    loadImage("/figa/figa-player-idle.png"),
+    loadImage("/figa/figa-player-attack.png"),
+    loadImage("/figa/figa-player-hurt.png"),
+    loadImage("/figa/figa-player-ko.png"),
+    loadImage("/figa/figa-enemy1-idle.png"),
+    loadImage("/figa/figa-enemy1-attack.png"),
+    loadImage("/figa/figa-enemy2-idle.png"),
+    loadImage("/figa/figa-enemy2-attack.png"),
+    loadImage("/figa/figa-enemy3-idle.png"),
+    loadImage("/figa/figa-enemy3-attack.png"),
+    loadImage("/figa/figa-enemy-hurt.png"),
+    loadImage("/figa/figa-enemy-ko.png"),
   ]);
   return {
     arena,
@@ -185,7 +185,7 @@ function drawFight(
   ctx.lineTo(w, groundY);
   ctx.stroke();
 
-  const spriteH = Math.min(h * 0.55, 160 * scale);
+  const spriteH = Math.min(h * 0.52, 148 * scale);
   const spriteW = spriteH;
 
   const drawFighterSprite = (
@@ -252,10 +252,11 @@ function drawFight(
 
   const barW = w * 0.34;
   const barH = Math.max(10, 12 * scale);
+  const barY = 28 * scale;
   drawHpBar(
     ctx,
     12 * scale,
-    36 * scale,
+    barY,
     barW,
     barH,
     state.player.hp,
@@ -265,7 +266,7 @@ function drawFight(
   drawHpBar(
     ctx,
     w - 12 * scale - barW,
-    36 * scale,
+    barY,
     barW,
     barH,
     state.enemy.hp,
@@ -274,17 +275,17 @@ function drawFight(
   );
 
   ctx.fillStyle = "#f0b446";
-  ctx.font = `700 ${Math.max(12, Math.floor(w * 0.04))}px sans-serif`;
+  ctx.font = `700 ${Math.max(12, Math.floor(w * 0.038))}px sans-serif`;
   ctx.textAlign = "left";
-  ctx.fillText(`Score ${scoreSoFar}`, 12 * scale, 22 * scale);
+  ctx.fillText(`Score ${scoreSoFar}`, 12 * scale, 18 * scale);
   ctx.textAlign = "right";
-  ctx.fillText(`Fight ${state.level}`, w - 12 * scale, 22 * scale);
+  ctx.fillText(`Fight ${state.level}`, w - 12 * scale, 18 * scale);
   ctx.textAlign = "left";
   ctx.fillStyle = "#d7e3f3";
-  ctx.font = `600 ${Math.max(10, Math.floor(w * 0.03))}px sans-serif`;
-  ctx.fillText("You", 12 * scale, 34 * scale + barH);
+  ctx.font = `600 ${Math.max(10, Math.floor(w * 0.028))}px sans-serif`;
+  ctx.fillText("You", 12 * scale, barY + barH + 12 * scale);
   ctx.textAlign = "right";
-  ctx.fillText(`Rival`, w - 12 * scale, 34 * scale + barH);
+  ctx.fillText("Rival", w - 12 * scale, barY + barH + 12 * scale);
 
   if (state.winner) {
     ctx.fillStyle = "rgb(8 12 20 / 45%)";
