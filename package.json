@@ -19,6 +19,8 @@
     "format": "prettier --write \"apps/**/*.{ts,tsx}\" \"packages/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.{ts,tsx}\"",
     "format:check": "prettier --check \"apps/**/*.{ts,tsx}\" \"packages/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\" \"scripts/**/*.{ts,tsx}\"",
     "db:migrate": "npm run db:migrate -w @h4ck/server",
+    "admin:grant": "npm run admin:grant -w @h4ck/server --",
+    "admin:revoke": "npm run admin:revoke -w @h4ck/server --",
     "test:unit": "tsx --test tests/unit/**/*.test.ts",
     "test": "npm run test:unit",
     "test:smoke": "npm run test:smoke -w @h4ck/server"

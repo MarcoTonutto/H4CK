@@ -63,6 +63,7 @@ function kindLabel(kind: string): string {
   if (kind === "counter_hack") return "Counter-hack";
   if (kind === "figa_champion") return "F.I.G.A. champion prize";
   if (kind === "dev_cheat") return "Developer grant";
+  if (kind === "admin_adjust") return "Admin money change";
   return kind.replaceAll("_", " ");
 }
 

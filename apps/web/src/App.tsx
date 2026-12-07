@@ -34,6 +34,7 @@ import { GlobalNews23App } from "./apps/GlobalNews23";
 import { AiAgentsApp } from "./apps/AiAgents";
 import { BitchApp } from "./apps/Bitch";
 import { FigaApp } from "./apps/Figa";
+import { AdminApp } from "./apps/Admin";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: HomeLayoutItem[] = [
@@ -165,7 +166,7 @@ export function App() {
 
   useEffect(() => {
     if (!osStatus.policeLocked) return;
-    if (openApp && openApp !== "userfaces") {
+    if (openApp && openApp !== "userfaces" && openApp !== "admin") {
       setOpenApp(null);
       setUfDeepLink(null);
       setH4ckDeepLink(null);
@@ -203,8 +204,8 @@ export function App() {
       return;
     }
 
-    // Non-chat apps stay offline during police lock.
-    if (osStatus.policeLocked) return;
+    // Non-chat apps stay offline during police lock (Admin stays available).
+    if (osStatus.policeLocked && href.app !== "admin") return;
 
     setUfDeepLink(null);
     setH4ckDeepLink(null);
@@ -293,6 +294,9 @@ export function App() {
     if (openApp === "figa") {
       return <FigaApp onClose={() => setOpenApp(null)} />;
     }
+    if (openApp === "admin") {
+      return <AdminApp onClose={() => setOpenApp(null)} />;
+    }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }
 
@@ -377,7 +381,13 @@ export function App() {
                   synced: clock.synced,
                 }}
                 onOpenApp={(id) => {
-                  if (osStatus.policeLocked && id !== "userfaces") return;
+                  if (
+                    osStatus.policeLocked &&
+                    id !== "userfaces" &&
+                    id !== "admin"
+                  ) {
+                    return;
+                  }
                   setUfDeepLink(null);
                   setH4ckDeepLink(null);
                   setOpenApp(id);

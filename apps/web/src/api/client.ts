@@ -1,5 +1,11 @@
 import type {
   ActivateAiAgentRequest,
+  AdminAdjustMoneyRequest,
+  AdminDeleteAccountRequest,
+  AdminPlayerDetail,
+  AdminPlayerListResponse,
+  AdminStatusResponse,
+  AdminUnlockAppRequest,
   AiAgentView,
   AiAgentsStatusResponse,
   AuthResponse,
@@ -756,4 +762,77 @@ export function submitFigaRun(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function adminFetchStatus(): Promise<AdminStatusResponse> {
+  return request<AdminStatusResponse>("/api/admin/status");
+}
+
+export function adminFetchPlayers(q = ""): Promise<AdminPlayerListResponse> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set("q", q.trim());
+  const suffix = params.toString() ? `?${params}` : "";
+  return request<AdminPlayerListResponse>(`/api/admin/players${suffix}`);
+}
+
+export function adminFetchPlayer(
+  accountId: string,
+): Promise<AdminPlayerDetail> {
+  return request<AdminPlayerDetail>(
+    `/api/admin/players/${encodeURIComponent(accountId)}`,
+  );
+}
+
+export function adminAdjustMoney(
+  accountId: string,
+  body: AdminAdjustMoneyRequest,
+): Promise<{ ok: boolean; balanceAfter: number }> {
+  return request(`/api/admin/players/${encodeURIComponent(accountId)}/money`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function adminUnlockApp(
+  accountId: string,
+  body: AdminUnlockAppRequest,
+): Promise<{ ok: boolean; appId: string }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/unlock-app`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function adminBlockPlayer(
+  accountId: string,
+): Promise<{ ok: boolean; sessionsClosed: number }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/block`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function adminUnblockPlayer(
+  accountId: string,
+): Promise<{ ok: boolean }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/unblock`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function adminDeletePlayer(
+  accountId: string,
+  body: AdminDeleteAccountRequest,
+): Promise<{ ok: boolean }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/delete`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
 }
