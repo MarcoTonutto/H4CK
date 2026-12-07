@@ -660,10 +660,6 @@ export function FigaApp({ onClose }: Props) {
         {screen === "fight" ? (
           <>
             <div className={styles.arenaWrap}>
-              <div className={styles.hud}>
-                <span>Cleared {levelsClearedRef.current}</span>
-                <span>{paused ? "Paused" : "Live"}</span>
-              </div>
               <canvas ref={canvasRef} className={styles.canvas} />
               {paused ? <div className={styles.paused}>PAUSED</div> : null}
             </div>
