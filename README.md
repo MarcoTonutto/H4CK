@@ -78,7 +78,8 @@ No Docker? Install Docker Desktop / Engine, **or** run local Postgres + Redis wi
 16. **OS shell** status bar: `[game clock] … [fake wifi][fake battery]` (random decorative fill, no device APIs); no game-name brand; home = 4-column grid (MoneyBank widget spans 2 columns) + decorative clock / H4CK countdown above; reorder enters only after long-press (jiggle edit mode, Done / tap-outside to exit; respects prefers-reduced-motion); wires UserFaces, Store, ServerHub, H4CK, AI Agents, BigBlackMarket, Work, MoneyBank, Entrepeniour, GlobalNews23, F.I.G.A.
 17. **Entrepeniour**: Store unlock **2_000_000**; **own company only** (found + boss tools); founding is **free**; pick nation + one of **20** bipolar sectors; productivity = **Σ** employee prod × nation affinity × **HQ 1.5**; income **per seat** `floor(260 × prod^1.30 × nationMod)` then summed; seat mgmt **10_000**/day; extra seat wallet cost **10_000_000** then **×3** each (30M, 90M, …); headcount cap HQ **10** + **5**/extra seat; P2P accept·reject applicants / fire (join/leave/search live in WorkWorkWork; **no** hire-by-nick); employee & founder salaries any integer ≥0 (company pays as set; no combat gate, no % cap); employee prod +12/−5 (overdrive +1, miss snaps to 100); home/app title randomly misspelled each open
 18. **GlobalNews23**: free Store download (not preinstalled; same flow as MoneyBank); geopolitics desk (23 nations, live product prefs, friends from preference similarity); modern world atlas with political overlays; prefs shift via H4CK/AI Agents **Disinfo**
-19. This README
+19. **F.I.G.A.**: free Store download (not preinstalled). 1D footsies fighter; level **n** base points = previous ×**2.3** (level 1 = **100**, integer `floor(prev×23/10)`); clear-speed bonus up to **+50%** of that level (full at ≤**120** ticks / 2s @60 Hz, zero at ≥**600** ticks / 10s, linear in between); run soft-cap **38** fights (safe-integer score); server replays the command log; optional publish to top-**20** board; champion prize **10** then ×**10** per takeover through the **15th**, then frozen at **10¹⁵** (always a safe integer pay); in-app **Arena Champion** badge only
+20. This README
 
 Next slices follow architecture §10 (hardening leftovers → …).
 
@@ -174,6 +175,12 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `POST/DELETE` | `/api/userfaces/block` | Block / unblock by nick |
 | `POST` | `/api/userfaces/report` | `{ nick, reason, note?, messageId? }` |
 | `GET` | `/api/gambero/onboarding` | Persisted Gambero step + message keys sent |
+| `GET` | `/api/figa` | F.I.G.A. status: best score, publish toggle, leaderboard, next champion prize |
+| `POST` | `/api/figa/tutorial-seen` | Mark tutorial seen |
+| `POST` | `/api/figa/start` | Start run → `{ runId, seed }` |
+| `POST` | `/api/figa/submit` | `{ runId, fightLogs }` — server replay; returns score + fight breakdown |
+| `POST` | `/api/figa/publish` | Publish best score; pays champion prize only on new #1 |
+| `POST` | `/api/figa/unpublish` | Hide score from leaderboard |
 | `WS` | `/ws` | Session cookie auth; `chat.send` / `chat.message` |
 
 ## Scripts

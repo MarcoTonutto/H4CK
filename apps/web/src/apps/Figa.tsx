@@ -8,12 +8,14 @@ import {
 import {
   FIGA_ARENA_WIDTH,
   FIGA_FIGHTER_HALF,
+  FIGA_MAX_LEVEL,
   FIGA_TICK_HZ,
   createFigaFight,
   figaMulberry32,
   figaPointsForLevel,
-  figaScoreForClearedLevels,
+  figaSpeedBonusPoints,
   stepFigaFight,
+  type FigaFightScoreBreakdown,
   type FigaFightState,
   type FigaInputEvent,
   type FigaStatusResponse,
@@ -35,7 +37,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Screen = "hub" | "fight" | "result";
+type Screen = "hub" | "fight" | "round" | "result";
 
 interface HeldButtons {
   left: boolean;
@@ -149,6 +151,12 @@ export function FigaApp({ onClose }: Props) {
   const [resultLevels, setResultLevels] = useState(0);
   const [resultBest, setResultBest] = useState(0);
   const [resultPersonalBest, setResultPersonalBest] = useState(false);
+  const [resultFights, setResultFights] = useState<FigaFightScoreBreakdown[]>(
+    [],
+  );
+  const [roundSummary, setRoundSummary] =
+    useState<FigaFightScoreBreakdown | null>(null);
+  const [runScoreUi, setRunScoreUi] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const heldRef = useRef<HeldButtons>({ ...EMPTY_INPUT });
@@ -162,6 +170,7 @@ export function FigaApp({ onClose }: Props) {
   const rngRef = useRef<() => number>(() => 0.5);
   const thinkingRef = useRef({ tick: 0 });
   const levelsClearedRef = useRef(0);
+  const runScoreRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef(0);
   const accRef = useRef(0);
@@ -299,6 +308,8 @@ export function FigaApp({ onClose }: Props) {
         setResultLevels(res.levelsCleared);
         setResultBest(res.bestScore);
         setResultPersonalBest(res.personalBest);
+        setResultFights(res.fights);
+        setRoundSummary(null);
         setScreen("result");
         await reload();
       } catch (err) {
@@ -322,12 +333,19 @@ export function FigaApp({ onClose }: Props) {
         fightLogsRef.current.push(currentLogRef.current);
         currentLogRef.current = [];
         levelsClearedRef.current = state.level;
-        const nextLevel = state.level + 1;
-        if (nextLevel > 40) {
-          await finishRun(levelsClearedRef.current);
-          return;
-        }
-        beginFightLevel(nextLevel, seedRef.current);
+        const basePoints = figaPointsForLevel(state.level);
+        const speedBonusPoints = figaSpeedBonusPoints(basePoints, state.tick);
+        const totalPoints = basePoints + speedBonusPoints;
+        runScoreRef.current += totalPoints;
+        setRunScoreUi(runScoreRef.current);
+        setRoundSummary({
+          level: state.level,
+          ticks: state.tick,
+          basePoints,
+          speedBonusPoints,
+          totalPoints,
+        });
+        setScreen("round");
         return;
       }
       // Lost: keep the losing fight in the log for server validation.
@@ -335,8 +353,23 @@ export function FigaApp({ onClose }: Props) {
       currentLogRef.current = [];
       await finishRun(levelsClearedRef.current);
     },
-    [beginFightLevel, finishRun],
+    [finishRun],
   );
+
+  function continueAfterRound() {
+    const cleared = levelsClearedRef.current;
+    const nextLevel = cleared + 1;
+    if (nextLevel > FIGA_MAX_LEVEL) {
+      void finishRun(cleared);
+      return;
+    }
+    setRoundSummary(null);
+    heldRef.current = { ...EMPTY_INPUT };
+    setHeldUi({ ...EMPTY_INPUT });
+    beginFightLevel(nextLevel, seedRef.current);
+    setPaused(false);
+    setScreen("fight");
+  }
 
   useEffect(() => {
     if (screen !== "fight") {
@@ -393,11 +426,7 @@ export function FigaApp({ onClose }: Props) {
           }
           stepFigaFight(state, input, rngRef.current, thinkingRef.current);
           if (state.winner) {
-            drawFight(
-              canvas,
-              state,
-              figaScoreForClearedLevels(levelsClearedRef.current),
-            );
+            drawFight(canvas, state, runScoreRef.current);
             window.setTimeout(() => {
               void advanceOrEnd(state);
             }, 650);
@@ -406,11 +435,7 @@ export function FigaApp({ onClose }: Props) {
         }
       }
 
-      drawFight(
-        canvas,
-        state,
-        figaScoreForClearedLevels(levelsClearedRef.current),
-      );
+      drawFight(canvas, state, runScoreRef.current);
       rafRef.current = requestAnimationFrame(loop);
     };
 
@@ -443,6 +468,10 @@ export function FigaApp({ onClose }: Props) {
       seedRef.current = started.seed;
       fightLogsRef.current = [];
       levelsClearedRef.current = 0;
+      runScoreRef.current = 0;
+      setRunScoreUi(0);
+      setRoundSummary(null);
+      setResultFights([]);
       heldRef.current = { ...EMPTY_INPUT };
       syncHeldUi();
       beginFightLevel(1, started.seed);
@@ -585,7 +614,7 @@ export function FigaApp({ onClose }: Props) {
                   </span>
                 </div>
                 <div className={styles.stat}>
-                  <span className={styles.statLabel}>Level 1 points</span>
+                  <span className={styles.statLabel}>Level 1 base</span>
                   <span className={styles.statValue}>
                     {figaPointsForLevel(1).toLocaleString("en-US")}
                   </span>
@@ -602,8 +631,9 @@ export function FigaApp({ onClose }: Props) {
                 </button>
               </div>
               <p className={styles.hint}>
-                Keys: arrows or A/D to move, space or J to attack. Points only
-                come from wins. Money goes only to the live number one.
+                Keys: arrows or A/D to move, space or J to attack. Each next
+                level is worth 2.3× the last. Clear fast for up to +50% speed
+                bonus. Money goes only to the live number one.
               </p>
             </section>
 
@@ -707,6 +737,37 @@ export function FigaApp({ onClose }: Props) {
           </>
         ) : null}
 
+        {screen === "round" && roundSummary ? (
+          <section className={styles.panel}>
+            <h2>Fight {roundSummary.level} cleared</h2>
+            <p>
+              Base {roundSummary.basePoints.toLocaleString("en-US")} points.
+            </p>
+            <p>
+              {roundSummary.speedBonusPoints > 0
+                ? `Speed bonus +${roundSummary.speedBonusPoints.toLocaleString("en-US")} (cleared fast).`
+                : "Speed bonus +0 (too slow for a bonus)."}
+            </p>
+            <p>
+              Fight total{" "}
+              {roundSummary.totalPoints.toLocaleString("en-US")}. Run score{" "}
+              {runScoreUi.toLocaleString("en-US")}.
+            </p>
+            <div className={styles.row}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnPrimary}`}
+                disabled={busy}
+                onClick={() => continueAfterRound()}
+              >
+                {levelsClearedRef.current >= FIGA_MAX_LEVEL
+                  ? "Finish run"
+                  : "Next fight"}
+              </button>
+            </div>
+          </section>
+        ) : null}
+
         {screen === "result" ? (
           <section className={styles.panel}>
             <h2>Run over</h2>
@@ -719,6 +780,24 @@ export function FigaApp({ onClose }: Props) {
               Best score: {resultBest.toLocaleString("en-US")}
               {resultPersonalBest ? " (new best)" : ""}.
             </p>
+            {resultFights.length > 0 ? (
+              <ul className={styles.leaderboard}>
+                {resultFights.map((f) => (
+                  <li key={f.level}>
+                    <span className={styles.rank}>Lv {f.level}</span>
+                    <span className={styles.nick}>
+                      {f.basePoints.toLocaleString("en-US")}
+                      {f.speedBonusPoints > 0
+                        ? ` +${f.speedBonusPoints.toLocaleString("en-US")} speed`
+                        : " +0 speed"}
+                    </span>
+                    <span className={styles.score}>
+                      {f.totalPoints.toLocaleString("en-US")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <div className={styles.row}>
               <button
                 type="button"

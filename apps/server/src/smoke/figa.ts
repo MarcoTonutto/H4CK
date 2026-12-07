@@ -1,17 +1,20 @@
 /**
- * Local smoke for F.I.G.A.: free Store install, deterministic submit,
- * champion prize ×10 idempotent.
+ * Local smoke for F.I.G.A.: free Store install, deterministic submit with
+ * ×2.3 + speed bonus scoring, champion prize ×10 capped after 15th takeover.
  */
 import "dotenv/config";
 import {
   FIGA_ARENA_WIDTH,
   FIGA_ATTACK_RANGE,
+  FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS,
   FIGA_FIGHTER_HALF,
   FIGA_MAX_FIGHT_TICKS,
   FIGA_PRICE,
   createFigaFight,
+  figaChampionPrizeAfterTakeovers,
+  figaChampionPrizeCap,
   figaMulberry32,
-  figaScoreForClearedLevels,
+  replayFigaRun,
   stepFigaFight,
   type FigaInputEvent,
   type FigaTickInput,
@@ -111,12 +114,6 @@ function tryAutoWinFight(
   return events;
 }
 
-function autoWinFight(seed: number, level: number): FigaInputEvent[] {
-  const log = tryAutoWinFight(seed, level);
-  assert(log, `auto-win failed on level ${level}`);
-  return log!;
-}
-
 /** Start runs until the bot can clear `levels` fights in a row. */
 async function startWinnableRun(
   accountId: string,
@@ -138,6 +135,10 @@ async function startWinnableRun(
     if (ok) return { runId: run.runId, seed: run.seed, logs };
   }
   throw new Error(`Could not find winnable F.I.G.A. seed for ${levels} levels`);
+}
+
+function expectedScore(seed: number, logs: FigaInputEvent[][]): number {
+  return replayFigaRun({ seed, fightLogs: logs }).score;
 }
 
 async function makeAccount(tag: string): Promise<string> {
@@ -172,6 +173,22 @@ async function main() {
 
   assert(FIGA_PRICE === 0, "F.I.G.A. Store price is 0");
   assert(FIGA_ARENA_WIDTH === 320, "arena width lock");
+  assert(
+    FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS === 15,
+    "prize grows through 15 takeovers",
+  );
+  assert(
+    figaChampionPrizeCap() === "1000000000000000",
+    `prize cap 10^15 (got ${figaChampionPrizeCap()})`,
+  );
+  assert(
+    figaChampionPrizeAfterTakeovers(14) === figaChampionPrizeCap(),
+    "15th payout equals cap",
+  );
+  assert(
+    figaChampionPrizeAfterTakeovers(20) === figaChampionPrizeCap(),
+    "post-15 prize stays at cap",
+  );
 
   // Isolate from prior smoke runs (global champion meta + published scores).
   await pool.query(`DELETE FROM figa_runs`);
@@ -212,13 +229,19 @@ async function main() {
   assert(install.paid === 0, "install costs 0");
   await installStoreApp(b, "figa");
 
-  // Player A clears 2 fights
+  // Player A clears 2 fights — score = server replay (base ×2.3 + speed bonus)
   const runA = await startWinnableRun(a, 2);
+  const expectA = expectedScore(runA.seed, runA.logs);
   const submitA = await submitFigaRun(a, runA.runId, runA.logs);
   assert(submitA.levelsCleared === 2, `A cleared 2 (got ${submitA.levelsCleared})`);
   assert(
-    submitA.score === figaScoreForClearedLevels(2),
-    `A score 300 (got ${submitA.score})`,
+    submitA.score === expectA,
+    `A score matches replay ${expectA} (got ${submitA.score})`,
+  );
+  assert(submitA.fights.length === 2, "A fights breakdown length 2");
+  assert(
+    submitA.fights.every((f) => Number.isInteger(f.totalPoints)),
+    "A fight points are integers",
   );
   assert(submitA.personalBest === true, "A personal best");
 
@@ -271,9 +294,14 @@ async function main() {
 
   // Improve own score while champion: still no prize
   const runA2 = await startWinnableRun(a, 3);
+  const expectA2 = expectedScore(runA2.seed, runA2.logs);
   const submitA2 = await submitFigaRun(a, runA2.runId, runA2.logs);
   assert(submitA2.levelsCleared === 3, "A cleared 3");
-  assert(submitA2.score === 600, "A score 600");
+  assert(
+    submitA2.score === expectA2,
+    `A score 3 matches replay ${expectA2} (got ${submitA2.score})`,
+  );
+  assert(submitA2.score > expectA, "A improved score vs first run");
   const pubA3 = await publishFigaScore(a);
   assert(pubA3.becameChampion === false, "self improve while #1 unpaid");
   assert(pubA3.prizePaid === null, "no second prize");
@@ -287,8 +315,13 @@ async function main() {
 
   // Player B takes #1 with higher score → prize 100
   const runB = await startWinnableRun(b, 4);
+  const expectB = expectedScore(runB.seed, runB.logs);
   const submitB = await submitFigaRun(b, runB.runId, runB.logs);
-  assert(submitB.score === 1000, `B score 1000 (got ${submitB.score})`);
+  assert(
+    submitB.score === expectB,
+    `B score matches replay ${expectB} (got ${submitB.score})`,
+  );
+  assert(submitB.score > submitA2.score, "B beats A's published best");
   const pubB = await publishFigaScore(b);
   assert(pubB.becameChampion === true, "B becomes champion");
   assert(pubB.prizePaid === "100", `B prize 100 (got ${pubB.prizePaid})`);
@@ -309,6 +342,53 @@ async function main() {
   const statusA = await getFigaStatus(a);
   assert(statusA.hasChampionBadge === true, "A keeps past champion badge");
   assert(statusA.isCurrentChampion === false, "A no longer current champion");
+
+  // Prize growth freezes after the 15th takeover (safe integer pay always).
+  await pool.query(
+    `UPDATE figa_meta
+     SET prize_takeovers = $1,
+         next_prize = $2,
+         champion_account_id = $3,
+         updated_at = now()
+     WHERE id = 1`,
+    [
+      FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS - 1,
+      figaChampionPrizeCap(),
+      b,
+    ],
+  );
+  // Give A a higher published score so they can take #1 at the capped prize.
+  await pool.query(
+    `UPDATE figa_player
+     SET best_score = $2, published = true, updated_at = now()
+     WHERE account_id = $1`,
+    [a, submitB.score + 1_000_000],
+  );
+  clearFigaRateLimitsForTests();
+  const pubCap = await publishFigaScore(a);
+  assert(pubCap.becameChampion === true, "A takes #1 at prize cap");
+  assert(
+    pubCap.prizePaid === figaChampionPrizeCap(),
+    `capped prize paid (got ${pubCap.prizePaid})`,
+  );
+  assert(
+    pubCap.nextChampionPrize === figaChampionPrizeCap(),
+    "next prize stays at cap after 15th",
+  );
+  {
+    const { rows } = await pool.query<{
+      prize_takeovers: number;
+      next_prize: string;
+    }>(`SELECT prize_takeovers, next_prize::text FROM figa_meta WHERE id = 1`);
+    assert(
+      rows[0]!.prize_takeovers === FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS,
+      "takeovers = 15 after capped payout",
+    );
+    assert(
+      rows[0]!.next_prize === figaChampionPrizeCap(),
+      "meta next_prize frozen at cap",
+    );
+  }
 
   console.log("figa smoke OK");
   await pool.end();

@@ -10,7 +10,6 @@ import {
   FIGA_RUN_TTL_MS,
   FIGA_SUBMIT_MIN_INTERVAL_MS,
   figaChampionPrizeAfterTakeovers,
-  figaScoreForClearedLevels,
   replayFigaRun,
   validateFigaInputEvents,
   type FigaInputEvent,
@@ -307,8 +306,8 @@ export async function submitFigaRun(
 
     const seed = Number(run.seed) >>> 0;
     const replay = replayFigaRun({ seed, fightLogs });
-    // Accept only what the server sim produced (ignore client-claimed score).
-    const score = figaScoreForClearedLevels(replay.levelsCleared);
+    // Accept only what the server sim produced (includes speed bonus).
+    const score = replay.score;
 
     const { rows: playerRows } = await client.query<{
       best_score: string;
@@ -351,6 +350,7 @@ export async function submitFigaRun(
       score,
       bestScore,
       personalBest,
+      fights: replay.fights,
     };
   } catch (err) {
     await client.query("ROLLBACK");
@@ -425,13 +425,11 @@ export async function publishFigaScore(
     if (topId === accountId && meta.champion_account_id !== accountId) {
       // New #1 (not a self-improve while already champion).
       becameChampion = true;
-      const prize = meta.next_prize;
+      // Cap growth after the 15th takeover; always pay a safe integer.
+      const prize = figaChampionPrizeAfterTakeovers(meta.prize_takeovers);
       const prizeNumber = Number(prize);
-      if (
-        !Number.isSafeInteger(prizeNumber) ||
-        prizeNumber <= 0 ||
-        !/^\d+$/.test(prize)
-      ) {
+      if (!Number.isSafeInteger(prizeNumber) || prizeNumber <= 0) {
+        // Should be unreachable with FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS = 15.
         throw figaError(
           "Champion prize is too large to pay safely",
           500,
