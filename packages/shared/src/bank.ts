@@ -29,6 +29,7 @@ export type LedgerKind =
   | "block_services"
   | "electoral_interference"
   | "counter_hack"
+  | "figa_champion"
   | "dev_cheat";
 
 /**

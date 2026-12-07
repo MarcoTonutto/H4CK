@@ -15,6 +15,7 @@ export const OS_APP_IDS = [
   "aiagents",
   "entrepeniour",
   "globalnews23",
+  "figa",
 ] as const;
 
 export type OsAppId = (typeof OS_APP_IDS)[number];
@@ -76,6 +77,12 @@ export const OS_APPS: Record<
   globalnews23: {
     name: "GlobalNews23",
     label: "News",
+    preinstalled: false,
+    system: false,
+  },
+  figa: {
+    name: "F.I.G.A.",
+    label: "Arena",
     preinstalled: false,
     system: false,
   },

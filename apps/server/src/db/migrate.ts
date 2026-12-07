@@ -73,6 +73,7 @@ function migrationFile(name: string): string {
  * 041 preinstalls GlobalNews23 for existing accounts (ON CONFLICT DO NOTHING; no refund).
  * 042 adds Gambero onboarding step `final_mission` (sample daily after police tips).
  * 043 keeps existing GlobalNews23 installs; new accounts download it free from Store (no DELETE).
+ * 044 adds F.I.G.A. scores, runs, and champion prize meta.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -288,6 +289,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "043_globalnews23_store_download",
     resolveSql: () => migrationFile("043_globalnews23_store_download.sql"),
+  },
+  {
+    id: "044_figa",
+    resolveSql: () => migrationFile("044_figa.sql"),
   },
 ];
 

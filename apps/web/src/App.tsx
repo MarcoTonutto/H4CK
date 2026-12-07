@@ -33,6 +33,7 @@ import { EntrepeniourApp } from "./apps/Entrepeniour";
 import { GlobalNews23App } from "./apps/GlobalNews23";
 import { AiAgentsApp } from "./apps/AiAgents";
 import { BitchApp } from "./apps/Bitch";
+import { FigaApp } from "./apps/Figa";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: HomeLayoutItem[] = [
@@ -288,6 +289,9 @@ export function App() {
     }
     if (openApp === "bitch") {
       return <BitchApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "figa") {
+      return <FigaApp onClose={() => setOpenApp(null)} />;
     }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }

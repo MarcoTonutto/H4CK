@@ -81,6 +81,8 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "Electoral Interference";
     case "counter_hack":
       return trimmed || "Counter-hack";
+    case "figa_champion":
+      return trimmed || "F.I.G.A. champion prize";
     case "dev_cheat":
       return trimmed || "DEV money grant";
     default:

@@ -23,6 +23,7 @@ import { entrepeniourRoutes } from "./routes/entrepeniour.js";
 import { globalNews23Routes } from "./routes/globalnews23.js";
 import { aiAgentsRoutes } from "./routes/aiAgents.js";
 import { bitchRoutes } from "./routes/bitch.js";
+import { figaRoutes } from "./routes/figa.js";
 import { ensureNationPrefsSeeded } from "./economy/nationPrefs.js";
 import { ensureGamberoSeeded } from "./gambero/service.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
@@ -69,6 +70,7 @@ async function main() {
   await app.register(globalNews23Routes);
   await app.register(aiAgentsRoutes);
   await app.register(bitchRoutes);
+  await app.register(figaRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {

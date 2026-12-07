@@ -66,6 +66,8 @@ export function notificationSkinLabel(skin: NotificationSkinId): string {
       return "Entrepeniour";
     case "globalnews23":
       return "GlobalNews23";
+    case "figa":
+      return "F.I.G.A.";
     case "userfaces":
       return "UserFaces";
     case "system":

@@ -57,6 +57,7 @@ export const DEFAULT_HOME_APP_ORDER: OsAppId[] = [
   "bigblackmarket",
   "entrepeniour",
   "globalnews23",
+  "figa",
 ];
 
 export function availableHomeWidgets(

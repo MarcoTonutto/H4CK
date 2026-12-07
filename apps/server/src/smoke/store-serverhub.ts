@@ -153,8 +153,12 @@ async function main() {
     assert(rows[0]!.power_level === 0, "power level 0");
   }
 
-  // MoneyBank stays free; WorkWorkWork / H4CK / ServerHub are paid
+  // MoneyBank and F.I.G.A. stay free (not preinstalled); WorkWorkWork / H4CK / ServerHub are paid
   await installStoreApp(accountId, "moneybank");
+  {
+    const figaInstall = await installStoreApp(accountId, "figa");
+    assert(figaInstall.paid === 0, "F.I.G.A. install is free");
+  }
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
     [accountId, WORKWORKWORK_PRICE + H4CK_PRICE],
@@ -167,6 +171,14 @@ async function main() {
       store.catalog.find((c) => c.listing.id === "moneybank")?.listing.free ===
         true,
       "MoneyBank remains free",
+    );
+    assert(
+      store.catalog.find((c) => c.listing.id === "figa")?.listing.free === true,
+      "F.I.G.A. remains free",
+    );
+    assert(
+      store.installedAppIds.includes("figa"),
+      "F.I.G.A. installed after free download",
     );
     assert(
       store.catalog.find((c) => c.listing.id === "workworkwork")?.listing
@@ -212,6 +224,7 @@ async function main() {
       bigblackmarket: "Turn your data into money.",
       entrepeniour: "Found your company and manage your team.",
       globalnews23: "Read the world: nations, products, and friends.",
+      figa: "Fight on one line, win with spacing, and climb the arena leaderboard.",
     };
     for (const [id, expected] of Object.entries(blurbs)) {
       const got = store.catalog.find((c) => c.listing.id === id)?.listing.blurb;

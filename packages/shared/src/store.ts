@@ -17,6 +17,7 @@ export const STORE_CATALOG_IDS = [
   "bigblackmarket",
   "entrepeniour",
   "globalnews23",
+  "figa",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -53,6 +54,8 @@ export const H4CK_PRICE = 200;
 export const SERVERHUB_PRICE = 100;
 /** Store unlock — GlobalNews23 (free; download from Store like MoneyBank) */
 export const GLOBALNEWS23_PRICE = 0;
+/** Store unlock — F.I.G.A. (free, not preinstalled; download from Store) */
+export const FIGA_PRICE = 0;
 /**
  * Store unlock — Entrepeniour (2M). Founding a company is free;
  * this is the app unlock cost only.
@@ -121,6 +124,14 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "GlobalNews23",
     blurb: "Read the world: nations, products, and friends.",
     price: GLOBALNEWS23_PRICE,
+    free: true,
+  },
+  figa: {
+    id: "figa",
+    name: "F.I.G.A.",
+    blurb:
+      "Fight on one line, win with spacing, and climb the arena leaderboard.",
+    price: FIGA_PRICE,
     free: true,
   },
 };

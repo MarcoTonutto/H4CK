@@ -46,6 +46,11 @@ import type {
   WorkStatusResponse,
   GamberoDailyJobView,
   GamberoOnboardingStatus,
+  FigaStatusResponse,
+  FigaStartRunResponse,
+  FigaSubmitRunRequest,
+  FigaSubmitRunResponse,
+  FigaPublishResponse,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -707,4 +712,45 @@ export function leaveCompany(): Promise<{ ok: boolean }> {
 
 export function fetchGlobalNews23(): Promise<GlobalNews23StatusResponse> {
   return request<GlobalNews23StatusResponse>("/api/globalnews23");
+}
+
+export function fetchFiga(): Promise<FigaStatusResponse> {
+  return request<FigaStatusResponse>("/api/figa");
+}
+
+export function markFigaTutorialSeen(): Promise<{ ok: boolean }> {
+  return request("/api/figa/tutorial-seen", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function startFigaRun(): Promise<FigaStartRunResponse> {
+  return request<FigaStartRunResponse>("/api/figa/start", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function submitFigaRun(
+  body: FigaSubmitRunRequest,
+): Promise<FigaSubmitRunResponse> {
+  return request<FigaSubmitRunResponse>("/api/figa/submit", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function publishFigaScore(): Promise<FigaPublishResponse> {
+  return request<FigaPublishResponse>("/api/figa/publish", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function unpublishFigaScore(): Promise<FigaPublishResponse> {
+  return request<FigaPublishResponse>("/api/figa/unpublish", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
 }

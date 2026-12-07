@@ -473,6 +473,19 @@
   --notif-close-hover: rgb(15 143 138 / 10%);
 }
 
+.banner[data-skin="figa"],
+.row[data-skin="figa"] {
+  --notif-bg: #18243a;
+  --notif-text: #f4f7fb;
+  --notif-muted: #9db0c8;
+  --notif-accent: #f0b446;
+  --notif-border: #2f445f;
+  --notif-radius: 10px;
+  --notif-font: var(--app-font-figa);
+  --notif-shadow: 0 12px 26px rgb(8 14 24 / 35%);
+  --notif-close-hover: rgb(240 180 70 / 12%);
+}
+
 /* Solid row fills (gradients stay on banners only — unread mix needs solids) */
 .row[data-skin="h4ck"] {
   --notif-bg: #0a1812;
