@@ -118,14 +118,12 @@ function fighterPose(
   f: FigaFightState["player"],
   winner: FigaFightState["winner"],
   side: "player" | "enemy",
+  fx: FigaFightState["fx"],
 ): "idle" | "attack" | "hurt" | "ko" {
-  if (f.hp <= 0 || (winner && winner !== side && f.hp <= 0)) return "ko";
-  if (winner && ((side === "player" && winner === "enemy") || (side === "enemy" && winner === "player"))) {
-    if (f.hp <= 0) return "ko";
-  }
   if (f.hp <= 0) return "ko";
-  if (f.phase.kind === "stun") return "hurt";
-  if (f.phase.kind === "startup" || f.phase.kind === "active") return "attack";
+  if (winner && winner !== side) return "ko";
+  if (f.phase.kind === "exposed" && fx === "hit") return "hurt";
+  if (f.phase.kind === "attack") return "attack";
   return "idle";
 }
 
@@ -193,7 +191,7 @@ function drawFight(
     side: "player" | "enemy",
   ) => {
     const x = f.x * scale;
-    const pose = fighterPose(f, state.winner, side);
+    const pose = fighterPose(f, state.winner, side, state.fx);
     let img: HTMLImageElement | null = null;
     if (sprites) {
       if (side === "player") {
@@ -209,10 +207,12 @@ function drawFight(
     const top = groundY - spriteH * 0.92;
     if (img) {
       ctx.save();
-      if (f.phase.kind === "startup") {
+      if (f.phase.kind === "attack") {
         ctx.shadowColor =
           side === "enemy" ? "rgb(255 80 60 / 90%)" : "rgb(80 255 220 / 80%)";
         ctx.shadowBlur = 18 * scale;
+      } else if (f.phase.kind === "exposed") {
+        ctx.globalAlpha = 0.85;
       }
       ctx.drawImage(img, x - spriteW / 2, top, spriteW, spriteH);
       ctx.restore();
@@ -221,33 +221,47 @@ function drawFight(
       ctx.fillRect(x - 18 * scale, top + spriteH * 0.2, 36 * scale, spriteH * 0.7);
     }
 
-    if (f.phase.kind === "startup") {
-      ctx.fillStyle =
-        side === "enemy" ? "rgb(255 90 70 / 85%)" : "rgb(120 255 230 / 70%)";
-      ctx.font = `800 ${Math.max(14, Math.floor(w * 0.045))}px sans-serif`;
+    if (f.phase.kind === "defend" && state.countdown == null) {
+      ctx.fillStyle = "rgb(120 200 255 / 55%)";
+      ctx.font = `700 ${Math.max(10, Math.floor(w * 0.028))}px sans-serif`;
       ctx.textAlign = "center";
-      ctx.fillText(side === "enemy" ? "!" : "…", x, top - 8 * scale);
+      ctx.fillText("GUARD", x, top - 6 * scale);
+    } else if (f.phase.kind === "exposed") {
+      ctx.fillStyle = "rgb(255 160 80 / 85%)";
+      ctx.font = `700 ${Math.max(10, Math.floor(w * 0.028))}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText("OPEN", x, top - 6 * scale);
     }
   };
 
   drawFighterSprite(state.player, "player");
   drawFighterSprite(state.enemy, "enemy");
 
-  if (sprites && state.fxTicks > 0) {
+  if (sprites && state.fxTicks > 0 && state.fx !== "none") {
     const midX = ((state.player.x + state.enemy.x) / 2) * scale;
     const fxSize = 70 * scale;
-    const fxImg = state.fx === "parry" ? sprites.parryFx : sprites.hitFx;
-    if (state.fx !== "none") {
-      ctx.globalAlpha = Math.min(1, state.fxTicks / 8);
-      ctx.drawImage(
-        fxImg,
-        midX - fxSize / 2,
-        groundY - spriteH * 0.7,
-        fxSize,
-        fxSize,
-      );
-      ctx.globalAlpha = 1;
-    }
+    const fxImg =
+      state.fx === "block" || state.fx === "whiff"
+        ? sprites.parryFx
+        : sprites.hitFx;
+    ctx.globalAlpha = Math.min(1, state.fxTicks / 8);
+    ctx.drawImage(
+      fxImg,
+      midX - fxSize / 2,
+      groundY - spriteH * 0.7,
+      fxSize,
+      fxSize,
+    );
+    ctx.globalAlpha = 1;
+  }
+
+  if (state.countdown) {
+    ctx.fillStyle = "rgb(8 12 20 / 40%)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#f0b446";
+    ctx.textAlign = "center";
+    ctx.font = `800 ${Math.max(36, Math.floor(w * 0.14))}px sans-serif`;
+    ctx.fillText(state.countdown, w / 2, h * 0.45);
   }
 
   const barW = w * 0.34;
@@ -482,13 +496,16 @@ export function FigaApp({ onClose }: Props) {
         currentLogRef.current = [];
         levelsClearedRef.current = state.level;
         const basePoints = figaPointsForLevel(state.level);
-        const speedBonusPoints = figaSpeedBonusPoints(basePoints, state.tick);
+        const speedBonusPoints = figaSpeedBonusPoints(
+          basePoints,
+          state.combatTicks,
+        );
         const totalPoints = basePoints + speedBonusPoints;
         runScoreRef.current += totalPoints;
         setRunScoreUi(runScoreRef.current);
         setRoundSummary({
           level: state.level,
-          ticks: state.tick,
+          ticks: state.combatTicks,
           basePoints,
           speedBonusPoints,
           totalPoints,
@@ -695,7 +712,10 @@ export function FigaApp({ onClose }: Props) {
           <section className={styles.panel}>
             <h2>How to play</h2>
             <p>One button. Tap, click, or press space.</p>
-            <p>Strike when they are open. Parry when they wind up (red flash).</p>
+            <p>
+              Stand still to guard. Strike when they are open. Spamming leaves
+              you open.
+            </p>
             <button
               type="button"
               className={`${styles.btn} ${styles.btnPrimary}`}
@@ -799,7 +819,7 @@ export function FigaApp({ onClose }: Props) {
               <button
                 type="button"
                 className={`${styles.pad} ${styles.padFight} ${pressHeld ? styles.padHeld : ""}`}
-                aria-label="Strike or parry"
+                aria-label="Strike"
                 onPointerDown={onPadDown}
                 onPointerUp={onPadUp}
                 onPointerCancel={onPadUp}
@@ -808,7 +828,8 @@ export function FigaApp({ onClose }: Props) {
               </button>
             </div>
             <p className={styles.hint}>
-              Space, click, or tap. Red flash means parry now.
+              Space, click, or tap. Hold still to guard. Strike when they show
+              OPEN.
             </p>
           </>
         ) : null}

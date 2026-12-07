@@ -2,9 +2,9 @@
  * F.I.G.A. (Fighters In Glorious Arenas) — one-button duel constants,
  * deterministic simulation, scoring, and API types.
  *
- * One input: press. Open → strike. Enemy wind-up → parry.
- * Client and server share the same sim so the server can re-run a command
- * log and reject forged scores.
+ * Idle = defense (auto-block). Press = strike (0.3s), then 0.7s exposed.
+ * Both striking in the 0.3s window → both miss. Fourth blocked strike in a
+ * row without attacking breaks the guard. Client and server share this sim.
  */
 
 /** Store / OS id */
@@ -28,15 +28,15 @@ export const FIGA_SPEED_BONUS_MAX_FRAC_NUM = 1;
 export const FIGA_SPEED_BONUS_MAX_FRAC_DEN = 2;
 
 /**
- * Fight ticks for a full (+50%) speed bonus (5 seconds at 60 Hz).
- * Tuned for multi-hit one-button duels.
+ * Combat ticks for a full (+50%) speed bonus (8 seconds at 60 Hz).
+ * Counts only after the round countdown; tuned for defend / punish play.
  */
-export const FIGA_SPEED_BONUS_FULL_TICKS = 300;
+export const FIGA_SPEED_BONUS_FULL_TICKS = 480;
 /**
- * Fight ticks at which the speed bonus hits 0 (20 seconds at 60 Hz).
+ * Combat ticks at which the speed bonus hits 0 (30 seconds at 60 Hz).
  * Linear between full and zero.
  */
-export const FIGA_SPEED_BONUS_ZERO_TICKS = 1200;
+export const FIGA_SPEED_BONUS_ZERO_TICKS = 1800;
 
 /**
  * Soft + technical cap on fights per run. Chosen so the worst-case
@@ -59,7 +59,7 @@ export function figaPointsForLevel(level: number): number {
 /**
  * Speed bonus points for a clear in `ticks` (0 .. floor(base/2)).
  * Linear from full bonus at FIGA_SPEED_BONUS_FULL_TICKS down to 0 at
- * FIGA_SPEED_BONUS_ZERO_TICKS.
+ * FIGA_SPEED_BONUS_ZERO_TICKS. Pass combat ticks only (after countdown).
  */
 export function figaSpeedBonusPoints(basePoints: number, ticks: number): number {
   if (!Number.isInteger(basePoints) || basePoints <= 0) return 0;
@@ -118,14 +118,28 @@ export const FIGA_ENEMY_BASE_HP = 2;
 export const FIGA_ENEMY_HP_CAP = 8;
 export const FIGA_DAMAGE = 1;
 
-export const FIGA_ATTACK_STARTUP = 12;
-export const FIGA_ATTACK_ACTIVE = 5;
-export const FIGA_ATTACK_RECOVERY = 16;
-export const FIGA_HIT_STUN = 20;
-/** Extra stun when a strike is parried during wind-up. */
-export const FIGA_PARRY_STUN = 30;
+/** Strike window: 0.3 seconds at 60 Hz (Marco). */
+export const FIGA_ATTACK_TICKS = 18;
+/** After a strike: 0.7 seconds exposed, cannot defend or attack (Marco). */
+export const FIGA_EXPOSED_TICKS = 42;
+/**
+ * While defending, the Nth consecutive blocked foe strike breaks the guard
+ * and deals damage. Count starts at 1 on the first block; the 4th lands.
+ * Resets when you attack, or when a strike deals damage to you.
+ */
+export const FIGA_GUARD_BREAK_HITS = 4;
 
-/** Soft cap on ticks per fight (about 90 seconds). */
+/**
+ * Round-start countdown: "3", "2", "1", "GO".
+ * Each step lasts 1 second (60 ticks). No fighting during the countdown.
+ */
+export const FIGA_COUNTDOWN_LABELS = ["3", "2", "1", "GO"] as const;
+export type FigaCountdownLabel = (typeof FIGA_COUNTDOWN_LABELS)[number];
+export const FIGA_COUNTDOWN_STEP_TICKS = FIGA_TICK_HZ;
+export const FIGA_COUNTDOWN_TOTAL_TICKS =
+  FIGA_COUNTDOWN_LABELS.length * FIGA_COUNTDOWN_STEP_TICKS;
+
+/** Soft cap on ticks per fight including countdown (about 90 seconds). */
 export const FIGA_MAX_FIGHT_TICKS = FIGA_TICK_HZ * 90;
 /** Soft cap on total input events in one submit. */
 export const FIGA_MAX_INPUT_EVENTS = 12_000;
@@ -154,23 +168,29 @@ export function figaEnemyMaxHp(level: number): number {
 }
 
 export type FigaActionPhase =
-  | { kind: "idle" }
-  | { kind: "startup"; remaining: number }
-  | { kind: "active"; remaining: number; hitDone: boolean }
-  | { kind: "recovery"; remaining: number }
-  | { kind: "stun"; remaining: number };
+  | { kind: "defend" }
+  | { kind: "attack"; remaining: number; resolved: boolean }
+  | { kind: "exposed"; remaining: number };
 
 export interface FigaFighterState {
   x: number;
   hp: number;
   maxHp: number;
   phase: FigaActionPhase;
+  /**
+   * How many foe strikes you have blocked in a row while staying in defense.
+   * Resets when you attack, or when a strike deals damage to you.
+   */
+  blockedStreak: number;
 }
 
-export type FigaFxKind = "none" | "hit" | "parry";
+export type FigaFxKind = "none" | "hit" | "block" | "whiff";
 
 export interface FigaFightState {
+  /** Wall-clock sim tick from round start (includes countdown). */
   tick: number;
+  /** Combat-only ticks after countdown (used for speed bonus). */
+  combatTicks: number;
   level: number;
   player: FigaFighterState;
   enemy: FigaFighterState;
@@ -179,6 +199,13 @@ export interface FigaFightState {
   seed: number;
   /** Previous tick press, for rising-edge detection. */
   prevPlayerPress: boolean;
+  prevEnemyPress: boolean;
+  /** Countdown label, or null once fighting. */
+  countdown: FigaCountdownLabel | null;
+  /** Ticks left on the current countdown step. */
+  countdownTicksLeft: number;
+  /** Index into FIGA_COUNTDOWN_LABELS; length means fighting. */
+  countdownIndex: number;
   /** Brief FX hint for the client (not scored). */
   fx: FigaFxKind;
   fxTicks: number;
@@ -199,20 +226,21 @@ export interface FigaInputEvent {
 }
 
 export type FigaAiProfile = {
-  /** Minimum idle ticks before the foe considers striking. */
+  /** Minimum defend ticks before considering a strike. */
   minGap: number;
-  /** Chance (0..1) to press when the gap has elapsed. */
+  /** Chance (0..1) to strike when the gap has elapsed and foe is open. */
   attackChance: number;
-  /** Chance (0..1) to punish during player recovery. */
+  /** Chance (0..1) to punish while the player is exposed. */
   punishChance: number;
 };
 
 export function figaAiForLevel(level: number): FigaAiProfile {
   const lv = Math.max(1, Math.min(FIGA_MAX_LEVEL, level));
   return {
-    minGap: Math.max(18, 64 - lv * 2),
-    attackChance: Math.min(0.72, 0.22 + lv * 0.02),
-    punishChance: Math.min(0.95, 0.4 + lv * 0.035),
+    // Stay patient: spam loses; punish exposed windows.
+    minGap: Math.max(36, 90 - lv * 2),
+    attackChance: Math.min(0.55, 0.18 + lv * 0.015),
+    punishChance: Math.min(0.92, 0.55 + lv * 0.025),
   };
 }
 
@@ -228,52 +256,63 @@ export function figaMulberry32(seed: number): () => number {
 }
 
 function canAct(f: FigaFighterState): boolean {
-  return f.phase.kind === "idle";
+  return f.phase.kind === "defend";
 }
 
 function startAttack(f: FigaFighterState): void {
-  f.phase = { kind: "startup", remaining: FIGA_ATTACK_STARTUP };
-}
-
-function advancePhase(f: FigaFighterState): void {
-  const p = f.phase;
-  if (p.kind === "idle") return;
-  if (p.remaining > 1) {
-    p.remaining -= 1;
-    return;
-  }
-  if (p.kind === "startup") {
-    f.phase = {
-      kind: "active",
-      remaining: FIGA_ATTACK_ACTIVE,
-      hitDone: false,
-    };
-    return;
-  }
-  if (p.kind === "active") {
-    f.phase = { kind: "recovery", remaining: FIGA_ATTACK_RECOVERY };
-    return;
-  }
-  f.phase = { kind: "idle" };
+  f.blockedStreak = 0;
+  f.phase = {
+    kind: "attack",
+    remaining: FIGA_ATTACK_TICKS,
+    resolved: false,
+  };
 }
 
 function applyHit(defender: FigaFighterState): void {
   defender.hp = Math.max(0, defender.hp - FIGA_DAMAGE);
-  defender.phase = { kind: "stun", remaining: FIGA_HIT_STUN };
+  defender.blockedStreak = 0;
 }
 
-function tryResolveActiveHit(
+function advancePhase(f: FigaFighterState): void {
+  const p = f.phase;
+  if (p.kind === "defend") return;
+  if (p.remaining > 1) {
+    p.remaining -= 1;
+    return;
+  }
+  if (p.kind === "attack") {
+    f.phase = { kind: "exposed", remaining: FIGA_EXPOSED_TICKS };
+    return;
+  }
+  f.phase = { kind: "defend" };
+}
+
+function resolveStrike(
   attacker: FigaFighterState,
   defender: FigaFighterState,
-): boolean {
-  if (attacker.phase.kind !== "active") return false;
-  if (attacker.phase.hitDone) return false;
-  if (defender.hp <= 0) return false;
-  // Strikes connect unless the defender is also mid-active (clash handled below).
-  if (defender.phase.kind === "active") return false;
-  attacker.phase.hitDone = true;
+): FigaFxKind {
+  if (attacker.phase.kind !== "attack" || attacker.phase.resolved) {
+    return "none";
+  }
+  attacker.phase.resolved = true;
+
+  if (defender.phase.kind === "attack") {
+    // Dual strike in the 0.3s window: both miss (caller marks both).
+    return "whiff";
+  }
+
+  if (defender.phase.kind === "defend") {
+    defender.blockedStreak += 1;
+    if (defender.blockedStreak >= FIGA_GUARD_BREAK_HITS) {
+      applyHit(defender);
+      return "hit";
+    }
+    return "block";
+  }
+
+  // Exposed: cannot defend.
   applyHit(defender);
-  return true;
+  return "hit";
 }
 
 function enemyBrain(
@@ -286,17 +325,26 @@ function enemyBrain(
   const player = state.player;
   if (!canAct(enemy)) return { press: false };
 
-  const waited = state.tick - thinkingSince.tick;
+  const waited = state.combatTicks - thinkingSince.tick;
 
-  if (player.phase.kind === "recovery" && waited >= Math.min(8, ai.minGap)) {
-    if (rng() < ai.punishChance) {
-      thinkingSince.tick = state.tick;
-      return { press: true };
-    }
+  // Stay in guard while they swing (blocks; spam still takes the exposed punish).
+  if (player.phase.kind === "attack") {
+    return { press: false };
   }
 
+  // Punish late in their exposed window so a mash into our strike whiffs,
+  // then we can hit again before they recover. Spamming loses to this.
+  if (player.phase.kind === "exposed") {
+    if (player.phase.remaining <= FIGA_ATTACK_TICKS + 1) {
+      thinkingSince.tick = state.combatTicks;
+      return { press: true };
+    }
+    return { press: false };
+  }
+
+  // Occasional pressure when they stay on guard (can break after 4 blocks).
   if (waited >= ai.minGap && rng() < ai.attackChance) {
-    thinkingSince.tick = state.tick;
+    thinkingSince.tick = state.combatTicks;
     return { press: true };
   }
 
@@ -308,30 +356,56 @@ export function createFigaFight(seed: number, level: number): FigaFightState {
   const enemyHp = figaEnemyMaxHp(lv);
   return {
     tick: 0,
+    combatTicks: 0,
     level: lv,
     player: {
       x: FIGA_PLAYER_X,
       hp: FIGA_PLAYER_MAX_HP,
       maxHp: FIGA_PLAYER_MAX_HP,
-      phase: { kind: "idle" },
+      phase: { kind: "defend" },
+      blockedStreak: 0,
     },
     enemy: {
       x: FIGA_ENEMY_X,
       hp: enemyHp,
       maxHp: enemyHp,
-      phase: { kind: "idle" },
+      phase: { kind: "defend" },
+      blockedStreak: 0,
     },
     winner: null,
     seed: seed >>> 0,
     prevPlayerPress: false,
+    prevEnemyPress: false,
+    countdown: FIGA_COUNTDOWN_LABELS[0]!,
+    countdownTicksLeft: FIGA_COUNTDOWN_STEP_TICKS,
+    countdownIndex: 0,
     fx: "none",
     fxTicks: 0,
   };
 }
 
+function advanceCountdown(state: FigaFightState): boolean {
+  if (state.countdown == null) return false;
+  if (state.countdownTicksLeft > 1) {
+    state.countdownTicksLeft -= 1;
+    return true;
+  }
+  const next = state.countdownIndex + 1;
+  if (next >= FIGA_COUNTDOWN_LABELS.length) {
+    state.countdown = null;
+    state.countdownTicksLeft = 0;
+    state.countdownIndex = next;
+    return false;
+  }
+  state.countdownIndex = next;
+  state.countdown = FIGA_COUNTDOWN_LABELS[next]!;
+  state.countdownTicksLeft = FIGA_COUNTDOWN_STEP_TICKS;
+  return true;
+}
+
 /**
  * Advance one fight tick. Mutates `state`.
- * `enemyThinking` is mutable bookkeeping for AI attack gaps.
+ * `enemyThinking` is mutable bookkeeping for AI attack gaps (combat ticks).
  */
 export function stepFigaFight(
   state: FigaFightState,
@@ -350,55 +424,47 @@ export function stepFigaFight(
     if (state.fxTicks <= 0) state.fx = "none";
   }
 
+  // Countdown: no fighting, inputs ignored for combat.
+  if (state.countdown != null) {
+    advanceCountdown(state);
+    state.prevPlayerPress = playerInput.press;
+    state.tick += 1;
+    return;
+  }
+
   const ai = figaAiForLevel(state.level);
   const enemyInput = enemyBrain(state, rng, ai, enemyThinking);
 
   const playerEdge = playerInput.press && !state.prevPlayerPress;
-  const enemyEdge = enemyInput.press;
+  const enemyEdge = enemyInput.press && !state.prevEnemyPress;
 
-  // Rising edge: parry during foe wind-up, otherwise strike.
   if (playerEdge && canAct(state.player)) {
-    if (state.enemy.phase.kind === "startup") {
-      state.enemy.phase = { kind: "stun", remaining: FIGA_PARRY_STUN };
-      state.fx = "parry";
-      state.fxTicks = 12;
-    } else {
-      startAttack(state.player);
-    }
+    startAttack(state.player);
   }
-
   if (enemyEdge && canAct(state.enemy)) {
     startAttack(state.enemy);
   }
 
-  // Resolve first active frames (and clashes) before advancing phases.
-  const playerActive =
-    state.player.phase.kind === "active" && !state.player.phase.hitDone;
-  const enemyActive =
-    state.enemy.phase.kind === "active" && !state.enemy.phase.hitDone;
+  const playerSwinging =
+    state.player.phase.kind === "attack" && !state.player.phase.resolved;
+  const enemySwinging =
+    state.enemy.phase.kind === "attack" && !state.enemy.phase.resolved;
 
-  let playerLanded = false;
-  let enemyLanded = false;
-
-  if (playerActive && enemyActive) {
-    // Clash: both take a hit, both attacks spend their hit.
-    if (state.player.phase.kind === "active") state.player.phase.hitDone = true;
-    if (state.enemy.phase.kind === "active") state.enemy.phase.hitDone = true;
-    applyHit(state.player);
-    applyHit(state.enemy);
-    playerLanded = true;
-    enemyLanded = true;
-    state.fx = "hit";
+  if (playerSwinging && enemySwinging) {
+    if (state.player.phase.kind === "attack") state.player.phase.resolved = true;
+    if (state.enemy.phase.kind === "attack") state.enemy.phase.resolved = true;
+    state.fx = "whiff";
     state.fxTicks = 10;
-  } else {
-    if (tryResolveActiveHit(state.player, state.enemy)) {
-      playerLanded = true;
-      state.fx = "hit";
+  } else if (playerSwinging) {
+    const fx = resolveStrike(state.player, state.enemy);
+    if (fx !== "none") {
+      state.fx = fx;
       state.fxTicks = 10;
     }
-    if (tryResolveActiveHit(state.enemy, state.player)) {
-      enemyLanded = true;
-      state.fx = "hit";
+  } else if (enemySwinging) {
+    const fx = resolveStrike(state.enemy, state.player);
+    if (fx !== "none") {
+      state.fx = fx;
       state.fxTicks = 10;
     }
   }
@@ -407,7 +473,6 @@ export function stepFigaFight(
   advancePhase(state.enemy);
 
   if (state.enemy.hp <= 0 && state.player.hp <= 0) {
-    // Simultaneous KO: player wins the round.
     state.winner = "player";
   } else if (state.enemy.hp <= 0) {
     state.winner = "player";
@@ -415,11 +480,9 @@ export function stepFigaFight(
     state.winner = "enemy";
   }
 
-  // Silence unused in scoring; kept for clarity when reading traces.
-  void playerLanded;
-  void enemyLanded;
-
   state.prevPlayerPress = playerInput.press;
+  state.prevEnemyPress = enemyInput.press;
+  state.combatTicks += 1;
   state.tick += 1;
 }
 
@@ -460,6 +523,7 @@ export function validateFigaInputEvents(
 
 export interface FigaFightScoreBreakdown {
   level: number;
+  /** Combat ticks after countdown (speed bonus input). */
   ticks: number;
   basePoints: number;
   speedBonusPoints: number;
@@ -477,7 +541,8 @@ export interface FigaReplayResult {
 
 /**
  * Replay a full run: fight level 1, then 2, … until loss or max level.
- * Tick counters reset per fight. Score includes speed bonuses from clear time.
+ * Tick counters reset per fight. Score includes speed bonuses from clear time
+ * (combat ticks only).
  */
 export function replayFigaRun(opts: {
   seed: number;
@@ -521,7 +586,7 @@ export function replayFigaRun(opts: {
       break;
     }
 
-    const ticks = state.tick;
+    const ticks = state.combatTicks;
     const basePoints = figaPointsForLevel(level);
     const speedBonusPoints = figaSpeedBonusPoints(basePoints, ticks);
     fights.push({

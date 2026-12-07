@@ -224,7 +224,7 @@ async function main() {
       bigblackmarket: "Turn your data into money.",
       entrepeniour: "Found your company and manage your team.",
       globalnews23: "Read the world: nations, products, and friends.",
-      figa: "One button duel: strike when open, parry when they wind up, climb the arena leaderboard.",
+      figa: "One button duel: guard when still, strike when they are open, climb the arena leaderboard.",
     };
     for (const [id, expected] of Object.entries(blurbs)) {
       const got = store.catalog.find((c) => c.listing.id === id)?.listing.blurb;

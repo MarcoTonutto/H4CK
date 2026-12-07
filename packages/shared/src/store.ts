@@ -130,7 +130,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     id: "figa",
     name: "F.I.G.A.",
     blurb:
-      "One button duel: strike when open, parry when they wind up, climb the arena leaderboard.",
+      "One button duel: guard when still, strike when they are open, climb the arena leaderboard.",
     price: FIGA_PRICE,
     free: true,
   },
