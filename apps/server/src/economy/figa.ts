@@ -1,6 +1,7 @@
 /**
  * F.I.G.A. server: run seeds, deterministic score validation, leaderboard,
  * and champion prize (×10 per takeover, paid once when taking #1).
+ * Best scores always appear on the leaderboard (no publish switch).
  */
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
@@ -14,7 +15,6 @@ import {
   validateFigaInputEvents,
   type FigaInputEvent,
   type FigaLeaderboardEntry,
-  type FigaPublishResponse,
   type FigaStartRunResponse,
   type FigaStatusResponse,
   type FigaSubmitRunResponse,
@@ -80,7 +80,7 @@ async function loadLeaderboard(
     `SELECT p.account_id, COALESCE(u.nick, 'player') AS nick, p.best_score::text
      FROM figa_player p
      LEFT JOIN userfaces_profiles u ON u.account_id = p.account_id
-     WHERE p.published = TRUE AND p.best_score > 0
+     WHERE p.best_score > 0
      ORDER BY p.best_score DESC, p.updated_at ASC, p.account_id ASC
      LIMIT $1`,
     [LEADERBOARD_TOP],
@@ -101,14 +101,13 @@ async function loadLeaderboard(
 
   const { rows: selfRows } = await pool.query<{
     best_score: string;
-    published: boolean;
   }>(
-    `SELECT best_score::text, published FROM figa_player WHERE account_id = $1`,
+    `SELECT best_score::text FROM figa_player WHERE account_id = $1`,
     [accountId],
   );
   const self = selfRows[0];
   let selfRank: number | null = null;
-  if (self?.published && Number(self.best_score) > 0) {
+  if (self && Number(self.best_score) > 0) {
     const inTop = entries.find((e) => e.isSelf);
     if (inTop) {
       selfRank = inTop.rank;
@@ -116,8 +115,7 @@ async function loadLeaderboard(
       const { rows: rankRows } = await pool.query<{ rank: string }>(
         `SELECT 1 + COUNT(*)::text AS rank
          FROM figa_player
-         WHERE published = TRUE
-           AND best_score > 0
+         WHERE best_score > 0
            AND (
              best_score > $2::bigint
              OR (best_score = $2::bigint AND updated_at < (
@@ -138,7 +136,6 @@ async function loadLeaderboard(
           isSelf: true,
           champion: false,
         });
-        // Resolve own nick
         const { rows: nickRows } = await pool.query<{ nick: string }>(
           `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
           [accountId],
@@ -150,6 +147,96 @@ async function loadLeaderboard(
   }
 
   return { entries, selfRank, championAccountId };
+}
+
+/**
+ * If this account is the new #1 (and was not already champion), pay the
+ * prize once and crown them. Mutates DB inside the open transaction.
+ */
+async function maybePayChampionPrize(
+  client: PoolClient,
+  accountId: string,
+  hasChampionBadge: boolean,
+): Promise<{
+  becameChampion: boolean;
+  prizePaid: string | null;
+  hasChampionBadge: boolean;
+  nextPrize: string;
+}> {
+  await ensureMeta(client);
+
+  const { rows: metaRows } = await client.query<{
+    champion_account_id: string | null;
+    prize_takeovers: number;
+    next_prize: string;
+  }>(
+    `SELECT champion_account_id, prize_takeovers, next_prize
+     FROM figa_meta WHERE id = 1 FOR UPDATE`,
+  );
+  const meta = metaRows[0]!;
+
+  const { rows: topRows } = await client.query<{ account_id: string }>(
+    `SELECT account_id
+     FROM figa_player
+     WHERE best_score > 0
+     ORDER BY best_score DESC, updated_at ASC, account_id ASC
+     LIMIT 1`,
+  );
+  const topId = topRows[0]?.account_id ?? null;
+
+  let becameChampion = false;
+  let prizePaid: string | null = null;
+  let badge = hasChampionBadge;
+  let nextPrize = meta.next_prize;
+  let takeovers = meta.prize_takeovers;
+
+  if (topId === accountId && meta.champion_account_id !== accountId) {
+    becameChampion = true;
+    const prize = figaChampionPrizeAfterTakeovers(meta.prize_takeovers);
+    const prizeNumber = Number(prize);
+    if (!Number.isSafeInteger(prizeNumber) || prizeNumber <= 0) {
+      throw figaError(
+        "Champion prize is too large to pay safely",
+        500,
+        "PRIZE_OVERFLOW",
+      );
+    }
+
+    await applyMoneyDelta(
+      client,
+      accountId,
+      prizeNumber,
+      "figa_champion",
+      "F.I.G.A. arena champion prize",
+    );
+    prizePaid = prize;
+    badge = true;
+    takeovers = meta.prize_takeovers + 1;
+    nextPrize = figaChampionPrizeAfterTakeovers(takeovers);
+
+    await client.query(
+      `UPDATE figa_player
+       SET has_champion_badge = TRUE, updated_at = now()
+       WHERE account_id = $1`,
+      [accountId],
+    );
+    await client.query(
+      `UPDATE figa_meta
+       SET champion_account_id = $1,
+           prize_takeovers = $2,
+           next_prize = $3,
+           updated_at = now()
+       WHERE id = 1`,
+      [accountId, takeovers, nextPrize],
+    );
+  }
+
+  return {
+    becameChampion,
+    prizePaid,
+    hasChampionBadge: badge,
+    nextPrize,
+  };
 }
 
 export async function getFigaStatus(
@@ -164,7 +251,6 @@ export async function getFigaStatus(
     return {
       installed: false,
       bestScore: 0,
-      published: false,
       hasChampionBadge: false,
       isCurrentChampion: false,
       nextChampionPrize:
@@ -186,11 +272,10 @@ export async function getFigaStatus(
 
   const { rows } = await pool.query<{
     best_score: string;
-    published: boolean;
     has_champion_badge: boolean;
     seen_tutorial: boolean;
   }>(
-    `SELECT best_score::text, published, has_champion_badge, seen_tutorial
+    `SELECT best_score::text, has_champion_badge, seen_tutorial
      FROM figa_player WHERE account_id = $1`,
     [accountId],
   );
@@ -209,7 +294,6 @@ export async function getFigaStatus(
   return {
     installed: true,
     bestScore: Number(row.best_score),
-    published: row.published,
     hasChampionBadge: row.has_champion_badge,
     isCurrentChampion: meta.champion_account_id === accountId,
     nextChampionPrize: meta.next_prize,
@@ -282,6 +366,7 @@ export async function submitFigaRun(
   try {
     await client.query("BEGIN");
     await ensurePlayerRow(client, accountId);
+    await ensureMeta(client);
 
     const { rows: runRows } = await client.query<{
       seed: string;
@@ -306,17 +391,18 @@ export async function submitFigaRun(
 
     const seed = Number(run.seed) >>> 0;
     const replay = replayFigaRun({ seed, fightLogs });
-    // Accept only what the server sim produced (includes speed bonus).
     const score = replay.score;
 
     const { rows: playerRows } = await client.query<{
       best_score: string;
+      has_champion_badge: boolean;
     }>(
-      `SELECT best_score::text FROM figa_player
+      `SELECT best_score::text, has_champion_badge FROM figa_player
        WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
     const prevBest = Number(playerRows[0]?.best_score ?? 0);
+    const hasBadge = playerRows[0]?.has_champion_badge ?? false;
     const personalBest = score > prevBest;
     const bestScore = personalBest ? score : prevBest;
 
@@ -343,7 +429,12 @@ export async function submitFigaRun(
       [runId],
     );
 
+    // Always on the board: pay champion prize when a new personal best takes #1.
+    const prize = await maybePayChampionPrize(client, accountId, hasBadge);
+
     await client.query("COMMIT");
+
+    const { selfRank } = await loadLeaderboard(accountId);
     return {
       ok: true,
       levelsCleared: replay.levelsCleared,
@@ -351,208 +442,11 @@ export async function submitFigaRun(
       bestScore,
       personalBest,
       fights: replay.fights,
-    };
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
-/**
- * Publish (or keep published) the personal best on the leaderboard.
- * Paying the champion prize happens only when this account newly becomes #1.
- */
-export async function publishFigaScore(
-  accountId: string,
-): Promise<FigaPublishResponse> {
-  await requireFigaInstalled(accountId);
-
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await ensurePlayerRow(client, accountId);
-    await ensureMeta(client);
-
-    const { rows: playerRows } = await client.query<{
-      best_score: string;
-      published: boolean;
-      has_champion_badge: boolean;
-    }>(
-      `SELECT best_score::text, published, has_champion_badge
-       FROM figa_player WHERE account_id = $1 FOR UPDATE`,
-      [accountId],
-    );
-    const player = playerRows[0]!;
-    const bestScore = Number(player.best_score);
-    if (bestScore <= 0) {
-      throw figaError("Play a match before publishing", 400, "NO_SCORE");
-    }
-
-    await client.query(
-      `UPDATE figa_player
-       SET published = TRUE, updated_at = now()
-       WHERE account_id = $1`,
-      [accountId],
-    );
-
-    const { rows: metaRows } = await client.query<{
-      champion_account_id: string | null;
-      prize_takeovers: number;
-      next_prize: string;
-    }>(
-      `SELECT champion_account_id, prize_takeovers, next_prize
-       FROM figa_meta WHERE id = 1 FOR UPDATE`,
-    );
-    const meta = metaRows[0]!;
-
-    const { rows: topRows } = await client.query<{ account_id: string }>(
-      `SELECT account_id
-       FROM figa_player
-       WHERE published = TRUE AND best_score > 0
-       ORDER BY best_score DESC, updated_at ASC, account_id ASC
-       LIMIT 1`,
-    );
-    const topId = topRows[0]?.account_id ?? null;
-
-    let becameChampion = false;
-    let prizePaid: string | null = null;
-    let hasChampionBadge = player.has_champion_badge;
-    let nextPrize = meta.next_prize;
-    let takeovers = meta.prize_takeovers;
-
-    if (topId === accountId && meta.champion_account_id !== accountId) {
-      // New #1 (not a self-improve while already champion).
-      becameChampion = true;
-      // Cap growth after the 15th takeover; always pay a safe integer.
-      const prize = figaChampionPrizeAfterTakeovers(meta.prize_takeovers);
-      const prizeNumber = Number(prize);
-      if (!Number.isSafeInteger(prizeNumber) || prizeNumber <= 0) {
-        // Should be unreachable with FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS = 15.
-        throw figaError(
-          "Champion prize is too large to pay safely",
-          500,
-          "PRIZE_OVERFLOW",
-        );
-      }
-
-      await applyMoneyDelta(
-        client,
-        accountId,
-        prizeNumber,
-        "figa_champion",
-        "F.I.G.A. arena champion prize",
-      );
-      prizePaid = prize;
-      hasChampionBadge = true;
-      takeovers = meta.prize_takeovers + 1;
-      nextPrize = figaChampionPrizeAfterTakeovers(takeovers);
-
-      await client.query(
-        `UPDATE figa_player
-         SET has_champion_badge = TRUE, updated_at = now()
-         WHERE account_id = $1`,
-        [accountId],
-      );
-      await client.query(
-        `UPDATE figa_meta
-         SET champion_account_id = $1,
-             prize_takeovers = $2,
-             next_prize = $3,
-             updated_at = now()
-         WHERE id = 1`,
-        [accountId, takeovers, nextPrize],
-      );
-    }
-
-    await client.query("COMMIT");
-
-    const { selfRank } = await loadLeaderboard(accountId);
-    return {
-      ok: true,
-      published: true,
-      bestScore,
+      becameChampion: prize.becameChampion,
+      prizePaid: prize.prizePaid,
+      hasChampionBadge: prize.hasChampionBadge,
+      nextChampionPrize: prize.nextPrize,
       selfRank,
-      becameChampion,
-      prizePaid,
-      hasChampionBadge,
-      nextChampionPrize: nextPrize,
-    };
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
-/** Unpublish without touching scores or champion state. */
-export async function unpublishFigaScore(
-  accountId: string,
-): Promise<FigaPublishResponse> {
-  await requireFigaInstalled(accountId);
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await ensurePlayerRow(client, accountId);
-    await ensureMeta(client);
-
-    const { rows: playerRows } = await client.query<{
-      best_score: string;
-      has_champion_badge: boolean;
-    }>(
-      `SELECT best_score::text, has_champion_badge
-       FROM figa_player WHERE account_id = $1 FOR UPDATE`,
-      [accountId],
-    );
-    const player = playerRows[0]!;
-
-    await client.query(
-      `UPDATE figa_player
-       SET published = FALSE, updated_at = now()
-       WHERE account_id = $1`,
-      [accountId],
-    );
-
-    const { rows: metaRows } = await client.query<{
-      champion_account_id: string | null;
-      next_prize: string;
-      prize_takeovers: number;
-    }>(
-      `SELECT champion_account_id, next_prize, prize_takeovers
-       FROM figa_meta WHERE id = 1 FOR UPDATE`,
-    );
-    const meta = metaRows[0]!;
-
-    // If the champion hides, crown the next published score (no prize).
-    if (meta.champion_account_id === accountId) {
-      const { rows: nextTop } = await client.query<{ account_id: string }>(
-        `SELECT account_id
-         FROM figa_player
-         WHERE published = TRUE AND best_score > 0 AND account_id <> $1
-         ORDER BY best_score DESC, updated_at ASC, account_id ASC
-         LIMIT 1`,
-        [accountId],
-      );
-      await client.query(
-        `UPDATE figa_meta
-         SET champion_account_id = $1, updated_at = now()
-         WHERE id = 1`,
-        [nextTop[0]?.account_id ?? null],
-      );
-    }
-
-    await client.query("COMMIT");
-    return {
-      ok: true,
-      published: false,
-      bestScore: Number(player.best_score),
-      selfRank: null,
-      becameChampion: false,
-      prizePaid: null,
-      hasChampionBadge: player.has_champion_badge,
-      nextChampionPrize: meta.next_prize,
     };
   } catch (err) {
     await client.query("ROLLBACK");

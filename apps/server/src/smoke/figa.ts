@@ -1,13 +1,12 @@
 /**
- * Local smoke for F.I.G.A.: free Store install, deterministic submit with
- * ×2.3 + speed bonus scoring, champion prize ×10 capped after 15th takeover.
+ * Local smoke for F.I.G.A.: free Store install, one-button deterministic
+ * submit with ×2.3 + speed bonus scoring, auto leaderboard + champion prize
+ * ×10 capped after 15th takeover.
  */
 import "dotenv/config";
 import {
   FIGA_ARENA_WIDTH,
-  FIGA_ATTACK_RANGE,
   FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS,
-  FIGA_FIGHTER_HALF,
   FIGA_MAX_FIGHT_TICKS,
   FIGA_PRICE,
   createFigaFight,
@@ -24,7 +23,6 @@ import { hashPassword } from "../auth/crypto.js";
 import {
   clearFigaRateLimitsForTests,
   getFigaStatus,
-  publishFigaScore,
   startFigaRun,
   submitFigaRun,
 } from "../economy/figa.js";
@@ -35,13 +33,8 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
 }
 
-function gap(a: number, b: number): number {
-  return Math.abs(a - b) - FIGA_FIGHTER_HALF * 2;
-}
-
 /**
- * Record a sparse log that beats one fight. Returns null if this seed/level
- * could not be cleared with the scripted spacing bot.
+ * Scripted one-button bot: parry on enemy startup, otherwise strike when idle.
  */
 function tryAutoWinFight(
   seed: number,
@@ -52,62 +45,47 @@ function tryAutoWinFight(
   const state = createFigaFight(fightSeed, level);
   const thinking = { tick: 0 };
   const events: FigaInputEvent[] = [];
-  let last: FigaTickInput = {
-    left: false,
-    right: false,
-    attack: false,
-  };
+  let last: FigaTickInput = { press: false };
+  let pressTicksLeft = 0;
 
   while (!state.winner && state.tick < FIGA_MAX_FIGHT_TICKS) {
-    const g = gap(state.player.x, state.enemy.x);
-    const enemyDanger =
-      state.enemy.phase.kind === "startup" ||
-      state.enemy.phase.kind === "active";
-    const input: FigaTickInput = {
-      left: false,
-      right: false,
-      attack: false,
-    };
-    if (state.player.phase.kind === "idle") {
-      if (enemyDanger && g < FIGA_ATTACK_RANGE + 8) {
-        // Back out of the incoming hit.
-        if (state.player.x <= state.enemy.x) input.left = true;
-        else input.right = true;
-      } else if (g > FIGA_ATTACK_RANGE * 0.85) {
-        if (state.player.x < state.enemy.x) input.right = true;
-        else input.left = true;
+    let wantPress = false;
+    if (pressTicksLeft > 0) {
+      wantPress = true;
+      pressTicksLeft -= 1;
+    } else if (state.player.phase.kind === "idle") {
+      if (state.enemy.phase.kind === "startup") {
+        wantPress = true;
+        pressTicksLeft = 1;
       } else if (
-        g <= FIGA_ATTACK_RANGE * 0.85 &&
-        g >= 6 &&
-        (state.enemy.phase.kind === "idle" ||
-          state.enemy.phase.kind === "recovery" ||
-          state.enemy.phase.kind === "stun")
+        state.enemy.phase.kind === "stun" ||
+        state.enemy.phase.kind === "recovery"
       ) {
-        input.attack = true;
-      } else if (g < 6) {
-        if (state.player.x <= state.enemy.x) input.left = true;
-        else input.right = true;
+        wantPress = true;
+        pressTicksLeft = 1;
+      } else if (
+        state.enemy.phase.kind === "idle" &&
+        state.tick % 15 === 0
+      ) {
+        wantPress = true;
+        pressTicksLeft = 1;
       }
     }
-    if (
-      input.left !== last.left ||
-      input.right !== last.right ||
-      input.attack !== last.attack
-    ) {
+
+    const input: FigaTickInput = { press: wantPress };
+    if (input.press !== last.press) {
       const prev = events[events.length - 1];
       if (prev && prev.tick === state.tick) {
-        prev.left = input.left;
-        prev.right = input.right;
-        prev.attack = input.attack;
+        prev.press = input.press;
       } else {
-        events.push({ tick: state.tick, ...input });
+        events.push({ tick: state.tick, press: input.press });
       }
       last = { ...input };
     }
     stepFigaFight(state, input, rng, thinking);
   }
   if (events.length === 0) {
-    events.push({ tick: 0, left: false, right: false, attack: false });
+    events.push({ tick: 0, press: false });
   }
 
   if (state.winner !== "player") return null;
@@ -119,7 +97,7 @@ async function startWinnableRun(
   accountId: string,
   levels: number,
 ): Promise<{ runId: string; seed: number; logs: FigaInputEvent[][] }> {
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < 60; attempt++) {
     clearFigaRateLimitsForTests();
     const run = await startFigaRun(accountId);
     const logs: FigaInputEvent[][] = [];
@@ -190,7 +168,6 @@ async function main() {
     "post-15 prize stays at cap",
   );
 
-  // Isolate from prior smoke runs (global champion meta + published scores).
   await pool.query(`DELETE FROM figa_runs`);
   await pool.query(`DELETE FROM figa_player`);
   await pool.query(
@@ -205,7 +182,6 @@ async function main() {
   const a = await makeAccount("A");
   const b = await makeAccount("B");
 
-  // Not preinstalled
   {
     const store = await getStoreStatus(a);
     const listing = store.catalog.find((c) => c.listing.id === "figa");
@@ -215,7 +191,7 @@ async function main() {
     assert(listing!.installed === false, "F.I.G.A. not preinstalled");
     assert(
       listing!.listing.blurb ===
-        "Fight on one line, win with spacing, and climb the arena leaderboard.",
+        "One button duel: strike when open, parry when they wind up, climb the arena leaderboard.",
       "F.I.G.A. blurb",
     );
     assert(
@@ -224,12 +200,11 @@ async function main() {
     );
   }
 
-  // Free install like MoneyBank
   const install = await installStoreApp(a, "figa");
   assert(install.paid === 0, "install costs 0");
   await installStoreApp(b, "figa");
 
-  // Player A clears 2 fights — score = server replay (base ×2.3 + speed bonus)
+  // Player A clears 2 fights — score on board + champion prize immediately
   const runA = await startWinnableRun(a, 2);
   const expectA = expectedScore(runA.seed, runA.logs);
   const submitA = await submitFigaRun(a, runA.runId, runA.logs);
@@ -244,28 +219,10 @@ async function main() {
     "A fight points are integers",
   );
   assert(submitA.personalBest === true, "A personal best");
-
-  // Forged high score without matching log must not stick: start+empty fail
-  clearFigaRateLimitsForTests();
-  let forgedRejected = false;
-  try {
-    const forged = await startFigaRun(a);
-    await submitFigaRun(a, forged.runId, []);
-  } catch (err) {
-    forgedRejected =
-      err instanceof Error &&
-      ((err as { code?: string }).code === "EMPTY_RUN" ||
-        /empty/i.test(err.message));
-  }
-  assert(forgedRejected, "empty run rejected");
-
-  // Publish A → champion prize 10
-  clearFigaRateLimitsForTests();
-  const pubA = await publishFigaScore(a);
-  assert(pubA.becameChampion === true, "A becomes champion");
-  assert(pubA.prizePaid === "10", `A prize 10 (got ${pubA.prizePaid})`);
-  assert(pubA.hasChampionBadge === true, "A badge");
-  assert(pubA.nextChampionPrize === "100", "next prize 100");
+  assert(submitA.becameChampion === true, "A becomes champion on submit");
+  assert(submitA.prizePaid === "10", `A prize 10 (got ${submitA.prizePaid})`);
+  assert(submitA.hasChampionBadge === true, "A badge");
+  assert(submitA.nextChampionPrize === "100", "next prize 100");
 
   {
     const { rows } = await pool.query<{ money: string }>(
@@ -280,17 +237,24 @@ async function main() {
     );
   }
 
-  // Re-publish while still #1 pays nothing
-  const pubA2 = await publishFigaScore(a);
-  assert(pubA2.becameChampion === false, "A re-publish no prize");
-  assert(pubA2.prizePaid === null, "A re-publish prize null");
-  {
-    const { rows } = await pool.query<{ money: string }>(
-      `SELECT money::text FROM player_state WHERE account_id = $1`,
-      [a],
-    );
-    assert(Number(rows[0]!.money) === 10, "A wallet still 10");
+  const statusAfterA = await getFigaStatus(a);
+  assert(statusAfterA.isCurrentChampion === true, "A current champion");
+  assert(statusAfterA.leaderboard[0]?.isSelf === true, "A tops board");
+  assert(statusAfterA.selfRank === 1, "A rank 1");
+
+  // Forged empty run rejected
+  clearFigaRateLimitsForTests();
+  let forgedRejected = false;
+  try {
+    const forged = await startFigaRun(a);
+    await submitFigaRun(a, forged.runId, []);
+  } catch (err) {
+    forgedRejected =
+      err instanceof Error &&
+      ((err as { code?: string }).code === "EMPTY_RUN" ||
+        /empty/i.test(err.message));
   }
+  assert(forgedRejected, "empty run rejected");
 
   // Improve own score while champion: still no prize
   const runA2 = await startWinnableRun(a, 3);
@@ -302,9 +266,8 @@ async function main() {
     `A score 3 matches replay ${expectA2} (got ${submitA2.score})`,
   );
   assert(submitA2.score > expectA, "A improved score vs first run");
-  const pubA3 = await publishFigaScore(a);
-  assert(pubA3.becameChampion === false, "self improve while #1 unpaid");
-  assert(pubA3.prizePaid === null, "no second prize");
+  assert(submitA2.becameChampion === false, "self improve while #1 unpaid");
+  assert(submitA2.prizePaid === null, "no second prize");
   {
     const { rows } = await pool.query<{ money: string }>(
       `SELECT money::text FROM player_state WHERE account_id = $1`,
@@ -313,7 +276,7 @@ async function main() {
     assert(Number(rows[0]!.money) === 10, "A still 10 after self improve");
   }
 
-  // Player B takes #1 with higher score → prize 100
+  // Player B takes #1 with higher score → prize 100 on submit
   const runB = await startWinnableRun(b, 4);
   const expectB = expectedScore(runB.seed, runB.logs);
   const submitB = await submitFigaRun(b, runB.runId, runB.logs);
@@ -321,11 +284,10 @@ async function main() {
     submitB.score === expectB,
     `B score matches replay ${expectB} (got ${submitB.score})`,
   );
-  assert(submitB.score > submitA2.score, "B beats A's published best");
-  const pubB = await publishFigaScore(b);
-  assert(pubB.becameChampion === true, "B becomes champion");
-  assert(pubB.prizePaid === "100", `B prize 100 (got ${pubB.prizePaid})`);
-  assert(pubB.nextChampionPrize === "1000", "next prize 1000");
+  assert(submitB.score > submitA2.score, "B beats A's best");
+  assert(submitB.becameChampion === true, "B becomes champion");
+  assert(submitB.prizePaid === "100", `B prize 100 (got ${submitB.prizePaid})`);
+  assert(submitB.nextChampionPrize === "1000", "next prize 1000");
   {
     const { rows } = await pool.query<{ money: string }>(
       `SELECT money::text FROM player_state WHERE account_id = $1`,
@@ -343,7 +305,7 @@ async function main() {
   assert(statusA.hasChampionBadge === true, "A keeps past champion badge");
   assert(statusA.isCurrentChampion === false, "A no longer current champion");
 
-  // Prize growth freezes after the 15th takeover (safe integer pay always).
+  // Prize growth freezes after the 15th takeover.
   await pool.query(
     `UPDATE figa_meta
      SET prize_takeovers = $1,
@@ -351,28 +313,30 @@ async function main() {
          champion_account_id = $3,
          updated_at = now()
      WHERE id = 1`,
-    [
-      FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS - 1,
-      figaChampionPrizeCap(),
-      b,
-    ],
+    [FIGA_CHAMPION_PRIZE_GROW_TAKEOVERS - 1, figaChampionPrizeCap(), b],
   );
-  // Give A a higher published score so they can take #1 at the capped prize.
   await pool.query(
     `UPDATE figa_player
-     SET best_score = $2, published = true, updated_at = now()
+     SET best_score = $2, updated_at = now()
      WHERE account_id = $1`,
     [a, submitB.score + 1_000_000],
   );
+  // Force a submit path: start+submit a tiny losing/empty is hard; call
+  // champion check via a real personal-best submit with a forged high score
+  // already set above, then a 1-fight win that does not beat the manual score
+  // still re-evaluates crown when best is already higher… Actually crown is
+  // only checked after submit. Trigger with any valid submit that updates
+  // last_submit (even non-PB). maybePayChampionPrize runs every submit.
   clearFigaRateLimitsForTests();
-  const pubCap = await publishFigaScore(a);
-  assert(pubCap.becameChampion === true, "A takes #1 at prize cap");
+  const runCap = await startWinnableRun(a, 1);
+  const submitCap = await submitFigaRun(a, runCap.runId, runCap.logs);
+  assert(submitCap.becameChampion === true, "A takes #1 at prize cap");
   assert(
-    pubCap.prizePaid === figaChampionPrizeCap(),
-    `capped prize paid (got ${pubCap.prizePaid})`,
+    submitCap.prizePaid === figaChampionPrizeCap(),
+    `capped prize paid (got ${submitCap.prizePaid})`,
   );
   assert(
-    pubCap.nextChampionPrize === figaChampionPrizeCap(),
+    submitCap.nextChampionPrize === figaChampionPrizeCap(),
     "next prize stays at cap after 15th",
   );
   {

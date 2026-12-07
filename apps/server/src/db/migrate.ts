@@ -300,6 +300,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "045_company_seats_negative_cash",
     resolveSql: () => migrationFile("045_company_seats_negative_cash.sql"),
   },
+  {
+    id: "046_figa_always_leaderboard",
+    resolveSql: () => migrationFile("046_figa_always_leaderboard.sql"),
+  },
 ];
 
 async function migrate() {

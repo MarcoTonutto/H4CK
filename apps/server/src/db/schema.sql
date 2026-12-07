@@ -649,16 +649,15 @@ CREATE INDEX IF NOT EXISTS temporary_effects_source_idx
 CREATE TABLE IF NOT EXISTS figa_player (
   account_id          UUID PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
   best_score          BIGINT NOT NULL DEFAULT 0 CHECK (best_score >= 0),
-  published           BOOLEAN NOT NULL DEFAULT FALSE,
   has_champion_badge  BOOLEAN NOT NULL DEFAULT FALSE,
   seen_tutorial       BOOLEAN NOT NULL DEFAULT FALSE,
   last_submit_at      TIMESTAMPTZ,
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS figa_player_published_score_idx
-  ON figa_player (published, best_score DESC)
-  WHERE published = TRUE AND best_score > 0;
+CREATE INDEX IF NOT EXISTS figa_player_score_idx
+  ON figa_player (best_score DESC, updated_at ASC, account_id ASC)
+  WHERE best_score > 0;
 
 CREATE TABLE IF NOT EXISTS figa_meta (
   id                   SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),

@@ -4,10 +4,8 @@ import { requireUser } from "../auth/session.js";
 import {
   getFigaStatus,
   markFigaTutorialSeen,
-  publishFigaScore,
   startFigaRun,
   submitFigaRun,
-  unpublishFigaScore,
 } from "../economy/figa.js";
 
 function errorStatus(err: unknown): number {
@@ -68,26 +66,6 @@ export async function figaRoutes(app: FastifyInstance) {
     }
     try {
       return await submitFigaRun(user.id, body.runId, body.fightLogs);
-    } catch (err: unknown) {
-      return reply.status(errorStatus(err)).send({ error: errorMessage(err) });
-    }
-  });
-
-  app.post("/api/figa/publish", async (request, reply) => {
-    const user = await requireUser(request, reply);
-    if (!user) return;
-    try {
-      return await publishFigaScore(user.id);
-    } catch (err: unknown) {
-      return reply.status(errorStatus(err)).send({ error: errorMessage(err) });
-    }
-  });
-
-  app.post("/api/figa/unpublish", async (request, reply) => {
-    const user = await requireUser(request, reply);
-    if (!user) return;
-    try {
-      return await unpublishFigaScore(user.id);
     } catch (err: unknown) {
       return reply.status(errorStatus(err)).send({ error: errorMessage(err) });
     }

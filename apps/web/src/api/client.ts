@@ -50,7 +50,6 @@ import type {
   FigaStartRunResponse,
   FigaSubmitRunRequest,
   FigaSubmitRunResponse,
-  FigaPublishResponse,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -756,19 +755,5 @@ export function submitFigaRun(
   return request<FigaSubmitRunResponse>("/api/figa/submit", {
     method: "POST",
     body: JSON.stringify(body),
-  });
-}
-
-export function publishFigaScore(): Promise<FigaPublishResponse> {
-  return request<FigaPublishResponse>("/api/figa/publish", {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-}
-
-export function unpublishFigaScore(): Promise<FigaPublishResponse> {
-  return request<FigaPublishResponse>("/api/figa/unpublish", {
-    method: "POST",
-    body: JSON.stringify({}),
   });
 }

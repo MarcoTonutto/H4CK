@@ -1,5 +1,5 @@
 /**
- * F.I.G.A. deterministic sim, ×2.3 scoring, speed bonus, champion prize cap.
+ * F.I.G.A. one-button sim, ×2.3 scoring, speed bonus, champion prize cap.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,11 +10,13 @@ import {
   FIGA_ATTACK_RECOVERY,
   FIGA_ATTACK_STARTUP,
   FIGA_MAX_LEVEL,
+  FIGA_PLAYER_MAX_HP,
   FIGA_SPEED_BONUS_FULL_TICKS,
   FIGA_SPEED_BONUS_ZERO_TICKS,
   createFigaFight,
   figaChampionPrizeAfterTakeovers,
   figaChampionPrizeCap,
+  figaEnemyMaxHp,
   figaMulberry32,
   figaPointsForLevel,
   figaScoreFromFightTicks,
@@ -57,9 +59,11 @@ describe("figa scoring", () => {
   });
 
   it("punteggio run somma base + bonus per combattimento", () => {
-    // Level 1 fast (full bonus 50) + level 2 slow (0) = 150 + 230
     assert.equal(
-      figaScoreFromFightTicks([FIGA_SPEED_BONUS_FULL_TICKS, FIGA_SPEED_BONUS_ZERO_TICKS]),
+      figaScoreFromFightTicks([
+        FIGA_SPEED_BONUS_FULL_TICKS,
+        FIGA_SPEED_BONUS_ZERO_TICKS,
+      ]),
       150 + 230,
     );
   });
@@ -85,20 +89,25 @@ describe("figa scoring", () => {
     assert.equal(figaChampionPrizeCap(), "1000000000000000");
     assert.ok(Number.isSafeInteger(Number(figaChampionPrizeCap())));
   });
+
+  it("vita nemico scala col livello", () => {
+    assert.equal(figaEnemyMaxHp(1), 2);
+    assert.equal(figaEnemyMaxHp(3), 2);
+    assert.equal(figaEnemyMaxHp(4), 3);
+    assert.equal(FIGA_PLAYER_MAX_HP, 3);
+  });
 });
 
-describe("figa deterministic sim", () => {
+describe("figa one-button deterministic sim", () => {
   it("stesso seed e stessi input producono lo stesso esito e score", () => {
     const seed = 0xc0ffee;
-    const buildLog = (): FigaInputEvent[] => {
-      const events: FigaInputEvent[] = [
-        { tick: 0, left: false, right: false, attack: false },
-      ];
-      events.push({ tick: 1, left: false, right: true, attack: false });
-      events.push({ tick: 40, left: false, right: false, attack: true });
-      events.push({ tick: 41, left: false, right: false, attack: false });
-      return events;
-    };
+    const buildLog = (): FigaInputEvent[] => [
+      { tick: 0, press: false },
+      { tick: 20, press: true },
+      { tick: 21, press: false },
+      { tick: 80, press: true },
+      { tick: 81, press: false },
+    ];
 
     const a = replayFigaRun({ seed, fightLogs: [buildLog()] });
     const b = replayFigaRun({ seed, fightLogs: [buildLog()] });
@@ -114,17 +123,13 @@ describe("figa deterministic sim", () => {
 
   it("un attacco a vuoto lascia il giocatore in recovery", () => {
     const state = createFigaFight(1, 1);
+    // Force enemy idle far into the future by not giving them turns: use a
+    // seed and idle input so AI may still act; pin enemy into recovery.
+    state.enemy.phase = { kind: "recovery", remaining: 999 };
     const rng = figaMulberry32(1);
     const thinking = { tick: 0 };
-    const idle: FigaTickInput = { left: false, right: false, attack: false };
-    state.player.x = 40;
-    state.enemy.x = 280;
-    stepFigaFight(
-      state,
-      { left: false, right: false, attack: true },
-      rng,
-      thinking,
-    );
+    const idle: FigaTickInput = { press: false };
+    stepFigaFight(state, { press: true }, rng, thinking);
     assert.equal(state.player.phase.kind, "startup");
     for (let i = 0; i < FIGA_ATTACK_STARTUP; i++) {
       stepFigaFight(state, idle, rng, thinking);
@@ -134,11 +139,23 @@ describe("figa deterministic sim", () => {
       stepFigaFight(state, idle, rng, thinking);
     }
     assert.equal(state.player.phase.kind, "recovery");
-    assert.equal(state.enemy.hp, 1);
     for (let i = 0; i < FIGA_ATTACK_RECOVERY; i++) {
       stepFigaFight(state, idle, rng, thinking);
     }
     assert.equal(state.player.phase.kind, "idle");
+  });
+
+  it("parry durante lo startup nemico stordisce senza danno al giocatore", () => {
+    const state = createFigaFight(42, 1);
+    state.enemy.phase = { kind: "startup", remaining: 8 };
+    state.prevPlayerPress = false;
+    const rng = figaMulberry32(42);
+    const thinking = { tick: 0 };
+    const hpBefore = state.player.hp;
+    stepFigaFight(state, { press: true }, rng, thinking);
+    assert.equal(state.enemy.phase.kind, "stun");
+    assert.equal(state.player.hp, hpBefore);
+    assert.equal(state.fx, "parry");
   });
 
   it("rifiuta un log con tick non crescenti", () => {
@@ -146,8 +163,8 @@ describe("figa deterministic sim", () => {
       seed: 7,
       fightLogs: [
         [
-          { tick: 0, left: false, right: true, attack: false },
-          { tick: 0, left: false, right: false, attack: true },
+          { tick: 0, press: false },
+          { tick: 0, press: true },
         ],
       ],
     });

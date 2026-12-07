@@ -216,28 +216,42 @@
 
 .controls {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.4fr;
+  grid-template-columns: 1fr;
   gap: 10px;
   width: 100%;
 }
 
 .pad {
-  min-height: 64px;
-  border-radius: 14px;
+  min-height: 72px;
+  border-radius: 16px;
   border: 1px solid #3c5575;
   background: #1b2a40;
   color: #eef3fa;
-  font-size: 1.4rem;
+  font-size: 1.35rem;
   font-weight: 800;
   font-family: inherit;
+  letter-spacing: 0.06em;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
 }
 
+.padFight {
+  min-height: 88px;
+  background: linear-gradient(180deg, #e08a4a 0%, #c45b3a 100%);
+  border-color: #f0b446;
+  font-size: 1.55rem;
+}
+
 .padAttack {
   background: #c45b3a;
   border-color: #e08a68;
+}
+
+.championLine {
+  margin: 0;
+  color: #f0b446;
+  font-weight: 800;
 }
 
 .pad:active,
@@ -290,44 +304,6 @@
 .crown {
   color: #f0b446;
   margin-left: 6px;
-}
-
-.toggleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 10px;
-}
-
-.switch {
-  position: relative;
-  width: 52px;
-  height: 32px;
-  border-radius: 999px;
-  border: none;
-  background: #3a4b63;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.switchOn {
-  background: #2f8f78;
-}
-
-.knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform 160ms ease;
-}
-
-.switchOn .knob {
-  transform: translateX(20px);
 }
 
 .error {
