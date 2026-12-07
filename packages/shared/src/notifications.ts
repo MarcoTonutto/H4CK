@@ -16,6 +16,9 @@ export const OS_NOTIFICATION_KINDS = [
   "hidden_port_probe",
   "company_sabotage",
   "company_income_reduced",
+  "company_cash_negative",
+  "company_cash_negative_warning",
+  "company_auto_closed",
   "nation_services_blocked",
   "counter_hack_active",
 ] as const;

@@ -35,6 +35,8 @@ function kindLabel(kind: string): string {
   if (kind === "store_install") return "Store purchase";
   if (kind === "server_purchase") return "ServerHub purchase";
   if (kind === "server_upgrade") return "ServerHub upgrade";
+  if (kind === "company_hq_move") return "Company HQ move";
+  if (kind === "company_debt") return "Company debt";
   if (kind === "server_upkeep") return "ServerHub upkeep";
   if (kind === "backup") return "Backup";
   if (kind === "scam_loot") return "Scam payout";
@@ -45,6 +47,8 @@ function kindLabel(kind: string): string {
   if (kind === "company_found") return "Company founding";
   if (kind === "company_invest") return "Company invest";
   if (kind === "company_seat_open") return "Company seat";
+  if (kind === "company_hq_move") return "Company HQ move";
+  if (kind === "company_debt") return "Company debt";
   if (kind === "company_salary") return "Company salary";
   if (kind === "ai_agent_buy") return "AI Agents purchase";
   if (kind === "ai_agent_run") return "AI Agents run";

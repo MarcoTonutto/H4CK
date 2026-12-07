@@ -1,4 +1,6 @@
 import {
+  COMPANY_NEGATIVE_CLOSE_DAYS,
+  COMPANY_NEGATIVE_WARNING_DAYS,
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
   isIndustrySectorId,
@@ -15,13 +17,17 @@ import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import {
-  listActiveTemporaryEffects,
   listAllActiveTemporaryEffectsGrouped,
   temporaryEffectSubjectKey,
 } from "../h4ck/temporaryEffects.js";
-import { notifyCompanyIncomeReduced } from "../notifications/service.js";
+import {
+  notifyCompanyCashNegative,
+  notifyCompanyCashNegativeWarning,
+  notifyCompanyIncomeReduced,
+} from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { getLiveNationMod } from "./nationPrefs.js";
+import { autoCloseCompanyInTransaction } from "./entrepeniourActions.js";
 import { applyCompanyCashDelta } from "./entrepeniourCash.js";
 
 /**
@@ -184,8 +190,10 @@ async function settleEmployeeMissDay(
 }
 
 /**
- * Midnight company cash settlement: +income, −salaries (paid to employees),
- * −seat management. Idempotent per game day via world_state.
+ * Midnight company cash settlement: +income, −salaries (always paid in full),
+ * −seat management (always charged in full). Negative cash is allowed.
+ * Continuous red for COMPANY_NEGATIVE_CLOSE_DAYS → auto-close.
+ * Idempotent per game day via world_state.
  */
 export async function runMidnightCompanyFinance(
   now: Date = new Date(),
@@ -242,8 +250,11 @@ async function settleCompanyFinanceDay(
     hq_nation_id: string;
     sector_id: string;
     cash: string;
+    negative_since_game_day: string | null;
+    negative_warning_sent: boolean;
   }>(
-    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, cash::text
+    `SELECT id, owner_account_id, name, hq_nation_id, sector_id, cash::text,
+            negative_since_game_day::text, negative_warning_sent
      FROM player_companies
      FOR UPDATE`,
   );
@@ -310,9 +321,7 @@ async function settleCompanyFinanceDay(
         `Σprod ${sumProd} across ${seatCount} seat${seatCount === 1 ? "" : "s"}`,
       ];
       if (incomeMult < 1) notes.push(`sabotage ×${incomeMult}`);
-      if (income < seatGross && incomeMult >= 1) {
-        notes.push("nation services block");
-      } else if (income < seatGross) {
+      if (income < seatGross) {
         notes.push("nation services block");
       }
       const { balanceAfter } = await applyCompanyCashDelta(
@@ -322,6 +331,7 @@ async function settleCompanyFinanceDay(
         "income",
         `Daily income (${notes.join("; ")})`,
         gameDay,
+        { allowNegative: true },
       );
       cash = balanceAfter;
     }
@@ -342,74 +352,34 @@ async function settleCompanyFinanceDay(
     }
 
     const management = seatDailyManagementTotal(seatCount);
-    if (management > 0 && cash > 0) {
-      const charge = Math.min(cash, management);
-      if (charge > 0) {
-        const { balanceAfter } = await applyCompanyCashDelta(
-          client,
-          company.id,
-          -charge,
-          "seat_management",
-          `Seat management (${seatCount} seat${seatCount === 1 ? "" : "s"})`,
-          gameDay,
-        );
-        cash = balanceAfter;
-      }
+    if (management > 0) {
+      const { balanceAfter } = await applyCompanyCashDelta(
+        client,
+        company.id,
+        -management,
+        "seat_management",
+        `Seat management (${seatCount} seat${seatCount === 1 ? "" : "s"})`,
+        gameDay,
+        { allowNegative: true },
+      );
+      cash = balanceAfter;
     }
 
     const nonFounders = employees.filter((e) => !e.is_founder);
     const founders = employees.filter((e) => e.is_founder);
-    const nonFounderSalaryTotal = nonFounders.reduce(
-      (sum, e) => sum + Math.max(0, e.daily_salary),
-      0,
-    );
 
-    // Pay non-founder employees first (pro-rate if treasury short).
-    if (nonFounderSalaryTotal > 0 && cash > 0) {
-      const payable = Math.min(cash, nonFounderSalaryTotal);
-      for (const emp of nonFounders) {
-        if (emp.daily_salary <= 0) continue;
-        const share =
-          nonFounderSalaryTotal === payable
-            ? emp.daily_salary
-            : Math.floor((emp.daily_salary / nonFounderSalaryTotal) * payable);
-        if (share <= 0) continue;
-        const { balanceAfter } = await applyCompanyCashDelta(
-          client,
-          company.id,
-          -share,
-          "salaries",
-          `Salary → employee`,
-          gameDay,
-        );
-        cash = balanceAfter;
-        await client.query(
-          `INSERT INTO player_state (account_id) VALUES ($1)
-           ON CONFLICT DO NOTHING`,
-          [emp.account_id],
-        );
-        await applyMoneyDelta(
-          client,
-          emp.account_id,
-          share,
-          "company_salary",
-          `Salary from ${company.name}`,
-        );
-      }
-    }
-
-    // Founder salary: no combat gate, no % cap; pays set amount up to company cash.
-    for (const emp of founders) {
-      if (emp.daily_salary <= 0 || cash <= 0) continue;
-      const due = Math.min(emp.daily_salary, cash);
-      if (due <= 0) continue;
+    // Pay every employee the full set salary even if company cash goes negative.
+    for (const emp of nonFounders) {
+      if (emp.daily_salary <= 0) continue;
+      const due = emp.daily_salary;
       const { balanceAfter } = await applyCompanyCashDelta(
         client,
         company.id,
         -due,
         "salaries",
-        `Founder salary`,
+        `Salary → employee`,
         gameDay,
+        { allowNegative: true },
       );
       cash = balanceAfter;
       await client.query(
@@ -426,9 +396,163 @@ async function settleCompanyFinanceDay(
       );
     }
 
+    for (const emp of founders) {
+      if (emp.daily_salary <= 0) continue;
+      const due = emp.daily_salary;
+      const { balanceAfter } = await applyCompanyCashDelta(
+        client,
+        company.id,
+        -due,
+        "salaries",
+        `Founder salary`,
+        gameDay,
+        { allowNegative: true },
+      );
+      cash = balanceAfter;
+      await client.query(
+        `INSERT INTO player_state (account_id) VALUES ($1)
+         ON CONFLICT DO NOTHING`,
+        [emp.account_id],
+      );
+      await applyMoneyDelta(
+        client,
+        emp.account_id,
+        due,
+        "company_salary",
+        `Salary from ${company.name}`,
+      );
+    }
+
+    await trackNegativeCashAndMaybeClose(
+      client,
+      {
+        id: company.id,
+        owner_account_id: company.owner_account_id,
+        name: company.name,
+        cash: String(cash),
+        negative_since_game_day: company.negative_since_game_day,
+        negative_warning_sent: company.negative_warning_sent,
+      },
+      employees.map((e) => e.account_id),
+      cash,
+      gameDay,
+    );
+
     settled += 1;
   }
   return settled;
+}
+
+async function trackNegativeCashAndMaybeClose(
+  client: PoolClient,
+  company: {
+    id: string;
+    owner_account_id: string;
+    name: string;
+    cash: string;
+    negative_since_game_day: string | null;
+    negative_warning_sent: boolean;
+  },
+  employeeAccountIds: string[],
+  cash: number,
+  gameDay: string,
+): Promise<void> {
+  if (cash >= 0) {
+    if (company.negative_since_game_day || company.negative_warning_sent) {
+      await client.query(
+        `UPDATE player_companies
+         SET negative_since_game_day = NULL,
+             negative_warning_sent = FALSE,
+             updated_at = now()
+         WHERE id = $1`,
+        [company.id],
+      );
+    }
+    return;
+  }
+
+  let since = company.negative_since_game_day;
+  let warningSent = company.negative_warning_sent;
+  if (!since) {
+    since = gameDay;
+    await client.query(
+      `UPDATE player_companies
+       SET negative_since_game_day = $2::date,
+           negative_warning_sent = FALSE,
+           updated_at = now()
+       WHERE id = $1`,
+      [company.id, since],
+    );
+    const daysUntilClose = COMPANY_NEGATIVE_CLOSE_DAYS;
+    try {
+      await notifyCompanyCashNegative(company.owner_account_id, {
+        companyName: company.name,
+        cash,
+        daysUntilClose,
+        role: "boss",
+        gameDay,
+      });
+      for (const accountId of employeeAccountIds) {
+        if (accountId === company.owner_account_id) continue;
+        await notifyCompanyCashNegative(accountId, {
+          companyName: company.name,
+          cash,
+          daysUntilClose,
+          role: "employee",
+          gameDay,
+        });
+      }
+    } catch {
+      /* notify must not fail finance */
+    }
+  }
+
+  const daysNegative = daysBetween(since, gameDay) + 1;
+  if (
+    !warningSent &&
+    daysNegative >= COMPANY_NEGATIVE_WARNING_DAYS &&
+    daysNegative < COMPANY_NEGATIVE_CLOSE_DAYS
+  ) {
+    const daysUntilClose = COMPANY_NEGATIVE_CLOSE_DAYS - daysNegative;
+    await client.query(
+      `UPDATE player_companies
+       SET negative_warning_sent = TRUE, updated_at = now()
+       WHERE id = $1`,
+      [company.id],
+    );
+    try {
+      await notifyCompanyCashNegativeWarning(company.owner_account_id, {
+        companyName: company.name,
+        daysUntilClose,
+        role: "boss",
+        gameDay,
+      });
+      for (const accountId of employeeAccountIds) {
+        if (accountId === company.owner_account_id) continue;
+        await notifyCompanyCashNegativeWarning(accountId, {
+          companyName: company.name,
+          daysUntilClose,
+          role: "employee",
+          gameDay,
+        });
+      }
+    } catch {
+      /* notify must not fail finance */
+    }
+  }
+
+  if (daysNegative >= COMPANY_NEGATIVE_CLOSE_DAYS) {
+    await autoCloseCompanyInTransaction(
+      client,
+      {
+        id: company.id,
+        owner_account_id: company.owner_account_id,
+        name: company.name,
+        cash: String(cash),
+      },
+      gameDay,
+    );
+  }
 }
 
 function daysBetween(fromDay: string, toDay: string): number {

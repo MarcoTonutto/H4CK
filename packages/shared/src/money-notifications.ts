@@ -61,6 +61,10 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "Company investment";
     case "company_seat_open":
       return trimmed || "Company seat";
+    case "company_hq_move":
+      return trimmed || "Company HQ move";
+    case "company_debt":
+      return trimmed || "Company debt";
     case "company_salary":
       return trimmed || "Company salary";
     case "ai_agent_buy":

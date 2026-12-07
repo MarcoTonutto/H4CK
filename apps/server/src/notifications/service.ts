@@ -478,6 +478,99 @@ export async function notifyCompanyIncomeReduced(
   });
 }
 
+/** Boss + employees: company cash just went below zero. */
+export async function notifyCompanyCashNegative(
+  accountId: string,
+  opts: {
+    companyName: string;
+    cash: number;
+    daysUntilClose: number;
+    role: "boss" | "employee";
+    gameDay: string;
+  },
+): Promise<OsNotification> {
+  const title = "Company cash is negative";
+  const body =
+    opts.role === "boss"
+      ? `${opts.companyName} is in the red (${opts.cash.toLocaleString("en-US")}). If it stays negative for ${opts.daysUntilClose} more game days, the company closes.`
+      : `${opts.companyName} is in the red. If it stays negative for ${opts.daysUntilClose} more game days, the company closes.`;
+  return createNotification(accountId, {
+    kind: "company_cash_negative",
+    title,
+    body,
+    href: { app: opts.role === "boss" ? "entrepeniour" : "workworkwork" },
+    meta: {
+      companyName: opts.companyName,
+      cash: opts.cash,
+      daysUntilClose: opts.daysUntilClose,
+      role: opts.role,
+      gameDay: opts.gameDay,
+    },
+  });
+}
+
+/** Boss + employees: little time left before auto-close. */
+export async function notifyCompanyCashNegativeWarning(
+  accountId: string,
+  opts: {
+    companyName: string;
+    daysUntilClose: number;
+    role: "boss" | "employee";
+    gameDay: string;
+  },
+): Promise<OsNotification> {
+  return createNotification(accountId, {
+    kind: "company_cash_negative_warning",
+    title: "Company close is near",
+    body: `${opts.companyName} has stayed in the red. About ${opts.daysUntilClose} game day${opts.daysUntilClose === 1 ? "" : "s"} left before automatic close.`,
+    href: { app: opts.role === "boss" ? "entrepeniour" : "workworkwork" },
+    meta: {
+      companyName: opts.companyName,
+      daysUntilClose: opts.daysUntilClose,
+      role: opts.role,
+      gameDay: opts.gameDay,
+    },
+  });
+}
+
+/** Boss + employees: company closed after continuous red cash. */
+export async function notifyCompanyAutoClosed(
+  accountId: string,
+  opts: {
+    companyName: string;
+    debt: number;
+    debtPaid: number;
+    upgradesReduced: boolean;
+    role: "boss" | "employee";
+    gameDay: string;
+  },
+): Promise<OsNotification> {
+  let body: string;
+  if (opts.role === "employee") {
+    body = `${opts.companyName} closed after staying in the red too long. You no longer work there.`;
+  } else if (opts.debtPaid > 0) {
+    body = `${opts.companyName} closed after staying in the red too long. ${opts.debtPaid.toLocaleString("en-US")} was taken from your money to cover the debt.`;
+  } else if (opts.upgradesReduced) {
+    body = `${opts.companyName} closed after staying in the red too long. Your money could not cover the full debt, so company upgrades were reduced instead.`;
+  } else {
+    body = `${opts.companyName} closed after staying in the red too long.`;
+  }
+  return createNotification(accountId, {
+    kind: "company_auto_closed",
+    title: "Company closed",
+    body,
+    href: { app: opts.role === "boss" ? "entrepeniour" : "workworkwork" },
+    meta: {
+      companyName: opts.companyName,
+      debt: opts.debt,
+      debtPaid: opts.debtPaid,
+      upgradesReduced: opts.upgradesReduced,
+      role: opts.role,
+      gameDay: opts.gameDay,
+    },
+  });
+}
+
 /** Fail-only: player target learns a Hidden Port plant attempt failed. */
 export async function notifyHiddenPortProbe(
   targetAccountId: string,

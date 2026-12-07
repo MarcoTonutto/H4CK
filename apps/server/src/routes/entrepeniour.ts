@@ -10,11 +10,13 @@ import { requireUser } from "../auth/session.js";
 import {
   acceptApplication,
   applyToCompany,
+  closeCompanySeat,
   fireEmployee,
   foundCompany,
   getEntrepeniourStatus,
   investInCompany,
   leaveCompany,
+  moveCompanyHq,
   openCompanySeat,
   rejectApplication,
   setEmployeeSalary,
@@ -38,6 +40,10 @@ const investSchema = z.object({
 
 const openSeatSchema = z.object({
   nationId: z.enum(WORLD_NATION_IDS as unknown as [string, ...string[]]),
+});
+
+const seatIdSchema = z.object({
+  seatId: z.string().uuid(),
 });
 
 const fireSchema = z.object({
@@ -146,6 +152,44 @@ export async function entrepeniourRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send({ error: errorMessage(err, "Could not open seat") });
+    }
+  });
+
+  app.post("/api/entrepeniour/seats/close", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = seatIdSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid seat payload" });
+    }
+
+    try {
+      const company = await closeCompanySeat(user.id, parsed.data.seatId);
+      return { ok: true, company };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not close seat") });
+    }
+  });
+
+  app.post("/api/entrepeniour/hq", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = seatIdSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid HQ payload" });
+    }
+
+    try {
+      const company = await moveCompanyHq(user.id, parsed.data.seatId);
+      return { ok: true, company };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not move HQ") });
     }
   });
 

@@ -367,7 +367,8 @@ export function WorkWorkWorkApp({ onClose }: Props) {
           <h2 className={styles.h2}>Player companies</h2>
           <p className={styles.boardBlurb}>
             Search by name, then browse best and newest firms. Apply when a
-            company has open headcount. Boss tools stay in Entrepeniour.
+            company has open headcount. The company boss sets your daily pay
+            after accepting your application. Boss tools stay in Entrepeniour.
           </p>
 
           <label className={styles.searchLabel} htmlFor="www-company-search">
@@ -471,6 +472,10 @@ function CompanyList({
                   {formatMoney(c.productivity)} · Income{" "}
                   {formatMoney(c.dailyIncome)}/day · Open seats {c.openSlots}/
                   {c.employeeCap}
+                </p>
+                <p className={styles.companyMeta}>
+                  Daily pay is set by the company boss after they accept your
+                  application.
                 </p>
               </div>
               <button

@@ -74,6 +74,8 @@ function migrationFile(name: string): string {
  * 042 adds Gambero onboarding step `final_mission` (sample daily after police tips).
  * 043 keeps existing GlobalNews23 installs; new accounts download it free from Store (no DELETE).
  * 044 adds F.I.G.A. scores, runs, and champion prize meta.
+ * 045 allows negative company cash, lifetime seats_opened_count, red-day tracking,
+ *     and company cash negative / auto-close notification kinds.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -293,6 +295,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "044_figa",
     resolveSql: () => migrationFile("044_figa.sql"),
+  },
+  {
+    id: "045_company_seats_negative_cash",
+    resolveSql: () => migrationFile("045_company_seats_negative_cash.sql"),
   },
 ];
 

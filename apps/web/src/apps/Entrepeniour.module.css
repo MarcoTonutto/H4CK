@@ -400,6 +400,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+.seatActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.redBanner {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background: #f8e8e4;
+  border-left: 3px solid #a33d2a;
+  color: #5a2a22;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
 .panel {
   background: rgb(255 255 255 / 72%);
   border: 1px solid rgb(23 50 79 / 12%);

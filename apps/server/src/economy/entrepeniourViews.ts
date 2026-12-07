@@ -1,4 +1,5 @@
 import {
+  COMPANY_NEGATIVE_CLOSE_DAYS,
   INDUSTRY_SECTORS,
   SEAT_DAILY_MANAGEMENT_COST,
   WORLD_NATIONS,
@@ -14,11 +15,13 @@ import {
   type CompanyApplicationView,
   type CompanyCashLedgerEntry,
   type CompanyFinanceView,
+  type CompanyNegativeCashStatus,
   type CompanySeatView,
   type IndustrySectorId,
   type PlayerCompanyView,
   type TemporaryEffectView,
 } from "@h4ck/shared";
+import { getGlobalClock } from "../clock.js";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import {
@@ -166,6 +169,15 @@ async function viewFromRows(
               .sort()[0] ?? null,
         }
       : null;
+  const seatsOpenedCount = Math.max(
+    1,
+    Number(company.seats_opened_count ?? seatCount),
+  );
+  const negativeCash = buildNegativeCashStatus(
+    cash,
+    company.negative_since_game_day ?? null,
+    Boolean(company.negative_warning_sent),
+  );
   return {
     id: company.id,
     name: company.name,
@@ -200,6 +212,32 @@ async function viewFromRows(
       incomeMult,
     ),
     sabotage,
+    seatsOpenedCount,
+    negativeCash,
+  };
+}
+
+function daysBetweenGameDays(fromDay: string, toDay: string): number {
+  const [y1, m1, d1] = fromDay.split("-").map(Number);
+  const [y2, m2, d2] = toDay.split("-").map(Number);
+  const a = Date.UTC(y1!, m1! - 1, d1!);
+  const b = Date.UTC(y2!, m2! - 1, d2!);
+  return Math.round((b - a) / 86_400_000);
+}
+
+function buildNegativeCashStatus(
+  cash: number,
+  sinceGameDay: string | null,
+  warningSent: boolean,
+): CompanyNegativeCashStatus | null {
+  if (!(cash < 0) || !sinceGameDay) return null;
+  const today = getGlobalClock().gameDayUtc;
+  const daysNegative = Math.max(0, daysBetweenGameDays(sinceGameDay, today) + 1);
+  return {
+    sinceGameDay,
+    daysNegative,
+    daysUntilClose: Math.max(0, COMPANY_NEGATIVE_CLOSE_DAYS - daysNegative),
+    warningSent,
   };
 }
 
@@ -282,7 +320,8 @@ export async function loadCompanyForOwner(
 ): Promise<PlayerCompanyView | null> {
   const { rows: companies } = await pool.query<CompanyRow>(
     `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
-            cash::text
+            cash::text, seats_opened_count,
+            negative_since_game_day::text, negative_warning_sent
      FROM player_companies WHERE owner_account_id = $1`,
     [accountId],
   );
@@ -304,7 +343,8 @@ export async function loadCompanyForViewer(
 
   const { rows: companies } = await pool.query<CompanyRow>(
     `SELECT c.id, c.owner_account_id, c.name, c.hq_nation_id, c.sector_id,
-            c.founded_at, c.cash::text
+            c.founded_at, c.cash::text, c.seats_opened_count,
+            c.negative_since_game_day::text, c.negative_warning_sent
      FROM company_employees e
      JOIN player_companies c ON c.id = e.company_id
      WHERE e.account_id = $1

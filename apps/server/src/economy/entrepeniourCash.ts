@@ -1,7 +1,6 @@
 import type { PoolClient } from "pg";
 import type { CompanyCashLedgerKind } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
-import { moneyIsNegative } from "./moneySafe.js";
 
 export async function hasAccountantDiscount(accountId: string): Promise<boolean> {
   const { rows } = await pool.query<{ active_job_id: string | null }>(
@@ -11,6 +10,11 @@ export async function hasAccountantDiscount(accountId: string): Promise<boolean>
   return rows[0]?.active_job_id === "accountant";
 }
 
+/**
+ * Company treasury delta. Negative cash is allowed (salaries always pay;
+ * continuous red triggers auto-close). `allowNegative` is kept for callers
+ * but ignored: red cash is a first-class company state.
+ */
 export async function applyCompanyCashDelta(
   client: PoolClient,
   companyId: string,
@@ -18,6 +22,7 @@ export async function applyCompanyCashDelta(
   kind: CompanyCashLedgerKind | string,
   memo: string,
   gameDay: string | null = null,
+  _opts: { allowNegative?: boolean } = {},
 ): Promise<{ balanceAfter: number }> {
   if (!Number.isInteger(amount) || amount === 0) {
     throw new Error("Company cash delta must be a non-zero integer");
@@ -36,11 +41,6 @@ export async function applyCompanyCashDelta(
     throw Object.assign(new Error("Company missing"), { statusCode: 500 });
   }
   const cashText = row.cash;
-  if (moneyIsNegative(cashText)) {
-    throw Object.assign(new Error("Insufficient company funds"), {
-      statusCode: 400,
-    });
-  }
 
   await client.query(
     `INSERT INTO company_cash_ledger

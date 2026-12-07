@@ -3,6 +3,7 @@ import {
   COMPANY_NAME_MAX,
   COMPANY_NAME_MIN,
   DEFAULT_EMPLOYEE_DAILY_SALARY,
+  HQ_MOVE_COST,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   WORLD_NATIONS,
@@ -19,9 +20,12 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
-import { createNotification } from "../notifications/service.js";
+import {
+  createNotification,
+  notifyCompanyAutoClosed,
+} from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
-import { moneyLessThan } from "./moneySafe.js";
+import { moneyBigInt, moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
 import { applyCompanyCashDelta } from "./entrepeniourCash.js";
@@ -188,10 +192,11 @@ export async function foundCompany(
     const today = getGlobalClock().gameDayUtc;
     const { rows: created } = await client.query<CompanyRow>(
       `INSERT INTO player_companies
-         (owner_account_id, name, hq_nation_id, sector_id, cash)
-       VALUES ($1, $2, $3, $4, 0)
+         (owner_account_id, name, hq_nation_id, sector_id, cash,
+          seats_opened_count)
+       VALUES ($1, $2, $3, $4, 0, 1)
        RETURNING id, owner_account_id, name, hq_nation_id, sector_id,
-                 founded_at, cash::text`,
+                 founded_at, cash::text, seats_opened_count`,
       [accountId, name, nationId, sectorId],
     );
     const company = created[0]!;
@@ -771,7 +776,7 @@ export async function openCompanySeat(
     await client.query("BEGIN");
     const { rows: companies } = await client.query<CompanyRow>(
       `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
-              cash::text
+              cash::text, seats_opened_count
        FROM player_companies
        WHERE owner_account_id = $1 FOR UPDATE`,
       [ownerAccountId],
@@ -790,7 +795,7 @@ export async function openCompanySeat(
     }
 
     // Lock existing seats under the company row lock to serialize opens and
-    // compute progressive price from authoritative seat count.
+    // compute progressive price from lifetime seats_opened_count.
     const { rows: lockedSeats } = await client.query<{
       id: string;
       nation_id: string;
@@ -805,8 +810,11 @@ export async function openCompanySeat(
         statusCode: 409,
       });
     }
-    const currentSeatCount = Math.max(1, lockedSeats.length);
-    const listPrice = nextSeatOpenCost(currentSeatCount);
+    const seatsOpenedCount = Math.max(
+      1,
+      Number(company.seats_opened_count ?? Math.max(1, lockedSeats.length)),
+    );
+    const listPrice = nextSeatOpenCost(seatsOpenedCount);
 
     await client.query(
       `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
@@ -852,6 +860,13 @@ export async function openCompanySeat(
        VALUES ($1, $2, FALSE, now())`,
       [company.id, nationId],
     );
+    await client.query(
+      `UPDATE player_companies
+       SET seats_opened_count = seats_opened_count + 1,
+           updated_at = now()
+       WHERE id = $1`,
+      [company.id],
+    );
 
     await client.query("COMMIT");
   } catch (err) {
@@ -866,4 +881,288 @@ export async function openCompanySeat(
     throw Object.assign(new Error("Company missing"), { statusCode: 500 });
   }
   return view;
+}
+
+/**
+ * Close a non-HQ seat. HQ must be moved first. Last seat cannot be closed
+ * (there is no manual company close; auto-close handles insolvency).
+ * Employees stay on the company (they are not assigned to seats).
+ */
+export async function closeCompanySeat(
+  ownerAccountId: string,
+  seatId: string,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<{ id: string }>(
+      `SELECT id FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(
+        new Error("Only the company owner can close seats"),
+        { statusCode: 403 },
+      );
+    }
+
+    const { rows: seats } = await client.query<{
+      id: string;
+      nation_id: string;
+      is_hq: boolean;
+    }>(
+      `SELECT id, nation_id, is_hq FROM company_seats
+       WHERE company_id = $1
+       FOR UPDATE`,
+      [company.id],
+    );
+    const seat = seats.find((s) => s.id === seatId);
+    if (!seat) {
+      throw Object.assign(new Error("Seat not found"), { statusCode: 404 });
+    }
+    if (seat.is_hq) {
+      throw Object.assign(
+        new Error("Move HQ to another seat before closing this one"),
+        { statusCode: 409 },
+      );
+    }
+    if (seats.length <= 1) {
+      throw Object.assign(
+        new Error("Cannot close the last seat"),
+        { statusCode: 409 },
+      );
+    }
+
+    await client.query(`DELETE FROM company_seats WHERE id = $1`, [seat.id]);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  return view;
+}
+
+/** Move HQ to another existing seat. Costs HQ_MOVE_COST from boss wallet. */
+export async function moveCompanyHq(
+  ownerAccountId: string,
+  seatId: string,
+): Promise<PlayerCompanyView> {
+  await assertAccountNotPoliceLocked(ownerAccountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: companies } = await client.query<CompanyRow>(
+      `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
+              cash::text
+       FROM player_companies
+       WHERE owner_account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const company = companies[0];
+    if (!company) {
+      throw Object.assign(
+        new Error("Only the company owner can move HQ"),
+        { statusCode: 403 },
+      );
+    }
+
+    const { rows: seats } = await client.query<{
+      id: string;
+      nation_id: string;
+      is_hq: boolean;
+    }>(
+      `SELECT id, nation_id, is_hq FROM company_seats
+       WHERE company_id = $1
+       FOR UPDATE`,
+      [company.id],
+    );
+    const seat = seats.find((s) => s.id === seatId);
+    if (!seat) {
+      throw Object.assign(new Error("Seat not found"), { statusCode: 404 });
+    }
+    if (!isWorldNationId(seat.nation_id)) {
+      throw Object.assign(new Error("Unknown seat nation"), { statusCode: 500 });
+    }
+    if (seat.is_hq) {
+      throw Object.assign(new Error("That seat is already HQ"), {
+        statusCode: 409,
+      });
+    }
+
+    await client.query(
+      `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+      [ownerAccountId],
+    );
+    const { rows: stateRows } = await client.query<{
+      money: string;
+      active_job_id: string | null;
+    }>(
+      `SELECT money::text, active_job_id FROM player_state
+       WHERE account_id = $1 FOR UPDATE`,
+      [ownerAccountId],
+    );
+    const state = stateRows[0];
+    if (!state) {
+      throw Object.assign(new Error("Player state missing"), {
+        statusCode: 500,
+      });
+    }
+    const accountantDiscount = state.active_job_id === "accountant";
+    const price = purchasePrice(HQ_MOVE_COST, accountantDiscount);
+    if (moneyLessThan(state.money, price)) {
+      throw Object.assign(
+        new Error(
+          `Insufficient funds (need ${price.toLocaleString("en-US")} to move HQ)`,
+        ),
+        { statusCode: 400, code: "INSUFFICIENT_FUNDS" },
+      );
+    }
+
+    if (price > 0) {
+      await applyMoneyDelta(
+        client,
+        ownerAccountId,
+        -price,
+        "company_hq_move",
+        `Moved HQ to ${WORLD_NATIONS[seat.nation_id].name} (${price.toLocaleString("en-US")})`,
+      );
+    }
+
+    await client.query(
+      `UPDATE company_seats SET is_hq = FALSE
+       WHERE company_id = $1 AND is_hq = TRUE`,
+      [company.id],
+    );
+    await client.query(
+      `UPDATE company_seats SET is_hq = TRUE WHERE id = $1`,
+      [seat.id],
+    );
+    await client.query(
+      `UPDATE player_companies
+       SET hq_nation_id = $2, updated_at = now()
+       WHERE id = $1`,
+      [company.id, seat.nation_id],
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const view = await loadCompanyForOwner(ownerAccountId);
+  if (!view) {
+    throw Object.assign(new Error("Company missing"), { statusCode: 500 });
+  }
+  return view;
+}
+
+/**
+ * Auto-close a company after continuous negative cash.
+ * Caller holds the company row lock inside an open transaction.
+ *
+ * Debt rule: if the boss wallet covers the full debt, take it.
+ * If not, apply company-upgrade reduction instead of any payment.
+ * There are no company upgrade types yet, so that step is a no-op.
+ */
+export async function autoCloseCompanyInTransaction(
+  client: PoolClient,
+  company: {
+    id: string;
+    owner_account_id: string;
+    name: string;
+    cash: string;
+  },
+  gameDay: string,
+): Promise<void> {
+  const debt = moneyBigInt(company.cash) < 0n ? -moneyBigInt(company.cash) : 0n;
+  const debtNumber = Number(debt);
+
+  const { rows: employees } = await client.query<{ account_id: string }>(
+    `SELECT account_id FROM company_employees WHERE company_id = $1`,
+    [company.id],
+  );
+
+  await client.query(
+    `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+    [company.owner_account_id],
+  );
+  const { rows: stateRows } = await client.query<{ money: string }>(
+    `SELECT money::text FROM player_state
+     WHERE account_id = $1 FOR UPDATE`,
+    [company.owner_account_id],
+  );
+  const bossMoney = stateRows[0]?.money ?? "0";
+  let debtPaid = 0;
+  let upgradesReduced = false;
+
+  if (debt > 0n) {
+    if (!moneyLessThan(bossMoney, debt)) {
+      debtPaid = debtNumber;
+      await applyMoneyDelta(
+        client,
+        company.owner_account_id,
+        -debtPaid,
+        "company_debt",
+        `Company debt from ${company.name}`,
+      );
+      if (debtPaid > 0) {
+        await applyCompanyCashDelta(
+          client,
+          company.id,
+          debtPaid,
+          "debt_settlement",
+          `Boss covered company debt`,
+          gameDay,
+          { allowNegative: true },
+        );
+      }
+    } else {
+      // Boss cannot cover the full debt: upgrade reduction instead of payment.
+      // No company upgrade axes exist yet; reduction is intentionally a no-op.
+      upgradesReduced = true;
+    }
+  }
+
+  await client.query(`DELETE FROM player_companies WHERE id = $1`, [
+    company.id,
+  ]);
+
+  try {
+    await notifyCompanyAutoClosed(company.owner_account_id, {
+      companyName: company.name,
+      debt: debtNumber,
+      debtPaid,
+      upgradesReduced,
+      role: "boss",
+      gameDay,
+    });
+    for (const emp of employees) {
+      if (emp.account_id === company.owner_account_id) continue;
+      await notifyCompanyAutoClosed(emp.account_id, {
+        companyName: company.name,
+        debt: debtNumber,
+        debtPaid: 0,
+        upgradesReduced: false,
+        role: "employee",
+        gameDay,
+      });
+    }
+  } catch {
+    /* notify must not fail close */
+  }
 }

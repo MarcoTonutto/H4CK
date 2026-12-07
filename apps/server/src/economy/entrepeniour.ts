@@ -19,6 +19,9 @@ export {
   setEmployeeSalary,
   investInCompany,
   openCompanySeat,
+  closeCompanySeat,
+  moveCompanyHq,
+  autoCloseCompanyInTransaction,
 } from "./entrepeniourActions.js";
 export {
   tickEmployeeProductivityOnLogin,

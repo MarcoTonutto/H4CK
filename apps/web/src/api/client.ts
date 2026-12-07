@@ -667,6 +667,24 @@ export function openCompanySeat(body: {
   });
 }
 
+export function closeCompanySeat(body: {
+  seatId: string;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/seats/close", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function moveCompanyHq(body: {
+  seatId: string;
+}): Promise<{ ok: boolean; company: PlayerCompanyView }> {
+  return request("/api/entrepeniour/hq", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function fireCompanyEmployee(body: {
   accountId: string;
 }): Promise<{ ok: boolean; company: PlayerCompanyView }> {

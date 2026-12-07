@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   balanceSeriesFromLedger,
+  HQ_MOVE_COST,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   SEAT_OPEN_BASE_COST,
@@ -16,10 +17,12 @@ import {
 } from "@h4ck/shared";
 import {
   acceptCompanyApplication,
+  closeCompanySeat,
   fetchEntrepeniour,
   fireCompanyEmployee,
   foundCompany,
   investInCompany,
+  moveCompanyHq,
   openCompanySeat,
   rejectCompanyApplication,
   setCompanyEmployeeSalary,
@@ -89,6 +92,8 @@ function ledgerKindLabel(kind: string): string {
   if (kind === "seat_management") return "Seat management";
   if (kind === "invest") return "Investment";
   if (kind === "salary_payout") return "Salary payout";
+  if (kind === "debt_settlement") return "Debt settlement";
+  if (kind === "company_close") return "Company close";
   return kind;
 }
 
@@ -230,6 +235,34 @@ export function EntrepeniourApp({ onClose }: Props) {
     }
   }
 
+  async function onCloseSeat(seatId: string) {
+    if (busy || !data?.canManage) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await closeCompanySeat({ seatId });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not close seat");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onMoveHq(seatId: string) {
+    if (busy || !data?.canManage) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await moveCompanyHq({ seatId });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not move HQ");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onFire(accountId: string) {
     if (busy || !data?.canManage) return;
     setBusy(true);
@@ -347,6 +380,8 @@ export function EntrepeniourApp({ onClose }: Props) {
             onInvest={() => void onInvest()}
             onSeatNation={setSeatNationId}
             onOpenSeat={() => void onOpenSeat()}
+            onCloseSeat={(seatId) => void onCloseSeat(seatId)}
+            onMoveHq={(seatId) => void onMoveHq(seatId)}
             onFire={(accountId) => void onFire(accountId)}
             onAcceptApplication={(id) => void onAcceptApplication(id)}
             onRejectApplication={(id) => void onRejectApplication(id)}
@@ -520,6 +555,8 @@ function CompanyDashboard({
   onInvest,
   onSeatNation,
   onOpenSeat,
+  onCloseSeat,
+  onMoveHq,
   onFire,
   onAcceptApplication,
   onRejectApplication,
@@ -540,6 +577,8 @@ function CompanyDashboard({
   onInvest: () => void;
   onSeatNation: (id: WorldNationId | "") => void;
   onOpenSeat: () => void;
+  onCloseSeat: (seatId: string) => void;
+  onMoveHq: (seatId: string) => void;
   onFire: (accountId: string) => void;
   onAcceptApplication: (applicationId: string) => void;
   onRejectApplication: (applicationId: string) => void;
@@ -550,6 +589,7 @@ function CompanyDashboard({
     () => balanceSeriesFromLedger(finance.recentLedger),
     [finance.recentLedger],
   );
+  const negative = company.negativeCash;
 
   return (
     <div className={styles.dashboard}>
@@ -560,6 +600,15 @@ function CompanyDashboard({
           Boss desk. Accept applicants, fire, edit pay, invest, and open seats
           here. Employees use WorkWorkWork for their read-only desk.
         </p>
+        {negative ? (
+          <p className={styles.redBanner} role="alert">
+            Company cash is negative ({formatMoney(company.cash)}). Day{" "}
+            {negative.daysNegative} in the red. Automatic close in{" "}
+            {negative.daysUntilClose} game day
+            {negative.daysUntilClose === 1 ? "" : "s"} unless cash returns to
+            zero or above.
+          </p>
+        ) : null}
       </div>
 
       <nav className={styles.tabs} role="tablist" aria-label="Company pages">
@@ -930,68 +979,99 @@ function CompanyDashboard({
                   +{formatMoney(s.dailyIncome)} · mgmt{" "}
                   {formatMoney(s.dailyManagementCost)}/day
                 </span>
+                {canManage && !s.isHq ? (
+                  <span className={styles.seatActions}>
+                    <button
+                      type="button"
+                      className={styles.smallBtn}
+                      disabled={busy || !data.canAffordHqMove}
+                      onClick={() => onMoveHq(s.id)}
+                    >
+                      Make HQ
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.smallBtn}
+                      disabled={busy}
+                      onClick={() => onCloseSeat(s.id)}
+                    >
+                      Close seat
+                    </button>
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
           <p className={styles.panelHint}>
-            Open seats in more nations to earn there. Each seat has a daily
-            management cost and its own income.
+            Open seats in any nation to earn there. Each seat has a daily
+            management cost and its own income. To close the HQ seat, move HQ
+            to another seat first.
           </p>
           <details className={styles.panelDetails}>
             <summary>Details</summary>
             <p className={styles.panelHint}>
-              {`Management ${formatMoney(data.seatDailyManagementCost)}/day per seat. Headcount: home nation ${data.initialEmployeeCap}, +${data.employeeCapPerExtraSeat} per extra seat. First seat open costs ${formatMoney(SEAT_OPEN_BASE_COST)}, then ×${SEAT_OPEN_COST_MULTIPLIER} each.`}
+              {`Management ${formatMoney(data.seatDailyManagementCost)}/day per seat. Headcount: home nation ${data.initialEmployeeCap}, +${data.employeeCapPerExtraSeat} per extra seat. First seat open costs ${formatMoney(SEAT_OPEN_BASE_COST)}, then ×${SEAT_OPEN_COST_MULTIPLIER} each. Closing a seat does not lower the next open price. Moving HQ costs ${formatMoney(HQ_MOVE_COST)}.`}
             </p>
           </details>
           {canManage ? (
-            availableSeatNations.length === 0 ? (
-              <p className={styles.note}>All nations already have a seat.</p>
-            ) : (
-              <>
-                <p className={styles.panelHint}>
-                  Next seat price:{" "}
-                  <b>{formatMoney(data.seatOpenCostNow)}</b>
-                  {data.accountantDiscount ? " (Accountant discount)" : ""}.
-                  Money: {formatMoney(data.money)}.{" "}
-                  {data.canAffordNextSeat
-                    ? "Ready to open."
-                    : "Not enough money."}
-                </p>
-                <div className={styles.investRow}>
-                  <select
-                    className={styles.seatSelect}
-                    value={seatNationId}
-                    onChange={(e) =>
-                      onSeatNation(e.target.value as WorldNationId | "")
-                    }
-                  >
-                    <option value="">Select nation…</option>
-                    {availableSeatNations.map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.name} ·{" "}
-                        {formatMod(
-                          nationModForSector(n.id, company.sectorId, false),
-                        )}{" "}
-                        · {formatMoney(data.seatOpenCostNow)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className={styles.smallBtn}
-                    disabled={
-                      busy || !seatNationId || !data.canAffordNextSeat
-                    }
-                    onClick={onOpenSeat}
-                  >
-                    Open seat
-                  </button>
-                </div>
-              </>
-            )
+            <>
+              <p className={styles.panelHint}>
+                Move HQ price: <b>{formatMoney(data.hqMoveCostNow)}</b>
+                {data.accountantDiscount ? " (Accountant discount)" : ""}.{" "}
+                {data.canAffordHqMove
+                  ? "Ready to move HQ."
+                  : "Not enough money to move HQ."}
+              </p>
+              {availableSeatNations.length === 0 ? (
+                <p className={styles.note}>All nations already have a seat.</p>
+              ) : (
+                <>
+                  <p className={styles.panelHint}>
+                    Next seat price:{" "}
+                    <b>{formatMoney(data.seatOpenCostNow)}</b>
+                    {data.accountantDiscount ? " (Accountant discount)" : ""}.
+                    Money: {formatMoney(data.money)}.{" "}
+                    {data.canAffordNextSeat
+                      ? "Ready to open."
+                      : "Not enough money."}
+                  </p>
+                  <div className={styles.investRow}>
+                    <select
+                      className={styles.seatSelect}
+                      value={seatNationId}
+                      onChange={(e) =>
+                        onSeatNation(e.target.value as WorldNationId | "")
+                      }
+                      aria-label="Nation for new seat"
+                    >
+                      <option value="">Select nation…</option>
+                      {availableSeatNations.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.name} ·{" "}
+                          {formatMod(
+                            nationModForSector(n.id, company.sectorId, false),
+                          )}{" "}
+                          · {formatMoney(data.seatOpenCostNow)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className={styles.smallBtn}
+                      disabled={
+                        busy || !seatNationId || !data.canAffordNextSeat
+                      }
+                      onClick={onOpenSeat}
+                    >
+                      Open seat
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
           ) : (
             <p className={styles.panelHint}>
-              Only the company owner can open new seats.
+              Only the company owner can open, close, or move seats.
             </p>
           )}
         </section>

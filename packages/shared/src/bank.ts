@@ -18,6 +18,8 @@ export type LedgerKind =
   | "company_found"
   | "company_invest"
   | "company_seat_open"
+  | "company_hq_move"
+  | "company_debt"
   | "company_salary"
   | "ai_agent_buy"
   | "ai_agent_run"

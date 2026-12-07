@@ -24,6 +24,9 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   hidden_port_probe: "h4ck",
   company_sabotage: "entrepeniour",
   company_income_reduced: "entrepeniour",
+  company_cash_negative: "entrepeniour",
+  company_cash_negative_warning: "entrepeniour",
+  company_auto_closed: "entrepeniour",
   nation_services_blocked: "entrepeniour",
   counter_hack_active: "h4ck",
 };

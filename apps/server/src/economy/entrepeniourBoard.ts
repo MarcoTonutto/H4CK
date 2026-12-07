@@ -2,6 +2,7 @@ import {
   COMPANY_FOUNDING_COST,
   EMPLOYEE_CAP_PER_EXTRA_SEAT,
   ENTREPENIOUR_CANONICAL,
+  HQ_MOVE_COST,
   INDUSTRY_SECTOR_LIST,
   INDUSTRY_SECTORS,
   INITIAL_EMPLOYEE_CAP,
@@ -195,9 +196,14 @@ export async function getEntrepeniourStatus(
   // Boss desk only: non-founder employees use WorkWorkWork.
   const canManage = membership?.canManage ?? false;
   const company = canManage ? (membership?.company ?? null) : null;
-  const seatCountForPrice = Math.max(1, company?.seats.length ?? 1);
-  const seatOpenCost = nextSeatOpenCost(seatCountForPrice);
+  const seatsOpenedForPrice = Math.max(
+    1,
+    company?.seatsOpenedCount ?? company?.seats.length ?? 1,
+  );
+  const seatOpenCost = nextSeatOpenCost(seatsOpenedForPrice);
   const seatOpenCostNow = purchasePrice(seatOpenCost, accountantDiscount);
+  const hqMoveCost = HQ_MOVE_COST;
+  const hqMoveCostNow = purchasePrice(hqMoveCost, accountantDiscount);
 
   let employedElsewhere = false;
   let employerName: string | null = null;
@@ -243,11 +249,14 @@ export async function getEntrepeniourStatus(
     seatOpenCost,
     seatOpenCostNow,
     canAffordNextSeat: !moneyLessThan(moneyText, seatOpenCostNow),
+    hqMoveCost,
+    hqMoveCostNow,
+    canAffordHqMove: !moneyLessThan(moneyText, hqMoveCostNow),
     seatDailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
     initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     note: company
-      ? "Your company desk: hire, fire, salaries, cashflow, invest, and seats. Each nation seat earns from team productivity and nation bonus. Founder pay needs CPU and Bandwidth level 9+."
+      ? "Your company desk: hire, fire, salaries, cashflow, invest, and seats. Each nation seat earns from team productivity and nation bonus. Salaries are always paid, even if company cash goes negative."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
         : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs 2,000,000.",

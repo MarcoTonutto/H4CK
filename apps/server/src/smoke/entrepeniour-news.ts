@@ -11,6 +11,7 @@ import {
   GLOBALNEWS23_PRICE,
   INITIAL_EMPLOYEE_CAP,
   SEAT_OPEN_BASE_COST,
+  HQ_MOVE_COST,
   applyEmployeeMissedDays,
   applyEmployeeProductivityDay,
   SEAT_DAILY_MANAGEMENT_COST,
@@ -30,6 +31,7 @@ import { hashPassword } from "../auth/crypto.js";
 import {
   acceptApplication,
   applyToCompany,
+  closeCompanySeat,
   fireEmployee,
   foundCompany,
   getEntrepeniourStatus,
@@ -37,10 +39,12 @@ import {
   getWorkEmployerDesk,
   investInCompany,
   leaveCompany,
+  moveCompanyHq,
   openCompanySeat,
   rejectApplication,
   setEmployeeSalary,
   tickEmployeeProductivityOnLogin,
+  runMidnightCompanyFinance,
 } from "../economy/entrepeniour.js";
 import { getGlobalNews23Status } from "../economy/globalnews23.js";
 import { takeJob } from "../economy/salary.js";
@@ -296,6 +300,90 @@ async function main() {
             (err as { code: string }).code === "INSUFFICIENT_FUNDS"));
     }
     assert(broke, "second extra seat blocked on insufficient funds");
+  }
+
+  // Close seat does not lower next open price; HQ cannot be closed.
+  {
+    const status = await getEntrepeniourStatus(accountId);
+    const branch = status.company?.seats.find((s) => !s.isHq);
+    const hq = status.company?.seats.find((s) => s.isHq);
+    assert(branch && hq, "branch + HQ present before close/move tests");
+    let hqBlocked = false;
+    try {
+      await closeCompanySeat(accountId, hq!.id);
+    } catch (err) {
+      hqBlocked =
+        err instanceof Error && err.message.toLowerCase().includes("hq");
+    }
+    assert(hqBlocked, "HQ seat cannot be closed directly");
+
+    await pool.query(
+      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+      [accountId, HQ_MOVE_COST],
+    );
+    const moneyBeforeMove = (await getEntrepeniourStatus(accountId)).money;
+    const moved = await moveCompanyHq(accountId, branch!.id);
+    assert(moved.hqNationId === branch!.nationId, "HQ moved to branch nation");
+    assert(
+      moved.seats.find((s) => s.nationId === branch!.nationId)?.isHq === true,
+      "new HQ flag set",
+    );
+    assert(
+      moved.seats.find((s) => s.nationId === hq!.nationId)?.isHq === false,
+      "old HQ cleared",
+    );
+    const afterMove = await getEntrepeniourStatus(accountId);
+    assert(
+      afterMove.money === moneyBeforeMove - HQ_MOVE_COST,
+      "HQ move charged 10M from boss wallet",
+    );
+
+    const oldHqSeat = moved.seats.find((s) => s.nationId === hq!.nationId);
+    assert(oldHqSeat, "old HQ seat still exists after move");
+    const priceBeforeClose = afterMove.seatOpenCostNow;
+    const closed = await closeCompanySeat(accountId, oldHqSeat!.id);
+    assert(closed.seats.length === 1, "one seat after close");
+    assert(closed.seats[0]!.isHq, "remaining seat is HQ");
+    const afterClose = await getEntrepeniourStatus(accountId);
+    assert(
+      afterClose.seatOpenCostNow === priceBeforeClose,
+      "closing a seat does not lower next open price",
+    );
+    assert(
+      afterClose.company?.seatsOpenedCount === 2,
+      "lifetime seats_opened_count stays at 2 after close",
+    );
+  }
+
+  // Salaries pay into negative company cash; red counter starts.
+  {
+    await pool.query(
+      `UPDATE player_companies
+       SET cash = 500
+       WHERE owner_account_id = $1`,
+      [accountId],
+    );
+    await setEmployeeSalary(accountId, accountId, 2_000);
+    await pool.query(
+      `DELETE FROM world_state WHERE key = 'company_finance_last_settled_game_day'`,
+    );
+    const finance = await runMidnightCompanyFinance();
+    assert(finance.settledDay !== null, "finance settle ran");
+    const status = await getEntrepeniourStatus(accountId);
+    assert(
+      status.company !== null && status.company.cash < 0,
+      "company cash went negative after full salary pay",
+    );
+    assert(
+      status.company.negativeCash !== null,
+      "negative cash status present",
+    );
+    const alerts = await listNotifications(accountId, 20, "alerts");
+    assert(
+      alerts.notifications.some((n) => n.kind === "company_cash_negative"),
+      "boss notified when company enters red",
+    );
+    await setEmployeeSalary(accountId, accountId, 250);
   }
 
   // Second founding refused

@@ -40,10 +40,30 @@ export const SEAT_OPEN_BASE_COST = 10_000_000;
 export const SEAT_OPEN_COST_MULTIPLIER = 3;
 
 /**
+ * Wallet cost for the boss to move HQ to another existing seat
+ * (locked 2026-12-07). Paid from the boss MoneyBank account.
+ */
+export const HQ_MOVE_COST = 10_000_000;
+
+/**
+ * Continuous game days (UTC midnight settle) with company cash below zero
+ * before automatic company close (locked 2026-12-07).
+ */
+export const COMPANY_NEGATIVE_CLOSE_DAYS = 30;
+
+/**
+ * After this many continuous red game days, warn that auto-close is near
+ * (7 days left when close threshold is 30).
+ */
+export const COMPANY_NEGATIVE_WARNING_DAYS = 23;
+
+/**
  * Default / bounds for editable employee daily salaries (company expense).
  * No salary floor: employer may set 0 (locked 2026-12-02).
  * No max salary: boss may set any non-negative integer (locked 2026-12-03).
  * No combat / extract gate on founder or employee pay (locked 2026-12-06).
+ * Salaries are always paid in full even if company cash goes negative
+ * (locked 2026-12-07).
  */
 export const DEFAULT_EMPLOYEE_DAILY_SALARY = 100;
 export const MIN_EMPLOYEE_DAILY_SALARY = 0;
@@ -195,11 +215,12 @@ export function seatDailyGrossIncome(
 
 /**
  * Wallet cost to open the next additional seat.
- * `currentSeatCount` includes HQ (≥1). First extra → 10M; each further ×3.
+ * `seatsOpenedCount` is the lifetime open counter (HQ counts as 1; never
+ * decreases when a seat is closed). First extra → 10M; each further ×3.
  */
-export function nextSeatOpenCost(currentSeatCount: number): number {
-  const seats = Math.max(1, Math.floor(currentSeatCount));
-  const extraIndex = seats - 1;
+export function nextSeatOpenCost(seatsOpenedCount: number): number {
+  const opened = Math.max(1, Math.floor(seatsOpenedCount));
+  const extraIndex = opened - 1;
   return Math.floor(
     SEAT_OPEN_BASE_COST * Math.pow(SEAT_OPEN_COST_MULTIPLIER, extraIndex),
   );
@@ -245,7 +266,9 @@ export type CompanyCashLedgerKind =
   | "seat_management"
   | "invest"
   | "salary_payout"
-  | "scam_loss";
+  | "scam_loss"
+  | "debt_settlement"
+  | "company_close";
 
 export interface CompanySeatView {
   id: string;
@@ -258,6 +281,18 @@ export interface CompanySeatView {
   dailyIncome: number;
   dailyManagementCost: number;
   openedAt: string;
+}
+
+/** Red-cash auto-close progress for the boss desk (null when cash ≥ 0). */
+export interface CompanyNegativeCashStatus {
+  /** First continuous game day the company stayed negative. */
+  sinceGameDay: string;
+  /** How many continuous UTC game days cash has been below zero. */
+  daysNegative: number;
+  /** Game days left before automatic close (0 = closes on this settle). */
+  daysUntilClose: number;
+  /** True after the mid-window warning was sent. */
+  warningSent: boolean;
 }
 
 export interface CompanyCashLedgerEntry {
@@ -319,6 +354,13 @@ export interface PlayerCompanyView {
   finance: CompanyFinanceView;
   /** Present when at least one production sabotage is active. */
   sabotage: CompanySabotageStatus | null;
+  /**
+   * Lifetime seat opens (HQ = 1). Drives next open price; closing a seat
+   * does not lower this counter.
+   */
+  seatsOpenedCount: number;
+  /** Present while company cash is negative. */
+  negativeCash: CompanyNegativeCashStatus | null;
 }
 
 export interface CompanyEmployeeView {
@@ -447,12 +489,18 @@ export interface EntrepeniourStatusResponse {
   canFound: boolean;
   /**
    * Wallet list price for the next extra seat (progressive: 10M × 3^n).
+   * Based on lifetime `seatsOpenedCount` (closing a seat does not lower it).
    * Accountant discount may apply via `seatOpenCostNow`.
    */
   seatOpenCost: number;
   seatOpenCostNow: number;
   /** True when the viewer can afford `seatOpenCostNow` from wallet. */
   canAffordNextSeat: boolean;
+  /** Wallet list price to move HQ to another existing seat. */
+  hqMoveCost: number;
+  hqMoveCostNow: number;
+  /** True when the viewer can afford `hqMoveCostNow` from wallet. */
+  canAffordHqMove: boolean;
   seatDailyManagementCost: number;
   initialEmployeeCap: number;
   employeeCapPerExtraSeat: number;
@@ -476,6 +524,14 @@ export interface InvestCompanyRequest {
 
 export interface OpenSeatRequest {
   nationId: WorldNationId;
+}
+
+export interface CloseSeatRequest {
+  seatId: string;
+}
+
+export interface MoveHqRequest {
+  seatId: string;
 }
 
 export interface FireEmployeeRequest {
