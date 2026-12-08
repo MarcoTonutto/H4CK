@@ -1,6 +1,7 @@
 /** H4CK service public API — re-exports cohesive modules without changing call sites. */
 export { listTargetsFor, searchTargetsFor } from "./targets.js";
 export { getH4ckStatus } from "./status.js";
+export { listH4ckHistory } from "./history.js";
 export {
   startHack,
   completeDueJobsForAttacker,

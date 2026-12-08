@@ -19,6 +19,7 @@ import type {
   FoundCompanyRequest,
   GlobalClock,
   GlobalNews23StatusResponse,
+  H4ckHistoryResponse,
   H4ckStatusResponse,
   H4ckTargetSearchResponse,
   HackJobView,
@@ -308,6 +309,23 @@ export function stealDataHook(targetId?: string): Promise<{
 
 export function fetchH4ck(): Promise<H4ckStatusResponse> {
   return request<H4ckStatusResponse>("/api/h4ck");
+}
+
+export function fetchH4ckHistory(opts?: {
+  limit?: number;
+  offset?: number;
+  hackType?: string;
+  status?: string;
+}): Promise<H4ckHistoryResponse> {
+  const params = new URLSearchParams();
+  if (opts?.limit != null) params.set("limit", String(opts.limit));
+  if (opts?.offset != null) params.set("offset", String(opts.offset));
+  if (opts?.hackType) params.set("hackType", opts.hackType);
+  if (opts?.status) params.set("status", opts.status);
+  const q = params.toString();
+  return request<H4ckHistoryResponse>(
+    `/api/h4ck/history${q ? `?${q}` : ""}`,
+  );
 }
 
 export function searchH4ckTargets(opts: {

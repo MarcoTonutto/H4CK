@@ -370,6 +370,8 @@ CREATE TABLE IF NOT EXISTS hack_jobs (
     CHECK (success_chance >= 0 AND success_chance <= 1),
   result_json        JSONB,
   mission_id         TEXT,
+  money_cost         INT NOT NULL DEFAULT 0
+    CHECK (money_cost >= 0),
   disinfo_sector_id  TEXT,
   disinfo_direction  TEXT
     CHECK (disinfo_direction IS NULL OR disinfo_direction IN ('up', 'down')),
@@ -398,6 +400,10 @@ CREATE INDEX IF NOT EXISTS hack_jobs_agent_idx
 CREATE INDEX IF NOT EXISTS hack_jobs_agent_history_idx
   ON hack_jobs (agent_id, completed_at DESC)
   WHERE agent_id IS NOT NULL AND status <> 'running';
+
+CREATE INDEX IF NOT EXISTS hack_jobs_attacker_history_idx
+  ON hack_jobs (attacker_id, completed_at DESC)
+  WHERE status <> 'running' AND completed_at IS NOT NULL;
 
 -- Live nation × product preferences (Disinfo MVP).
 CREATE TABLE IF NOT EXISTS nation_sector_prefs (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   DisinfoDirection,
+  H4ckHistoryEntry,
   H4ckStatusResponse,
   HackTarget,
   HackTargetCategory,
@@ -9,6 +10,7 @@ import type {
   TargetKind,
 } from "@h4ck/shared";
 import {
+  H4CK_HISTORY_PAGE_DEFAULT,
   BLOCK_SERVICES_COST,
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   COUNTER_HACK_DURATION_ADD,
@@ -38,6 +40,7 @@ import {
 import {
   buyParallelThreads,
   fetchH4ck,
+  fetchH4ckHistory,
   forceCompleteHack,
   searchH4ckTargets,
   startHack,
@@ -82,6 +85,66 @@ interface Props {
 }
 
 type WizardStep = "target" | "type" | "product" | "confirm";
+
+
+function outcomeLabel(status: string): string {
+  if (status === "succeeded") return "Succeeded";
+  if (status === "failed") return "Failed";
+  if (status === "cancelled_by_police") return "Cancelled by police";
+  return status;
+}
+
+function formatHistoryWhen(iso: string | null): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "-";
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatHistoryDuration(ms: number | null): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return "-";
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+function formatHistoryResult(entry: H4ckHistoryEntry): string {
+  const result = entry.result;
+  if (entry.status === "cancelled_by_police") return "Cancelled by police";
+  if (entry.status === "failed") {
+    if (result && typeof result.reason === "string" && result.reason.trim()) {
+      return result.reason;
+    }
+    return "Failed";
+  }
+  if (!result || result.ok !== true) return "Success";
+  if (entry.hackType === "steal_data" && typeof result.qty === "number") {
+    return `+${result.qty} data`;
+  }
+  if (entry.hackType === "scam" && typeof result.amount === "number") {
+    return `+${new Intl.NumberFormat("en-US").format(result.amount)} money`;
+  }
+  if (entry.hackType === "disinfo" && typeof result.shiftPct === "number") {
+    const dir = result.direction === "down" ? "down" : "up";
+    return `Preference ${dir} ${Number(result.shiftPct).toFixed(3)}%`;
+  }
+  if (entry.hackType === "spy") return "Intel unlocked";
+  if (entry.hackType === "hidden_port") return "Port planted";
+  if (entry.hackType === "sabotage") return "Income cut";
+  if (entry.hackType === "block_services") return "Services blocked";
+  if (entry.hackType === "electoral_interference") return "Buff active";
+  if (entry.hackType === "counter_hack") return "Shield active";
+  return "Success";
+}
 
 function hackTypeLabel(t: HackType): string {
   if (t === "steal_data") return "Steal data";
@@ -231,6 +294,18 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     label: string;
   } | null>(null);
   const [interceptionHint, setInterceptionHint] = useState<string | null>(null);
+  const [page, setPage] = useState<"operations" | "history">("operations");
+  const [historyEntries, setHistoryEntries] = useState<H4ckHistoryEntry[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [historyTypeFilter, setHistoryTypeFilter] = useState<HackType | "all">(
+    "all",
+  );
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<
+    "all" | "succeeded" | "failed" | "cancelled_by_police"
+  >("all");
+  const historyLimit = H4CK_HISTORY_PAGE_DEFAULT;
   const deepLinkAppliedRef = useRef(false);
   const prevTrackingRef = useRef<number | null>(null);
   const introShownRef = useRef(false);
@@ -239,6 +314,37 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     const status = await fetchH4ck();
     setData(status);
   }, []);
+
+  const loadHistory = useCallback(
+    async (offset = 0) => {
+      setHistoryBusy(true);
+      try {
+        const res = await fetchH4ckHistory({
+          limit: historyLimit,
+          offset,
+          hackType:
+            historyTypeFilter === "all" ? undefined : historyTypeFilter,
+          status:
+            historyStatusFilter === "all" ? undefined : historyStatusFilter,
+        });
+        setHistoryEntries(res.entries);
+        setHistoryTotal(res.total);
+        setHistoryOffset(res.offset);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not load history",
+        );
+      } finally {
+        setHistoryBusy(false);
+      }
+    },
+    [historyLimit, historyTypeFilter, historyStatusFilter],
+  );
+
+  useEffect(() => {
+    if (page !== "history") return;
+    void loadHistory(0);
+  }, [page, loadHistory]);
 
   const resetTargetPicker = useCallback(() => {
     setTarget(null);
@@ -630,11 +736,172 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       <main className={styles.main}>
         {error ? <p className={styles.error}>{error}</p> : null}
 
+        <div className={styles.pageTabs} role="tablist" aria-label="H4CK pages">
+          <button
+            type="button"
+            role="tab"
+            className={styles.pageTab}
+            aria-selected={page === "operations"}
+            data-active={page === "operations"}
+            onClick={() => setPage("operations")}
+          >
+            Operations
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={styles.pageTab}
+            aria-selected={page === "history"}
+            data-active={page === "history"}
+            onClick={() => setPage("history")}
+          >
+            History
+          </button>
+        </div>
+
         {phase === "loading" || phase === "idle" ? (
           <LoadingBlock label="Loading H4CK…" />
         ) : null}
 
-        {celebration ? (
+        {page === "history" ? (
+          <section className={styles.panel} aria-label="Hack history">
+            <h2 className={styles.panelTitle}>History</h2>
+            <p className={styles.note}>
+              Your settled hacks, newest first. Manual and AI Agents included.
+            </p>
+            <div className={styles.historyFilters}>
+              <label className={styles.fieldLabel} htmlFor="h4ck-history-type">
+                Type
+              </label>
+              <select
+                id="h4ck-history-type"
+                className={styles.kindSelect}
+                value={historyTypeFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setHistoryTypeFilter(v === "all" ? "all" : (v as HackType));
+                }}
+              >
+                <option value="all">All types</option>
+                <option value="steal_data">Steal data</option>
+                <option value="scam">Scam</option>
+                <option value="spy">Spy</option>
+                <option value="disinfo">Disinfo</option>
+                <option value="hidden_port">Hidden Port</option>
+                <option value="sabotage">Sabotage</option>
+                <option value="block_services">Block Services</option>
+                <option value="electoral_interference">
+                  Electoral Interference
+                </option>
+                <option value="counter_hack">Counter-hack</option>
+              </select>
+              <label
+                className={styles.fieldLabel}
+                htmlFor="h4ck-history-status"
+              >
+                Outcome
+              </label>
+              <select
+                id="h4ck-history-status"
+                className={styles.kindSelect}
+                value={historyStatusFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setHistoryStatusFilter(
+                    v === "all"
+                      ? "all"
+                      : (v as
+                          | "succeeded"
+                          | "failed"
+                          | "cancelled_by_police"),
+                  );
+                }}
+              >
+                <option value="all">All outcomes</option>
+                <option value="succeeded">Succeeded</option>
+                <option value="failed">Failed</option>
+                <option value="cancelled_by_police">
+                  Cancelled by police
+                </option>
+              </select>
+            </div>
+            {historyBusy && historyEntries.length === 0 ? (
+              <LoadingBlock label="Loading history…" />
+            ) : null}
+            {!historyBusy && historyEntries.length === 0 ? (
+              <p className={styles.empty}>No settled hacks yet.</p>
+            ) : null}
+            <div className={styles.historyList}>
+              {historyEntries.map((entry) => (
+                <article key={entry.id} className={styles.historyCard}>
+                  <div className={styles.historyHead}>
+                    <span className={styles.historyType}>
+                      {hackTypeLabel(entry.hackType)}
+                    </span>
+                    <span
+                      className={styles.historyOutcome}
+                      data-status={entry.status}
+                    >
+                      {outcomeLabel(entry.status)}
+                    </span>
+                  </div>
+                  <p className={styles.historyTarget}>
+                    <EntityName>{entry.targetLabel}</EntityName>
+                    <span className={styles.historyMeta}>
+                      {" "}
+                      · {entry.targetKind}
+                      {entry.fromAiAgent ? " · AI Agents" : " · Manual"}
+                    </span>
+                  </p>
+                  <p className={styles.historyDetail}>
+                    {formatHistoryResult(entry)}
+                    {entry.moneyCost > 0
+                      ? ` · cost ${formatMoney(entry.moneyCost)}`
+                      : ""}
+                    {` · success ${Math.round(entry.successChance * 100)}%`}
+                  </p>
+                  <p className={styles.historyDetail}>
+                    {formatHistoryWhen(entry.completedAt)}
+                    {` · ran ${formatHistoryDuration(entry.actualDurationMs)}`}
+                    {entry.disinfoSectorId
+                      ? ` · product ${entry.disinfoSectorId} ${entry.disinfoDirection ?? ""}`
+                      : ""}
+                  </p>
+                </article>
+              ))}
+            </div>
+            <div className={styles.historyPager}>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={historyBusy || historyOffset <= 0}
+                onClick={() =>
+                  void loadHistory(Math.max(0, historyOffset - historyLimit))
+                }
+              >
+                Newer
+              </button>
+              <span className={styles.note}>
+                {historyTotal === 0
+                  ? "0"
+                  : `${historyOffset + 1}–${Math.min(historyOffset + historyEntries.length, historyTotal)} of ${historyTotal}`}
+              </span>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={
+                  historyBusy ||
+                  historyOffset + historyEntries.length >= historyTotal
+                }
+                onClick={() => void loadHistory(historyOffset + historyLimit)}
+              >
+                Older
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {page === "operations" && celebration ? (
           <section className={styles.panel} aria-live="polite">
             <h2 className={styles.panelTitle}>Disinfo landed</h2>
             <HackJobViz hackType="disinfo" />
@@ -645,6 +912,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           </section>
         ) : null}
 
+        {page === "operations" ? (
+          <>
         {data ? (
           <section
             className={`${styles.panel} ${styles.parallelPanel}`}
@@ -1263,6 +1532,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             nation data and shows on the public map.
           </p>
         </details>
+          </>
+        ) : null}
+
+
       </main>
     </div>
   );

@@ -7,6 +7,7 @@ import {
   buyParallelThreads,
   forceCompleteJob,
   getH4ckStatus,
+  listH4ckHistory,
   searchTargetsFor,
   startHack,
 } from "../h4ck/service.js";
@@ -62,6 +63,27 @@ const targetSearchSchema = z.object({
   limit: z.coerce.number().int().min(1).max(40).optional(),
 });
 
+const historySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+  hackType: z
+    .enum([
+      "steal_data",
+      "scam",
+      "disinfo",
+      "spy",
+      "hidden_port",
+      "sabotage",
+      "block_services",
+      "electoral_interference",
+      "counter_hack",
+    ])
+    .optional(),
+  status: z
+    .enum(["succeeded", "failed", "cancelled_by_police"])
+    .optional(),
+});
+
 export async function h4ckRoutes(app: FastifyInstance) {
   app.get("/api/h4ck", async (request, reply) => {
     const user = await requireUser(request, reply);
@@ -72,6 +94,27 @@ export async function h4ckRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not load H4CK"));
+    }
+  });
+
+  /** Settled jobs for this player (manual + AI Agents), newest first. */
+  app.get("/api/h4ck/history", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = historySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "Invalid history query",
+      });
+    }
+
+    try {
+      return await listH4ckHistory(user.id, parsed.data);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not load H4CK history"));
     }
   });
 

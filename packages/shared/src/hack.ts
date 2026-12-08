@@ -385,10 +385,48 @@ export interface HackJobView {
   agentId?: string | null;
   /** Heat multiplier on fail (default 1; agents use AI_AGENT_HEAT_SCALE = 1) */
   heatScale?: number;
+  /** Money charged when the job started (0 for free types). */
+  moneyCost?: number;
   /** Disinfo product sector (hackType=disinfo) */
   disinfoSectorId?: string | null;
   /** Disinfo push direction (hackType=disinfo) */
   disinfoDirection?: "up" | "down" | null;
+}
+
+/** Default / max page size for H4CK History (UI pagination, not economy). */
+export const H4CK_HISTORY_PAGE_DEFAULT = 20;
+export const H4CK_HISTORY_PAGE_MAX = 50;
+
+/** Settled H4CK job row for the History tab (manual + AI Agents). */
+export interface H4ckHistoryEntry extends HackJobView {
+  moneyCost: number;
+  /** Planned duration in milliseconds (endsAt − startedAt). */
+  plannedDurationMs: number;
+  /** Actual duration in milliseconds when completed, else null. */
+  actualDurationMs: number | null;
+  /** True when the job ran under an AI agent slot. */
+  fromAiAgent: boolean;
+}
+
+export interface H4ckHistoryResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  entries: H4ckHistoryEntry[];
+}
+
+/**
+ * Money charged at job start for paid hack types.
+ * Steal / Scam / Spy / Disinfo / Counter-hack cost 0.
+ */
+export function hackStartMoneyCost(hackType: HackType): number {
+  if (hackType === "hidden_port") return HIDDEN_PORT_COST;
+  if (hackType === "sabotage") return SABOTAGE_COST;
+  if (hackType === "block_services") return BLOCK_SERVICES_COST;
+  if (hackType === "electoral_interference") {
+    return ELECTORAL_INTERFERENCE_COST;
+  }
+  return 0;
 }
 
 export interface H4ckStatusResponse {
