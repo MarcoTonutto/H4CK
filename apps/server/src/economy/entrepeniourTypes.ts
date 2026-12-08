@@ -7,6 +7,7 @@ export interface CompanyRow {
   sector_id: string;
   founded_at: Date;
   cash: string;
+  stock_buyback_reserve?: string;
   seats_opened_count?: number;
   negative_since_game_day?: string | null;
   negative_warning_sent?: boolean;

@@ -89,6 +89,7 @@ function financeFromParts(
   ledger: CompanyLedgerRow[],
   incomeMult = 1,
   salaryLookbackIncomeTotal = 0,
+  stockBuybackReserve = 0,
 ): CompanyFinanceView {
   const gross = seatDailyIncomes.reduce((sum, n) => sum + n, 0);
   const dailyIncome = Math.floor(gross * incomeMult);
@@ -100,6 +101,7 @@ function financeFromParts(
   const dailyExpenses = dailySalaries + dailySeatManagement;
   return {
     cash,
+    stockBuybackReserve,
     dailyIncome,
     dailySalaries,
     dailySeatManagement,
@@ -224,6 +226,7 @@ async function viewFromRows(
       ledger,
       incomeMult,
       salaryLookbackIncomeTotal,
+      Number(company.stock_buyback_reserve ?? 0),
     ),
     sabotage,
     seatsOpenedCount,
@@ -334,7 +337,7 @@ export async function loadCompanyForOwner(
 ): Promise<PlayerCompanyView | null> {
   const { rows: companies } = await pool.query<CompanyRow>(
     `SELECT id, owner_account_id, name, hq_nation_id, sector_id, founded_at,
-            cash::text, seats_opened_count,
+            cash::text, stock_buyback_reserve::text, seats_opened_count,
             negative_since_game_day::text, negative_warning_sent
      FROM player_companies WHERE owner_account_id = $1`,
     [accountId],
@@ -357,7 +360,8 @@ export async function loadCompanyForViewer(
 
   const { rows: companies } = await pool.query<CompanyRow>(
     `SELECT c.id, c.owner_account_id, c.name, c.hq_nation_id, c.sector_id,
-            c.founded_at, c.cash::text, c.seats_opened_count,
+            c.founded_at, c.cash::text, c.stock_buyback_reserve::text,
+            c.seats_opened_count,
             c.negative_since_game_day::text, c.negative_warning_sent
      FROM company_employees e
      JOIN player_companies c ON c.id = e.company_id

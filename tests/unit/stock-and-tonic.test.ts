@@ -20,8 +20,10 @@ import {
   stockDividendPeriodDays,
   stockFairValuePerShare,
   stockIpoBankShares,
+  stockIpoBuybackReserveFromCash,
   stockIpoFounderShares,
   stockIpoInitialPrice,
+  stockCompanyCapitalForValuation,
   stockMidnightPriceStep,
   stockTradeImpactFraction,
   stockUpdateNetEma,
@@ -36,6 +38,9 @@ describe("stock-and-tonic constants", () => {
     assert.equal(STOCK_IPO_TOTAL_SHARES, 1_000_000);
     assert.equal(stockIpoBankShares(), 300_000);
     assert.equal(stockIpoFounderShares(), 700_000);
+    assert.equal(stockIpoBuybackReserveFromCash(1_000_000), 300_000);
+    assert.equal(stockIpoBuybackReserveFromCash(2_000_000), 600_000);
+    assert.equal(stockCompanyCapitalForValuation(700_000, 300_000), 1_000_000);
     assert.equal(STOCK_FOUNDER_SELL_LOCK_DAYS, 30);
     assert.equal(stockDividendPeriodDays("weekly"), 7);
   });

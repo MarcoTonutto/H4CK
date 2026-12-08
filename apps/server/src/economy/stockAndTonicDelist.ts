@@ -1,7 +1,10 @@
 import { stockDelistRefundPerShare } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { applyMoneyDelta } from "./ledger.js";
-import { applyCompanyCashDelta } from "./entrepeniourCash.js";
+import {
+  applyCompanyCashDelta,
+  releaseBuybackReserveToCash,
+} from "./entrepeniourCash.js";
 import { moneyBigInt } from "./moneySafe.js";
 
 /**
@@ -10,7 +13,8 @@ import { moneyBigInt } from "./moneySafe.js";
  * Listing row + price/dividend history stay as an archive (company_id SET NULL
  * on company delete; no CASCADE wipe of history).
  *
- * Residual cash = max(0, company cash). Negative cash → no refund.
+ * Buyback reserve is released into free cash first, then residual =
+ * max(0, company cash). Negative cash → no refund.
  */
 export async function delistCompanyWithRefundInTransaction(
   client: PoolClient,
@@ -33,7 +37,14 @@ export async function delistCompanyWithRefundInTransaction(
     return { refunded: 0, holders: 0 };
   }
 
-  const cashBi = moneyBigInt(company.cash);
+  await releaseBuybackReserveToCash(client, company.id, gameDay);
+  const { rows: cashRows } = await client.query<{ cash: string }>(
+    `SELECT cash::text FROM player_companies WHERE id = $1`,
+    [company.id],
+  );
+  const cashText = cashRows[0]?.cash ?? company.cash;
+
+  const cashBi = moneyBigInt(cashText);
   const residual = cashBi > 0n ? cashBi : 0n;
   const perShare = stockDelistRefundPerShare({
     residualCash: Number(residual),

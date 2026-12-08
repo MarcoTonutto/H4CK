@@ -333,6 +333,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "052_stock_listing_archive",
     resolveSql: () => migrationFile("052_stock_listing_archive.sql"),
   },
+  {
+    id: "053_stock_buyback_reserve",
+    resolveSql: () => migrationFile("053_stock_buyback_reserve.sql"),
+  },
 ];
 
 async function migrate() {

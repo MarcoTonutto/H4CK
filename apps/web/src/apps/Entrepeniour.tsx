@@ -103,7 +103,9 @@ function ledgerKindLabel(kind: string): string {
   if (kind === "debt_settlement") return "Debt settlement";
   if (kind === "company_close") return "Company close";
   if (kind === "ipo_proceeds") return "Stock sale proceeds";
-  if (kind === "stock_buyback") return "Stock buyback";
+  if (kind === "stock_buyback") return "Stock buyback (reserve)";
+  if (kind === "stock_buyback_reserve_lock") return "Buyback reserve lock";
+  if (kind === "stock_buyback_reserve_release") return "Buyback reserve release";
   if (kind === "stock_dividend") return "Stock dividend";
   if (kind === "stock_delist") return "Stock delist";
   return kind;
@@ -763,6 +765,18 @@ function CompanyDashboard({
               <dt>Company cash</dt>
               <dd>{formatMoney(company.cash)}</dd>
             </div>
+            {company.finance.stockBuybackReserve > 0 ? (
+              <div>
+                <dt>Buyback reserve</dt>
+                <dd>
+                  {formatMoney(company.finance.stockBuybackReserve)}
+                  <span className={styles.panelHint}>
+                    {" "}
+                    (locked — bank buybacks only)
+                  </span>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt>Daily net</dt>
               <dd data-net={finance.dailyNet >= 0 ? "pos" : "neg"}>

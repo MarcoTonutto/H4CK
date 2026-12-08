@@ -109,6 +109,22 @@ async function main() {
   assert(ipo.listing.totalShares === STOCK_IPO_TOTAL_SHARES, "1M shares");
   assert(ipo.listing.bankInventory === 300_000, "bank inventory 300k");
   assert(ipo.listing.price >= 1, "price floor");
+  assert(
+    ipo.listing.buybackReserve === 300_000,
+    "IPO locks 30% of 1M cash as buyback reserve",
+  );
+  {
+    const { rows } = await pool.query<{
+      cash: string;
+      reserve: string;
+    }>(
+      `SELECT cash::text, stock_buyback_reserve::text AS reserve
+       FROM player_companies WHERE id = $1`,
+      [company.id],
+    );
+    assert(Number(rows[0]?.cash) === 700_000, "free cash after IPO lock");
+    assert(Number(rows[0]?.reserve) === 300_000, "reserve column set");
+  }
 
   const again = await goPublic(founder).then(
     () => null,
@@ -174,34 +190,44 @@ async function main() {
   }
   assert(emptyBuyFailed, "empty bank blocks buy");
 
-  // Restock via sell (buyer sells back); company cash must cover buyback.
+  // Restock via sell (buyer sells back); buyback reserve must cover (not free cash).
   await pool.query(
     `UPDATE stock_listings SET bank_inventory = 0, price = 1 WHERE id = $1`,
     [ipo.listing.id],
   );
-  // Ensure company has cash for buyback of buyer's shares at price 1.
-  const cashClient = await pool.connect();
-  try {
-    await cashClient.query("BEGIN");
-    await applyCompanyCashDelta(
-      cashClient,
-      company.id,
-      1_000_000,
-      "invest",
-      "smoke top-up",
-    );
-    await cashClient.query("COMMIT");
-  } catch (err) {
-    await cashClient.query("ROLLBACK");
-    throw err;
-  } finally {
-    cashClient.release();
-  }
-
+  // Zero free cash — sell must still work from reserve alone.
+  await pool.query(`UPDATE player_companies SET cash = 0 WHERE id = $1`, [
+    company.id,
+  ]);
   const sell = await sellShares(buyer, ipo.listing.id, 50);
-  assert(sell.ok && sell.side === "sell", "sell ok");
+  assert(sell.ok && sell.side === "sell", "sell ok from reserve");
   assert(sell.bankInventory === 50, "bank restocked");
   assert(sell.fee === stockAndTonicFee(sell.notional), "sell fee");
+  assert(
+    sell.listing.buybackReserve === 300_000 - sell.notional,
+    "reserve decreased by sell notional",
+  );
+
+  // Empty reserve blocks sell even with free cash.
+  await pool.query(
+    `UPDATE player_companies
+     SET stock_buyback_reserve = 0, cash = 1_000_000
+     WHERE id = $1`,
+    [company.id],
+  );
+  let reserveFail = false;
+  try {
+    await sellShares(buyer, ipo.listing.id, 1);
+  } catch (err: unknown) {
+    reserveFail =
+      err instanceof Error && /buyback reserve cannot cover/i.test(err.message);
+  }
+  assert(reserveFail, "sell refused when buyback reserve empty");
+  // Restore reserve for later delist path.
+  await pool.query(
+    `UPDATE player_companies SET stock_buyback_reserve = 250_000 WHERE id = $1`,
+    [company.id],
+  );
 
   // Dividend: set auto, then manual with insufficient cash fails.
   await setAutomaticDividend(founder, { perShare: 1, frequency: "daily" });

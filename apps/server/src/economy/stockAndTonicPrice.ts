@@ -1,4 +1,5 @@
 import {
+  stockCompanyCapitalForValuation,
   stockFairValuePerShare,
   stockMidnightPriceStep,
   stockUpdateNetEma,
@@ -9,6 +10,7 @@ import { recordPricePoint } from "./stockAndTonicViews.js";
 /**
  * After a company finance day settles, update net EMA + fair value + price.
  * Hacks never touch price directly: they change income/cash first, then this runs.
+ * Valuation capital = free cash + locked buyback reserve.
  */
 export async function applyStockMidnightForCompany(
   client: PoolClient,
@@ -36,9 +38,16 @@ export async function applyStockMidnightForCompany(
   const listing = rows[0];
   if (!listing) return;
 
+  const { rows: reserveRows } = await client.query<{ reserve: string }>(
+    `SELECT stock_buyback_reserve::text AS reserve
+     FROM player_companies WHERE id = $1`,
+    [companyId],
+  );
+  const reserve = Number(reserveRows[0]?.reserve ?? 0);
+
   const netEma = stockUpdateNetEma(listing.net_ema, dayNet);
   const fair = stockFairValuePerShare({
-    cash: cashAfter,
+    cash: stockCompanyCapitalForValuation(cashAfter, reserve),
     netEma,
     totalShares: Number(listing.total_shares),
   });

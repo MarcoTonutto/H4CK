@@ -56,6 +56,136 @@ export async function applyCompanyCashDelta(
 }
 
 /**
+ * Move free cash into the locked Stock&Tonic buyback reserve at IPO.
+ * Reserve cannot fund salaries or dividends.
+ */
+export async function lockBuybackReserveFromCash(
+  client: PoolClient,
+  companyId: string,
+  amount: number,
+  gameDay: string | null = null,
+): Promise<{ cashAfter: number; reserveAfter: number }> {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new Error("Buyback reserve lock must be a positive integer");
+  }
+  const { rows } = await client.query<{ cash: string; reserve: string }>(
+    `UPDATE player_companies
+     SET cash = cash - $2,
+         stock_buyback_reserve = stock_buyback_reserve + $2,
+         updated_at = now()
+     WHERE id = $1 AND cash >= $2
+     RETURNING cash::text, stock_buyback_reserve::text AS reserve`,
+    [companyId, amount],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(
+      new Error("Insufficient free cash to lock buyback reserve"),
+      { statusCode: 400 },
+    );
+  }
+  await client.query(
+    `INSERT INTO company_cash_ledger
+       (company_id, amount, balance_after, kind, memo, game_day)
+     VALUES ($1, $2, $3::bigint, 'stock_buyback_reserve_lock', $4, $5::date)`,
+    [
+      companyId,
+      -amount,
+      row.cash,
+      `Lock ${amount} into Stock&Tonic buyback reserve`,
+      gameDay,
+    ],
+  );
+  return { cashAfter: Number(row.cash), reserveAfter: Number(row.reserve) };
+}
+
+/**
+ * Spend from locked buyback reserve (player→bank sell). Does not touch free cash.
+ * All-or-nothing: refuses if reserve < amount.
+ */
+export async function spendBuybackReserve(
+  client: PoolClient,
+  companyId: string,
+  amount: number,
+  memo: string,
+  gameDay: string | null = null,
+): Promise<{ reserveAfter: number; cash: number }> {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new Error("Buyback reserve spend must be a positive integer");
+  }
+  const { rows } = await client.query<{ cash: string; reserve: string }>(
+    `UPDATE player_companies
+     SET stock_buyback_reserve = stock_buyback_reserve - $2,
+         updated_at = now()
+     WHERE id = $1 AND stock_buyback_reserve >= $2
+     RETURNING cash::text, stock_buyback_reserve::text AS reserve`,
+    [companyId, amount],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(
+      new Error(
+        "Bank buyback reserve cannot cover this sale right now. Try a smaller quantity later.",
+      ),
+      { statusCode: 400 },
+    );
+  }
+  await client.query(
+    `INSERT INTO company_cash_ledger
+       (company_id, amount, balance_after, kind, memo, game_day)
+     VALUES ($1, $2, $3::bigint, 'stock_buyback', $4, $5::date)`,
+    [companyId, -amount, row.cash, memo, gameDay],
+  );
+  return { reserveAfter: Number(row.reserve), cash: Number(row.cash) };
+}
+
+/**
+ * Release remaining buyback reserve into free cash (delisting residual pool).
+ */
+export async function releaseBuybackReserveToCash(
+  client: PoolClient,
+  companyId: string,
+  gameDay: string | null = null,
+): Promise<{ cashAfter: number; released: number }> {
+  const { rows: before } = await client.query<{ reserve: string }>(
+    `SELECT stock_buyback_reserve::text AS reserve
+     FROM player_companies WHERE id = $1 FOR UPDATE`,
+    [companyId],
+  );
+  const released = Number(before[0]?.reserve ?? 0);
+  if (released <= 0) {
+    const { rows: cashRows } = await client.query<{ cash: string }>(
+      `SELECT cash::text FROM player_companies WHERE id = $1`,
+      [companyId],
+    );
+    return { cashAfter: Number(cashRows[0]?.cash ?? 0), released: 0 };
+  }
+  const { rows } = await client.query<{ cash: string }>(
+    `UPDATE player_companies
+     SET cash = cash + stock_buyback_reserve,
+         stock_buyback_reserve = 0,
+         updated_at = now()
+     WHERE id = $1
+     RETURNING cash::text`,
+    [companyId],
+  );
+  const cashAfter = Number(rows[0]?.cash ?? 0);
+  await client.query(
+    `INSERT INTO company_cash_ledger
+       (company_id, amount, balance_after, kind, memo, game_day)
+     VALUES ($1, $2, $3::bigint, 'stock_buyback_reserve_release', $4, $5::date)`,
+    [
+      companyId,
+      released,
+      cashAfter,
+      `Release buyback reserve into residual cash`,
+      gameDay,
+    ],
+  );
+  return { cashAfter, released };
+}
+
+/**
  * Σ `kind=income` ledger amounts with game_day in the inclusive lookback
  * ending on `asOfGameDay` (default window: 30 game days).
  */

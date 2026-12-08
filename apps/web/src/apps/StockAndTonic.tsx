@@ -204,7 +204,8 @@ export function StockAndTonicApp({ onClose }: Props) {
                     <div>
                       <div className={styles.name}>{listing.companyName}</div>
                       <div className={styles.meta}>
-                        Bank {formatMoney(listing.bankInventory)} · fair{" "}
+                        Bank {listing.bankInventory.toLocaleString("en-US")} ·
+                        reserve {formatMoney(listing.buybackReserve)} · fair{" "}
                         {formatMoney(listing.fairValue)}
                       </div>
                     </div>
@@ -268,7 +269,8 @@ export function StockAndTonicApp({ onClose }: Props) {
               </div>
               <div className={styles.meta}>
                 Fair {formatMoney(detail.listing.fairValue)} · bank{" "}
-                {formatMoney(detail.listing.bankInventory)} · you own{" "}
+                {detail.listing.bankInventory.toLocaleString("en-US")} · reserve{" "}
+                {formatMoney(detail.listing.buybackReserve)} · you own{" "}
                 {formatMoney(detail.holdingsMine)}
               </div>
               <p className={styles.chartLabel}>Price history</p>

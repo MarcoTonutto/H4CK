@@ -23,6 +23,8 @@ export interface StockListingRow {
   /** Snapshot columns (survive company delete). */
   company_name: string;
   sector_id: string;
+  /** From live company join; 0 / missing when archived. */
+  buyback_reserve?: string | null;
 }
 
 export interface StockHoldingRow {

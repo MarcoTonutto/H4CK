@@ -4,6 +4,7 @@ import {
   stockAndTonicFee,
   stockAndTonicSellerPayout,
   stockApplyTradeImpact,
+  stockCompanyCapitalForValuation,
   stockFairValuePerShare,
   type StockTradeResponse,
 } from "@h4ck/shared";
@@ -11,8 +12,11 @@ import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { applyMoneyDelta } from "./ledger.js";
-import { applyCompanyCashDelta } from "./entrepeniourCash.js";
-import { moneyBigInt, moneyLessThan } from "./moneySafe.js";
+import {
+  applyCompanyCashDelta,
+  spendBuybackReserve,
+} from "./entrepeniourCash.js";
+import { moneyLessThan } from "./moneySafe.js";
 import { isAppInstalled } from "./store.js";
 import {
   listingViewFromRow,
@@ -96,7 +100,9 @@ export async function buyShares(
               sl.dividend_per_share::text, sl.dividend_frequency,
               sl.dividend_value_locked_until::text,
               sl.last_auto_dividend_game_day::text,
-              pc.name AS company_name, pc.sector_id, pc.cash::text AS company_cash
+              pc.name AS company_name, pc.sector_id,
+              pc.cash::text AS company_cash,
+              pc.stock_buyback_reserve::text AS buyback_reserve
        FROM stock_listings sl
        JOIN player_companies pc ON pc.id = sl.company_id
        WHERE sl.id = $1
@@ -177,8 +183,9 @@ export async function buyShares(
     const bankAfter = listing.bankInventory - qty;
     const newPrice = stockApplyTradeImpact(price, qty, "buy");
     const companyCashAfter = Number(row.company_cash ?? 0) + notional;
+    const reserve = Number(row.buyback_reserve ?? 0);
     const fair = stockFairValuePerShare({
-      cash: companyCashAfter,
+      cash: stockCompanyCapitalForValuation(companyCashAfter, reserve),
       netEma: listing.netEma,
       totalShares: listing.totalShares,
     });
@@ -246,9 +253,8 @@ export async function buyShares(
 
 /**
  * Sell to the bank at the current price.
- * CHOICE (bank buyback funding): company cash pays the seller notional.
- * Fee is burned from the seller payout. If company cash < notional, reject
- * (all-or-nothing). This never creates money from thin air.
+ * Bank buyback is paid only from the locked buyback reserve (all-or-nothing).
+ * Fee is burned from the seller payout. Free company cash is never used.
  */
 export async function sellShares(
   accountId: string,
@@ -266,7 +272,9 @@ export async function sellShares(
   try {
     await client.query("BEGIN");
 
-    const { rows } = await client.query<StockListingRow & { company_cash: string }>(
+    const { rows } = await client.query<
+      StockListingRow & { company_cash: string }
+    >(
       `SELECT sl.id, sl.company_id, sl.founder_account_id, sl.status,
               sl.total_shares::text, sl.bank_inventory::text, sl.price::text,
               sl.fair_value::text, sl.net_ema, sl.day_close_reference::text,
@@ -276,7 +284,9 @@ export async function sellShares(
               sl.dividend_per_share::text, sl.dividend_frequency,
               sl.dividend_value_locked_until::text,
               sl.last_auto_dividend_game_day::text,
-              pc.name AS company_name, pc.sector_id, pc.cash::text AS company_cash
+              pc.name AS company_name, pc.sector_id,
+              pc.cash::text AS company_cash,
+              pc.stock_buyback_reserve::text AS buyback_reserve
        FROM stock_listings sl
        JOIN player_companies pc ON pc.id = sl.company_id
        WHERE sl.id = $1
@@ -314,20 +324,10 @@ export async function sellShares(
     const fee = stockAndTonicFee(notional);
     const payout = stockAndTonicSellerPayout(notional);
 
-    if (moneyBigInt(row.company_cash) < BigInt(notional)) {
-      throw Object.assign(
-        new Error(
-          "Company cash cannot cover the bank buyback right now. Try a smaller quantity later.",
-        ),
-        { statusCode: 400 },
-      );
-    }
-
-    await applyCompanyCashDelta(
+    const spent = await spendBuybackReserve(
       client,
       companyId,
-      -notional,
-      "stock_buyback",
+      notional,
       `Stock&Tonic buyback of ${qty} shares`,
       gameDay,
     );
@@ -347,9 +347,8 @@ export async function sellShares(
 
     const bankAfter = listing.bankInventory + qty;
     const newPrice = stockApplyTradeImpact(price, qty, "sell");
-    const companyCashAfter = Number(row.company_cash) - notional;
     const fair = stockFairValuePerShare({
-      cash: companyCashAfter,
+      cash: stockCompanyCapitalForValuation(spent.cash, spent.reserveAfter),
       netEma: listing.netEma,
       totalShares: listing.totalShares,
     });
@@ -410,6 +409,7 @@ export async function sellShares(
         bank_inventory: String(bankAfter),
         price: String(newPrice),
         fair_value: String(fair),
+        buyback_reserve: String(spent.reserveAfter),
       }),
     };
   } catch (err) {

@@ -597,6 +597,8 @@ CREATE TABLE IF NOT EXISTS player_companies (
   hq_nation_id     TEXT NOT NULL,
   sector_id        TEXT NOT NULL,
   cash             BIGINT NOT NULL DEFAULT 0,
+  stock_buyback_reserve BIGINT NOT NULL DEFAULT 0
+    CHECK (stock_buyback_reserve >= 0),
   seats_opened_count INT NOT NULL DEFAULT 1 CHECK (seats_opened_count >= 1),
   negative_since_game_day DATE,
   negative_warning_sent BOOLEAN NOT NULL DEFAULT FALSE,

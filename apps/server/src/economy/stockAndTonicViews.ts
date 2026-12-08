@@ -50,7 +50,8 @@ const LISTING_SELECT = `
   sl.dividend_per_share::text, sl.dividend_frequency,
   sl.dividend_value_locked_until::text, sl.last_auto_dividend_game_day::text,
   COALESCE(NULLIF(sl.company_name, ''), pc.name, 'Company') AS company_name,
-  COALESCE(NULLIF(sl.sector_id, ''), pc.sector_id, '') AS sector_id
+  COALESCE(NULLIF(sl.sector_id, ''), pc.sector_id, '') AS sector_id,
+  COALESCE(pc.stock_buyback_reserve, 0)::text AS buyback_reserve
 `;
 
 export function listingViewFromRow(row: StockListingRow): StockListingView {
@@ -69,6 +70,7 @@ export function listingViewFromRow(row: StockListingRow): StockListingView {
     delistedGameDay: row.delisted_game_day,
     totalShares: Number(row.total_shares),
     bankInventory: Number(row.bank_inventory),
+    buybackReserve: Number(row.buyback_reserve ?? 0),
     price: Number(row.price),
     fairValue: Number(row.fair_value),
     netEma: row.net_ema,
