@@ -73,10 +73,16 @@ import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import { attemptStartAi, attemptStealData } from "../economy/hooks.js";
 import { setMemoryUsedForTests } from "../economy/memory.js";
+import {
+  createMarketListing,
+  createMarketListingFromSubject,
+} from "../economy/market.js";
+import { applyPoliceRaid } from "../economy/police.js";
 import { installStoreApp } from "../economy/store.js";
 import {
   consumeScamPacketsLocked,
   lockUsableScamPacketsOnSubject,
+  sumUsableScamQtyOnSubject,
 } from "../h4ck/packets.js";
 import {
   buyParallelThreads,
@@ -88,6 +94,7 @@ import {
   listH4ckHistory,
   searchTargetsFor,
   sellPacketToNpc,
+  sellSubjectQtyToNpc,
   startHack,
 } from "../h4ck/service.js";
 import {
@@ -711,6 +718,252 @@ async function main() {
     );
   }
 
+  // --- Scam reserves chosen qty; sell/list blocked; fail releases; success uses reserved ---
+  {
+    await installStoreApp(attackerId, "bigblackmarket");
+    // Fresh subject so leftover packets from earlier cases cannot skew counts.
+    const subjectId = "npc-city-cctv";
+    await pool.query(
+      `DELETE FROM data_packets
+       WHERE owner_account_id = $1 AND subject_id = $2`,
+      [attackerId, subjectId],
+    );
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'npc', $2, 'City CCTV', 80, 'steal', TRUE, TRUE)`,
+      [attackerId, subjectId],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = memory_used + 80, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
+
+    let badQty = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "scam",
+        targetId: subjectId,
+        targetKind: "npc",
+        packetQty: 0,
+      });
+    } catch (err) {
+      badQty =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "SCAM_PACKET_QTY_INVALID";
+    }
+    assert(badQty, "packetQty 0 refused with clear code");
+
+    let missing = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "scam",
+        targetId: "npc-library-wifi",
+        targetKind: "npc",
+        packetQty: 1,
+      });
+    } catch (err) {
+      missing =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "SCAM_NEEDS_PACKETS";
+    }
+    assert(missing, "missing data refused with SCAM_NEEDS_PACKETS");
+
+    const beforeFree = await sumUsableScamQtyOnSubject(
+      attackerId,
+      "npc",
+      subjectId,
+    );
+    assert(beforeFree === 80, "city-cctv starts with 80 free");
+
+    const job = await startHack(attackerId, {
+      hackType: "scam",
+      targetId: subjectId,
+      targetKind: "npc",
+      packetQty: 30,
+    });
+    assert(job.reservedPacketQty === 30, "job stores reserved qty");
+    assert(
+      (await sumUsableScamQtyOnSubject(attackerId, "npc", subjectId)) === 50,
+      "50 free after reserving 30 of 80",
+    );
+
+    const reservedRows = await pool.query<{
+      id: string;
+      qty: number;
+    }>(
+      `SELECT id, qty
+       FROM data_packets
+       WHERE owner_account_id = $1
+         AND subject_id = $2
+         AND reserved_by_job_id = $3`,
+      [attackerId, subjectId, job.id],
+    );
+    assert(reservedRows.rows.length === 1, "one reserved packet row");
+    assert(Number(reservedRows.rows[0]!.qty) === 30, "reserved qty 30");
+    const reservedId = reservedRows.rows[0]!.id;
+
+    let sellBlocked = false;
+    try {
+      await sellSubjectQtyToNpc(attackerId, "npc", subjectId, 60);
+    } catch (err) {
+      sellBlocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "INSUFFICIENT_DATA";
+    }
+    assert(sellBlocked, "cannot sell more than free (reserved excluded)");
+
+    let listBlocked = false;
+    try {
+      await createMarketListingFromSubject(
+        attackerId,
+        "npc",
+        subjectId,
+        60,
+        1000,
+      );
+    } catch (err) {
+      listBlocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "INSUFFICIENT_DATA";
+    }
+    assert(listBlocked, "cannot list more than free (reserved excluded)");
+
+    let reservedListBlocked = false;
+    try {
+      await createMarketListing(attackerId, reservedId, 900);
+    } catch (err) {
+      reservedListBlocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "PACKET_RESERVED";
+    }
+    assert(reservedListBlocked, "direct list of reserved packet blocked");
+
+    let reservedSellBlocked = false;
+    try {
+      await sellPacketToNpc(attackerId, reservedId);
+    } catch (err) {
+      reservedSellBlocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "PACKET_RESERVED";
+    }
+    assert(reservedSellBlocked, "direct sell of reserved packet blocked");
+
+    const failed = await forceCompleteJob(attackerId, "failed");
+    assert(failed.status === "failed", "reserved scam failed");
+    assert(
+      (await sumUsableScamQtyOnSubject(attackerId, "npc", subjectId)) === 80,
+      "fail releases reserved data back to free pool",
+    );
+
+    await startHack(attackerId, {
+      hackType: "scam",
+      targetId: subjectId,
+      targetKind: "npc",
+      packetQty: 25,
+    });
+    const { rows: camSec } = await pool.query<{ sec_rating: number }>(
+      `SELECT sec_rating FROM world_targets WHERE id = $1`,
+      [subjectId],
+    );
+    assert(camSec[0], "city-cctv world target exists");
+    const available = worldNpcTargetAvailableMoney(
+      subjectId,
+      camSec[0]!.sec_rating,
+    );
+    const ok = await forceCompleteJob(attackerId, "succeeded");
+    const result = ok.result as {
+      amount?: number;
+      packetsHeld?: number;
+      packetsConsumed?: number;
+    };
+    assert(result.packetsHeld === 25, "success uses reserved qty, not recount");
+    assert(result.packetsConsumed === 25, "consumes reserved qty");
+    assert(
+      Number(result.amount ?? -1) === computeScamTake(available, 25),
+      "take from reserved qty formula",
+    );
+    assert(
+      (await sumUsableScamQtyOnSubject(attackerId, "npc", subjectId)) === 55,
+      "55 free remain after consuming 25",
+    );
+  }
+
+  // --- Police raid spares reserved data then releases cancelled job reserve ---
+  {
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES
+         ($1, 'npc', 'npc-cafe-wifi', 'CafeWiFi', 12, 'steal', TRUE, TRUE),
+         ($1, 'npc', 'npc-library-wifi', 'Library', 7, 'steal', TRUE, TRUE)`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = memory_used + 19, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
+    const running = await startHack(attackerId, {
+      hackType: "scam",
+      targetId: "npc-cafe-wifi",
+      targetKind: "npc",
+      packetQty: 12,
+    });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `SELECT account_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
+        [attackerId],
+      );
+      const raid = await applyPoliceRaid(client, attackerId);
+      await client.query("COMMIT");
+      assert(raid.confiscatedQty >= 7, "unreserved library data confiscated");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+    const { rows: cafeLeft } = await pool.query<{ qty: string }>(
+      `SELECT COALESCE(SUM(qty),0)::text AS qty FROM data_packets
+       WHERE owner_account_id = $1 AND subject_id = 'npc-cafe-wifi'`,
+      [attackerId],
+    );
+    assert(Number(cafeLeft[0]!.qty) === 12, "reserved cafe data survived raid");
+    assert(
+      (await sumUsableScamQtyOnSubject(attackerId, "npc", "npc-cafe-wifi")) ===
+        12,
+      "after raid cancel, reserved cafe data is free again",
+    );
+    const { rows: jobStatus } = await pool.query<{ status: string }>(
+      `SELECT status FROM hack_jobs WHERE id = $1`,
+      [running.id],
+    );
+    assert(
+      jobStatus[0]!.status === "cancelled_by_police",
+      "running scam cancelled by police",
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET police_lock_until = NULL, tracking = 0, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
+  }
+
   // --- Steal from aged victim player (no stock loss) ---
   {
     await pool.query(
@@ -740,13 +993,46 @@ async function main() {
       `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
       [attackerId, BIG_BLACK_MARKET_PRICE],
     );
-    await installStoreApp(attackerId, "bigblackmarket");
+    try {
+      await installStoreApp(attackerId, "bigblackmarket");
+    } catch (err) {
+      // May already be installed by the scam-reserve cases above.
+      if (
+        !(err instanceof Error) ||
+        !("statusCode" in err) ||
+        (err as { statusCode: number }).statusCode !== 409
+      ) {
+        throw err;
+      }
+    }
+    // Ensure sale fodder exists (earlier police-raid case may have seized it).
+    await pool.query(
+      `DELETE FROM data_packets
+       WHERE owner_account_id = $1 AND subject_id = 'npc-parking-meter'`,
+      [attackerId],
+    );
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'npc', 'npc-parking-meter', 'Parking Meter', 10, 'steal', TRUE, TRUE)`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = (
+         SELECT COALESCE(SUM(qty), 0) FROM data_packets
+         WHERE owner_account_id = $1 AND still_occupies_memory = TRUE
+       ),
+       updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId],
+    );
     const status = await getH4ckStatus(attackerId);
-    // Parking-meter intel survived the failed scam above.
     const packet = status.packets.find(
       (p) => p.subjectId === "npc-parking-meter",
     );
-    assert(packet, "parking-meter packet still held for sale");
+    assert(packet, "parking-meter packet held for sale");
     const usedBefore = status.memory.used;
     const moneyBefore = status.money;
     const sale = await sellPacketToNpc(attackerId, packet!.id);

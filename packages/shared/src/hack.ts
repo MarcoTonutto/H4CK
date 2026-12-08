@@ -266,7 +266,10 @@ export const STEAL_QTY_MAX = 20;
  * Scam v2 logarithmic take on available victim money:
  * `pct = SCAM_PCT_MIN + (SCAM_PCT_CAP - SCAM_PCT_MIN) × ln(n) / ln(SCAM_PACKETS_FOR_CAP)`
  * with n clamped to 1..SCAM_PACKETS_FOR_CAP.
- * → 1 packet = 1%, 1000 packets = 25%. N=0 → scam forbidden (not 0%).
+ * → 1 packet = SCAM_PCT_MIN, 1000 packets = SCAM_PCT_CAP. N=0 → scam forbidden (not 0%).
+ *
+ * {@link SCAM_PCT_CAP} is the shared knob for the success take ceiling
+ * (today 25%; easy to raise later, e.g. to 50%, without touching call sites).
  */
 export const SCAM_PCT_MIN = 0.01;
 export const SCAM_PCT_CAP = 0.25;
@@ -363,8 +366,13 @@ export interface DataPacketView {
   stillOccupiesMemory: boolean;
   /** Protected from police confiscation by a Backup snapshot */
   backedUp: boolean;
+  /**
+   * When set, this row is reserved by a running Scam/Sabotage job:
+   * not sellable, listable, bounty-fillable, or usable by other jobs.
+   */
+  reservedByJobId: string | null;
   obtainedAt: string;
-  /** NPC sale quote = 100 × qty when usable */
+  /** NPC sale quote = 100 × qty when usable and not reserved */
   npcSaleQuote: number;
 }
 
@@ -387,6 +395,11 @@ export interface HackJobView {
   heatScale?: number;
   /** Money charged when the job started (0 for free types). */
   moneyCost?: number;
+  /**
+   * Data units reserved at job start for Scam/Sabotage (0 for other types).
+   * Success consumes this quantity; failure / police cancel releases it.
+   */
+  reservedPacketQty?: number;
   /** Disinfo product sector (hackType=disinfo) */
   disinfoSectorId?: string | null;
   /** Disinfo push direction (hackType=disinfo) */
@@ -517,8 +530,18 @@ export interface StartHackRequest {
   hackType: HackType;
   targetId: string;
   targetKind: TargetKind;
-  /** Required for scam — which usable packet to leverage (not consumed) */
+  /**
+   * Optional legacy packet hint (AI Agents). Scam/Sabotage reserve by
+   * {@link packetQty} on the subject; this id is only checked for ownership.
+   */
   packetId?: string;
+  /**
+   * How many usable data units to reserve at start.
+   * Scam: 1…min(held, {@link SCAM_PACKETS_FOR_CAP}); omitted → use that max
+   * (AI Agents keep “use all held up to the cap”).
+   * Sabotage: must be {@link SABOTAGE_PACKETS_CONSUMED} (default when omitted).
+   */
+  packetQty?: number;
   /** Required for disinfo — industry product sector */
   sectorId?: string;
   /** Required for disinfo — push preference up or down */
@@ -537,8 +560,8 @@ export interface StartAiHookRequest {
 
 /**
  * Scam take fraction from packets held on the target (log curve).
- * n=0 → 0 (scam must not start). n clamped to 1..1000:
- * `1% + 24% × ln(n) / ln(1000)` → 1% at n=1, 25% at n=1000.
+ * n=0 → 0 (scam must not start). n clamped to 1..{@link SCAM_PACKETS_FOR_CAP}:
+ * `SCAM_PCT_MIN + (SCAM_PCT_CAP - SCAM_PCT_MIN) × ln(n) / ln(SCAM_PACKETS_FOR_CAP)`.
  */
 export function scamPctFromPackets(packetQty: number): number {
   const raw = Math.max(0, Math.floor(packetQty));

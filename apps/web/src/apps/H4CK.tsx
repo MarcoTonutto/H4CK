@@ -36,6 +36,7 @@ import {
   SCAM_PCT_MIN,
   SPY_SUCCESS_BONUS,
   SPY_SUCCESS_CHANCE_CAP,
+  scamPctFromPackets,
 } from "@h4ck/shared";
 import {
   buyParallelThreads,
@@ -288,6 +289,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
   const [heldSettled, setHeldSettled] = useState(false);
   const [sectorId, setSectorId] = useState<IndustrySectorId | "">("");
   const [direction, setDirection] = useState<DisinfoDirection>("up");
+  /** Data units chosen for Scam / Sabotage (reserved at start). */
+  const [packetQty, setPacketQty] = useState(1);
   const [tick, setTick] = useState(0);
   const [celebration, setCelebration] = useState<{
     hackType: HackType;
@@ -545,8 +548,28 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     setHackType("steal_data");
     setSectorId("");
     setDirection("up");
+    setPacketQty(1);
     setStep("type");
   }
+
+  const heldOnTarget = target ? dataHeldOnTarget(target) : 0;
+  const scamQtyMax = Math.min(heldOnTarget, SCAM_PACKETS_FOR_CAP);
+  const sabotageQtyMax = Math.min(heldOnTarget, SABOTAGE_PACKETS_CONSUMED);
+  const dataQtyMax =
+    hackType === "scam"
+      ? scamQtyMax
+      : hackType === "sabotage"
+        ? sabotageQtyMax
+        : 0;
+  const dataQtyMin = dataQtyMax >= 1 ? 1 : 0;
+  const clampedPacketQty = Math.max(
+    dataQtyMin,
+    Math.min(packetQty, dataQtyMax || 1),
+  );
+  const liveScamPct =
+    hackType === "scam" && clampedPacketQty >= 1
+      ? scamPctFromPackets(clampedPacketQty)
+      : 0;
 
   async function onStart() {
     if (!target || busy) return;
@@ -555,6 +578,24 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       const gate = typeAvailability(hackType, target, data);
       if (!gate.available) {
         setError(gate.reason ?? "Hack type unavailable");
+        return;
+      }
+    }
+    if (hackType === "scam") {
+      if (scamQtyMax < 1 || clampedPacketQty < 1 || clampedPacketQty > scamQtyMax) {
+        setError(
+          scamQtyMax < 1
+            ? "Scam needs at least 1 data on that target"
+            : `Choose between 1 and ${scamQtyMax} data for this Scam`,
+        );
+        return;
+      }
+    }
+    if (hackType === "sabotage") {
+      if (sabotageQtyMax < SABOTAGE_PACKETS_CONSUMED) {
+        setError(
+          `Sabotage needs ${SABOTAGE_PACKETS_CONSUMED} data on that company`,
+        );
         return;
       }
     }
@@ -567,6 +608,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         targetKind: target.kind as TargetKind,
         ...(hackType === "disinfo"
           ? { sectorId, direction }
+          : {}),
+        ...(hackType === "scam" ? { packetQty: clampedPacketQty } : {}),
+        ...(hackType === "sabotage"
+          ? { packetQty: SABOTAGE_PACKETS_CONSUMED }
           : {}),
       });
       setStep("target");
@@ -1213,6 +1258,14 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                         onClick={() => {
                           if (!gate.available) return;
                           setHackType(opt.id);
+                          const held = dataHeldOnTarget(target);
+                          if (opt.id === "scam") {
+                            setPacketQty(
+                              Math.max(1, Math.min(held, SCAM_PACKETS_FOR_CAP)),
+                            );
+                          } else if (opt.id === "sabotage") {
+                            setPacketQty(SABOTAGE_PACKETS_CONSUMED);
+                          }
                           if (opt.id === "disinfo") {
                             setStep("product");
                           } else {
@@ -1349,24 +1402,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                                       : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
-                      if (
-                        hackType === "scam" &&
-                        est.packetsHeld != null &&
-                        est.scamPct != null &&
-                        est.estimatedPayout != null
-                      ) {
-                        line += `${est.packetsHeld} data · take ~${Math.round(est.scamPct * 1000) / 10}% · about ${est.estimatedPayout} money. `;
-                        if (est.packetsHeld === 0) {
-                          line += "Need at least 1 data on this target to start. ";
-                        } else {
-                          line += `Success uses up that data (up to ${SCAM_PACKETS_FOR_CAP}). `;
-                        }
-                      }
                       if (hackType === "hidden_port") {
                         line += `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. `;
                       }
                       if (hackType === "sabotage") {
-                        line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start; uses ${SABOTAGE_PACKETS_CONSUMED} data on success. `;
+                        line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start; reserves ${SABOTAGE_PACKETS_CONSUMED} data until the job ends. `;
                       }
                       if (hackType === "block_services") {
                         line += `Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} when you start. `;
@@ -1399,6 +1439,82 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     " Pick any target. Gambero jobs arrive in UserFaces chat."
                   )}
                 </p>
+                {hackType === "scam" || hackType === "sabotage" ? (
+                  <div className={styles.dataQtyBox}>
+                    <label className={styles.dataQtyLabel} htmlFor="h4ck-data-qty">
+                      Data to use:{" "}
+                      <strong className={styles.mono}>
+                        {hackType === "sabotage"
+                          ? SABOTAGE_PACKETS_CONSUMED
+                          : clampedPacketQty}
+                      </strong>
+                      {dataQtyMax > 0 ? ` / ${dataQtyMax}` : ""}
+                    </label>
+                    <input
+                      id="h4ck-data-qty"
+                      className={styles.dataQtySlider}
+                      type="range"
+                      min={
+                        hackType === "sabotage"
+                          ? SABOTAGE_PACKETS_CONSUMED
+                          : Math.max(1, dataQtyMin)
+                      }
+                      max={
+                        hackType === "sabotage"
+                          ? Math.max(SABOTAGE_PACKETS_CONSUMED, dataQtyMax)
+                          : Math.max(1, dataQtyMax)
+                      }
+                      step={1}
+                      value={
+                        hackType === "sabotage"
+                          ? SABOTAGE_PACKETS_CONSUMED
+                          : clampedPacketQty
+                      }
+                      disabled={
+                        busy ||
+                        (hackType === "scam" && scamQtyMax < 1) ||
+                        (hackType === "sabotage" &&
+                          sabotageQtyMax < SABOTAGE_PACKETS_CONSUMED)
+                      }
+                      onChange={(e) => {
+                        const next = Number(e.target.value);
+                        if (!Number.isFinite(next)) return;
+                        setPacketQty(Math.floor(next));
+                      }}
+                    />
+                    {hackType === "scam" ? (
+                      <p className={styles.dataQtyHint}>
+                        On success take about{" "}
+                        <strong className={styles.mono}>
+                          {(liveScamPct * 100).toFixed(1)}%
+                        </strong>{" "}
+                        of the target money
+                        {(() => {
+                          const est = target.estimates?.scam;
+                          if (
+                            est?.scamPct == null ||
+                            est.scamPct <= 0 ||
+                            est.estimatedPayout == null
+                          ) {
+                            return "";
+                          }
+                          const approx = Math.floor(
+                            (est.estimatedPayout / est.scamPct) * liveScamPct,
+                          );
+                          return ` (about ${approx} money)`;
+                        })()}
+                        . Data is reserved until the job ends. Cap{" "}
+                        {Math.round(SCAM_PCT_CAP * 100)}% at {SCAM_PACKETS_FOR_CAP}{" "}
+                        data ({Math.round(SCAM_PCT_MIN * 100)}% at 1).
+                      </p>
+                    ) : (
+                      <p className={styles.dataQtyHint}>
+                        Sabotage always reserves {SABOTAGE_PACKETS_CONSUMED} data
+                        on this company until success or failure.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
                 <details className={styles.confirmDetails}>
                   <summary>Details</summary>
                   <p className={styles.note}>

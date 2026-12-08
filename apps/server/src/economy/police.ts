@@ -168,11 +168,13 @@ export async function applyPoliceRaid(
   accountId: string,
   nowMs: number = Date.now(),
 ): Promise<PoliceRaidResult> {
+  // Spare Backup snapshots and data reserved by running Scam/Sabotage jobs.
   const { rows: seized } = await client.query<{ id: string; qty: number }>(
     `DELETE FROM data_packets
      WHERE owner_account_id = $1
        AND still_occupies_memory = TRUE
        AND backed_up = FALSE
+       AND reserved_by_job_id IS NULL
      RETURNING id, qty`,
     [accountId],
   );
@@ -205,6 +207,20 @@ export async function applyPoliceRaid(
          result_json = jsonb_build_object('ok', false, 'reason', 'police_raid')
      WHERE attacker_id = $1
        AND status = 'running'`,
+    [accountId],
+  );
+
+  // After cancel: reserved data becomes free again (was spared from confiscation).
+  await client.query(
+    `UPDATE data_packets dp
+     SET reserved_by_job_id = NULL
+     WHERE dp.owner_account_id = $1
+       AND dp.reserved_by_job_id IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM hack_jobs hj
+         WHERE hj.id = dp.reserved_by_job_id
+           AND hj.status = 'running'
+       )`,
     [accountId],
   );
 

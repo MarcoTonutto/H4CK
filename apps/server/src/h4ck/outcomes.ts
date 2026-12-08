@@ -21,7 +21,6 @@ import {
   isIndustrySectorId,
   nationIdFromStateTargetId,
   rollStealPacketQty,
-  scamPacketsConsumed,
   scamPctFromPackets,
   worldCompanyAvailableMoney,
   worldNpcTargetAvailableMoney,
@@ -32,9 +31,9 @@ import { applyMoneyDelta } from "../economy/ledger.js";
 import { applyDisinfoPreferenceShift } from "../economy/nationPrefs.js";
 import type { MemoryRow } from "../economy/memory.js";
 import {
-  consumeScamPacketsLocked,
+  consumeReservedPacketsForJob,
   insertStolenPacket,
-  lockUsableScamPacketsOnSubject,
+  lockReservedPacketsForJob,
   sumHeldDataQtyOnSubject,
 } from "./packets.js";
 import {
@@ -201,7 +200,7 @@ export async function applyHiddenPortSuccess(
 
 /**
  * Stack a production sabotage effect on a company (player or seed).
- * Consumes {@link SABOTAGE_PACKETS_CONSUMED} usable data on that company.
+ * Consumes the data reserved at job start ({@link SABOTAGE_PACKETS_CONSUMED}).
  */
 export async function applySabotageSuccess(
   client: PoolClient,
@@ -212,28 +211,27 @@ export async function applySabotageSuccess(
     return { ok: false, reason: "Sabotage only works on companies" };
   }
 
-  const lockedPackets = await lockUsableScamPacketsOnSubject(
-    client,
-    job.attacker_id,
-    "company",
-    job.target_id,
-  );
+  const reservedQty = Math.max(0, Math.floor(job.reserved_packet_qty ?? 0));
+  const lockedPackets = await lockReservedPacketsForJob(client, job.id);
   const packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
-  if (packetsHeld < SABOTAGE_PACKETS_CONSUMED) {
+  if (
+    reservedQty < SABOTAGE_PACKETS_CONSUMED ||
+    packetsHeld < SABOTAGE_PACKETS_CONSUMED
+  ) {
     // Soft-fail after a successful roll: prepaid money is refunded in finishJob.
     return {
       ok: false,
       reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company`,
       packetsHeld,
+      reservedPacketQty: reservedQty,
       refundSabotageCost: true,
     };
   }
 
-  const packetsConsumed = await consumeScamPacketsLocked(
+  const packetsConsumed = await consumeReservedPacketsForJob(
     client,
     job.attacker_id,
-    lockedPackets,
-    SABOTAGE_PACKETS_CONSUMED,
+    job.id,
   );
 
   // Keep attacker memory row roughly in sync for callers that reuse it.
@@ -264,7 +262,7 @@ export async function applySabotageSuccess(
     effectExpiresAt: effect.expiresAt,
     incomeReductionPct: SABOTAGE_INCOME_REDUCTION_PCT,
     packetsConsumed,
-    packetsHeld,
+    packetsHeld: reservedQty,
   };
 }
 
@@ -370,15 +368,8 @@ export async function applyScamSuccess(
 ): Promise<Record<string, unknown>> {
   void _attackerHasServer;
 
-  // All money targets (npc / company / player / nation): lock usable packets
-  // first so concurrent AI lanes cannot double-count / double-spend.
-  const lockedPackets = await lockUsableScamPacketsOnSubject(
-    client,
-    job.attacker_id,
-    job.target_kind,
-    job.target_id,
-  );
-  const packetsHeld = lockedPackets.reduce((sum, p) => sum + p.qty, 0);
+  // Quantity frozen at start (reserved). Do not re-sum free inventory at settle.
+  const packetsHeld = Math.max(0, Math.floor(job.reserved_packet_qty ?? 0));
 
   let take = 0;
   let victimBalanceBefore = 0;
@@ -482,17 +473,11 @@ export async function applyScamSuccess(
     }
   }
 
-  // Success always consumes held packets (even when take=0 / victim broke).
-  let packetsConsumed = 0;
-  if (packetsHeld > 0) {
-    const toConsume = scamPacketsConsumed(packetsHeld);
-    packetsConsumed = await consumeScamPacketsLocked(
-      client,
-      job.attacker_id,
-      lockedPackets,
-      toConsume,
-    );
-  }
+  // Success always consumes the reserved qty (even when take=0 / victim broke).
+  const packetsConsumed =
+    packetsHeld > 0
+      ? await consumeReservedPacketsForJob(client, job.attacker_id, job.id)
+      : 0;
 
   if (take > 0) {
     await applyMoneyDelta(

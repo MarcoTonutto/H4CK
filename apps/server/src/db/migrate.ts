@@ -84,6 +84,7 @@ function migrationFile(name: string): string {
  * 051–053 add Stock&Tonic listings, archive, and buyback reserve.
  * 054 adds H4CK operation history log.
  * 055 adds ServerHub axis levels on profile_intel_unlocks Spy snapshots.
+ * 056 reserves data packets for running Scam/Sabotage jobs.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -347,6 +348,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "055_profile_intel_server_levels",
     resolveSql: () => migrationFile("055_profile_intel_server_levels.sql"),
+  },
+  {
+    id: "056_scam_packet_reserve",
+    resolveSql: () => migrationFile("056_scam_packet_reserve.sql"),
   },
 ];
 
