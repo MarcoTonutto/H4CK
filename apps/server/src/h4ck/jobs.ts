@@ -10,6 +10,7 @@ import {
   HIDDEN_PORT_COST,
   SABOTAGE_COST,
   SABOTAGE_PACKETS_CONSUMED,
+  SCAM_PACKETS_FOR_CAP,
   hackStartMoneyCost,
   isIndustrySectorId,
   nationIdFromStateTargetId,
@@ -50,8 +51,9 @@ import {
   onHackFinished,
 } from "../gambero/service.js";
 import {
-  findUsablePacketOnSubject,
   getPacketForOwner,
+  releasePacketsForJob,
+  reservePacketsForJob,
   sumUsableScamQtyOnSubject,
 } from "./packets.js";
 import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
@@ -101,6 +103,11 @@ export async function startHack(
     agentId?: string | null;
     /** Fail heat multiplier (agents default to 1 = same as manual) */
     heatScale?: number;
+    /**
+     * Data units to reserve at start (Scam / Sabotage).
+     * Scam omitted → min(held, SCAM_PACKETS_FOR_CAP). Sabotage omitted → 100.
+     */
+    packetQty?: number;
   },
 ): Promise<HackJobView> {
   await requireH4ckInstalled(accountId);
@@ -153,6 +160,7 @@ export async function startHack(
     }
 
     let packetId: string | null = null;
+    let reservedPacketQty = 0;
     let disinfoSectorId: IndustrySectorId | null = null;
     let disinfoDirection: DisinfoDirection | null = null;
 
@@ -172,7 +180,7 @@ export async function startHack(
       }
       packetId = null;
     } else if (opts.hackType === "scam") {
-      // Scam: needs usable data on target; consumes on success.
+      // Scam: reserve chosen qty at start; consume on success, release on fail.
       if (opts.packetId) {
         const packet = await getPacketForOwner(
           client,
@@ -180,7 +188,11 @@ export async function startHack(
           opts.packetId,
           true,
         );
-        if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
+        if (
+          !packet.usable_for_scam_sale ||
+          !packet.still_occupies_memory ||
+          packet.reserved_by_job_id != null
+        ) {
           throw Object.assign(
             new Error("This data cannot be used for Scam"),
             { statusCode: 400, code: "INTEL_UNUSABLE" },
@@ -195,20 +207,33 @@ export async function startHack(
             { statusCode: 400 },
           );
         }
-        packetId = packet.id;
-      } else {
-        const found = await findUsablePacketOnSubject(
-          accountId,
-          opts.targetKind,
-          target.resolvedId,
+      }
+      const held = await sumUsableScamQtyOnSubject(
+        accountId,
+        opts.targetKind,
+        target.resolvedId,
+        client,
+      );
+      if (held < 1) {
+        throw Object.assign(
+          new Error("Scam needs at least 1 data on that target"),
+          { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
         );
-        packetId = found?.id ?? null;
-        if (!packetId) {
+      }
+      const maxQty = Math.min(held, SCAM_PACKETS_FOR_CAP);
+      if (opts.packetQty == null) {
+        reservedPacketQty = maxQty;
+      } else {
+        const want = Math.floor(opts.packetQty);
+        if (!Number.isFinite(want) || want < 1 || want > maxQty) {
           throw Object.assign(
-            new Error("Scam needs at least 1 data on that target"),
-            { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
+            new Error(
+              `Choose between 1 and ${maxQty} data for this Scam`,
+            ),
+            { statusCode: 400, code: "SCAM_PACKET_QTY_INVALID" },
           );
         }
+        reservedPacketQty = want;
       }
     } else if (opts.hackType === "disinfo") {
       if (opts.targetKind !== "state") {
@@ -289,6 +314,19 @@ export async function startHack(
           { statusCode: 400, code: "SABOTAGE_NEEDS_PACKETS" },
         );
       }
+      const want =
+        opts.packetQty == null
+          ? SABOTAGE_PACKETS_CONSUMED
+          : Math.floor(opts.packetQty);
+      if (want !== SABOTAGE_PACKETS_CONSUMED) {
+        throw Object.assign(
+          new Error(
+            `Sabotage uses exactly ${SABOTAGE_PACKETS_CONSUMED} data`,
+          ),
+          { statusCode: 400, code: "SABOTAGE_PACKET_QTY_INVALID" },
+        );
+      }
+      reservedPacketQty = SABOTAGE_PACKETS_CONSUMED;
       await applyMoneyDelta(
         client,
         accountId,
@@ -445,8 +483,9 @@ export async function startHack(
       `INSERT INTO hack_jobs (
          attacker_id, hack_type, target_kind, target_id, target_label,
          status, packet_id, ends_at, success_chance, mission_id,
-         agent_id, heat_scale, money_cost, disinfo_sector_id, disinfo_direction
-       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         agent_id, heat_scale, money_cost, reserved_packet_qty,
+         disinfo_sector_id, disinfo_direction
+       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING *`,
       [
         accountId,
@@ -461,13 +500,33 @@ export async function startHack(
         agentId,
         heatScale,
         hackStartMoneyCost(opts.hackType),
+        reservedPacketQty,
         disinfoSectorId,
         disinfoDirection,
       ],
     );
 
+    let job = rows[0]!;
+    if (reservedPacketQty > 0) {
+      const reserved = await reservePacketsForJob(client, {
+        accountId,
+        subjectKind: opts.targetKind,
+        subjectId: target.resolvedId,
+        qty: reservedPacketQty,
+        jobId: job.id,
+      });
+      const { rows: updated } = await client.query<HackJobRow>(
+        `UPDATE hack_jobs
+         SET packet_id = $2
+         WHERE id = $1
+         RETURNING *`,
+        [job.id, reserved.id],
+      );
+      job = updated[0]!;
+    }
+
     await client.query("COMMIT");
-    return jobToView(rows[0]!);
+    return jobToView(job);
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -555,8 +614,9 @@ async function finishJob(
     } else if (job.hack_type === "sabotage") {
       result = await applySabotageSuccess(client, job, player);
       if (!result.ok) {
-        // Prepaid 10k at start; if usable data vanished mid-job, refund it.
-        // Data is still consumed only on success (not reserved at start).
+        // Prepaid 10k at start; reserved data should already be held.
+        // If reservation is missing, refund money and release any leftover.
+        await releasePacketsForJob(client, job.id);
         if (result.refundSabotageCost === true) {
           await applyMoneyDelta(
             client,
@@ -664,6 +724,11 @@ async function finishJob(
         trackingAfter: bump.trackingAfter,
       };
     }
+  }
+
+  if (rolled !== "succeeded") {
+    // Fail / police path: reserved data returns to the free pool.
+    await releasePacketsForJob(client, job.id);
   }
 
   await client.query(

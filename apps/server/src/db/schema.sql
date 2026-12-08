@@ -294,6 +294,8 @@ CREATE TABLE IF NOT EXISTS data_packets (
   usable_for_scam_sale    BOOLEAN NOT NULL DEFAULT TRUE,
   still_occupies_memory   BOOLEAN NOT NULL DEFAULT TRUE,
   backed_up               BOOLEAN NOT NULL DEFAULT FALSE,
+  -- FK to hack_jobs added after that table exists (see below).
+  reserved_by_job_id      UUID,
   obtained_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
   mission_id              TEXT
 );
@@ -376,6 +378,8 @@ CREATE TABLE IF NOT EXISTS hack_jobs (
   mission_id         TEXT,
   money_cost         INT NOT NULL DEFAULT 0
     CHECK (money_cost >= 0),
+  reserved_packet_qty INT NOT NULL DEFAULT 0
+    CHECK (reserved_packet_qty >= 0),
   disinfo_sector_id  TEXT,
   disinfo_direction  TEXT
     CHECK (disinfo_direction IS NULL OR disinfo_direction IN ('up', 'down')),
@@ -408,6 +412,18 @@ CREATE INDEX IF NOT EXISTS hack_jobs_agent_history_idx
 CREATE INDEX IF NOT EXISTS hack_jobs_attacker_history_idx
   ON hack_jobs (attacker_id, completed_at DESC)
   WHERE status <> 'running' AND completed_at IS NOT NULL;
+
+-- Scam/Sabotage reservation: packets carved at job start (FK after hack_jobs).
+DO $$ BEGIN
+  ALTER TABLE data_packets
+    ADD CONSTRAINT data_packets_reserved_by_job_id_fkey
+    FOREIGN KEY (reserved_by_job_id) REFERENCES hack_jobs(id) ON DELETE SET NULL;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE INDEX IF NOT EXISTS data_packets_reserved_job_idx
+  ON data_packets (reserved_by_job_id)
+  WHERE reserved_by_job_id IS NOT NULL;
 
 -- Live nation × product preferences (Disinfo MVP).
 CREATE TABLE IF NOT EXISTS nation_sector_prefs (

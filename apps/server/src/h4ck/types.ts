@@ -47,6 +47,7 @@ export interface HackJobRow {
   agent_id: string | null;
   heat_scale: number;
   money_cost?: number;
+  reserved_packet_qty?: number;
   disinfo_sector_id: string | null;
   disinfo_direction: DisinfoDirection | null;
 }
@@ -68,6 +69,7 @@ export function jobToView(row: HackJobRow): HackJobView {
     agentId: row.agent_id,
     heatScale: row.heat_scale ?? 1,
     moneyCost: row.money_cost ?? 0,
+    reservedPacketQty: row.reserved_packet_qty ?? 0,
     disinfoSectorId: row.disinfo_sector_id ?? null,
     disinfoDirection: row.disinfo_direction ?? null,
   };

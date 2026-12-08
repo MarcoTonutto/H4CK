@@ -18,11 +18,24 @@ export interface PacketRow {
   usable_for_scam_sale: boolean;
   still_occupies_memory: boolean;
   backed_up: boolean;
+  reserved_by_job_id: string | null;
   obtained_at: Date;
   mission_id: string | null;
 }
 
+/** Free for scam / sale / bounty / other jobs: not listed and not reserved. */
+const USABLE_FREE_SQL = `dp.usable_for_scam_sale = TRUE
+       AND dp.still_occupies_memory = TRUE
+       AND dp.reserved_by_job_id IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = dp.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )`;
+
 export function packetToView(row: PacketRow): DataPacketView {
+  const reserved = row.reserved_by_job_id != null;
   return {
     id: row.id,
     subjectKind: row.subject_kind,
@@ -33,10 +46,10 @@ export function packetToView(row: PacketRow): DataPacketView {
     usableForScamSale: row.usable_for_scam_sale,
     stillOccupiesMemory: row.still_occupies_memory,
     backedUp: row.backed_up,
+    reservedByJobId: row.reserved_by_job_id,
     obtainedAt: row.obtained_at.toISOString(),
-    npcSaleQuote: row.usable_for_scam_sale
-      ? npcSalePrice(row.qty)
-      : 0,
+    npcSaleQuote:
+      row.usable_for_scam_sale && !reserved ? npcSalePrice(row.qty) : 0,
   };
 }
 
@@ -69,7 +82,7 @@ export async function getPacketForOwner(
   );
   const row = rows[0];
   if (!row) {
-      throw Object.assign(new Error("Data not found"), { statusCode: 404 });
+    throw Object.assign(new Error("Data not found"), { statusCode: 404 });
   }
   return row;
 }
@@ -114,29 +127,36 @@ export async function markPacketSold(
   await client.query(`DELETE FROM data_packets WHERE id = $1`, [packetId]);
 }
 
+/**
+ * Oldest free usable packet on a subject (not listed, not reserved).
+ * Used as a presence check / AI Agents hint.
+ */
 export async function findUsablePacketOnSubject(
   accountId: string,
   subjectKind: TargetKind,
   subjectId: string,
+  client?: PoolClient,
 ): Promise<PacketRow | null> {
-  const { rows } = await query<PacketRow>(
-    `SELECT *
-     FROM data_packets
-     WHERE owner_account_id = $1
-       AND subject_kind = $2
-       AND subject_id = $3
-       AND usable_for_scam_sale = TRUE
-       AND still_occupies_memory = TRUE
-     ORDER BY obtained_at ASC
-     LIMIT 1`,
-    [accountId, subjectKind, subjectId],
-  );
+  const sql = `SELECT dp.*
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND dp.subject_kind = $2
+       AND dp.subject_id = $3
+       AND ${USABLE_FREE_SQL}
+     ORDER BY dp.obtained_at ASC, dp.id ASC
+     LIMIT 1`;
+  const params = [accountId, subjectKind, subjectId];
+  if (client) {
+    const { rows } = await client.query<PacketRow>(sql, params);
+    return rows[0] ?? null;
+  }
+  const { rows } = await query<PacketRow>(sql, params);
   return rows[0] ?? null;
 }
 
 /**
- * Sum of usable (scam/sale) in-memory qty on a subject — drives scam %.
- * Excludes packets currently listed on BigBlackMarket.
+ * Sum of free usable (scam/sale) in-memory qty on a subject.
+ * Excludes active market listings and job reservations.
  */
 export async function sumUsableScamQtyOnSubject(
   accountId: string,
@@ -149,14 +169,7 @@ export async function sumUsableScamQtyOnSubject(
      WHERE dp.owner_account_id = $1
        AND dp.subject_kind = $2
        AND dp.subject_id = $3
-       AND dp.usable_for_scam_sale = TRUE
-       AND dp.still_occupies_memory = TRUE
-       AND NOT EXISTS (
-         SELECT 1 FROM market_listings ml
-         WHERE ml.packet_id = dp.id
-           AND ml.status = 'active'
-           AND ml.expires_at > now()
-       )`;
+       AND ${USABLE_FREE_SQL}`;
   const params = [accountId, subjectKind, subjectId];
   if (client) {
     const { rows } = await client.query<{ qty: string }>(sql, params);
@@ -167,8 +180,8 @@ export async function sumUsableScamQtyOnSubject(
 }
 
 /**
- * Lock usable packets on a subject (ordered) for atomic scam consumption.
- * Skips active market listings.
+ * Lock free usable packets on a subject (ordered) for atomic carve/consume.
+ * Skips active market listings and job reservations.
  */
 export async function lockUsableScamPacketsOnSubject(
   client: PoolClient,
@@ -182,14 +195,7 @@ export async function lockUsableScamPacketsOnSubject(
      WHERE dp.owner_account_id = $1
        AND dp.subject_kind = $2
        AND dp.subject_id = $3
-       AND dp.usable_for_scam_sale = TRUE
-       AND dp.still_occupies_memory = TRUE
-       AND NOT EXISTS (
-         SELECT 1 FROM market_listings ml
-         WHERE ml.packet_id = dp.id
-           AND ml.status = 'active'
-           AND ml.expires_at > now()
-       )
+       AND ${USABLE_FREE_SQL}
      ORDER BY dp.obtained_at ASC, dp.id ASC
      FOR UPDATE OF dp`,
     [accountId, subjectKind, subjectId],
@@ -246,8 +252,8 @@ export async function consumeScamPacketsLocked(
 }
 
 /**
- * Move `qty` usable (non-listed) units on a subject into a fresh packet.
- * Memory used stays the same: units are only reshuffled for listing/sale.
+ * Move `qty` usable (non-listed, non-reserved) units on a subject into a fresh packet.
+ * Memory used stays the same: units are only reshuffled for listing/sale/reserve.
  * Caller must already hold usable packet locks for the subject.
  */
 export async function carveUsableQtyOnSubject(
@@ -317,6 +323,136 @@ export async function carveUsableQtyOnSubject(
   return rows[0]!;
 }
 
+/**
+ * Carve `qty` free usable units and mark them reserved for `jobId`.
+ * Caller must hold player lock; this locks free packets on the subject.
+ */
+export async function reservePacketsForJob(
+  client: PoolClient,
+  opts: {
+    accountId: string;
+    subjectKind: TargetKind;
+    subjectId: string;
+    qty: number;
+    jobId: string;
+  },
+): Promise<PacketRow> {
+  const want = Math.max(0, Math.floor(opts.qty));
+  if (want <= 0) {
+    throw Object.assign(
+      new Error("Need at least 1 data on that target"),
+      { statusCode: 400, code: "SCAM_NEEDS_PACKETS" },
+    );
+  }
+
+  const locked = await lockUsableScamPacketsOnSubject(
+    client,
+    opts.accountId,
+    opts.subjectKind,
+    opts.subjectId,
+  );
+  const available = locked.reduce((sum, p) => sum + p.qty, 0);
+  if (available < want) {
+    throw Object.assign(
+      new Error(
+        available <= 0
+          ? "Scam needs at least 1 data on that target"
+          : `Not enough free data. Need ${want}, have ${available}`,
+      ),
+      {
+        statusCode: 400,
+        code: available <= 0 ? "SCAM_NEEDS_PACKETS" : "INSUFFICIENT_DATA",
+      },
+    );
+  }
+
+  const carved = await carveUsableQtyOnSubject(
+    client,
+    opts.accountId,
+    locked,
+    want,
+  );
+
+  const { rows } = await client.query<PacketRow>(
+    `UPDATE data_packets
+     SET reserved_by_job_id = $2
+     WHERE id = $1
+     RETURNING *`,
+    [carved.id, opts.jobId],
+  );
+  return rows[0]!;
+}
+
+/** Lock packets reserved by a job (FOR UPDATE). */
+export async function lockReservedPacketsForJob(
+  client: PoolClient,
+  jobId: string,
+): Promise<PacketRow[]> {
+  const { rows } = await client.query<PacketRow>(
+    `SELECT *
+     FROM data_packets
+     WHERE reserved_by_job_id = $1
+     ORDER BY obtained_at ASC, id ASC
+     FOR UPDATE`,
+    [jobId],
+  );
+  return rows;
+}
+
+/**
+ * Consume every packet reserved by `jobId` (success path).
+ * Clears reservation as rows are deleted / emptied.
+ */
+export async function consumeReservedPacketsForJob(
+  client: PoolClient,
+  accountId: string,
+  jobId: string,
+): Promise<number> {
+  const reserved = await lockReservedPacketsForJob(client, jobId);
+  if (reserved.length === 0) return 0;
+  return consumeScamPacketsLocked(client, accountId, reserved, Number.MAX_SAFE_INTEGER);
+}
+
+/**
+ * Release reservation so data is free again (fail / police / soft-fail).
+ * Idempotent.
+ */
+export async function releasePacketsForJob(
+  client: PoolClient,
+  jobId: string,
+): Promise<number> {
+  const { rows } = await client.query<{ qty: number }>(
+    `UPDATE data_packets
+     SET reserved_by_job_id = NULL
+     WHERE reserved_by_job_id = $1
+     RETURNING qty`,
+    [jobId],
+  );
+  return rows.reduce((sum, r) => sum + Number(r.qty), 0);
+}
+
+/**
+ * Release reservations for every job of an attacker that is no longer running
+ * (used after police cancels concurrent jobs).
+ */
+export async function releasePacketsForNonRunningJobs(
+  client: PoolClient,
+  accountId: string,
+): Promise<void> {
+  await client.query(
+    `UPDATE data_packets dp
+     SET reserved_by_job_id = NULL
+     WHERE dp.owner_account_id = $1
+       AND dp.reserved_by_job_id IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM hack_jobs hj
+         WHERE hj.id = dp.reserved_by_job_id
+           AND hj.status = 'running'
+       )`,
+    [accountId],
+  );
+}
+
 /** Sum of held (in-memory) data qty on a subject — used by Disinfo shift. */
 export async function sumHeldDataQtyOnSubject(
   accountId: string,
@@ -329,7 +465,8 @@ export async function sumHeldDataQtyOnSubject(
      WHERE owner_account_id = $1
        AND subject_kind = $2
        AND subject_id = $3
-       AND still_occupies_memory = TRUE`,
+       AND still_occupies_memory = TRUE
+       AND reserved_by_job_id IS NULL`,
     [accountId, subjectKind, subjectId],
   );
   return Math.max(0, Math.floor(Number(rows[0]?.qty ?? 0)));

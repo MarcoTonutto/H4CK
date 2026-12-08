@@ -45,6 +45,7 @@ const startSchema = z.object({
   targetId: z.string().min(1),
   targetKind: z.enum(["npc", "player", "company", "state"]),
   packetId: z.string().uuid().optional(),
+  packetQty: z.number().int().positive().max(1000).optional(),
   missionId: z.string().min(1).optional(),
   sectorId: z.string().min(1).optional(),
   direction: z.enum(["up", "down"]).optional(),

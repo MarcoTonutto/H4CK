@@ -41,10 +41,24 @@ export async function sellPacketToNpc(
     assertNotPoliceLocked(player);
     const packet = await getPacketForOwner(client, accountId, packetId, true);
 
-    if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
+    if (
+      !packet.usable_for_scam_sale ||
+      !packet.still_occupies_memory ||
+      packet.reserved_by_job_id != null
+    ) {
       throw Object.assign(
-        new Error("Data cannot be sold (changed or already freed)"),
-        { statusCode: 400 },
+        new Error(
+          packet.reserved_by_job_id != null
+            ? "Data is reserved by a running Scam or Sabotage"
+            : "Data cannot be sold (changed or already freed)",
+        ),
+        {
+          statusCode: 400,
+          code:
+            packet.reserved_by_job_id != null
+              ? "PACKET_RESERVED"
+              : undefined,
+        },
       );
     }
 

@@ -119,6 +119,7 @@ async function listablePacketsFor(
     qty: number;
     usable_for_scam_sale: boolean;
     listed: boolean;
+    reserved: boolean;
   }>(
     `SELECT dp.id,
             dp.subject_label,
@@ -131,7 +132,8 @@ async function listablePacketsFor(
               WHERE ml.packet_id = dp.id
                 AND ml.status = 'active'
                 AND ml.expires_at > now()
-            ) AS listed
+            ) AS listed,
+            (dp.reserved_by_job_id IS NOT NULL) AS reserved
      FROM data_packets dp
      WHERE dp.owner_account_id = $1
        AND dp.still_occupies_memory = TRUE
@@ -144,10 +146,12 @@ async function listablePacketsFor(
     subjectKind: row.subject_kind,
     subjectId: row.subject_id,
     qty: row.qty,
-    usableForScamSale: row.usable_for_scam_sale,
-    listed: row.listed,
+    usableForScamSale: row.usable_for_scam_sale && !row.reserved,
+    listed: row.listed || row.reserved,
     npcSaleQuote:
-      row.usable_for_scam_sale && !row.listed ? npcSalePrice(row.qty) : 0,
+      row.usable_for_scam_sale && !row.listed && !row.reserved
+        ? npcSalePrice(row.qty)
+        : 0,
   }));
 }
 
@@ -273,10 +277,24 @@ export async function createMarketListing(
     await expireDueListings(client);
 
     const packet = await getPacketForOwner(client, accountId, packetId, true);
-    if (!packet.usable_for_scam_sale || !packet.still_occupies_memory) {
+    if (
+      !packet.usable_for_scam_sale ||
+      !packet.still_occupies_memory ||
+      packet.reserved_by_job_id != null
+    ) {
       throw Object.assign(
-        new Error("Data cannot be listed (changed or already freed)"),
-        { statusCode: 400 },
+        new Error(
+          packet.reserved_by_job_id != null
+            ? "Data is reserved by a running Scam or Sabotage"
+            : "Data cannot be listed (changed or already freed)",
+        ),
+        {
+          statusCode: 400,
+          code:
+            packet.reserved_by_job_id != null
+              ? "PACKET_RESERVED"
+              : undefined,
+        },
       );
     }
 

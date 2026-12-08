@@ -576,6 +576,34 @@
   gap: 10px;
 }
 
+.dataQtyBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #2a5a40;
+  background: rgb(12 28 18 / 55%);
+}
+
+.dataQtyLabel {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #c8f0d8;
+}
+
+.dataQtySlider {
+  width: 100%;
+  accent-color: #3d8a5f;
+  min-height: 28px;
+}
+
+.dataQtyHint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #8fd9ae;
+}
+
 .confirmLine {
   margin: 0;
   font-size: 0.92rem;
