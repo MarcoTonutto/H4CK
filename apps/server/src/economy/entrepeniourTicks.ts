@@ -29,6 +29,8 @@ import { applyMoneyDelta } from "./ledger.js";
 import { getLiveNationMod } from "./nationPrefs.js";
 import { autoCloseCompanyInTransaction } from "./entrepeniourActions.js";
 import { applyCompanyCashDelta } from "./entrepeniourCash.js";
+import { maybePayAutomaticDividend } from "./stockAndTonicDividends.js";
+import { applyStockMidnightForCompany } from "./stockAndTonicPrice.js";
 
 /**
  * Tick employee productivity for this account on login / attendance.
@@ -315,6 +317,7 @@ async function settleCompanyFinanceDay(
     const incomeMult = sabotageIncomeMultiplier(sabotageEffects);
     const income = Math.floor(seatGross * incomeMult);
     let cash = Number(company.cash);
+    let dayExpenses = 0;
 
     if (income > 0) {
       const notes: string[] = [
@@ -353,6 +356,7 @@ async function settleCompanyFinanceDay(
 
     const management = seatDailyManagementTotal(seatCount);
     if (management > 0) {
+      dayExpenses += management;
       const { balanceAfter } = await applyCompanyCashDelta(
         client,
         company.id,
@@ -372,6 +376,7 @@ async function settleCompanyFinanceDay(
     for (const emp of nonFounders) {
       if (emp.daily_salary <= 0) continue;
       const due = emp.daily_salary;
+      dayExpenses += due;
       const { balanceAfter } = await applyCompanyCashDelta(
         client,
         company.id,
@@ -399,6 +404,7 @@ async function settleCompanyFinanceDay(
     for (const emp of founders) {
       if (emp.daily_salary <= 0) continue;
       const due = emp.daily_salary;
+      dayExpenses += due;
       const { balanceAfter } = await applyCompanyCashDelta(
         client,
         company.id,
@@ -422,6 +428,26 @@ async function settleCompanyFinanceDay(
         `Salary from ${company.name}`,
       );
     }
+
+    // Dividends after salaries (all-or-nothing). Then price follows fundamentals.
+    await maybePayAutomaticDividend(
+      client,
+      { id: company.id, name: company.name },
+      gameDay,
+    );
+    const { rows: cashAfterDiv } = await client.query<{ cash: string }>(
+      `SELECT cash::text FROM player_companies WHERE id = $1`,
+      [company.id],
+    );
+    cash = Number(cashAfterDiv[0]?.cash ?? cash);
+    const dayNet = income - dayExpenses;
+    await applyStockMidnightForCompany(
+      client,
+      company.id,
+      dayNet,
+      cash,
+      gameDay,
+    );
 
     await trackNegativeCashAndMaybeClose(
       client,

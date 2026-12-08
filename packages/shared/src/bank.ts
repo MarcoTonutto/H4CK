@@ -35,6 +35,11 @@ export type LedgerKind =
   | "electoral_interference"
   | "counter_hack"
   | "figa_champion"
+  | "stock_buy"
+  | "stock_sell"
+  | "stock_fee"
+  | "stock_dividend"
+  | "stock_delist_refund"
   | "dev_cheat"
   | "admin_adjust";
 

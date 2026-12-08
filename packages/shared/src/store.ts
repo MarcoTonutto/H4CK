@@ -5,6 +5,7 @@
 import type { HomeActiveHackView, HomeLayoutItem } from "./home-layout.js";
 import type { OsAppId } from "./os-apps.js";
 import type { MemoryStatus } from "./serverhub.js";
+import { STOCK_AND_TONIC_PRICE } from "./stock-and-tonic.js";
 
 /** Apps listed in the Store catalog (UserFaces is preinstalled; Store is system) */
 export const STORE_CATALOG_IDS = [
@@ -18,6 +19,7 @@ export const STORE_CATALOG_IDS = [
   "entrepeniour",
   "globalnews23",
   "figa",
+  "stockandtonic",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -133,6 +135,13 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
       "One button duel: guard when still, strike when they are open, climb the arena leaderboard.",
     price: FIGA_PRICE,
     free: true,
+  },
+  stockandtonic: {
+    id: "stockandtonic",
+    name: "Stock&Tonic",
+    blurb: "Buy and sell shares in player companies.",
+    price: STOCK_AND_TONIC_PRICE,
+    free: false,
   },
 };
 

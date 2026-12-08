@@ -34,6 +34,7 @@ import { GlobalNews23App } from "./apps/GlobalNews23";
 import { AiAgentsApp } from "./apps/AiAgents";
 import { BitchApp } from "./apps/Bitch";
 import { FigaApp } from "./apps/Figa";
+import { StockAndTonicApp } from "./apps/StockAndTonic";
 import { AdminApp } from "./apps/Admin";
 import styles from "./App.module.css";
 
@@ -293,6 +294,9 @@ export function App() {
     }
     if (openApp === "figa") {
       return <FigaApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "stockandtonic") {
+      return <StockAndTonicApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "admin") {
       return <AdminApp onClose={() => setOpenApp(null)} />;

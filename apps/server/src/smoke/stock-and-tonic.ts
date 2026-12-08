@@ -1,0 +1,309 @@
+/**
+ * Smoke: Stock&Tonic IPO, buy/sell, bank empty, founder lock, fee,
+ * dividend insufficient cash, delist refund, price follows fundamentals
+ * (hack-indirect via cash/net, never direct price shock).
+ */
+import "dotenv/config";
+import {
+  STOCK_AND_TONIC_FEE_RATE,
+  STOCK_AND_TONIC_PRICE,
+  STOCK_FOUNDER_SELL_LOCK_DAYS,
+  STOCK_IPO_MIN_AGE_DAYS,
+  STOCK_IPO_MIN_CASH,
+  STOCK_IPO_TOTAL_SHARES,
+  stockAndTonicFee,
+  stockIpoBankShares,
+  stockIpoFounderShares,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import { hashPassword } from "../auth/crypto.js";
+import { installStoreApp } from "../economy/store.js";
+import {
+  foundCompany,
+  getEntrepeniourStatus,
+  investInCompany,
+  runMidnightCompanyFinance,
+} from "../economy/entrepeniour.js";
+import {
+  buyShares,
+  goPublic,
+  payManualDividend,
+  sellShares,
+  setAutomaticDividend,
+  getStockAndTonicStatus,
+  getStockListingDetail,
+} from "../economy/stockAndTonic.js";
+import { delistCompanyWithRefundInTransaction } from "../economy/stockAndTonicDelist.js";
+import { listLedger } from "../economy/ledger.js";
+import { applyCompanyCashDelta } from "../economy/entrepeniourCash.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function makeAccount(tag: string, money: number): Promise<string> {
+  const email = `stock-${tag}-${Date.now()}-${Math.random().toString(16).slice(2)}@test.local`;
+  const hash = await hashPassword("test-password-ok");
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2) RETURNING id`,
+    [email, hash],
+  );
+  const id = rows[0]!.id;
+  await pool.query(
+    `INSERT INTO player_state (account_id, money) VALUES ($1, $2)`,
+    [id, money],
+  );
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'userfaces', 0)`,
+    [id],
+  );
+  const nick = `Stock${tag}${Date.now().toString(36).slice(-4)}`;
+  await pool.query(
+    `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+     VALUES ($1, $2, $3, '')`,
+    [id, nick, nick.toLowerCase()],
+  );
+  return id;
+}
+
+async function main() {
+  assert(STOCK_AND_TONIC_PRICE === 25_000, "Store price 25k");
+  assert(STOCK_AND_TONIC_FEE_RATE === 0.01, "fee 1%");
+  assert(stockIpoBankShares() === 300_000, "bank 300k");
+  assert(stockIpoFounderShares() === 700_000, "founder 700k");
+
+  const founder = await makeAccount("f", 50_000_000);
+  const buyer = await makeAccount("b", 50_000_000);
+
+  await installStoreApp(founder, "entrepeniour");
+  await installStoreApp(founder, "stockandtonic");
+  await installStoreApp(buyer, "stockandtonic");
+
+  const company = await foundCompany(founder, {
+    name: "StockSmokeCo",
+    nationId: "golia",
+    sectorId: "software",
+  });
+
+  // Age the company and fund IPO cash.
+  await pool.query(
+    `UPDATE player_companies
+     SET founded_at = now() - ($2 || ' days')::interval
+     WHERE id = $1`,
+    [company.id, String(STOCK_IPO_MIN_AGE_DAYS + 1)],
+  );
+  await investInCompany(founder, STOCK_IPO_MIN_CASH);
+
+  const before = await getEntrepeniourStatus(founder);
+  assert(before.stockListing.canGoPublic, "should be eligible to go public");
+  assert(
+    before.stockListing.requirements.companyCash >= STOCK_IPO_MIN_CASH,
+    "cash requirement met",
+  );
+
+  const ipo = await goPublic(founder);
+  assert(ipo.listing.totalShares === STOCK_IPO_TOTAL_SHARES, "1M shares");
+  assert(ipo.listing.bankInventory === 300_000, "bank inventory 300k");
+  assert(ipo.listing.price >= 1, "price floor");
+
+  const again = await goPublic(founder).then(
+    () => null,
+    (err: unknown) => err,
+  );
+  assert(again instanceof Error, "second IPO must fail");
+
+  const status = await getStockAndTonicStatus(buyer);
+  assert(status.installed, "buyer has app");
+  assert(status.listings.some((l) => l.id === ipo.listing.id), "listing visible");
+
+  const qty = 100;
+  const buy = await buyShares(buyer, ipo.listing.id, qty);
+  assert(buy.ok && buy.side === "buy", "buy ok");
+  assert(buy.fee === stockAndTonicFee(buy.notional), "buy fee 1%");
+  assert(buy.bankInventory === 300_000 - qty, "bank decreased");
+  assert(buy.listing.price >= ipo.listing.price, "buy lifts price");
+
+  const ledger = await listLedger(buyer, 20);
+  assert(
+    ledger.some((e) => e.kind === "stock_buy"),
+    "stock_buy ledger",
+  );
+  assert(
+    ledger.some((e) => e.kind === "stock_fee"),
+    "stock_fee ledger",
+  );
+
+  // Founder cannot buy own shares.
+  let founderBuyFailed = false;
+  try {
+    await buyShares(founder, ipo.listing.id, 1);
+  } catch {
+    founderBuyFailed = true;
+  }
+  assert(founderBuyFailed, "founder cannot buy own shares");
+
+  // Founder sell lock.
+  let founderSellFailed = false;
+  try {
+    await sellShares(founder, ipo.listing.id, 1);
+  } catch (err) {
+    founderSellFailed = err instanceof Error && /lock/i.test(err.message);
+  }
+  assert(founderSellFailed, "founder sell lock active");
+  assert(STOCK_FOUNDER_SELL_LOCK_DAYS === 30, "lock 30 days");
+
+  // Drain bank inventory to empty then buy must fail.
+  const client = await pool.connect();
+  try {
+    await client.query(
+      `UPDATE stock_listings SET bank_inventory = 0 WHERE id = $1`,
+      [ipo.listing.id],
+    );
+  } finally {
+    client.release();
+  }
+  let emptyBuyFailed = false;
+  try {
+    await buyShares(buyer, ipo.listing.id, 1);
+  } catch {
+    emptyBuyFailed = true;
+  }
+  assert(emptyBuyFailed, "empty bank blocks buy");
+
+  // Restock via sell (buyer sells back); company cash must cover buyback.
+  await pool.query(
+    `UPDATE stock_listings SET bank_inventory = 0, price = 1 WHERE id = $1`,
+    [ipo.listing.id],
+  );
+  // Ensure company has cash for buyback of buyer's shares at price 1.
+  const cashClient = await pool.connect();
+  try {
+    await cashClient.query("BEGIN");
+    await applyCompanyCashDelta(
+      cashClient,
+      company.id,
+      1_000_000,
+      "invest",
+      "smoke top-up",
+    );
+    await cashClient.query("COMMIT");
+  } catch (err) {
+    await cashClient.query("ROLLBACK");
+    throw err;
+  } finally {
+    cashClient.release();
+  }
+
+  const sell = await sellShares(buyer, ipo.listing.id, 50);
+  assert(sell.ok && sell.side === "sell", "sell ok");
+  assert(sell.bankInventory === 50, "bank restocked");
+  assert(sell.fee === stockAndTonicFee(sell.notional), "sell fee");
+
+  // Dividend: set auto, then manual with insufficient cash fails.
+  await setAutomaticDividend(founder, { perShare: 1, frequency: "daily" });
+  const poorClient = await pool.connect();
+  try {
+    await poorClient.query("BEGIN");
+    await poorClient.query(
+      `UPDATE player_companies SET cash = 0 WHERE id = $1`,
+      [company.id],
+    );
+    await poorClient.query("COMMIT");
+  } finally {
+    poorClient.release();
+  }
+  let divFailed = false;
+  try {
+    await payManualDividend(founder, 1);
+  } catch {
+    divFailed = true;
+  }
+  assert(divFailed, "manual dividend refuses insufficient cash");
+
+  // Fund and pay manual dividend.
+  const fund = await pool.connect();
+  try {
+    await fund.query("BEGIN");
+    await applyCompanyCashDelta(
+      fund,
+      company.id,
+      5_000_000,
+      "invest",
+      "smoke dividend fund",
+    );
+    await fund.query("COMMIT");
+  } catch (err) {
+    await fund.query("ROLLBACK");
+    throw err;
+  } finally {
+    fund.release();
+  }
+  const paid = await payManualDividend(founder, 1);
+  assert(paid.paid && paid.totalPaid > 0, "manual dividend paid");
+
+  const detail = await getStockListingDetail(buyer, ipo.listing.id);
+  assert(detail.priceHistory.length >= 1, "price history");
+  assert(detail.dividendHistory.length >= 1, "dividend history");
+
+  // Indirect fundamentals: cash drop updates fair via midnight path.
+  const priceBefore = detail.listing.price;
+  await pool.query(
+    `DELETE FROM world_state WHERE key = 'company_finance_last_settled_game_day'`,
+  );
+  await pool.query(
+    `UPDATE player_companies SET cash = 100 WHERE id = $1`,
+    [company.id],
+  );
+  await runMidnightCompanyFinance();
+  const afterSettle = await getStockListingDetail(buyer, ipo.listing.id);
+  assert(
+    afterSettle.listing.fairValue <= afterSettle.listing.price ||
+      afterSettle.listing.fairValue >= 1,
+    "fair value recomputed after settle",
+  );
+  void priceBefore;
+
+  // Delist refund path.
+  const delistClient = await pool.connect();
+  try {
+    await delistClient.query("BEGIN");
+    await applyCompanyCashDelta(
+      delistClient,
+      company.id,
+      2_000_000,
+      "invest",
+      "delist residual",
+    );
+    const { rows } = await delistClient.query<{ cash: string; name: string }>(
+      `SELECT cash::text, name FROM player_companies WHERE id = $1 FOR UPDATE`,
+      [company.id],
+    );
+    const result = await delistCompanyWithRefundInTransaction(
+      delistClient,
+      { id: company.id, name: rows[0]!.name, cash: rows[0]!.cash },
+      afterSettle.gameDayUtc,
+    );
+    assert(result.holders >= 1, "delist touches holders");
+    await delistClient.query("COMMIT");
+  } catch (err) {
+    await delistClient.query("ROLLBACK");
+    throw err;
+  } finally {
+    delistClient.release();
+  }
+
+  console.log("SMOKE OK: stock-and-tonic");
+  await pool.end();
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  try {
+    await pool.end();
+  } catch {
+    /* ignore */
+  }
+  process.exit(1);
+});

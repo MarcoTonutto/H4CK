@@ -1,0 +1,110 @@
+/**
+ * Stock&Tonic pure formula + price path unit tests.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  STOCK_AND_TONIC_FEE_RATE,
+  STOCK_AND_TONIC_PRICE,
+  STOCK_FOUNDER_SELL_LOCK_DAYS,
+  STOCK_IPO_MIN_AGE_DAYS,
+  STOCK_IPO_MIN_CASH,
+  STOCK_IPO_TOTAL_SHARES,
+  STOCK_PRICE_FLOOR,
+  stockAndTonicBuyerTotal,
+  stockAndTonicFee,
+  stockAndTonicSellerPayout,
+  stockApplyTradeImpact,
+  stockClampDailyMove,
+  stockDelistRefundPerShare,
+  stockDividendPeriodDays,
+  stockFairValuePerShare,
+  stockIpoBankShares,
+  stockIpoFounderShares,
+  stockIpoInitialPrice,
+  stockMidnightPriceStep,
+  stockTradeImpactFraction,
+  stockUpdateNetEma,
+} from "../../packages/shared/src/stock-and-tonic.ts";
+
+describe("stock-and-tonic constants", () => {
+  it("locks Marco numbers", () => {
+    assert.equal(STOCK_AND_TONIC_PRICE, 25_000);
+    assert.equal(STOCK_AND_TONIC_FEE_RATE, 0.01);
+    assert.equal(STOCK_IPO_MIN_CASH, 1_000_000);
+    assert.equal(STOCK_IPO_MIN_AGE_DAYS, 14);
+    assert.equal(STOCK_IPO_TOTAL_SHARES, 1_000_000);
+    assert.equal(stockIpoBankShares(), 300_000);
+    assert.equal(stockIpoFounderShares(), 700_000);
+    assert.equal(STOCK_FOUNDER_SELL_LOCK_DAYS, 30);
+    assert.equal(stockDividendPeriodDays("weekly"), 7);
+  });
+});
+
+describe("stock-and-tonic fees", () => {
+  it("burns 1% on buy and sell notional", () => {
+    assert.equal(stockAndTonicFee(10_000), 100);
+    assert.equal(stockAndTonicBuyerTotal(10_000), 10_100);
+    assert.equal(stockAndTonicSellerPayout(10_000), 9_900);
+  });
+});
+
+describe("stock-and-tonic price", () => {
+  it("IPO price floors at cash / shares", () => {
+    assert.equal(stockIpoInitialPrice({ cash: 1_000_000 }), 1);
+    assert.ok(stockIpoInitialPrice({ cash: 5_000_000, netEma: 10_000 }) >= 5);
+  });
+
+  it("fair value ignores negative earnings premium", () => {
+    const fair = stockFairValuePerShare({ cash: 2_000_000, netEma: -50_000 });
+    assert.equal(fair, 2);
+  });
+
+  it("trade impact is non-linear and bounded", () => {
+    const small = stockTradeImpactFraction(100, "buy");
+    const large = stockTradeImpactFraction(100_000, "buy");
+    assert.ok(small > 0 && small < large);
+    assert.ok(large < 0.021);
+    const sell = stockTradeImpactFraction(1000, "sell");
+    assert.ok(sell < 0);
+    const p = stockApplyTradeImpact(100, 10_000, "buy");
+    assert.ok(p >= STOCK_PRICE_FLOOR);
+    assert.ok(p > 100);
+  });
+
+  it("midnight step stays inside daily band and never explodes", () => {
+    let price = 100;
+    const fair = 120;
+    for (let day = 0; day < 365; day++) {
+      price = stockMidnightPriceStep({
+        price,
+        fair,
+        dayCloseReference: price,
+        noiseU01: (day % 97) / 97,
+      });
+      assert.ok(price >= STOCK_PRICE_FLOOR);
+      assert.ok(price < 10_000);
+    }
+  });
+
+  it("clamp enforces max daily move", () => {
+    assert.equal(stockClampDailyMove(200, 100), 112);
+    assert.equal(stockClampDailyMove(50, 100), 88);
+  });
+
+  it("EMA blends toward new day net", () => {
+    const next = stockUpdateNetEma(100, 200, 0.5);
+    assert.equal(next, 150);
+  });
+
+  it("delist refund is floor of residual / shares", () => {
+    assert.equal(
+      stockDelistRefundPerShare({ residualCash: 999, totalShares: 1000 }),
+      0,
+    );
+    assert.equal(
+      stockDelistRefundPerShare({ residualCash: 2_000_000, totalShares: 1_000_000 }),
+      2,
+    );
+  });
+});

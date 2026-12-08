@@ -93,6 +93,16 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "Counter-hack";
     case "figa_champion":
       return trimmed || "F.I.G.A. champion prize";
+    case "stock_buy":
+      return trimmed || "Stock&Tonic purchase";
+    case "stock_sell":
+      return trimmed || "Stock&Tonic sale";
+    case "stock_fee":
+      return trimmed || "Stock&Tonic fee";
+    case "stock_dividend":
+      return trimmed || "Stock&Tonic dividend";
+    case "stock_delist_refund":
+      return trimmed || "Stock&Tonic delist refund";
     case "dev_cheat":
       return trimmed || "DEV money grant";
     case "admin_adjust":

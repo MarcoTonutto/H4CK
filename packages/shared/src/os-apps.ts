@@ -16,6 +16,7 @@ export const OS_APP_IDS = [
   "entrepeniour",
   "globalnews23",
   "figa",
+  "stockandtonic",
   "admin",
 ] as const;
 
@@ -84,6 +85,12 @@ export const OS_APPS: Record<
   figa: {
     name: "F.I.G.A.",
     label: "Arena",
+    preinstalled: false,
+    system: false,
+  },
+  stockandtonic: {
+    name: "Stock&Tonic",
+    label: "Stocks",
     preinstalled: false,
     system: false,
   },

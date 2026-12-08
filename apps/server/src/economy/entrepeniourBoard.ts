@@ -35,6 +35,7 @@ import {
   loadIncomingApplications,
   loadMyApplications,
 } from "./entrepeniourViews.js";
+import { getEntrepeniourListingStatus } from "./stockAndTonicViews.js";
 
 interface BoardCompanyRow {
   id: string;
@@ -223,6 +224,17 @@ export async function getEntrepeniourStatus(
       ? await loadIncomingApplications(company.id)
       : [];
 
+  const stockListing = await getEntrepeniourListingStatus(
+    accountId,
+    company
+      ? {
+          id: company.id,
+          cash: company.cash,
+          foundedAt: company.foundedAt,
+        }
+      : null,
+  );
+
   return {
     installed,
     money,
@@ -255,8 +267,9 @@ export async function getEntrepeniourStatus(
     seatDailyManagementCost: SEAT_DAILY_MANAGEMENT_COST,
     initialEmployeeCap: INITIAL_EMPLOYEE_CAP,
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
+    stockListing,
     note: company
-      ? "Your company desk: hire, fire, salaries, cashflow, invest, and seats. Each nation seat earns from team productivity and nation bonus. Salaries are always paid, even if company cash goes negative."
+      ? "Your company desk: hire, fire, salaries, cashflow, invest, seats, and Stock&Tonic listing. Each nation seat earns from team productivity and nation bonus. Salaries are always paid, even if company cash goes negative."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
         : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs 100,000.",

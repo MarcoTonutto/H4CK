@@ -62,6 +62,11 @@ function kindLabel(kind: string): string {
   if (kind === "electoral_interference") return "Electoral Interference";
   if (kind === "counter_hack") return "Counter-hack";
   if (kind === "figa_champion") return "F.I.G.A. champion prize";
+  if (kind === "stock_buy") return "Stock&Tonic purchase";
+  if (kind === "stock_sell") return "Stock&Tonic sale";
+  if (kind === "stock_fee") return "Stock&Tonic fee";
+  if (kind === "stock_dividend") return "Stock&Tonic dividend";
+  if (kind === "stock_delist_refund") return "Stock&Tonic delist refund";
   if (kind === "dev_cheat") return "Developer grant";
   if (kind === "admin_adjust") return "Admin money change";
   return kind.replaceAll("_", " ");
