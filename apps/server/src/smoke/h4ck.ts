@@ -85,6 +85,7 @@ import {
   getH4ckStatus,
   insertTemporaryEffect,
   listActiveTemporaryEffects,
+  listH4ckHistory,
   searchTargetsFor,
   sellPacketToNpc,
   startHack,
@@ -1866,6 +1867,48 @@ async function main() {
     );
     assert(secondBuy.parallelThreadsLevel === 2, "level becomes 2");
     assert(secondBuy.manualHackSlotCap === 3, "slot cap becomes 3");
+
+    const historyAll = await listH4ckHistory(attackerId, { limit: 50 });
+    assert(historyAll.total >= 2, "history has settled jobs");
+    assert(historyAll.entries.length >= 2, "history page returns entries");
+    assert(
+      historyAll.entries.every((e) => e.status !== "running"),
+      "history excludes running jobs",
+    );
+    assert(
+      historyAll.entries[0]!.completedAt != null,
+      "newest entry has completedAt",
+    );
+    const stealOnly = await listH4ckHistory(attackerId, {
+      hackType: "steal_data",
+      status: "succeeded",
+      limit: 10,
+    });
+    assert(
+      stealOnly.entries.every(
+        (e) => e.hackType === "steal_data" && e.status === "succeeded",
+      ),
+      "history filters by type and outcome",
+    );
+    await pool.query(
+      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+      [attackerId, HIDDEN_PORT_COST + 1_000],
+    );
+    const paid = await startHack(attackerId, {
+      hackType: "hidden_port",
+      targetId: "npc-cafe-wifi",
+      targetKind: "npc",
+    });
+    assert(paid.moneyCost === HIDDEN_PORT_COST, "job view carries money cost");
+    await forceCompleteJob(attackerId, "succeeded", paid.id);
+    const paidHist = await listH4ckHistory(attackerId, {
+      hackType: "hidden_port",
+      limit: 5,
+    });
+    assert(
+      paidHist.entries.some((e) => e.moneyCost === HIDDEN_PORT_COST),
+      "history stores money charged at start",
+    );
   }
 
   // Cleanup
@@ -1874,7 +1917,7 @@ async function main() {
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack / parallel threads",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack / parallel threads / history",
   );
   console.log(
     JSON.stringify(

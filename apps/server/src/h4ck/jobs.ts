@@ -10,6 +10,7 @@ import {
   HIDDEN_PORT_COST,
   SABOTAGE_COST,
   SABOTAGE_PACKETS_CONSUMED,
+  hackStartMoneyCost,
   isIndustrySectorId,
   nationIdFromStateTargetId,
   type DisinfoDirection,
@@ -444,8 +445,8 @@ export async function startHack(
       `INSERT INTO hack_jobs (
          attacker_id, hack_type, target_kind, target_id, target_label,
          status, packet_id, ends_at, success_chance, mission_id,
-         agent_id, heat_scale, disinfo_sector_id, disinfo_direction
-       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13)
+         agent_id, heat_scale, money_cost, disinfo_sector_id, disinfo_direction
+       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         accountId,
@@ -459,6 +460,7 @@ export async function startHack(
         missionId,
         agentId,
         heatScale,
+        hackStartMoneyCost(opts.hackType),
         disinfoSectorId,
         disinfoDirection,
       ],
