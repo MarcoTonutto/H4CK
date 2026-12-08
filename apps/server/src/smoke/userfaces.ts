@@ -134,7 +134,9 @@ async function main() {
 
   // Public profile privacy: peer cannot see hidden intel without unlock
   await pool.query(
-    `UPDATE player_state SET money = 4242, memory_used = 7, has_server = true
+    `UPDATE player_state
+     SET money = 4242, memory_used = 7, has_server = true,
+         memory_level = 1, power_level = 1, speed_level = 3, security_level = 4
      WHERE account_id = $1`,
     [bobId],
   );
@@ -149,10 +151,33 @@ async function main() {
   assert(selfView.intel.values?.money === "4242", "self money");
   assert(selfView.intel.values?.dataQty === 7, "self data");
   assert(selfView.intel.values?.hasServer === true, "self server");
+  const selfUpgrades = selfView.intel.values?.serverUpgrades ?? [];
+  assert(selfUpgrades.length === 4, "self server upgrade count");
+  assert(
+    selfUpgrades.find((u) => u.id === "memory")?.name === "Disk" &&
+      selfUpgrades.find((u) => u.id === "memory")?.level === 1,
+    "self Disk level",
+  );
+  assert(
+    selfUpgrades.find((u) => u.id === "power")?.name === "CPU" &&
+      selfUpgrades.find((u) => u.id === "power")?.level === 1,
+    "self CPU level",
+  );
+  assert(
+    selfUpgrades.find((u) => u.id === "speed")?.name === "Bandwidth" &&
+      selfUpgrades.find((u) => u.id === "speed")?.level === 3,
+    "self Bandwidth level",
+  );
+  assert(
+    selfUpgrades.find((u) => u.id === "security")?.name === "Firewall" &&
+      selfUpgrades.find((u) => u.id === "security")?.level === 4,
+    "self Firewall level",
+  );
 
   await upsertSpyIntelSnapshot(aliceId, "player", bobId, {
     money: "4242",
     hasServer: true,
+    serverUpgrades: selfUpgrades,
     agentCount: 0,
     dataQty: 7,
   });
@@ -160,6 +185,11 @@ async function main() {
   assert(unlocked.intel.unlocked === true, "unlock grants intel");
   assert(unlocked.intel.values?.money === "4242", "unlocked money");
   assert(Boolean(unlocked.intel.snappedAt), "snapshot date present");
+  assert(
+    unlocked.intel.values?.serverUpgrades?.find((u) => u.id === "speed")
+      ?.level === 3,
+    "unlocked Bandwidth level from snapshot",
+  );
 
   // Live money change must not leak through an old snapshot
   await pool.query(
@@ -223,6 +253,11 @@ async function main() {
   const afterSpy = await getPublicProfileForViewer(aliceId, bobNick);
   assert(afterSpy.intel.unlocked === true, "spy unlocks");
   assert(afterSpy.intel.values?.money === "99999", "spy refreshed snapshot");
+  assert(
+    afterSpy.intel.values?.serverUpgrades?.find((u) => u.id === "security")
+      ?.level === 4,
+    "spy snapshot keeps Firewall level",
+  );
   const { rows: spyNotes } = await pool.query(
     `SELECT id FROM os_notifications
      WHERE account_id = $1 AND kind = 'spy_probe'`,

@@ -1,6 +1,6 @@
 /**
  * UserFaces public profiles (players + person NPCs).
- * Hidden intel (money / server / agents / data) is server-gated by spy unlock.
+ * Hidden intel (money / server upgrades / agents / data) is server-gated by spy unlock.
  */
 
 import { GAMBERO_NICK } from "./gambero.js";
@@ -10,6 +10,11 @@ import {
   HARDENED_RACK_NPC_ID,
   HARDENED_RACK_NPC_LABEL,
 } from "./security-bands.js";
+import {
+  SERVER_AXIS_LABELS,
+  type ServerAxesLevels,
+  type ServerAxisId,
+} from "./serverhub.js";
 
 /** Editable player description max length (same wire as bio). */
 export const PROFILE_BIO_MAX = 160;
@@ -18,6 +23,44 @@ export const PLAYER_AVATAR_COUNT = 12;
 
 export type ProfileSubjectKind = "player" | "npc";
 
+/** ServerHub upgrade row for UserFaces hidden intel (name + current level). */
+export interface ProfileServerUpgradeLevel {
+  /** ServerHub axis id (memory / power / speed / security). */
+  id: ServerAxisId;
+  /** EN UI label (Disk / CPU / Bandwidth / Firewall). */
+  name: string;
+  level: number;
+}
+
+/** Display order for profile server upgrades (matches ServerHub tracks). */
+export const PROFILE_SERVER_UPGRADE_IDS = [
+  "memory",
+  "power",
+  "speed",
+  "security",
+] as const satisfies readonly ServerAxisId[];
+
+/** Build the profile server-upgrade list from ServerHub axis levels. */
+export function profileServerUpgradeLevels(
+  levels: ServerAxesLevels,
+): ProfileServerUpgradeLevel[] {
+  return PROFILE_SERVER_UPGRADE_IDS.map((id) => {
+    const level =
+      id === "memory"
+        ? levels.memoryLevel
+        : id === "power"
+          ? levels.powerLevel
+          : id === "speed"
+            ? levels.speedLevel
+            : levels.securityLevel;
+    return {
+      id,
+      name: SERVER_AXIS_LABELS[id],
+      level: Math.max(0, Math.floor(Number(level) || 0)),
+    };
+  });
+}
+
 /** Hidden stats: never sent unless viewer is self or has spy unlock. */
 export interface ProfileHiddenIntel {
   /**
@@ -25,8 +68,16 @@ export interface ProfileHiddenIntel {
    * Never coerce through Number() on the Spy snapshot path.
    */
   money: string;
-  /** Player server presence; null for NPCs without a player rack. */
+  /**
+   * Player server presence (ServerHub first Disk bought).
+   * null for NPCs without a player rack. UI shows {@link serverUpgrades} instead.
+   */
   hasServer: boolean | null;
+  /**
+   * ServerHub upgrade levels (Disk, CPU, Bandwidth, Firewall).
+   * null for NPCs without a player rack.
+   */
+  serverUpgrades: ProfileServerUpgradeLevel[] | null;
   /** Owned AI Agents count; null when not applicable (NPC). */
   agentCount: number | null;
   /** Data units in memory (players) or seed data stock (NPCs). */

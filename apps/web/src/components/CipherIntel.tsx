@@ -1,8 +1,20 @@
 import { useEffect, useState } from "react";
-import type { ProfileHiddenIntel } from "@h4ck/shared";
+import {
+  PROFILE_SERVER_UPGRADE_IDS,
+  SERVER_AXIS_LABELS,
+  type ProfileHiddenIntel,
+  type ProfileServerUpgradeLevel,
+} from "@h4ck/shared";
 import styles from "./CipherIntel.module.css";
 
 const GLYPHS = "01ABCDEF#@$%*+/=?█▓▒░";
+
+const LOCKED_SERVER_ROWS: ProfileServerUpgradeLevel[] =
+  PROFILE_SERVER_UPGRADE_IDS.map((id) => ({
+    id,
+    name: SERVER_AXIS_LABELS[id],
+    level: 0,
+  }));
 
 function formatSnap(iso: string): string {
   const d = new Date(iso);
@@ -102,14 +114,6 @@ export function CipherIntel({
   }, [unlocked, reduced, narrow]);
 
   const money = values ? String(values.money) : "????????";
-  const server =
-    values == null
-      ? "????????"
-      : values.hasServer == null
-        ? "n/a"
-        : values.hasServer
-          ? "online"
-          : "none";
   const agents =
     values == null
       ? "????????"
@@ -117,6 +121,22 @@ export function CipherIntel({
         ? "n/a"
         : String(values.agentCount);
   const data = values ? String(values.dataQty) : "????????";
+
+  const serverRows: Array<{ label: string; plain: string }> = (() => {
+    if (!unlocked || values == null) {
+      return LOCKED_SERVER_ROWS.map((row) => ({
+        label: row.name,
+        plain: String(row.level),
+      }));
+    }
+    if (values.serverUpgrades == null) {
+      return [{ label: "Server", plain: "n/a" }];
+    }
+    return values.serverUpgrades.map((row) => ({
+      label: row.name,
+      plain: String(row.level),
+    }));
+  })();
 
   return (
     <section
@@ -141,13 +161,16 @@ export function CipherIntel({
           tick={tick}
           reduced={reduced}
         />
-        <CipherLine
-          label="Server"
-          plain={server}
-          unlocked={unlocked}
-          tick={tick + 3}
-          reduced={reduced}
-        />
+        {serverRows.map((row, index) => (
+          <CipherLine
+            key={row.label}
+            label={row.label}
+            plain={row.plain}
+            unlocked={unlocked}
+            tick={tick + 3 + index * 2}
+            reduced={reduced}
+          />
+        ))}
         <CipherLine
           label="Agents"
           plain={agents}

@@ -10,6 +10,7 @@ import {
   npcAvatarUrl,
   NPC_PERSONA_PROFILES,
   playerAvatarUrl,
+  profileServerUpgradeLevels,
   spySuccessChanceFromSteal,
   worldNpcTargetAvailableMoney,
   type ProfileHiddenIntel,
@@ -46,9 +47,14 @@ export async function loadPlayerHiddenIntel(
     money: string;
     has_server: boolean;
     memory_used: number;
+    memory_level: number;
+    power_level: number;
+    speed_level: number;
+    security_level: number;
     agent_count: string;
   }>(
     `SELECT ps.money::text, ps.has_server, ps.memory_used,
+            ps.memory_level, ps.power_level, ps.speed_level, ps.security_level,
             (SELECT COUNT(*)::text FROM ai_agents a WHERE a.account_id = ps.account_id) AS agent_count
      FROM player_state ps
      WHERE ps.account_id = $1`,
@@ -59,6 +65,12 @@ export async function loadPlayerHiddenIntel(
     return {
       money: "0",
       hasServer: false,
+      serverUpgrades: profileServerUpgradeLevels({
+        memoryLevel: 0,
+        powerLevel: 0,
+        speedLevel: 0,
+        securityLevel: 0,
+      }),
       agentCount: 0,
       dataQty: 0,
     };
@@ -67,6 +79,12 @@ export async function loadPlayerHiddenIntel(
     // Keep BIGINT as decimal string (never Number()) so Spy snapshots stay exact.
     money: row.money,
     hasServer: Boolean(row.has_server),
+    serverUpgrades: profileServerUpgradeLevels({
+      memoryLevel: row.memory_level,
+      powerLevel: row.power_level,
+      speedLevel: row.speed_level,
+      securityLevel: row.security_level,
+    }),
     agentCount: Number(row.agent_count) || 0,
     dataQty: Math.max(0, Number(row.memory_used) || 0),
   };
@@ -88,6 +106,7 @@ export async function loadNpcHiddenIntel(
     return {
       money: "0",
       hasServer: null,
+      serverUpgrades: null,
       agentCount: null,
       dataQty: 0,
     };
@@ -99,6 +118,7 @@ export async function loadNpcHiddenIntel(
   return {
     money: String(worldNpcTargetAvailableMoney(npcId, sec)),
     hasServer: null,
+    serverUpgrades: null,
     agentCount: null,
     dataQty: Math.max(0, Number(row.data_stock) || 0),
   };

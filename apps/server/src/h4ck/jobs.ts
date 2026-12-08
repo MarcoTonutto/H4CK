@@ -546,6 +546,7 @@ async function finishJob(
         snappedAt: new Date().toISOString(),
         money: values.money,
         hasServer: values.hasServer,
+        serverUpgrades: values.serverUpgrades,
         agentCount: values.agentCount,
         dataQty: values.dataQty,
       };
