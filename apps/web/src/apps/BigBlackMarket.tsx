@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type {
+  HackTarget,
+  MarketBounty,
+  MarketBountySubjectKind,
   MarketListing,
   MarketPacketOption,
   MarketStatusResponse,
@@ -10,13 +13,18 @@ import {
   BIG_BLACK_MARKET_PRICE,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   bigBlackMarketBuyerTotal,
+  bigBlackMarketSellerPayout,
   npcSalePrice,
 } from "@h4ck/shared";
 import {
   buyMarketListing,
+  cancelMarketBounty,
   cancelMarketListing,
+  createMarketBounty,
   createMarketListing,
   fetchMarket,
+  fillMarketBounty,
+  searchH4ckTargets,
   sellPacketNpc,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
@@ -241,6 +249,14 @@ function SellSwitch({
   );
 }
 
+type BountyKindTab = "player" | "company" | "nation";
+
+function bountyKindLabel(kind: MarketBountySubjectKind): string {
+  if (kind === "player") return "Player";
+  if (kind === "company") return "Company";
+  return "Nation";
+}
+
 export function BigBlackMarketApp({ onClose }: Props) {
   const [data, setData] = useState<MarketStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -250,7 +266,15 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const [qty, setQty] = useState(1);
   const [pricePerUnit, setPricePerUnit] = useState("130");
   const [sellToPlayers, setSellToPlayers] = useState(false);
-  const [tab, setTab] = useState<"browse" | "sell">("browse");
+  const [tab, setTab] = useState<"browse" | "sell" | "bounty">("browse");
+
+  const [bountyKind, setBountyKind] = useState<BountyKindTab>("player");
+  const [bountyQuery, setBountyQuery] = useState("");
+  const [bountyHits, setBountyHits] = useState<HackTarget[]>([]);
+  const [bountySearchBusy, setBountySearchBusy] = useState(false);
+  const [bountyTarget, setBountyTarget] = useState<HackTarget | null>(null);
+  const [bountyQty, setBountyQty] = useState(10);
+  const [bountyPricePerUnit, setBountyPricePerUnit] = useState("130");
 
   const groups = useMemo(
     () => buildSellGroups(data?.listablePackets ?? []),
@@ -302,6 +326,35 @@ export function BigBlackMarketApp({ onClose }: Props) {
     });
   }, [selectedGroup]);
 
+  useEffect(() => {
+    setBountyTarget(null);
+    setBountyHits([]);
+    setBountyQuery("");
+  }, [bountyKind]);
+
+  useEffect(() => {
+    if (tab !== "bounty" || bountyKind !== "nation") return;
+    let cancelled = false;
+    setBountySearchBusy(true);
+    searchH4ckTargets({ kind: "nation", limit: 40 })
+      .then((res) => {
+        if (!cancelled) setBountyHits(res.results);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : "Could not load nations",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setBountySearchBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, bountyKind]);
+
   async function onBuy(listing: MarketListing) {
     setBusy(`buy:${listing.id}`);
     setError(null);
@@ -323,6 +376,118 @@ export function BigBlackMarketApp({ onClose }: Props) {
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Cancel failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onSearchBountyTarget() {
+    const q = bountyQuery.trim();
+    if (bountyKind !== "nation" && q.length < 1) {
+      setError("Type a name to search");
+      return;
+    }
+    setBountySearchBusy(true);
+    setError(null);
+    try {
+      const category =
+        bountyKind === "player"
+          ? "person"
+          : bountyKind === "company"
+            ? "company"
+            : "nation";
+      const res = await searchH4ckTargets({
+        kind: category,
+        q: bountyKind === "nation" ? q || undefined : q,
+        limit: 40,
+      });
+      const hits =
+        bountyKind === "player"
+          ? res.results.filter((t) => t.kind === "player")
+          : bountyKind === "company"
+            ? res.results.filter((t) => t.kind === "company")
+            : res.results.filter((t) => t.kind === "state");
+      setBountyHits(hits);
+      if (hits.length === 0) {
+        setError("No matching targets");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Search failed");
+    } finally {
+      setBountySearchBusy(false);
+    }
+  }
+
+  async function onPostBounty() {
+    if (!bountyTarget) {
+      setError("Pick a target for the bounty");
+      return;
+    }
+    if (
+      bountyTarget.kind !== "player" &&
+      bountyTarget.kind !== "company" &&
+      bountyTarget.kind !== "state"
+    ) {
+      setError("Bounties cover players, companies, or nations only");
+      return;
+    }
+    const wantQty = Math.floor(bountyQty);
+    if (!Number.isInteger(wantQty) || wantQty < 1) {
+      setError("Quantity must be a whole number of 1 or more");
+      return;
+    }
+    const perUnit = Number(bountyPricePerUnit);
+    if (!Number.isInteger(perUnit) || perUnit < 0) {
+      setError("Price per data must be a whole number of 0 or more");
+      return;
+    }
+    const totalPrice = perUnit * wantQty;
+    const escrow = bigBlackMarketBuyerTotal(totalPrice);
+    if (data && data.money < escrow) {
+      setError(
+        `Not enough money. Need ${formatMoney(escrow)} (price plus fee)`,
+      );
+      return;
+    }
+    setBusy("bounty-post");
+    setError(null);
+    try {
+      await createMarketBounty({
+        subjectKind: bountyTarget.kind,
+        subjectId: bountyTarget.id,
+        qty: wantQty,
+        price: totalPrice,
+      });
+      setBountyTarget(null);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not post bounty");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onCancelBounty(bounty: MarketBounty) {
+    setBusy(`bounty-cancel:${bounty.id}`);
+    setError(null);
+    try {
+      await cancelMarketBounty(bounty.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Cancel failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onFillBounty(bounty: MarketBounty) {
+    setBusy(`bounty-fill:${bounty.id}`);
+    setError(null);
+    try {
+      await fillMarketBounty(bounty.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Fill failed");
     } finally {
       setBusy(null);
     }
@@ -394,6 +559,13 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const npcQuote = selectedGroup ? npcSalePrice(qty) : 0;
   const listTotal =
     selectedGroup && perUnitOk ? perUnitParsed * qty : 0;
+  const bountyPerUnitParsed = Number(bountyPricePerUnit);
+  const bountyPerUnitOk =
+    Number.isInteger(bountyPerUnitParsed) && bountyPerUnitParsed >= 0;
+  const bountyTotal =
+    bountyPerUnitOk && bountyQty >= 1 ? bountyPerUnitParsed * bountyQty : 0;
+  const bountyEscrow = bigBlackMarketBuyerTotal(bountyTotal);
+  const bounties = data?.bounties ?? [];
 
   return (
     <div
@@ -452,12 +624,13 @@ export function BigBlackMarketApp({ onClose }: Props) {
               Money {formatMoney(data.money)} · Disk {data.memory.used}/
               {data.memory.cap}
               {data.memory.full ? " · Disk full (you cannot buy)" : ""} ·{" "}
-              {data.listings.length} listings
+              {data.listings.length} listings · {bounties.length} bounties
             </p>
             <details className={styles.metaDetails}>
               <summary>Details</summary>
               <p className={styles.meta}>
-                Listings expire after {data.listingTtlDays} days. {data.note}
+                Listings and bounties expire after {data.listingTtlDays} days.{" "}
+                {data.note}
               </p>
             </details>
 
@@ -481,6 +654,16 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 onClick={() => setTab("sell")}
               >
                 Sell
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "bounty"}
+                className={styles.tab}
+                data-active={tab === "bounty"}
+                onClick={() => setTab("bounty")}
+              >
+                Bounty
               </button>
             </div>
 
@@ -545,7 +728,9 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   </ul>
                 )}
               </section>
-            ) : (
+            ) : null}
+
+            {tab === "sell" ? (
               <section className={styles.panel}>
                 <h2 className={styles.panelTitle}>Sell data</h2>
                 <p className={styles.hint}>
@@ -676,7 +861,252 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   </>
                 )}
               </section>
-            )}
+            ) : null}
+
+            {tab === "bounty" ? (
+              <>
+                <section className={styles.panel}>
+                  <h2 className={styles.panelTitle}>Active bounties</h2>
+                  <p className={styles.hint}>
+                    Post a buy order for exact data on a player, company, or
+                    nation. Anyone with that much data can fill it at your
+                    price. You pay the listing total plus fee up front; cancel
+                    refunds you.
+                  </p>
+                  {bounties.length === 0 ? (
+                    <p className={styles.empty}>
+                      No active bounties. Post one below.
+                    </p>
+                  ) : (
+                    <ul className={styles.list}>
+                      {bounties.map((row) => {
+                        const canFill =
+                          !row.mine && row.viewerOwnedQty >= row.dataQty;
+                        return (
+                          <li key={row.id} className={styles.row}>
+                            <div className={styles.rowInfo}>
+                              <p className={styles.rowTitle}>
+                                <EntityName>{row.subjectLabel}</EntityName> · ×
+                                {row.dataQty}
+                              </p>
+                              <p className={styles.rowMeta}>
+                                <EntityName>{row.posterNick}</EntityName>
+                                {row.mine ? " (you)" : ""} ·{" "}
+                                {bountyKindLabel(row.subjectKind)} ·{" "}
+                                {formatMoney(row.price)} · you hold{" "}
+                                {row.viewerOwnedQty} ·{" "}
+                                {formatExpiry(row.expiresAt)}
+                              </p>
+                            </div>
+                            {row.mine ? (
+                              <button
+                                type="button"
+                                className={styles.secondary}
+                                disabled={busy !== null}
+                                aria-busy={
+                                  busy === `bounty-cancel:${row.id}`
+                                }
+                                onClick={() => void onCancelBounty(row)}
+                              >
+                                <BusyLabel
+                                  busy={busy === `bounty-cancel:${row.id}`}
+                                  idle="Cancel"
+                                  pending="…"
+                                />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className={styles.primary}
+                                disabled={busy !== null || !canFill}
+                                aria-busy={busy === `bounty-fill:${row.id}`}
+                                onClick={() => void onFillBounty(row)}
+                              >
+                                <BusyLabel
+                                  busy={busy === `bounty-fill:${row.id}`}
+                                  idle={
+                                    canFill
+                                      ? `Fill · ${formatMoney(bigBlackMarketSellerPayout(row.price))}`
+                                      : `Need ×${row.dataQty}`
+                                  }
+                                  pending="Filling…"
+                                />
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                <section className={styles.panel}>
+                  <h2 className={styles.panelTitle}>Post a bounty</h2>
+                  <div className={styles.kindTabs} role="tablist">
+                    {(
+                      [
+                        ["player", "Player"],
+                        ["company", "Company"],
+                        ["nation", "Nation"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        className={styles.kindTab}
+                        data-active={bountyKind === id}
+                        aria-selected={bountyKind === id}
+                        disabled={busy !== null}
+                        onClick={() => setBountyKind(id)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className={styles.label}>
+                    <span>Search target</span>
+                    <div className={styles.searchRow}>
+                      <input
+                        className={styles.input}
+                        type="search"
+                        value={bountyQuery}
+                        placeholder={
+                          bountyKind === "nation"
+                            ? "Filter nations (optional)"
+                            : bountyKind === "company"
+                              ? "Company name"
+                              : "Player nick"
+                        }
+                        disabled={busy !== null || bountySearchBusy}
+                        onChange={(e) => setBountyQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void onSearchBountyTarget();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy !== null || bountySearchBusy}
+                        onClick={() => void onSearchBountyTarget()}
+                      >
+                        <BusyLabel
+                          busy={bountySearchBusy}
+                          idle="Search"
+                          pending="…"
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {bountyHits.length > 0 ? (
+                    <ul className={styles.list}>
+                      {bountyHits.map((hit) => {
+                        const active = bountyTarget?.id === hit.id;
+                        return (
+                          <li key={`${hit.kind}:${hit.id}`} className={styles.row}>
+                            <div className={styles.rowInfo}>
+                              <p className={styles.rowTitle}>
+                                <EntityName>{hit.label}</EntityName>
+                              </p>
+                              <p className={styles.rowMeta}>
+                                {subjectKindLabel(hit.kind)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              className={
+                                active ? styles.primary : styles.secondary
+                              }
+                              disabled={busy !== null}
+                              onClick={() => setBountyTarget(hit)}
+                            >
+                              {active ? "Selected" : "Select"}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+
+                  {bountyTarget ? (
+                    <p className={styles.meta}>
+                      Target: <EntityName>{bountyTarget.label}</EntityName> (
+                      {subjectKindLabel(bountyTarget.kind)})
+                    </p>
+                  ) : (
+                    <p className={styles.meta}>Pick a target from search.</p>
+                  )}
+
+                  <div className={styles.label}>
+                    <span id="bbm-bounty-qty-label">
+                      How many data · {bountyQty}
+                    </span>
+                    <input
+                      className={styles.qtyInput}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={bountyQty}
+                      disabled={busy !== null}
+                      aria-labelledby="bbm-bounty-qty-label"
+                      onChange={(e) => {
+                        const next = Number(e.target.value);
+                        if (!Number.isFinite(next)) return;
+                        setBountyQty(Math.max(1, Math.floor(next)));
+                      }}
+                    />
+                  </div>
+
+                  <label className={styles.label}>
+                    Price per data
+                    <input
+                      className={styles.input}
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={bountyPricePerUnit}
+                      disabled={busy !== null}
+                      onChange={(e) => setBountyPricePerUnit(e.target.value)}
+                    />
+                  </label>
+                  <p className={styles.meta}>
+                    Total {formatMoney(bountyTotal)}. Escrow{" "}
+                    {formatMoney(bountyEscrow)} (includes your{" "}
+                    {Math.round(
+                      (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
+                    )}
+                    % fee). Filler receives{" "}
+                    {formatMoney(bigBlackMarketSellerPayout(bountyTotal))} after
+                    their fee.
+                  </p>
+
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    disabled={
+                      busy !== null ||
+                      !bountyTarget ||
+                      bountyQty < 1 ||
+                      !bountyPerUnitOk ||
+                      data.money < bountyEscrow
+                    }
+                    aria-busy={busy === "bounty-post"}
+                    onClick={() => void onPostBounty()}
+                  >
+                    <BusyLabel
+                      busy={busy === "bounty-post"}
+                      idle={`Post bounty · ${formatMoney(bountyEscrow)}`}
+                      pending="Posting…"
+                    />
+                  </button>
+                </section>
+              </>
+            ) : null}
           </>
         ) : null}
       </main>
