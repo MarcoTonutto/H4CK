@@ -68,6 +68,49 @@
   color: var(--os-text);
 }
 
+.donutRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+.donut {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+}
+
+.donutSvg {
+  display: block;
+  width: 36px;
+  height: 36px;
+}
+
+.donutTrack {
+  stroke: rgb(183 245 207 / 16%);
+}
+
+.donutProgress {
+  stroke: #7db894;
+  transition: stroke-dasharray 400ms ease;
+}
+
+.donutLabel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--os-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--os-text) 88%, #b7f5cf);
+  pointer-events: none;
+}
+
 .clockDate {
   margin: 0;
   font-size: 0.66rem;
@@ -192,6 +235,21 @@
     font-size: 1.05rem;
   }
 
+  .donutRow {
+    gap: 8px;
+    min-height: 40px;
+  }
+
+  .donut,
+  .donutSvg {
+    width: 40px;
+    height: 40px;
+  }
+
+  .donutLabel {
+    font-size: 0.68rem;
+  }
+
   .clockDate {
     font-size: 0.78rem;
     letter-spacing: 0.02em;
@@ -220,7 +278,8 @@
     animation: none;
   }
 
-  .heatFill {
+  .heatFill,
+  .donutProgress {
     transition: none;
   }
 }

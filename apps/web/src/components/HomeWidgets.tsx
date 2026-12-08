@@ -27,6 +27,21 @@ function hackTypeLabel(type: string): string {
   return type;
 }
 
+function remainingRatio(
+  startedAt: string,
+  endsAt: string,
+  nowMs: number,
+): number {
+  const start = new Date(startedAt).getTime();
+  const end = new Date(endsAt).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return 0;
+  }
+  const left = end - nowMs;
+  if (left <= 0) return 0;
+  return Math.max(0, Math.min(1, left / (end - start)));
+}
+
 function InterceptionBar({
   tracking,
   policeLocked,
@@ -98,22 +113,79 @@ function InterceptionBar({
   );
 }
 
+const DONUT_R = 14;
+const DONUT_C = 2 * Math.PI * DONUT_R;
+
+function HackDonut({
+  job,
+  nowMs,
+}: {
+  job: HomeActiveHackView;
+  nowMs: number;
+}) {
+  const remain = remainingRatio(job.startedAt, job.endsAt, nowMs);
+  const leftLabel = formatRemaining(job.endsAt, nowMs);
+  const typeLabel = hackTypeLabel(job.hackType);
+  const dash = DONUT_C * remain;
+
+  return (
+    <div
+      className={styles.donut}
+      role="img"
+      aria-label={`${typeLabel} on ${job.targetLabel}, ${leftLabel} remaining`}
+      title={`${typeLabel} · ${job.targetLabel} · ${leftLabel}`}
+    >
+      <svg
+        className={styles.donutSvg}
+        viewBox="0 0 36 36"
+        width="36"
+        height="36"
+        aria-hidden="true"
+      >
+        <circle
+          className={styles.donutTrack}
+          cx="18"
+          cy="18"
+          r={DONUT_R}
+          fill="none"
+          strokeWidth="4"
+        />
+        <circle
+          className={styles.donutProgress}
+          cx="18"
+          cy="18"
+          r={DONUT_R}
+          fill="none"
+          strokeWidth="4"
+          strokeDasharray={`${dash} ${DONUT_C}`}
+          strokeLinecap="round"
+          transform="rotate(-90 18 18)"
+        />
+      </svg>
+      <span className={styles.donutLabel} aria-hidden="true">
+        {typeLabel.slice(0, 1)}
+      </span>
+    </div>
+  );
+}
+
 function HackCountdownCard({
-  activeHack,
+  activeHacks,
   tracking,
   policeLocked,
 }: {
-  activeHack: HomeActiveHackView | null;
+  activeHacks: HomeActiveHackView[];
   tracking: number;
   policeLocked: boolean;
 }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const hasJobs = activeHacks.length > 0;
 
   useEffect(() => {
-    if (!activeHack) return;
+    if (!hasJobs) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [activeHack]);
+  }, [hasJobs]);
 
   return (
     <article
@@ -122,15 +194,12 @@ function HackCountdownCard({
       aria-label="Active hack"
     >
       <p className={styles.eyebrow}>H4CK</p>
-      {activeHack ? (
-        <>
-          <p className={styles.clockTime} aria-live="polite">
-            {formatRemaining(activeHack.endsAt, nowMs)}
-          </p>
-          <p className={styles.clockDate}>
-            {hackTypeLabel(activeHack.hackType)} · {activeHack.targetLabel}
-          </p>
-        </>
+      {hasJobs ? (
+        <div className={styles.donutRow} aria-live="polite">
+          {activeHacks.map((job) => (
+            <HackDonut key={job.id} job={job} nowMs={nowMs} />
+          ))}
+        </div>
       ) : (
         <>
           <p className={styles.idleValue}>No hack running</p>
@@ -149,7 +218,7 @@ interface HomeWidgetsProps {
   >;
   /** When true, show the H4CK countdown + Interception card next to the clock. */
   h4ckInstalled: boolean;
-  activeHack: HomeActiveHackView | null;
+  activeHacks: HomeActiveHackView[];
   tracking: number;
   policeLocked: boolean;
 }
@@ -157,7 +226,7 @@ interface HomeWidgetsProps {
 export function HomeWidgets({
   clock,
   h4ckInstalled,
-  activeHack,
+  activeHacks,
   tracking,
   policeLocked,
 }: HomeWidgetsProps) {
@@ -185,7 +254,7 @@ export function HomeWidgets({
 
       {h4ckInstalled ? (
         <HackCountdownCard
-          activeHack={activeHack}
+          activeHacks={activeHacks}
           tracking={tracking}
           policeLocked={policeLocked}
         />

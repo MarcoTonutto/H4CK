@@ -54,7 +54,7 @@ export function App() {
   const [openApp, setOpenApp] = useState<OsAppId | null>(null);
   const [homeItems, setHomeItems] = useState<HomeLayoutItem[]>(DEFAULT_HOME);
   const [homeMoney, setHomeMoney] = useState<number | null>(null);
-  const [activeHack, setActiveHack] = useState<HomeActiveHackView | null>(null);
+  const [activeHacks, setActiveHacks] = useState<HomeActiveHackView[]>([]);
   const homeSaveTimer = useRef(0);
   const [entreHomeName, setEntreHomeName] = useState(() =>
     randomEntrepeniourSpelling(),
@@ -78,7 +78,7 @@ export function App() {
     const store = await fetchStore();
     setHomeItems(store.homeLayout);
     setHomeMoney(store.money);
-    setActiveHack(store.activeHackJob);
+    setActiveHacks(store.activeHackJobs ?? []);
   }, []);
 
   const persistHomeOrder = useCallback((next: HomeLayoutItem[]) => {
@@ -103,7 +103,7 @@ export function App() {
           } catch {
             setHomeItems(DEFAULT_HOME);
             setHomeMoney(null);
-            setActiveHack(null);
+            setActiveHacks([]);
           }
         }
       })
@@ -149,7 +149,7 @@ export function App() {
       setH4ckDeepLink(null);
       setHomeItems(DEFAULT_HOME);
       setHomeMoney(null);
-      setActiveHack(null);
+      setActiveHacks([]);
       setLogoutBusy(false);
     }
   }
@@ -161,7 +161,7 @@ export function App() {
     } catch {
       setHomeItems(DEFAULT_HOME);
       setHomeMoney(null);
-      setActiveHack(null);
+      setActiveHacks([]);
     }
   }
 
@@ -371,7 +371,7 @@ export function App() {
                 items={homeItems}
                 onReorder={persistHomeOrder}
                 money={homeMoney}
-                activeHack={activeHack}
+                activeHacks={activeHacks}
                 h4ckInstalled={homeItems.some(
                   (item) => item.kind === "app" && item.id === "h4ck",
                 )}

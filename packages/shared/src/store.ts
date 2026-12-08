@@ -162,8 +162,13 @@ export interface StoreStatusResponse {
   /** Resolved home grid (apps + widgets) in player order. */
   homeLayout: HomeLayoutItem[];
   money: number;
-  /** Running manual H4CK job, if any (for the home hack widget). */
+  /**
+   * Oldest running manual H4CK job, or null.
+   * Prefer `activeHackJobs` when showing every Parallel Threads slot.
+   */
   activeHackJob: HomeActiveHackView | null;
+  /** All running manual H4CK jobs (oldest first) for the home hack widget. */
+  activeHackJobs: HomeActiveHackView[];
   accountantDiscount: boolean;
   memory: MemoryStatus;
   gameDayUtc: string;

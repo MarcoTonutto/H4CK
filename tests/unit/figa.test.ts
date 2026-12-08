@@ -98,9 +98,9 @@ describe("figa scoring", () => {
     assert.equal(FIGA_PLAYER_MAX_HP, 3);
   });
 
-  it("tempi attacco ed esposizione sono 0.3s e 0.7s a 60 Hz", () => {
-    assert.equal(FIGA_ATTACK_TICKS, 18);
-    assert.equal(FIGA_EXPOSED_TICKS, 42);
+  it("tempi attacco ed esposizione sono 0.2s e 0.4s a 60 Hz", () => {
+    assert.equal(FIGA_ATTACK_TICKS, 12);
+    assert.equal(FIGA_EXPOSED_TICKS, 24);
     assert.equal(FIGA_GUARD_BREAK_HITS, 4);
   });
 });
@@ -163,7 +163,7 @@ describe("figa defend / strike rules", () => {
     assert.equal(state.player.blockedStreak, 0);
   });
 
-  it("due colpi nella finestra da 0.3s vanno entrambi a vuoto", () => {
+  it("due colpi nella finestra da 0.2s vanno entrambi a vuoto", () => {
     const state = createFigaFight(5, 1);
     const rng = figaMulberry32(5);
     const thinking = { tick: 0 };
@@ -217,7 +217,7 @@ describe("figa defend / strike rules", () => {
     assert.equal(state.fx, "hit");
   });
 
-  it("dopo l'attacco resti esposto 0.7s senza poter agire", () => {
+  it("dopo l'attacco resti esposto 0.4s senza poter agire", () => {
     const state = createFigaFight(11, 1);
     const rng = figaMulberry32(11);
     const thinking = { tick: 0 };

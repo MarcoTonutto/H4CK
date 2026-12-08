@@ -124,6 +124,7 @@ export function sanitizeHomeLayoutKeys(
 
 /** Compact active manual hack for the home H4CK countdown card. */
 export interface HomeActiveHackView {
+  id: string;
   hackType: string;
   targetLabel: string;
   startedAt: string;
