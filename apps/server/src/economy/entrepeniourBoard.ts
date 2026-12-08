@@ -259,7 +259,7 @@ export async function getEntrepeniourStatus(
       ? "Your company desk: hire, fire, salaries, cashflow, invest, and seats. Each nation seat earns from team productivity and nation bonus. Salaries are always paid, even if company cash goes negative."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
-        : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs 2,000,000.",
+        : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs 100,000.",
   };
 }
 

@@ -10,7 +10,7 @@ import {
 } from "./world.js";
 
 /**
- * Founding a company is free. The 2M sink is the Store unlock
+ * Founding a company is free. The Store unlock sink is
  * (`ENTREPENIOUR_PRICE`), not incorporation.
  */
 export const COMPANY_FOUNDING_COST = 0;

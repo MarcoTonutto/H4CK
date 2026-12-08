@@ -70,7 +70,7 @@ async function main() {
   p = applyEmployeeMissedDays(100, 2);
   assert(p === 90, "two misses under 100 → −5 each");
   assert(COMPANY_FOUNDING_COST === 0, "founding is free");
-  assert(ENTREPENIOUR_PRICE === 2_000_000, "Entrepeniour Store unlock 2M");
+  assert(ENTREPENIOUR_PRICE === 100_000, "Entrepeniour Store unlock 100k");
   assert(GLOBALNEWS23_PRICE === 0, "GlobalNews23 Store unlock free");
   assert(WORLD_NATION_IDS.length === 23, "23 nations");
   assert(INDUSTRY_SECTOR_IDS.length === 20, "20 sectors");
@@ -142,7 +142,7 @@ async function main() {
 
   {
     const paid = await installStoreApp(accountId, "entrepeniour");
-    assert(paid.paid === ENTREPENIOUR_PRICE, "Entrepeniour unlock 2M");
+    assert(paid.paid === ENTREPENIOUR_PRICE, "Entrepeniour unlock 100k");
   }
 
   {
@@ -656,7 +656,7 @@ async function main() {
     assert(founderLeaveBlocked, "founder cannot leave");
   }
 
-  // Store unlock gate for Entrepeniour (1M) — founding itself is free
+  // Store unlock gate for Entrepeniour (100k) — founding itself is free
   const email2 = `smoke-entre-poor-${Date.now()}@example.com`;
   const hash2 = await hashPassword("smoketest-password");
   const { rows: poor } = await pool.query<{ id: string }>(
@@ -681,7 +681,7 @@ async function main() {
     unlockBlocked =
       err instanceof Error && err.message.includes("Insufficient");
   }
-  assert(unlockBlocked, "Entrepeniour unlock should fail under 1M");
+  assert(unlockBlocked, "Entrepeniour unlock should fail under 100k");
 
   // With app already installed (gifted), founding works with empty wallet
   await pool.query(

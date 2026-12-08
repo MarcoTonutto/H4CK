@@ -198,7 +198,7 @@ async function main() {
     assert(
       store.catalog.find((c) => c.listing.id === "entrepeniour")?.listing
         .price === ENTREPENIOUR_PRICE,
-      "Entrepeniour unlock 2M",
+      "Entrepeniour unlock 100k",
     );
     assert(
       store.catalog.find((c) => c.listing.id === "globalnews23")?.listing

@@ -189,7 +189,7 @@ describe("costi di sblocco app", () => {
     assert.equal(AI_AGENTS_PRICE, 10_000);
     assert.equal(BITCH_PRICE, 50_000);
     assert.equal(BIG_BLACK_MARKET_PRICE, 800);
-    assert.equal(ENTREPENIOUR_PRICE, 2_000_000);
+    assert.equal(ENTREPENIOUR_PRICE, 100_000);
 
     assert.equal(STORE_CATALOG.moneybank.price, 0);
     assert.equal(STORE_CATALOG.moneybank.free, true);
@@ -206,6 +206,6 @@ describe("costi di sblocco app", () => {
     assert.equal(STORE_CATALOG.aiagents.price, 10_000);
     assert.equal(STORE_CATALOG.bitch.price, 50_000);
     assert.equal(STORE_CATALOG.bigblackmarket.price, 800);
-    assert.equal(STORE_CATALOG.entrepeniour.price, 2_000_000);
+    assert.equal(STORE_CATALOG.entrepeniour.price, 100_000);
   });
 });

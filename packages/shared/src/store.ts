@@ -57,10 +57,10 @@ export const GLOBALNEWS23_PRICE = 0;
 /** Store unlock — F.I.G.A. (free, not preinstalled; download from Store) */
 export const FIGA_PRICE = 0;
 /**
- * Store unlock — Entrepeniour (2M). Founding a company is free;
+ * Store unlock — Entrepeniour (100k). Founding a company is free;
  * this is the app unlock cost only.
  */
-export const ENTREPENIOUR_PRICE = 2_000_000;
+export const ENTREPENIOUR_PRICE = 100_000;
 
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
