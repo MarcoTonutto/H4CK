@@ -15,7 +15,7 @@ export const STOCK_AND_TONIC_NAME = "Stock&Tonic";
 export const STOCK_AND_TONIC_PRICE = 25_000;
 
 /** Fee on every buy and every sell (sink), same shape as BigBlackMarket. */
-export const STOCK_AND_TONIC_FEE_RATE = 0.01;
+export const STOCK_AND_TONIC_FEE_RATE = 0.02;
 
 /** Minimum company cash to go public. */
 export const STOCK_IPO_MIN_CASH = 1_000_000;
@@ -299,7 +299,8 @@ export function stockDelistRefundPerShare(input: {
 
 export interface StockListingView {
   id: string;
-  companyId: string;
+  /** Null after the company row is deleted; archive keeps the listing. */
+  companyId: string | null;
   companyName: string;
   sectorId: string;
   status: StockListingStatus;
@@ -322,7 +323,7 @@ export interface StockListingView {
 
 export interface StockHoldingView {
   listingId: string;
-  companyId: string;
+  companyId: string | null;
   companyName: string;
   shares: number;
   price: number;
@@ -352,6 +353,8 @@ export interface StockAndTonicStatusResponse {
   feeRate: number;
   maxTradeQty: number;
   listings: StockListingView[];
+  /** Delisted titles kept for price/dividend chart archive. */
+  archive: StockListingView[];
   holdings: StockHoldingView[];
   gameDayUtc: string;
   note: string;

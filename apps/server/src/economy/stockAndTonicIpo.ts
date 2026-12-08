@@ -78,11 +78,13 @@ export async function goPublic(ownerAccountId: string): Promise<{
     const { rows: listingRows } = await client.query<StockListingRow>(
       `INSERT INTO stock_listings (
          company_id, founder_account_id, status,
+         company_name, sector_id,
          total_shares, bank_inventory, price, fair_value, net_ema,
          day_close_reference, listed_game_day, founder_sell_unlock_game_day,
          dividend_per_share, dividend_frequency
        ) VALUES (
          $1, $2, 'listed',
+         $10, $11,
          $3, $4, $5, $6, 0,
          $5, $7::date, $8::date,
          0, $9
@@ -94,7 +96,8 @@ export async function goPublic(ownerAccountId: string): Promise<{
          listed_at, listed_game_day::text, founder_sell_unlock_game_day::text,
          delisted_at, delisted_game_day::text,
          dividend_per_share::text, dividend_frequency,
-         dividend_value_locked_until::text, last_auto_dividend_game_day::text`,
+         dividend_value_locked_until::text, last_auto_dividend_game_day::text,
+         company_name, sector_id`,
       [
         company.id,
         ownerAccountId,
@@ -105,11 +108,11 @@ export async function goPublic(ownerAccountId: string): Promise<{
         gameDay,
         unlockDay,
         STOCK_DIVIDEND_DEFAULT_FREQUENCY,
+        company.name,
+        company.sector_id,
       ],
     );
     const listingRow = listingRows[0]!;
-    listingRow.company_name = company.name;
-    listingRow.sector_id = company.sector_id;
 
     await client.query(
       `INSERT INTO stock_holdings (listing_id, account_id, shares)

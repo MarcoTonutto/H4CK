@@ -2,7 +2,7 @@
 
 export interface StockListingRow {
   id: string;
-  company_id: string;
+  company_id: string | null;
   founder_account_id: string;
   status: "listed" | "delisted";
   total_shares: string;
@@ -20,8 +20,9 @@ export interface StockListingRow {
   dividend_frequency: string;
   dividend_value_locked_until: string | null;
   last_auto_dividend_game_day: string | null;
-  company_name?: string;
-  sector_id?: string;
+  /** Snapshot columns (survive company delete). */
+  company_name: string;
+  sector_id: string;
 }
 
 export interface StockHoldingRow {

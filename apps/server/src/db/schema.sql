@@ -751,12 +751,14 @@ CREATE INDEX IF NOT EXISTS figa_runs_account_idx
 -- Stock&Tonic (player-company stock market)
 CREATE TABLE IF NOT EXISTS stock_listings (
   id                              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id                      UUID NOT NULL UNIQUE
-    REFERENCES player_companies(id) ON DELETE CASCADE,
+  company_id                      UUID UNIQUE
+    REFERENCES player_companies(id) ON DELETE SET NULL,
   founder_account_id              UUID NOT NULL
     REFERENCES accounts(id) ON DELETE CASCADE,
   status                          TEXT NOT NULL DEFAULT 'listed'
     CHECK (status IN ('listed', 'delisted')),
+  company_name                    TEXT NOT NULL DEFAULT 'Company',
+  sector_id                       TEXT NOT NULL DEFAULT '',
   total_shares                    BIGINT NOT NULL CHECK (total_shares > 0),
   bank_inventory                  BIGINT NOT NULL CHECK (bank_inventory >= 0),
   price                           BIGINT NOT NULL CHECK (price >= 1),

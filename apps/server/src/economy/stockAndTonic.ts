@@ -19,4 +19,5 @@ export {
   getEntrepeniourListingStatus,
   loadListingByCompanyId,
   loadActiveListings,
+  loadArchivedListings,
 } from "./stockAndTonicViews.js";

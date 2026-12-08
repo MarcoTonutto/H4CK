@@ -32,10 +32,12 @@ import {
   setAutomaticDividend,
   getStockAndTonicStatus,
   getStockListingDetail,
+  loadArchivedListings,
 } from "../economy/stockAndTonic.js";
 import { delistCompanyWithRefundInTransaction } from "../economy/stockAndTonicDelist.js";
 import { listLedger } from "../economy/ledger.js";
 import { applyCompanyCashDelta } from "../economy/entrepeniourCash.js";
+import { loadPriceHistory, loadDividendHistory } from "../economy/stockAndTonicViews.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -70,7 +72,7 @@ async function makeAccount(tag: string, money: number): Promise<string> {
 
 async function main() {
   assert(STOCK_AND_TONIC_PRICE === 25_000, "Store price 25k");
-  assert(STOCK_AND_TONIC_FEE_RATE === 0.01, "fee 1%");
+  assert(STOCK_AND_TONIC_FEE_RATE === 0.02, "fee 2%");
   assert(stockIpoBankShares() === 300_000, "bank 300k");
   assert(stockIpoFounderShares() === 700_000, "founder 700k");
 
@@ -121,7 +123,7 @@ async function main() {
   const qty = 100;
   const buy = await buyShares(buyer, ipo.listing.id, qty);
   assert(buy.ok && buy.side === "buy", "buy ok");
-  assert(buy.fee === stockAndTonicFee(buy.notional), "buy fee 1%");
+  assert(buy.fee === stockAndTonicFee(buy.notional), "buy fee 2%");
   assert(buy.bankInventory === 300_000 - qty, "bank decreased");
   assert(buy.listing.price >= ipo.listing.price, "buy lifts price");
 
@@ -265,7 +267,13 @@ async function main() {
   );
   void priceBefore;
 
-  // Delist refund path.
+  // Delist refund path + archive survives company delete.
+  const listingId = ipo.listing.id;
+  const pricesBefore = await loadPriceHistory(listingId);
+  const divsBefore = await loadDividendHistory(listingId);
+  assert(pricesBefore.length >= 1, "price history before delist");
+  assert(divsBefore.length >= 1, "dividend history before delist");
+
   const delistClient = await pool.connect();
   try {
     await delistClient.query("BEGIN");
@@ -286,6 +294,9 @@ async function main() {
       afterSettle.gameDayUtc,
     );
     assert(result.holders >= 1, "delist touches holders");
+    await delistClient.query(`DELETE FROM player_companies WHERE id = $1`, [
+      company.id,
+    ]);
     await delistClient.query("COMMIT");
   } catch (err) {
     await delistClient.query("ROLLBACK");
@@ -293,6 +304,55 @@ async function main() {
   } finally {
     delistClient.release();
   }
+
+  const { rows: listingAfter } = await pool.query<{
+    status: string;
+    company_id: string | null;
+    company_name: string;
+  }>(
+    `SELECT status, company_id::text, company_name FROM stock_listings WHERE id = $1`,
+    [listingId],
+  );
+  assert(listingAfter[0]?.status === "delisted", "listing stays delisted");
+  assert(listingAfter[0]?.company_id == null, "company_id cleared on delete");
+  assert(
+    (listingAfter[0]?.company_name ?? "").length > 0,
+    "company name snapshot kept",
+  );
+
+  const pricesAfter = await loadPriceHistory(listingId);
+  const divsAfter = await loadDividendHistory(listingId);
+  assert(
+    pricesAfter.length === pricesBefore.length,
+    "price history survives company delete",
+  );
+  assert(
+    divsAfter.length === divsBefore.length,
+    "dividend history survives company delete",
+  );
+
+  const archive = await loadArchivedListings();
+  assert(
+    archive.some((l) => l.id === listingId),
+    "archive lists delisted title",
+  );
+  const archivedDetail = await getStockListingDetail(buyer, listingId);
+  assert(
+    archivedDetail.listing.status === "delisted",
+    "detail loads delisted archive",
+  );
+  assert(
+    archivedDetail.priceHistory.length >= 1,
+    "archive detail still has price chart",
+  );
+  assert(!archivedDetail.canBuy && !archivedDetail.canSell, "no trade on archive");
+
+  const market = await getStockAndTonicStatus(buyer);
+  assert(market.feeRate === 0.02, "status feeRate 2%");
+  assert(
+    market.archive.some((l) => l.id === listingId),
+    "status exposes archive",
+  );
 
   console.log("SMOKE OK: stock-and-tonic");
   await pool.end();

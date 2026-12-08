@@ -144,7 +144,7 @@ export function StockAndTonicApp({ onClose }: Props) {
     isEmpty: Boolean(data?.installed && data.listings.length === 0),
   });
   const feePct = useMemo(
-    () => ((data?.feeRate ?? 0.01) * 100).toFixed(0),
+    () => ((data?.feeRate ?? 0.02) * 100).toFixed(0),
     [data?.feeRate],
   );
 
@@ -227,6 +227,36 @@ export function StockAndTonicApp({ onClose }: Props) {
                 ))}
               </div>
             ) : null}
+
+            {data.archive.length > 0 ? (
+              <div className={styles.panel}>
+                <p className={styles.chartLabel}>Archive (delisted)</p>
+                <div className={styles.list}>
+                  {data.archive.map((listing) => (
+                    <button
+                      key={listing.id}
+                      type="button"
+                      className={styles.row}
+                      onClick={() => void openListing(listing.id)}
+                      disabled={busy}
+                    >
+                      <div>
+                        <div className={styles.name}>{listing.companyName}</div>
+                        <div className={styles.meta}>
+                          Left the market
+                          {listing.delistedGameDay
+                            ? ` · ${listing.delistedGameDay}`
+                            : ""}
+                        </div>
+                      </div>
+                      <div className={styles.price}>
+                        {formatMoney(listing.price)}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </>
         ) : null}
 
@@ -283,6 +313,12 @@ export function StockAndTonicApp({ onClose }: Props) {
               ) : null}
               {detail.sellBlockedReason ? (
                 <p className={styles.hint}>{detail.sellBlockedReason}</p>
+              ) : null}
+              {detail.listing.status === "delisted" ? (
+                <p className={styles.hint}>
+                  This title left the market. Charts stay available in the
+                  archive.
+                </p>
               ) : null}
               <p className={styles.hint}>
                 Dividend {formatMoney(detail.listing.dividendPerShare)} / share ·{" "}

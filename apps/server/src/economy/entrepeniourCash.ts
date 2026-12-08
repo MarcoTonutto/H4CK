@@ -1,5 +1,9 @@
 import type { PoolClient } from "pg";
-import type { CompanyCashLedgerKind } from "@h4ck/shared";
+import {
+  COMPANY_SALARY_REVENUE_LOOKBACK_DAYS,
+  maxDailySalaryFromLookbackIncome,
+  type CompanyCashLedgerKind,
+} from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 
 export async function hasAccountantDiscount(accountId: string): Promise<boolean> {
@@ -49,4 +53,42 @@ export async function applyCompanyCashDelta(
     [companyId, amount, cashText, kind, memo, gameDay],
   );
   return { balanceAfter: Number(cashText) };
+}
+
+/**
+ * Σ `kind=income` ledger amounts with game_day in the inclusive lookback
+ * ending on `asOfGameDay` (default window: 30 game days).
+ */
+export async function sumCompanyGrossIncomeLookback(
+  companyId: string,
+  asOfGameDay: string,
+  client: PoolClient | typeof pool = pool,
+): Promise<number> {
+  const { rows } = await client.query<{ total: string }>(
+    `SELECT COALESCE(SUM(amount), 0)::text AS total
+     FROM company_cash_ledger
+     WHERE company_id = $1
+       AND kind = 'income'
+       AND game_day IS NOT NULL
+       AND game_day >= ($2::date - ($3::int - 1))
+       AND game_day <= $2::date`,
+    [companyId, asOfGameDay, COMPANY_SALARY_REVENUE_LOOKBACK_DAYS],
+  );
+  return Number(rows[0]?.total ?? 0);
+}
+
+export async function companyMaxDailySalaryPerPerson(
+  companyId: string,
+  asOfGameDay: string,
+  client: PoolClient | typeof pool = pool,
+): Promise<{ maxDailySalary: number; lookbackIncomeTotal: number }> {
+  const lookbackIncomeTotal = await sumCompanyGrossIncomeLookback(
+    companyId,
+    asOfGameDay,
+    client,
+  );
+  return {
+    maxDailySalary: maxDailySalaryFromLookbackIncome(lookbackIncomeTotal),
+    lookbackIncomeTotal,
+  };
 }

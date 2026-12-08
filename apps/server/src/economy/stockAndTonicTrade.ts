@@ -67,7 +67,7 @@ async function upsertHoldingDelta(
 
 /**
  * Buy from the limited bank inventory at the current price.
- * Buyer pays notional + 1% fee (fee burned). Notional → company cash.
+ * Buyer pays notional + 2% fee (fee burned). Notional → company cash.
  * Price then moves with non-linear trade impact.
  */
 export async function buyShares(
@@ -108,6 +108,12 @@ export async function buyShares(
       throw Object.assign(new Error("Listing not found"), { statusCode: 404 });
     }
     const listing = listingViewFromRow(row);
+    const companyId = listing.companyId;
+    if (!companyId) {
+      throw Object.assign(new Error("Listing has no live company"), {
+        statusCode: 409,
+      });
+    }
     const holdings = await loadHoldingShares(listingId, accountId, client);
     const blocks = tradeBlockReasons({
       listing,
@@ -161,7 +167,7 @@ export async function buyShares(
 
     await applyCompanyCashDelta(
       client,
-      listing.companyId,
+      companyId,
       notional,
       "ipo_proceeds",
       `Stock&Tonic sale of ${qty} shares`,
@@ -282,6 +288,12 @@ export async function sellShares(
       throw Object.assign(new Error("Listing not found"), { statusCode: 404 });
     }
     const listing = listingViewFromRow(row);
+    const companyId = listing.companyId;
+    if (!companyId) {
+      throw Object.assign(new Error("Listing has no live company"), {
+        statusCode: 409,
+      });
+    }
     const holdings = await loadHoldingShares(listingId, accountId, client);
     const blocks = tradeBlockReasons({
       listing,
@@ -313,7 +325,7 @@ export async function sellShares(
 
     await applyCompanyCashDelta(
       client,
-      listing.companyId,
+      companyId,
       -notional,
       "stock_buyback",
       `Stock&Tonic buyback of ${qty} shares`,

@@ -2,6 +2,8 @@ import {
   COMPANY_FOUNDING_COST,
   COMPANY_NAME_MAX,
   COMPANY_NAME_MIN,
+  COMPANY_SALARY_ALWAYS_ALLOWED,
+  COMPANY_SALARY_REVENUE_LOOKBACK_DAYS,
   DEFAULT_EMPLOYEE_DAILY_SALARY,
   HQ_MOVE_COST,
   MIN_COMPANY_INVEST,
@@ -28,7 +30,10 @@ import { applyMoneyDelta } from "./ledger.js";
 import { moneyBigInt, moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
-import { applyCompanyCashDelta } from "./entrepeniourCash.js";
+import {
+  applyCompanyCashDelta,
+  companyMaxDailySalaryPerPerson,
+} from "./entrepeniourCash.js";
 import type { CompanyRow } from "./entrepeniourTypes.js";
 import { loadCompanyForOwner } from "./entrepeniourViews.js";
 import { delistCompanyWithRefundInTransaction } from "./stockAndTonicDelist.js";
@@ -88,6 +93,27 @@ async function insertEmployeeIfCapAllows(
   }
 
   const salary = opts.dailySalary ?? DEFAULT_EMPLOYEE_DAILY_SALARY;
+  if (!Number.isInteger(salary) || salary < MIN_EMPLOYEE_DAILY_SALARY) {
+    throw Object.assign(
+      new Error(
+        `Daily salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
+      ),
+      { statusCode: 400 },
+    );
+  }
+  const { maxDailySalary } = await companyMaxDailySalaryPerPerson(
+    opts.companyId,
+    opts.gameDay,
+    client,
+  );
+  if (salary > maxDailySalary) {
+    throw Object.assign(
+      new Error(
+        `Daily salary cannot exceed ${maxDailySalary.toLocaleString("en-US")} per person`,
+      ),
+      { statusCode: 400 },
+    );
+  }
   await client.query(
     `INSERT INTO company_employees
        (company_id, account_id, productivity, last_prod_game_day, is_founder,
@@ -664,8 +690,21 @@ export async function setEmployeeSalary(
       throw Object.assign(new Error("Employee not found"), { statusCode: 404 });
     }
 
-    // Founder and employee salaries: any integer ≥ MIN, no combat gate, no % cap.
-    // Paid at midnight settle up to company cash.
+    const today = getGlobalClock().gameDayUtc;
+    const { maxDailySalary, lookbackIncomeTotal } =
+      await companyMaxDailySalaryPerPerson(company.id, today, client);
+    if (dailySalary > maxDailySalary) {
+      throw Object.assign(
+        new Error(
+          `Daily salary cannot exceed ${maxDailySalary.toLocaleString("en-US")} ` +
+            `per person (always up to ${COMPANY_SALARY_ALWAYS_ALLOWED.toLocaleString("en-US")}; ` +
+            `above that, up to 5% of this company's gross income over the last ` +
+            `${COMPANY_SALARY_REVENUE_LOOKBACK_DAYS} game days` +
+            `${lookbackIncomeTotal > 0 ? ` — lookback income ${lookbackIncomeTotal.toLocaleString("en-US")}` : ""}).`,
+        ),
+        { statusCode: 400 },
+      );
+    }
 
     const { rows: updated } = await client.query(
       `UPDATE company_employees

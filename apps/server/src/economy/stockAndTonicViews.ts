@@ -49,7 +49,8 @@ const LISTING_SELECT = `
   sl.delisted_at, sl.delisted_game_day::text,
   sl.dividend_per_share::text, sl.dividend_frequency,
   sl.dividend_value_locked_until::text, sl.last_auto_dividend_game_day::text,
-  pc.name AS company_name, pc.sector_id
+  COALESCE(NULLIF(sl.company_name, ''), pc.name, 'Company') AS company_name,
+  COALESCE(NULLIF(sl.sector_id, ''), pc.sector_id, '') AS sector_id
 `;
 
 export function listingViewFromRow(row: StockListingRow): StockListingView {
@@ -59,8 +60,8 @@ export function listingViewFromRow(row: StockListingRow): StockListingView {
   return {
     id: row.id,
     companyId: row.company_id,
-    companyName: row.company_name ?? "Company",
-    sectorId: row.sector_id ?? "",
+    companyName: row.company_name || "Company",
+    sectorId: row.sector_id || "",
     status: row.status,
     listedAt: row.listed_at.toISOString(),
     listedGameDay: row.listed_game_day,
@@ -87,7 +88,7 @@ export async function loadListingById(
   const { rows } = await client.query<StockListingRow>(
     `SELECT ${LISTING_SELECT}
      FROM stock_listings sl
-     JOIN player_companies pc ON pc.id = sl.company_id
+     LEFT JOIN player_companies pc ON pc.id = sl.company_id
      WHERE sl.id = $1`,
     [listingId],
   );
@@ -102,7 +103,7 @@ export async function loadListingByCompanyId(
   const { rows } = await client.query<StockListingRow>(
     `SELECT ${LISTING_SELECT}
      FROM stock_listings sl
-     JOIN player_companies pc ON pc.id = sl.company_id
+     LEFT JOIN player_companies pc ON pc.id = sl.company_id
      WHERE sl.company_id = $1`,
     [companyId],
   );
@@ -116,9 +117,23 @@ export async function loadActiveListings(
   const { rows } = await client.query<StockListingRow>(
     `SELECT ${LISTING_SELECT}
      FROM stock_listings sl
-     JOIN player_companies pc ON pc.id = sl.company_id
+     LEFT JOIN player_companies pc ON pc.id = sl.company_id
      WHERE sl.status = 'listed'
      ORDER BY sl.listed_at DESC`,
+  );
+  return rows.map(listingViewFromRow);
+}
+
+/** Delisted titles kept for chart archive after company close. */
+export async function loadArchivedListings(
+  client: PoolClient | typeof pool = pool,
+): Promise<StockListingView[]> {
+  const { rows } = await client.query<StockListingRow>(
+    `SELECT ${LISTING_SELECT}
+     FROM stock_listings sl
+     LEFT JOIN player_companies pc ON pc.id = sl.company_id
+     WHERE sl.status = 'delisted'
+     ORDER BY sl.delisted_at DESC NULLS LAST, sl.listed_at DESC`,
   );
   return rows.map(listingViewFromRow);
 }
@@ -129,18 +144,19 @@ export async function loadHoldingsForAccount(
 ): Promise<StockHoldingView[]> {
   const { rows } = await client.query<{
     listing_id: string;
-    company_id: string;
+    company_id: string | null;
     company_name: string;
     shares: string;
     price: string;
   }>(
-    `SELECT sh.listing_id, sl.company_id, pc.name AS company_name,
+    `SELECT sh.listing_id, sl.company_id::text,
+            COALESCE(NULLIF(sl.company_name, ''), pc.name, 'Company') AS company_name,
             sh.shares::text, sl.price::text
      FROM stock_holdings sh
      JOIN stock_listings sl ON sl.id = sh.listing_id
-     JOIN player_companies pc ON pc.id = sl.company_id
+     LEFT JOIN player_companies pc ON pc.id = sl.company_id
      WHERE sh.account_id = $1 AND sh.shares > 0 AND sl.status = 'listed'
-     ORDER BY pc.name ASC`,
+     ORDER BY company_name ASC`,
     [accountId],
   );
   return rows.map((row) => {

@@ -6,8 +6,9 @@ import { moneyBigInt } from "./moneySafe.js";
 
 /**
  * Pro-rata residual cash refund to shareholders, then mark listing delisted.
- * Call inside the company auto-close transaction BEFORE deleting the company
- * (FK cascades will drop the listing row with the company).
+ * Call inside the company auto-close transaction BEFORE deleting the company.
+ * Listing row + price/dividend history stay as an archive (company_id SET NULL
+ * on company delete; no CASCADE wipe of history).
  *
  * Residual cash = max(0, company cash). Negative cash → no refund.
  */
@@ -83,12 +84,13 @@ export async function delistCompanyWithRefundInTransaction(
   await client.query(
     `UPDATE stock_listings
      SET status = 'delisted',
+         company_name = $3,
          delisted_at = now(),
          delisted_game_day = $2::date,
          bank_inventory = 0,
          updated_at = now()
      WHERE id = $1`,
-    [listing.id, gameDay],
+    [listing.id, gameDay, company.name],
   );
   await client.query(
     `UPDATE stock_holdings SET shares = 0, updated_at = now()

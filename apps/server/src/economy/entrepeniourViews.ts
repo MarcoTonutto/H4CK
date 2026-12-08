@@ -7,6 +7,7 @@ import {
   employeeCapForSeatCount,
   isIndustrySectorId,
   isWorldNationId,
+  maxDailySalaryFromLookbackIncome,
   sabotageIncomeMultiplier,
   seatDailyGrossIncome,
   seatDailyManagementTotal,
@@ -29,6 +30,7 @@ import {
   temporaryEffectSubjectKey,
 } from "../h4ck/temporaryEffects.js";
 import { getLiveAffinity, getLiveNationMod } from "./nationPrefs.js";
+import { sumCompanyGrossIncomeLookback } from "./entrepeniourCash.js";
 import type {
   CompanyLedgerRow,
   CompanyRow,
@@ -86,6 +88,7 @@ function financeFromParts(
   seatCount: number,
   ledger: CompanyLedgerRow[],
   incomeMult = 1,
+  salaryLookbackIncomeTotal = 0,
 ): CompanyFinanceView {
   const gross = seatDailyIncomes.reduce((sum, n) => sum + n, 0);
   const dailyIncome = Math.floor(gross * incomeMult);
@@ -102,6 +105,10 @@ function financeFromParts(
     dailySeatManagement,
     dailyExpenses,
     dailyNet: dailyIncome - dailyExpenses,
+    maxDailySalaryPerPerson: maxDailySalaryFromLookbackIncome(
+      salaryLookbackIncomeTotal,
+    ),
+    salaryLookbackIncomeTotal,
     recentLedger: ledger.map(
       (row): CompanyCashLedgerEntry => ({
         id: row.id,
@@ -178,6 +185,12 @@ async function viewFromRows(
     company.negative_since_game_day ?? null,
     Boolean(company.negative_warning_sent),
   );
+  const gameDay = getGlobalClock().gameDayUtc;
+  const salaryLookbackIncomeTotal = await sumCompanyGrossIncomeLookback(
+    company.id,
+    gameDay,
+    client ?? pool,
+  );
   return {
     id: company.id,
     name: company.name,
@@ -210,6 +223,7 @@ async function viewFromRows(
       seatCount,
       ledger,
       incomeMult,
+      salaryLookbackIncomeTotal,
     ),
     sabotage,
     seatsOpenedCount,
