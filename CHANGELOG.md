@@ -5,6 +5,11 @@ Format: version → date (UTC). Alpha builds are pre-releases.
 
 ## Unreleased
 
+### H4CK donut widget + History origin filter (2026-12-08)
+
+- Home H4CK donuts fill green as each manual hack completes (empty → full); center shows completion percent; accessible label keeps remaining time; donut size shrinks when many Parallel Threads are active
+- H4CK History: server-side origin filter (all / manual / AI Agents) plus optional single-agent filter, with correct pagination totals
+
 ### Home long-press reorder (2026-12-06)
 
 - Home icon / MoneyBank widget reorder starts only after a **long press** (touch and mouse)

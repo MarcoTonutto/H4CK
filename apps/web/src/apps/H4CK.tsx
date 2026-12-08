@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  AiAgentView,
   DisinfoDirection,
   H4ckHistoryEntry,
+  H4ckHistoryOrigin,
   H4ckStatusResponse,
   HackTarget,
   HackTargetCategory,
@@ -40,6 +42,7 @@ import {
 } from "@h4ck/shared";
 import {
   buyParallelThreads,
+  fetchAiAgents,
   fetchH4ck,
   fetchH4ckHistory,
   forceCompleteHack,
@@ -308,6 +311,11 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
   const [historyStatusFilter, setHistoryStatusFilter] = useState<
     "all" | "succeeded" | "failed" | "cancelled_by_police"
   >("all");
+  const [historyOriginFilter, setHistoryOriginFilter] = useState<
+    "all" | H4ckHistoryOrigin
+  >("all");
+  const [historyAgentId, setHistoryAgentId] = useState<string>("all");
+  const [historyAgents, setHistoryAgents] = useState<AiAgentView[]>([]);
   const historyLimit = H4CK_HISTORY_PAGE_DEFAULT;
   const deepLinkAppliedRef = useRef(false);
   const prevTrackingRef = useRef<number | null>(null);
@@ -329,6 +337,12 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             historyTypeFilter === "all" ? undefined : historyTypeFilter,
           status:
             historyStatusFilter === "all" ? undefined : historyStatusFilter,
+          origin:
+            historyOriginFilter === "all" ? undefined : historyOriginFilter,
+          agentId:
+            historyOriginFilter === "ai_agents" && historyAgentId !== "all"
+              ? historyAgentId
+              : undefined,
         });
         setHistoryEntries(res.entries);
         setHistoryTotal(res.total);
@@ -341,13 +355,35 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         setHistoryBusy(false);
       }
     },
-    [historyLimit, historyTypeFilter, historyStatusFilter],
+    [
+      historyLimit,
+      historyTypeFilter,
+      historyStatusFilter,
+      historyOriginFilter,
+      historyAgentId,
+    ],
   );
 
   useEffect(() => {
     if (page !== "history") return;
     void loadHistory(0);
   }, [page, loadHistory]);
+
+  useEffect(() => {
+    if (page !== "history") return;
+    let cancelled = false;
+    void fetchAiAgents()
+      .then((status) => {
+        if (cancelled) return;
+        setHistoryAgents(status.installed ? status.agents : []);
+      })
+      .catch(() => {
+        if (!cancelled) setHistoryAgents([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page]);
 
   const resetTargetPicker = useCallback(() => {
     setTarget(null);
@@ -869,6 +905,56 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                   Cancelled by police
                 </option>
               </select>
+              <label
+                className={styles.fieldLabel}
+                htmlFor="h4ck-history-origin"
+              >
+                Origin
+              </label>
+              <select
+                id="h4ck-history-origin"
+                className={styles.kindSelect}
+                value={historyOriginFilter}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "manual" || v === "ai_agents") {
+                    setHistoryOriginFilter(v);
+                  } else {
+                    setHistoryOriginFilter("all");
+                  }
+                  setHistoryAgentId("all");
+                }}
+              >
+                <option value="all">All origins</option>
+                <option value="manual">Manual</option>
+                <option value="ai_agents">AI Agents</option>
+              </select>
+              {historyOriginFilter === "ai_agents" &&
+              historyAgents.length > 0 ? (
+                <>
+                  <label
+                    className={styles.fieldLabel}
+                    htmlFor="h4ck-history-agent"
+                  >
+                    Agent
+                  </label>
+                  <select
+                    id="h4ck-history-agent"
+                    className={styles.kindSelect}
+                    value={historyAgentId}
+                    onChange={(e) => {
+                      setHistoryAgentId(e.target.value);
+                    }}
+                  >
+                    <option value="all">All AI Agents</option>
+                    {historyAgents.map((agent) => (
+                      <option key={agent.id} value={agent.id}>
+                        {`Agent ${agent.slotIndex}`}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
             </div>
             {historyBusy && historyEntries.length === 0 ? (
               <LoadingBlock label="Loading history…" />
@@ -929,7 +1015,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
               <span className={styles.note}>
                 {historyTotal === 0
                   ? "0"
-                  : `${historyOffset + 1}–${Math.min(historyOffset + historyEntries.length, historyTotal)} of ${historyTotal}`}
+                  : `${historyOffset + 1} to ${Math.min(historyOffset + historyEntries.length, historyTotal)} of ${historyTotal}`}
               </span>
               <button
                 type="button"

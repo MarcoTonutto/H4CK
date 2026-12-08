@@ -78,6 +78,7 @@ import {
   createMarketListingFromSubject,
 } from "../economy/market.js";
 import { applyPoliceRaid } from "../economy/police.js";
+import { buyAiAgent } from "../economy/aiAgents.js";
 import { installStoreApp } from "../economy/store.js";
 import {
   consumeScamPacketsLocked,
@@ -2195,6 +2196,54 @@ async function main() {
       paidHist.entries.some((e) => e.moneyCost === HIDDEN_PORT_COST),
       "history stores money charged at start",
     );
+
+    await installStoreApp(attackerId, "aiagents");
+    const agentBuy = await buyAiAgent(attackerId);
+    await pool.query(
+      `INSERT INTO hack_jobs (
+         attacker_id, hack_type, target_kind, target_id, target_label,
+         status, started_at, ends_at, completed_at, success_chance,
+         result_json, agent_id, heat_scale, money_cost
+       ) VALUES (
+         $1, 'steal_data', 'npc', 'npc-cafe-wifi', 'Cafe Wifi',
+         'succeeded', now() - interval '3 seconds', now() - interval '2 seconds',
+         now() - interval '1 second', 0.9,
+         '{"ok":true}'::jsonb, $2, 1, 0
+       )`,
+      [attackerId, agentBuy.agent.id],
+    );
+    const manualOnly = await listH4ckHistory(attackerId, {
+      origin: "manual",
+      limit: 50,
+    });
+    assert(
+      manualOnly.entries.every((e) => !e.fromAiAgent && e.agentId == null),
+      "history origin manual excludes AI Agents jobs",
+    );
+    assert(manualOnly.total >= 1, "history origin manual has rows");
+    const aiOnly = await listH4ckHistory(attackerId, {
+      origin: "ai_agents",
+      limit: 50,
+    });
+    assert(
+      aiOnly.entries.every((e) => e.fromAiAgent && e.agentId != null),
+      "history origin AI Agents excludes manual jobs",
+    );
+    assert(aiOnly.total >= 1, "history origin AI Agents has rows");
+    const oneAgent = await listH4ckHistory(attackerId, {
+      agentId: agentBuy.agent.id,
+      limit: 50,
+    });
+    assert(
+      oneAgent.entries.every((e) => e.agentId === agentBuy.agent.id),
+      "history agentId filter matches slot",
+    );
+    assert(oneAgent.total >= 1, "history agentId filter has rows");
+    const originAll = await listH4ckHistory(attackerId, { limit: 50 });
+    assert(
+      manualOnly.total + aiOnly.total === originAll.total,
+      "manual + AI Agents origin totals equal unfiltered history",
+    );
   }
 
   // Cleanup
@@ -2203,7 +2252,7 @@ async function main() {
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack / parallel threads / history",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack / parallel threads / history origin",
   );
   console.log(
     JSON.stringify(
