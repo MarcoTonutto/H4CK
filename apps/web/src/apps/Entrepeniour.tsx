@@ -21,12 +21,16 @@ import {
   fetchEntrepeniour,
   fireCompanyEmployee,
   foundCompany,
+  goPublicCompany,
   investInCompany,
   moveCompanyHq,
   openCompanySeat,
+  payCompanyManualDividend,
   rejectCompanyApplication,
   setCompanyEmployeeSalary,
+  setCompanyStockDividend,
 } from "../api/client";
+import type { StockDividendFrequency } from "@h4ck/shared";
 import { CashflowChart } from "../components/CashflowChart";
 import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
@@ -42,7 +46,8 @@ type CompanyPage =
   | "employees"
   | "cashflow"
   | "invest"
-  | "seats";
+  | "seats"
+  | "stock";
 
 const COMPANY_PAGES: { id: CompanyPage; label: string }[] = [
   { id: "overview", label: "Overview" },
@@ -50,6 +55,7 @@ const COMPANY_PAGES: { id: CompanyPage; label: string }[] = [
   { id: "cashflow", label: "Cashflow" },
   { id: "invest", label: "Invest" },
   { id: "seats", label: "Seats" },
+  { id: "stock", label: "Stock" },
 ];
 
 function formatMoney(value: number): string {
@@ -94,6 +100,10 @@ function ledgerKindLabel(kind: string): string {
   if (kind === "salary_payout") return "Salary payout";
   if (kind === "debt_settlement") return "Debt settlement";
   if (kind === "company_close") return "Company close";
+  if (kind === "ipo_proceeds") return "Stock sale proceeds";
+  if (kind === "stock_buyback") return "Stock buyback";
+  if (kind === "stock_dividend") return "Stock dividend";
+  if (kind === "stock_delist") return "Stock delist";
   return kind;
 }
 
@@ -112,6 +122,10 @@ export function EntrepeniourApp({ onClose }: Props) {
   const [salaryDrafts, setSalaryDrafts] = useState<Record<string, string>>({});
   const [investAmount, setInvestAmount] = useState("1000");
   const [seatNationId, setSeatNationId] = useState<WorldNationId | "">("");
+  const [divPerShare, setDivPerShare] = useState("0");
+  const [divFrequency, setDivFrequency] =
+    useState<StockDividendFrequency>("weekly");
+  const [manualDiv, setManualDiv] = useState("1");
 
   const reload = useCallback(async () => {
     const status = await fetchEntrepeniour();
@@ -123,6 +137,8 @@ export function EntrepeniourApp({ onClose }: Props) {
       }
       setSalaryDrafts(drafts);
     }
+    setDivPerShare(String(status.stockListing.dividendPerShare));
+    setDivFrequency(status.stockListing.dividendFrequency);
   }, []);
 
   useEffect(() => {
@@ -263,6 +279,58 @@ export function EntrepeniourApp({ onClose }: Props) {
     }
   }
 
+  async function onGoPublic() {
+    if (busy || !data?.canManage) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await goPublicCompany();
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not go public");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSaveDividend() {
+    if (busy || !data?.canManage) return;
+    const perShare = Number(divPerShare);
+    if (!Number.isInteger(perShare) || perShare < 0) {
+      setError("Dividend per share must be an integer ≥ 0");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await setCompanyStockDividend({ perShare, frequency: divFrequency });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update dividend");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onManualDividend() {
+    if (busy || !data?.canManage) return;
+    const perShare = Number(manualDiv);
+    if (!Number.isInteger(perShare) || perShare < 1) {
+      setError("Manual dividend must be an integer ≥ 1");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await payCompanyManualDividend({ perShare });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not pay dividend");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onFire(accountId: string) {
     if (busy || !data?.canManage) return;
     setBusy(true);
@@ -385,6 +453,15 @@ export function EntrepeniourApp({ onClose }: Props) {
             onFire={(accountId) => void onFire(accountId)}
             onAcceptApplication={(id) => void onAcceptApplication(id)}
             onRejectApplication={(id) => void onRejectApplication(id)}
+            divPerShare={divPerShare}
+            onDivPerShare={setDivPerShare}
+            divFrequency={divFrequency}
+            onDivFrequency={setDivFrequency}
+            manualDiv={manualDiv}
+            onManualDiv={setManualDiv}
+            onGoPublic={() => void onGoPublic()}
+            onSaveDividend={() => void onSaveDividend()}
+            onManualDividend={() => void onManualDividend()}
           />
         ) : null}
 
@@ -560,6 +637,15 @@ function CompanyDashboard({
   onFire,
   onAcceptApplication,
   onRejectApplication,
+  divPerShare,
+  onDivPerShare,
+  divFrequency,
+  onDivFrequency,
+  manualDiv,
+  onManualDiv,
+  onGoPublic,
+  onSaveDividend,
+  onManualDividend,
 }: {
   company: PlayerCompanyView;
   data: EntrepeniourStatusResponse;
@@ -582,6 +668,15 @@ function CompanyDashboard({
   onFire: (accountId: string) => void;
   onAcceptApplication: (applicationId: string) => void;
   onRejectApplication: (applicationId: string) => void;
+  divPerShare: string;
+  onDivPerShare: (value: string) => void;
+  divFrequency: StockDividendFrequency;
+  onDivFrequency: (value: StockDividendFrequency) => void;
+  manualDiv: string;
+  onManualDiv: (value: string) => void;
+  onGoPublic: () => void;
+  onSaveDividend: () => void;
+  onManualDividend: () => void;
 }) {
   const finance = company.finance;
   const branchSeats = company.seats.filter((s) => !s.isHq);
@@ -1073,6 +1168,116 @@ function CompanyDashboard({
             <p className={styles.panelHint}>
               Only the company owner can open, close, or move seats.
             </p>
+          )}
+        </section>
+      ) : null}
+
+      {page === "stock" ? (
+        <section className={styles.panel} role="tabpanel">
+          <p className={styles.kicker}>Stock&Tonic</p>
+          {!canManage ? (
+            <p className={styles.panelHint}>
+              Only the company owner can list the company and set dividends.
+            </p>
+          ) : !data.stockListing.listed ? (
+            <>
+              <p className={styles.panelHint}>
+                Requirements: company cash ≥{" "}
+                {formatMoney(data.stockListing.requirements.minCash)} and age ≥{" "}
+                {data.stockListing.requirements.minAgeDays} game days. Now: cash{" "}
+                {formatMoney(data.stockListing.requirements.companyCash)}, age{" "}
+                {data.stockListing.requirements.companyAgeDays} days.
+              </p>
+              {data.stockListing.blockedReason ? (
+                <p className={styles.panelHint}>
+                  {data.stockListing.blockedReason}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className={styles.foundBtn}
+                disabled={busy || !data.stockListing.canGoPublic}
+                onClick={onGoPublic}
+              >
+                <BusyLabel
+                  busy={busy}
+                  idle="Go public"
+                  pending="Listing…"
+                />
+              </button>
+            </>
+          ) : (
+            <>
+              <p className={styles.panelHint}>
+                Listed at price{" "}
+                <b>
+                  {formatMoney(data.stockListing.listing?.price ?? 0)}
+                </b>
+                . Bank inventory{" "}
+                {formatMoney(data.stockListing.listing?.bankInventory ?? 0)}.
+                Founder sell unlock{" "}
+                {data.stockListing.listing?.founderSellUnlockedGameDay}.
+              </p>
+              <p className={styles.panelHint}>
+                Automatic dividend (locked ≥ 30 game days after each change).
+                {data.stockListing.dividendValueLockedUntilGameDay
+                  ? ` Locked until ${data.stockListing.dividendValueLockedUntilGameDay}.`
+                  : ""}
+              </p>
+              <div className={styles.investRow}>
+                <input
+                  className={styles.salaryInput}
+                  inputMode="numeric"
+                  value={divPerShare}
+                  onChange={(e) => onDivPerShare(e.target.value)}
+                  aria-label="Dividend per share"
+                  disabled={!data.stockListing.canChangeDividend}
+                />
+                <select
+                  className={styles.seatSelect}
+                  value={divFrequency}
+                  onChange={(e) =>
+                    onDivFrequency(e.target.value as StockDividendFrequency)
+                  }
+                  disabled={!data.stockListing.canChangeDividend}
+                  aria-label="Dividend frequency"
+                >
+                  <option value="daily">Every day</option>
+                  <option value="weekly">Every week</option>
+                  <option value="biweekly">Every 2 weeks</option>
+                  <option value="monthly">Every month</option>
+                </select>
+                <button
+                  type="button"
+                  className={styles.smallBtn}
+                  disabled={busy || !data.stockListing.canChangeDividend}
+                  onClick={onSaveDividend}
+                >
+                  Save
+                </button>
+              </div>
+              <p className={styles.panelHint}>
+                Extra manual dividend (not locked). Paid only if company cash
+                covers the full amount.
+              </p>
+              <div className={styles.investRow}>
+                <input
+                  className={styles.salaryInput}
+                  inputMode="numeric"
+                  value={manualDiv}
+                  onChange={(e) => onManualDiv(e.target.value)}
+                  aria-label="Manual dividend per share"
+                />
+                <button
+                  type="button"
+                  className={styles.smallBtn}
+                  disabled={busy}
+                  onClick={onManualDividend}
+                >
+                  Pay now
+                </button>
+              </div>
+            </>
           )}
         </section>
       ) : null}

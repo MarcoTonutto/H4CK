@@ -58,6 +58,7 @@ export const DEFAULT_HOME_APP_ORDER: OsAppId[] = [
   "entrepeniour",
   "globalnews23",
   "figa",
+  "stockandtonic",
   "admin",
 ];
 

@@ -4,6 +4,7 @@ import {
   INDUSTRY_SECTOR_IDS,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
+  STOCK_DIVIDEND_FREQUENCIES,
   WORLD_NATION_IDS,
 } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
@@ -21,6 +22,11 @@ import {
   rejectApplication,
   setEmployeeSalary,
 } from "../economy/entrepeniour.js";
+import {
+  goPublic,
+  payManualDividend,
+  setAutomaticDividend,
+} from "../economy/stockAndTonic.js";
 
 const foundSchema = z.object({
   name: z.string().min(3).max(40),
@@ -280,6 +286,64 @@ export async function entrepeniourRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send({ error: errorMessage(err, "Could not leave company") });
+    }
+  });
+
+  app.post("/api/entrepeniour/go-public", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      return await goPublic(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not go public") });
+    }
+  });
+
+  const dividendSchema = z.object({
+    perShare: z.number().int().min(0),
+    frequency: z.enum(
+      STOCK_DIVIDEND_FREQUENCIES as unknown as [string, ...string[]],
+    ),
+  });
+
+  app.post("/api/entrepeniour/stock/dividend", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = dividendSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid dividend settings" });
+    }
+    try {
+      return await setAutomaticDividend(user.id, {
+        perShare: parsed.data.perShare,
+        frequency: parsed.data.frequency as (typeof STOCK_DIVIDEND_FREQUENCIES)[number],
+      });
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not update dividend") });
+    }
+  });
+
+  const manualDivSchema = z.object({
+    perShare: z.number().int().min(1),
+  });
+
+  app.post("/api/entrepeniour/stock/dividend/manual", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = manualDivSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid manual dividend" });
+    }
+    try {
+      return await payManualDividend(user.id, parsed.data.perShare);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Could not pay dividend") });
     }
   });
 }

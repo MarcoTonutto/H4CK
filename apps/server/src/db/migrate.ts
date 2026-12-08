@@ -325,6 +325,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "050_parallel_threads",
     resolveSql: () => migrationFile("050_parallel_threads.sql"),
   },
+  {
+    id: "051_stock_and_tonic",
+    resolveSql: () => migrationFile("051_stock_and_tonic.sql"),
+  },
 ];
 
 async function migrate() {

@@ -56,6 +56,11 @@ import type {
   FigaStartRunResponse,
   FigaSubmitRunRequest,
   FigaSubmitRunResponse,
+  StockAndTonicStatusResponse,
+  StockListingDetailResponse,
+  StockTradeResponse,
+  StockDividendFrequency,
+  StockListingView,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -782,6 +787,72 @@ export function leaveCompany(): Promise<{ ok: boolean }> {
   return request("/api/entrepeniour/leave", {
     method: "POST",
     body: JSON.stringify({}),
+  });
+}
+
+export function goPublicCompany(): Promise<{
+  ok: boolean;
+  listing: StockListingView;
+}> {
+  return request("/api/entrepeniour/go-public", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function setCompanyStockDividend(body: {
+  perShare: number;
+  frequency: StockDividendFrequency;
+}): Promise<{ ok: boolean; listing: StockListingView }> {
+  return request("/api/entrepeniour/stock/dividend", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function payCompanyManualDividend(body: {
+  perShare: number;
+}): Promise<{
+  ok: boolean;
+  paid: boolean;
+  totalPaid: number;
+  listing: StockListingView;
+}> {
+  return request("/api/entrepeniour/stock/dividend/manual", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchStockAndTonic(): Promise<StockAndTonicStatusResponse> {
+  return request<StockAndTonicStatusResponse>("/api/stockandtonic");
+}
+
+export function fetchStockListing(
+  listingId: string,
+): Promise<StockListingDetailResponse> {
+  return request<StockListingDetailResponse>(
+    `/api/stockandtonic/listings/${listingId}`,
+  );
+}
+
+export function buyStockShares(body: {
+  listingId: string;
+  qty: number;
+}): Promise<StockTradeResponse> {
+  return request("/api/stockandtonic/buy", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function sellStockShares(body: {
+  listingId: string;
+  qty: number;
+}): Promise<StockTradeResponse> {
+  return request("/api/stockandtonic/sell", {
+    method: "POST",
+    body: JSON.stringify(body),
   });
 }
 

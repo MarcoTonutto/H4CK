@@ -31,6 +31,7 @@ import { isAppInstalled } from "./store.js";
 import { applyCompanyCashDelta } from "./entrepeniourCash.js";
 import type { CompanyRow } from "./entrepeniourTypes.js";
 import { loadCompanyForOwner } from "./entrepeniourViews.js";
+import { delistCompanyWithRefundInTransaction } from "./stockAndTonicDelist.js";
 
 async function cancelPendingApplicationsForAccount(
   client: PoolClient,
@@ -1137,6 +1138,21 @@ export async function autoCloseCompanyInTransaction(
       upgradesReduced = true;
     }
   }
+
+  const { rows: cashRows } = await client.query<{ cash: string }>(
+    `SELECT cash::text FROM player_companies WHERE id = $1`,
+    [company.id],
+  );
+  const residualCash = cashRows[0]?.cash ?? company.cash;
+  await delistCompanyWithRefundInTransaction(
+    client,
+    {
+      id: company.id,
+      name: company.name,
+      cash: residualCash,
+    },
+    gameDay,
+  );
 
   await client.query(`DELETE FROM player_companies WHERE id = $1`, [
     company.id,

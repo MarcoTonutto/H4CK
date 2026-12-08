@@ -8,6 +8,7 @@ import {
   type WorldNationId,
   nationModForSector,
 } from "./world.js";
+import type { EntrepeniourListingStatus } from "./stock-and-tonic.js";
 
 /**
  * Founding a company is free. The Store unlock sink is
@@ -268,7 +269,11 @@ export type CompanyCashLedgerKind =
   | "salary_payout"
   | "scam_loss"
   | "debt_settlement"
-  | "company_close";
+  | "company_close"
+  | "ipo_proceeds"
+  | "stock_buyback"
+  | "stock_dividend"
+  | "stock_delist";
 
 export interface CompanySeatView {
   id: string;
@@ -504,6 +509,8 @@ export interface EntrepeniourStatusResponse {
   seatDailyManagementCost: number;
   initialEmployeeCap: number;
   employeeCapPerExtraSeat: number;
+  /** Stock&Tonic listing / dividend controls for the boss desk. */
+  stockListing: EntrepeniourListingStatus;
   note: string;
 }
 
