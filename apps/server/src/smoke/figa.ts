@@ -5,11 +5,15 @@
  */
 import "dotenv/config";
 import {
+  FIGA_AI_SKILL_CAP,
   FIGA_ARENA_WIDTH,
   FIGA_CHAMPION_PRIZE,
   FIGA_MAX_FIGHT_TICKS,
   FIGA_PRICE,
+  createFigaEnemyThinking,
   createFigaFight,
+  figaAiForLevel,
+  figaAiSkill01,
   figaChampionPrizeAmount,
   figaMulberry32,
   replayFigaRun,
@@ -42,7 +46,7 @@ function tryAutoWinFight(
   const fightSeed = (seed ^ Math.imul(level, 0x9e3779b9)) >>> 0;
   const rng = figaMulberry32(fightSeed);
   const state = createFigaFight(fightSeed, level);
-  const thinking = { tick: 0 };
+  const thinking = createFigaEnemyThinking();
   const events: FigaInputEvent[] = [];
   let last: FigaTickInput = { press: false };
   let pressTicksLeft = 0;
@@ -145,6 +149,14 @@ async function main() {
   assert(
     figaChampionPrizeAmount() === "10000",
     `prize string 10000 (got ${figaChampionPrizeAmount()})`,
+  );
+  assert(FIGA_AI_SKILL_CAP === 12, "AI skill cap proposal 12");
+  assert(figaAiSkill01(1) === 0, "level 1 AI skill 0");
+  assert(figaAiSkill01(FIGA_AI_SKILL_CAP + 1) === 1, "AI skill capped");
+  assert(
+    figaAiForLevel(1).missOpeningChance >
+      figaAiForLevel(FIGA_AI_SKILL_CAP + 1).missOpeningChance,
+    "easy AI misses openings more than hard",
   );
 
   await pool.query(`DELETE FROM figa_runs`);

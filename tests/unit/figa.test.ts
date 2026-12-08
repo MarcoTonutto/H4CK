@@ -4,6 +4,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  FIGA_AI_MISS_OPENING_CHANCE_EASY,
+  FIGA_AI_MISS_OPENING_CHANCE_HARD,
+  FIGA_AI_REACT_MAX_TICKS_EASY,
+  FIGA_AI_REACT_MIN_TICKS_EASY,
+  FIGA_AI_REACT_MAX_TICKS_HARD,
+  FIGA_AI_REACT_MIN_TICKS_HARD,
+  FIGA_AI_SKILL_CAP,
   FIGA_ATTACK_TICKS,
   FIGA_CHAMPION_PRIZE,
   FIGA_COUNTDOWN_TOTAL_TICKS,
@@ -13,7 +20,10 @@ import {
   FIGA_PLAYER_MAX_HP,
   FIGA_SPEED_BONUS_FULL_TICKS,
   FIGA_SPEED_BONUS_ZERO_TICKS,
+  createFigaEnemyThinking,
   createFigaFight,
+  figaAiForLevel,
+  figaAiSkill01,
   figaChampionPrizeAmount,
   figaEnemyMaxHp,
   figaMulberry32,
@@ -22,6 +32,7 @@ import {
   figaSpeedBonusPoints,
   replayFigaRun,
   stepFigaFight,
+  type FigaEnemyThinking,
   type FigaInputEvent,
   type FigaTickInput,
 } from "../../packages/shared/src/figa.ts";
@@ -38,7 +49,7 @@ function press(): FigaTickInput {
 function skipCountdown(
   state: ReturnType<typeof createFigaFight>,
   rng: () => number,
-  thinking: { tick: number },
+  thinking: FigaEnemyThinking,
 ): void {
   while (state.countdown != null) {
     stepFigaFight(state, idle(), rng, thinking);
@@ -109,7 +120,7 @@ describe("figa defend / strike rules", () => {
   it("conto alla rovescia: niente combattimento fino a fine countdown", () => {
     const state = createFigaFight(1, 1);
     const rng = figaMulberry32(1);
-    const thinking = { tick: 0 };
+    const thinking = createFigaEnemyThinking();
     assert.equal(state.countdown, "3");
     stepFigaFight(state, press(), rng, thinking);
     assert.equal(state.player.phase.kind, "defend");
@@ -123,7 +134,7 @@ describe("figa defend / strike rules", () => {
   it("difesa ferma para i colpi; al 4° consecutivo la guardia si rompe", () => {
     const state = createFigaFight(9, 1);
     const rng = figaMulberry32(9);
-    const thinking = { tick: 0 };
+    const thinking = createFigaEnemyThinking();
     skipCountdown(state, rng, thinking);
 
     for (let n = 1; n <= 3; n++) {
@@ -155,7 +166,7 @@ describe("figa defend / strike rules", () => {
   it("attaccare azzera lo streak di parate", () => {
     const state = createFigaFight(3, 1);
     const rng = figaMulberry32(3);
-    const thinking = { tick: 0 };
+    const thinking = createFigaEnemyThinking();
     skipCountdown(state, rng, thinking);
     state.player.blockedStreak = 3;
     stepFigaFight(state, press(), rng, thinking);
@@ -166,7 +177,7 @@ describe("figa defend / strike rules", () => {
   it("due colpi nella finestra da 0.2s vanno entrambi a vuoto", () => {
     const state = createFigaFight(5, 1);
     const rng = figaMulberry32(5);
-    const thinking = { tick: 0 };
+    const thinking = createFigaEnemyThinking();
     skipCountdown(state, rng, thinking);
     const php = state.player.hp;
     const ehp = state.enemy.hp;
@@ -191,7 +202,7 @@ describe("figa defend / strike rules", () => {
   it("colpo contro difesa viene parato; contro esposto colpisce", () => {
     const state = createFigaFight(7, 1);
     const rng = figaMulberry32(7);
-    const thinking = { tick: 0 };
+    const thinking = createFigaEnemyThinking();
     skipCountdown(state, rng, thinking);
 
     state.player.phase = {
@@ -220,7 +231,7 @@ describe("figa defend / strike rules", () => {
   it("dopo l'attacco resti esposto 0.4s senza poter agire", () => {
     const state = createFigaFight(11, 1);
     const rng = figaMulberry32(11);
-    const thinking = { tick: 0 };
+    const thinking = createFigaEnemyThinking();
     skipCountdown(state, rng, thinking);
     stepFigaFight(state, press(), rng, thinking);
     assert.equal(state.player.phase.kind, "attack");
@@ -236,20 +247,20 @@ describe("figa defend / strike rules", () => {
     assert.equal(state.player.phase.kind, "exposed");
   });
 
-  it("spammare il tasto fa perdere contro l'IA che punisce l'esposto", () => {
+  it("a abilità massima, spammare il tasto fa spesso perdere", () => {
     const seed = 0x51a55;
-    const fightSeed = (seed ^ Math.imul(1, 0x9e3779b9)) >>> 0;
+    const level = FIGA_AI_SKILL_CAP + 1;
+    const fightSeed = (seed ^ Math.imul(level, 0x9e3779b9)) >>> 0;
     const rng = figaMulberry32(fightSeed);
-    const state = createFigaFight(fightSeed, 1);
-    const thinking = { tick: 0 };
-    // Mash: rising edges as often as the phase allows.
+    const state = createFigaFight(fightSeed, level);
+    const thinking = createFigaEnemyThinking();
     while (!state.winner && state.tick < 60 * 40) {
       const input = {
         press: state.player.phase.kind === "defend" || state.tick % 2 === 0,
       };
       stepFigaFight(state, input, rng, thinking);
     }
-    assert.equal(state.winner, "enemy", "spam should lose");
+    assert.equal(state.winner, "enemy", "spam should lose at capped skill");
   });
 
   it("stesso seed e stessi input: stesso esito", () => {
@@ -281,5 +292,95 @@ describe("figa defend / strike rules", () => {
     });
     assert.equal(bad.levelsCleared, 0);
     assert.equal(bad.score, 0);
+  });
+});
+
+describe("figa imperfect AI (proposal values)", () => {
+  it("abilità 0 al livello 1, tetto dopo FIGA_AI_SKILL_CAP vittorie", () => {
+    assert.equal(figaAiSkill01(1), 0);
+    assert.equal(figaAiSkill01(FIGA_AI_SKILL_CAP + 1), 1);
+    assert.equal(figaAiSkill01(FIGA_MAX_LEVEL), 1);
+    assert.ok(figaAiSkill01(2) > 0);
+    assert.ok(figaAiSkill01(2) < 1);
+  });
+
+  it("profilo facile: reazione lenta e molti errori; hard più stretto", () => {
+    const easy = figaAiForLevel(1);
+    const hard = figaAiForLevel(FIGA_AI_SKILL_CAP + 1);
+    assert.equal(easy.reactMinTicks, FIGA_AI_REACT_MIN_TICKS_EASY);
+    assert.equal(easy.reactMaxTicks, FIGA_AI_REACT_MAX_TICKS_EASY);
+    assert.equal(easy.missOpeningChance, FIGA_AI_MISS_OPENING_CHANCE_EASY);
+    assert.ok(easy.reactMinTicks > hard.reactMinTicks);
+    assert.ok(easy.reactMaxTicks > hard.reactMaxTicks);
+    assert.ok(easy.missOpeningChance > hard.missOpeningChance);
+    assert.equal(hard.reactMinTicks, FIGA_AI_REACT_MIN_TICKS_HARD);
+    assert.equal(hard.reactMaxTicks, FIGA_AI_REACT_MAX_TICKS_HARD);
+    assert.ok(
+      Math.abs(hard.missOpeningChance - FIGA_AI_MISS_OPENING_CHANCE_HARD) <
+        1e-9,
+    );
+    assert.ok(
+      easy.reactMaxTicks > FIGA_EXPOSED_TICKS,
+      "easy max reaction often misses the 0.4s expose window",
+    );
+    assert.ok(
+      hard.reactMaxTicks < FIGA_EXPOSED_TICKS,
+      "hard max reaction still fits inside expose",
+    );
+  });
+
+  it("reazione all'esposto: ritardo e possibile miss, deterministici col seed", () => {
+    const seed = 0xace11;
+    const run = (s: number) => {
+      const rng = figaMulberry32(s);
+      const state = createFigaFight(s, 1);
+      const thinking = createFigaEnemyThinking();
+      skipCountdown(state, rng, thinking);
+      state.player.phase = {
+        kind: "exposed",
+        remaining: FIGA_EXPOSED_TICKS,
+      };
+      state.enemy.phase = { kind: "defend" };
+      let pressedAt: number | null = null;
+      for (let i = 0; i < FIGA_EXPOSED_TICKS + 4; i++) {
+        const before = state.enemy.phase.kind;
+        stepFigaFight(state, idle(), rng, thinking);
+        if (before === "defend" && state.enemy.phase.kind === "attack") {
+          pressedAt = i;
+          break;
+        }
+        if (state.player.phase.kind !== "exposed") break;
+      }
+      return { pressedAt, willPunish: thinking.willPunish, reactAt: thinking.reactAt };
+    };
+    const a = run(seed);
+    const b = run(seed);
+    assert.deepEqual(a, b);
+  });
+
+  it("a livello 1 a volte non punisce l'apertura (errore occasionale)", () => {
+    let misses = 0;
+    let attempts = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const rng = figaMulberry32(seed);
+      const state = createFigaFight(seed, 1);
+      const thinking = createFigaEnemyThinking();
+      skipCountdown(state, rng, thinking);
+      state.player.phase = {
+        kind: "exposed",
+        remaining: FIGA_EXPOSED_TICKS,
+      };
+      state.enemy.phase = { kind: "defend" };
+      stepFigaFight(state, idle(), rng, thinking);
+      attempts += 1;
+      if (thinking.plannedExposed && thinking.willPunish === false) {
+        misses += 1;
+      }
+    }
+    assert.ok(attempts === 80);
+    assert.ok(
+      misses >= 15,
+      `expected several missed openings at level 1, got ${misses}`,
+    );
   });
 });

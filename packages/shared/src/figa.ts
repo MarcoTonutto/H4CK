@@ -223,22 +223,131 @@ export interface FigaInputEvent {
   press: boolean;
 }
 
+/**
+ * AI skill rises with consecutive fight wins in the current run
+ * (`level - 1`), then stops at this cap. Proposal: easy to retune.
+ */
+export const FIGA_AI_SKILL_CAP = 12;
+
+/**
+ * Reaction delay while the player is exposed (ticks @ 60 Hz).
+ * Easy often waits past the 0.4s expose window; hard still reacts inside it.
+ * Proposal values — retune freely.
+ */
+export const FIGA_AI_REACT_MIN_TICKS_EASY = 14; // ~0.23 s
+export const FIGA_AI_REACT_MAX_TICKS_EASY = 32; // ~0.53 s (often too late)
+export const FIGA_AI_REACT_MIN_TICKS_HARD = 3; // ~0.05 s
+export const FIGA_AI_REACT_MAX_TICKS_HARD = 10; // ~0.17 s
+
+/** Chance to ignore an exposed opening entirely (proposal). */
+export const FIGA_AI_MISS_OPENING_CHANCE_EASY = 0.4;
+export const FIGA_AI_MISS_OPENING_CHANCE_HARD = 0.08;
+
+/**
+ * Chance, once per player attack window, to leave guard into their strike
+ * (mutual whiff / bad aggression). Proposal.
+ */
+export const FIGA_AI_BAD_STRIKE_CHANCE_EASY = 0.18;
+export const FIGA_AI_BAD_STRIKE_CHANCE_HARD = 0.03;
+
+/** Idle pressure while both defend (proposal). */
+export const FIGA_AI_MIN_GAP_TICKS_EASY = 96; // ~1.6 s
+export const FIGA_AI_MIN_GAP_TICKS_HARD = 48; // ~0.8 s
+export const FIGA_AI_ATTACK_CHANCE_EASY = 0.1;
+export const FIGA_AI_ATTACK_CHANCE_HARD = 0.4;
+
 export type FigaAiProfile = {
-  /** Minimum defend ticks before considering a strike. */
+  reactMinTicks: number;
+  reactMaxTicks: number;
+  /** Chance (0..1) to skip punishing an exposed opening. */
+  missOpeningChance: number;
+  /** Chance (0..1), once per foe attack, to leave guard into their swing. */
+  badStrikeChance: number;
+  /** Minimum defend ticks before considering a pressure strike. */
   minGap: number;
   /** Chance (0..1) to strike when the gap has elapsed and foe is open. */
   attackChance: number;
-  /** Chance (0..1) to punish while the player is exposed. */
-  punishChance: number;
 };
 
-export function figaAiForLevel(level: number): FigaAiProfile {
-  const lv = Math.max(1, Math.min(FIGA_MAX_LEVEL, level));
+/** Mutable AI bookkeeping across `stepFigaFight` ticks (combat ticks). */
+export type FigaEnemyThinking = {
+  /** Combat tick of last committed AI action (idle pressure gap). */
+  tick: number;
+  /** Combat tick when a planned punish may fire; null if none. */
+  reactAt?: number | null;
+  /** Whether the current exposed window will be punished. */
+  willPunish?: boolean;
+  /** True after we rolled a plan for the current exposed window. */
+  plannedExposed?: boolean;
+  /** True after we rolled bad-strike intent for the current foe attack. */
+  plannedBadStrike?: boolean;
+  /** Whether we will leave guard during this foe attack window. */
+  willBadStrike?: boolean;
+};
+
+export function createFigaEnemyThinking(): FigaEnemyThinking {
   return {
-    // Stay patient: spam loses; punish exposed windows.
-    minGap: Math.max(36, 90 - lv * 2),
-    attackChance: Math.min(0.55, 0.18 + lv * 0.015),
-    punishChance: Math.min(0.92, 0.55 + lv * 0.025),
+    tick: 0,
+    reactAt: null,
+    willPunish: false,
+    plannedExposed: false,
+    plannedBadStrike: false,
+    willBadStrike: false,
+  };
+}
+
+function figaLerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/**
+ * Skill 0 at fight level 1 (clearly beatable); reaches 1 after
+ * FIGA_AI_SKILL_CAP consecutive wins in the run.
+ */
+export function figaAiSkill01(level: number): number {
+  const lv = Math.max(1, Math.min(FIGA_MAX_LEVEL, level));
+  const wins = lv - 1;
+  return Math.min(1, wins / FIGA_AI_SKILL_CAP);
+}
+
+/** Profile for the current fight level (proposal curves). */
+export function figaAiForLevel(level: number): FigaAiProfile {
+  const t = figaAiSkill01(level);
+  const reactMin = Math.round(
+    figaLerp(
+      FIGA_AI_REACT_MIN_TICKS_EASY,
+      FIGA_AI_REACT_MIN_TICKS_HARD,
+      t,
+    ),
+  );
+  const reactMaxRaw = Math.round(
+    figaLerp(
+      FIGA_AI_REACT_MAX_TICKS_EASY,
+      FIGA_AI_REACT_MAX_TICKS_HARD,
+      t,
+    ),
+  );
+  return {
+    reactMinTicks: reactMin,
+    reactMaxTicks: Math.max(reactMin, reactMaxRaw),
+    missOpeningChance: figaLerp(
+      FIGA_AI_MISS_OPENING_CHANCE_EASY,
+      FIGA_AI_MISS_OPENING_CHANCE_HARD,
+      t,
+    ),
+    badStrikeChance: figaLerp(
+      FIGA_AI_BAD_STRIKE_CHANCE_EASY,
+      FIGA_AI_BAD_STRIKE_CHANCE_HARD,
+      t,
+    ),
+    minGap: Math.round(
+      figaLerp(FIGA_AI_MIN_GAP_TICKS_EASY, FIGA_AI_MIN_GAP_TICKS_HARD, t),
+    ),
+    attackChance: figaLerp(
+      FIGA_AI_ATTACK_CHANCE_EASY,
+      FIGA_AI_ATTACK_CHANCE_HARD,
+      t,
+    ),
   };
 }
 
@@ -313,36 +422,80 @@ function resolveStrike(
   return "hit";
 }
 
+function clearExposedPlan(thinking: FigaEnemyThinking): void {
+  thinking.reactAt = null;
+  thinking.willPunish = false;
+  thinking.plannedExposed = false;
+}
+
+function clearBadStrikePlan(thinking: FigaEnemyThinking): void {
+  thinking.plannedBadStrike = false;
+  thinking.willBadStrike = false;
+}
+
+/**
+ * Imperfect computer foe: random reaction delay, occasional missed openings
+ * or bad strikes into the player's swing, skill from fight level (wins in run).
+ * All rolls use the fight RNG (seeded) so replay stays deterministic.
+ */
 function enemyBrain(
   state: FigaFightState,
   rng: () => number,
   ai: FigaAiProfile,
-  thinkingSince: { tick: number },
+  thinking: FigaEnemyThinking,
 ): FigaTickInput {
   const enemy = state.enemy;
   const player = state.player;
   if (!canAct(enemy)) return { press: false };
 
-  const waited = state.combatTicks - thinkingSince.tick;
+  const waited = state.combatTicks - thinking.tick;
 
-  // Stay in guard while they swing (blocks; spam still takes the exposed punish).
   if (player.phase.kind === "attack") {
-    return { press: false };
-  }
-
-  // Punish late in their exposed window so a mash into our strike whiffs,
-  // then we can hit again before they recover. Spamming loses to this.
-  if (player.phase.kind === "exposed") {
-    if (player.phase.remaining <= FIGA_ATTACK_TICKS + 1) {
-      thinkingSince.tick = state.combatTicks;
+    clearExposedPlan(thinking);
+    if (!thinking.plannedBadStrike) {
+      thinking.plannedBadStrike = true;
+      thinking.willBadStrike = rng() < ai.badStrikeChance;
+    }
+    // Leave guard mid-swing: mutual whiff / wasted aggression.
+    if (
+      thinking.willBadStrike &&
+      player.phase.remaining <= Math.ceil(FIGA_ATTACK_TICKS / 2)
+    ) {
+      thinking.willBadStrike = false;
+      thinking.tick = state.combatTicks;
       return { press: true };
     }
     return { press: false };
   }
 
+  clearBadStrikePlan(thinking);
+
+  if (player.phase.kind === "exposed") {
+    if (!thinking.plannedExposed) {
+      thinking.plannedExposed = true;
+      thinking.willPunish = rng() >= ai.missOpeningChance;
+      const span = ai.reactMaxTicks - ai.reactMinTicks;
+      const delay = ai.reactMinTicks + Math.floor(rng() * (span + 1));
+      thinking.reactAt = state.combatTicks + delay;
+    }
+    if (
+      thinking.willPunish &&
+      thinking.reactAt != null &&
+      state.combatTicks >= thinking.reactAt
+    ) {
+      thinking.tick = state.combatTicks;
+      thinking.reactAt = null;
+      thinking.willPunish = false;
+      return { press: true };
+    }
+    return { press: false };
+  }
+
+  clearExposedPlan(thinking);
+
   // Occasional pressure when they stay on guard (can break after 4 blocks).
   if (waited >= ai.minGap && rng() < ai.attackChance) {
-    thinkingSince.tick = state.combatTicks;
+    thinking.tick = state.combatTicks;
     return { press: true };
   }
 
@@ -403,13 +556,13 @@ function advanceCountdown(state: FigaFightState): boolean {
 
 /**
  * Advance one fight tick. Mutates `state`.
- * `enemyThinking` is mutable bookkeeping for AI attack gaps (combat ticks).
+ * `enemyThinking` is mutable bookkeeping for reaction plans and attack gaps.
  */
 export function stepFigaFight(
   state: FigaFightState,
   playerInput: FigaTickInput,
   rng: () => number,
-  enemyThinking: { tick: number },
+  enemyThinking: FigaEnemyThinking,
 ): void {
   if (state.winner) return;
   if (state.tick >= FIGA_MAX_FIGHT_TICKS) {
@@ -571,7 +724,7 @@ export function replayFigaRun(opts: {
     const fightSeed = (baseSeed ^ Math.imul(level, 0x9e3779b9)) >>> 0;
     const rng = figaMulberry32(fightSeed);
     const state = createFigaFight(fightSeed, level);
-    const thinking = { tick: 0 };
+    const thinking = createFigaEnemyThinking();
 
     while (!state.winner && state.tick < FIGA_MAX_FIGHT_TICKS) {
       const input = figaInputAtTick(log, state.tick);

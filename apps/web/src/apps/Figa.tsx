@@ -9,6 +9,7 @@ import {
   FIGA_ARENA_WIDTH,
   FIGA_MAX_LEVEL,
   FIGA_TICK_HZ,
+  createFigaEnemyThinking,
   createFigaFight,
   figaEnemyTier,
   figaMulberry32,
@@ -346,7 +347,7 @@ export function FigaApp({ onClose }: Props) {
   const lastRecordedRef = useRef<FigaTickInput>({ ...EMPTY_INPUT });
   const stateRef = useRef<FigaFightState | null>(null);
   const rngRef = useRef<() => number>(() => 0.5);
-  const thinkingRef = useRef({ tick: 0 });
+  const thinkingRef = useRef(createFigaEnemyThinking());
   const levelsClearedRef = useRef(0);
   const runScoreRef = useRef(0);
   const rafRef = useRef<number | null>(null);
@@ -440,7 +441,7 @@ export function FigaApp({ onClose }: Props) {
   const beginFightLevel = useCallback((level: number, seed: number) => {
     const fightSeed = (seed ^ Math.imul(level, 0x9e3779b9)) >>> 0;
     rngRef.current = figaMulberry32(fightSeed);
-    thinkingRef.current = { tick: 0 };
+    thinkingRef.current = createFigaEnemyThinking();
     stateRef.current = createFigaFight(fightSeed, level);
     currentLogRef.current = [];
     lastRecordedRef.current = { ...EMPTY_INPUT };
