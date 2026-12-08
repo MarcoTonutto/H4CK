@@ -2,8 +2,8 @@
  * F.I.G.A. (Fighters In Glorious Arenas) — one-button duel constants,
  * deterministic simulation, scoring, and API types.
  *
- * Idle = defense (auto-block). Press = strike (0.3s), then 0.7s exposed.
- * Both striking in the 0.3s window → both miss. Fourth blocked strike in a
+ * Idle = defense (auto-block). Press = strike (0.2s), then 0.4s exposed.
+ * Both striking in the 0.2s window → both miss. Fourth blocked strike in a
  * row without attacking breaks the guard. Client and server share this sim.
  */
 
@@ -116,10 +116,10 @@ export const FIGA_ENEMY_BASE_HP = 2;
 export const FIGA_ENEMY_HP_CAP = 8;
 export const FIGA_DAMAGE = 1;
 
-/** Strike window: 0.3 seconds at 60 Hz (Marco). */
-export const FIGA_ATTACK_TICKS = 18;
-/** After a strike: 0.7 seconds exposed, cannot defend or attack (Marco). */
-export const FIGA_EXPOSED_TICKS = 42;
+/** Strike window: 0.2 seconds at 60 Hz (Marco). */
+export const FIGA_ATTACK_TICKS = 12;
+/** After a strike: 0.4 seconds exposed, cannot defend or attack (Marco). */
+export const FIGA_EXPOSED_TICKS = 24;
 /**
  * While defending, the Nth consecutive blocked foe strike breaks the guard
  * and deals damage. Count starts at 1 on the first block; the 4th lands.
@@ -295,7 +295,7 @@ function resolveStrike(
   attacker.phase.resolved = true;
 
   if (defender.phase.kind === "attack") {
-    // Dual strike in the 0.3s window: both miss (caller marks both).
+    // Dual strike in the 0.2s window: both miss (caller marks both).
     return "whiff";
   }
 

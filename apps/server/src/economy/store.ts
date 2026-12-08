@@ -98,32 +98,31 @@ async function loadSavedHomeLayoutKeys(
   return parseSavedLayout(rows[0]?.home_layout);
 }
 
-async function loadActiveHackJob(
+async function loadActiveHackJobs(
   accountId: string,
   h4ckInstalled: boolean,
-): Promise<HomeActiveHackView | null> {
-  if (!h4ckInstalled) return null;
+): Promise<HomeActiveHackView[]> {
+  if (!h4ckInstalled) return [];
   const { rows } = await pool.query<{
+    id: string;
     hack_type: string;
     target_label: string;
     started_at: Date;
     ends_at: Date;
   }>(
-    `SELECT hack_type, target_label, started_at, ends_at
+    `SELECT id::text, hack_type, target_label, started_at, ends_at
      FROM hack_jobs
      WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
-     ORDER BY ends_at ASC
-     LIMIT 1`,
+     ORDER BY started_at ASC, ends_at ASC`,
     [accountId],
   );
-  const row = rows[0];
-  if (!row) return null;
-  return {
+  return rows.map((row) => ({
+    id: row.id,
     hackType: row.hack_type,
     targetLabel: row.target_label,
     startedAt: row.started_at.toISOString(),
     endsAt: row.ends_at.toISOString(),
-  };
+  }));
 }
 
 export async function getHomeLayout(
@@ -168,7 +167,7 @@ export async function getStoreStatus(
   const money = Number(rows[0]?.money ?? 0);
   const memory = await getMemoryStatus(accountId);
   const clock = getGlobalClock();
-  const activeHackJob = await loadActiveHackJob(
+  const activeHackJobs = await loadActiveHackJobs(
     accountId,
     installedSet.has("h4ck"),
   );
@@ -187,7 +186,8 @@ export async function getStoreStatus(
     installedAppIds,
     homeLayout,
     money,
-    activeHackJob,
+    activeHackJob: activeHackJobs[0] ?? null,
+    activeHackJobs,
     accountantDiscount,
     memory,
     gameDayUtc: clock.gameDayUtc,

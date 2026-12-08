@@ -165,6 +165,69 @@
   font-family: var(--app-font-h4ck-mono);
 }
 
+.parallelPanel {
+  padding: 8px 10px;
+}
+
+.parallelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.parallelCopy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.parallelTitle {
+  margin: 0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #7db894;
+  font-family: var(--app-font-h4ck-mono);
+  line-height: 1.2;
+}
+
+.parallelMeta {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: #6fa889;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.parallelBuy {
+  flex: 0 0 auto;
+  border: 1px solid #2a5a40;
+  background: #143526;
+  color: #d8ffe8;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.parallelBuy:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.parallelCap {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  color: #6fa889;
+}
+
 .activeJobs {
   display: flex;
   flex-direction: column;
@@ -551,6 +614,28 @@
 @media (max-width: 420px) {
   .panel {
     padding: 10px;
+  }
+
+  .parallelPanel {
+    padding: 6px 8px;
+  }
+
+  .parallelRow {
+    gap: 8px;
+  }
+
+  .parallelTitle {
+    font-size: 0.66rem;
+  }
+
+  .parallelMeta {
+    font-size: 0.66rem;
+  }
+
+  .parallelBuy {
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 0.72rem;
   }
 
   .activeJobs {

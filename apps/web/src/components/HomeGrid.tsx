@@ -37,7 +37,7 @@ interface HomeGridProps {
     "timeWithSeconds" | "dateLabel" | "gameDayUtc" | "synced"
   >;
   money: number | null;
-  activeHack: HomeActiveHackView | null;
+  activeHacks: HomeActiveHackView[];
   h4ckInstalled: boolean;
   tracking: number;
 }
@@ -62,7 +62,7 @@ export function HomeGrid({
   nameOverrides,
   clock,
   money,
-  activeHack,
+  activeHacks,
   h4ckInstalled,
   tracking,
 }: HomeGridProps) {
@@ -254,7 +254,7 @@ export function HomeGrid({
       <HomeWidgets
         clock={clock}
         h4ckInstalled={h4ckInstalled}
-        activeHack={activeHack}
+        activeHacks={activeHacks}
         tracking={tracking}
         policeLocked={policeLocked}
       />
