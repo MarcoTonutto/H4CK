@@ -81,6 +81,9 @@ function migrationFile(name: string): string {
  * 048 adds admin role, blocked accounts, and admin_audit_log.
  * 049 adds BigBlackMarket data bounties (buy orders with escrow).
  * 050 adds player_state.parallel_threads_level (H4CK concurrent manual slots).
+ * 051–053 add Stock&Tonic listings, archive, and buyback reserve.
+ * 054 adds H4CK operation history log.
+ * 055 adds ServerHub axis levels on profile_intel_unlocks Spy snapshots.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -340,6 +343,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "054_h4ck_history",
     resolveSql: () => migrationFile("054_h4ck_history.sql"),
+  },
+  {
+    id: "055_profile_intel_server_levels",
+    resolveSql: () => migrationFile("055_profile_intel_server_levels.sql"),
   },
 ];
 

@@ -7,6 +7,7 @@ import type {
   ProfileSubjectKind,
   TargetKind,
 } from "@h4ck/shared";
+import { profileServerUpgradeLevels } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 
 export interface ProfileIntelUnlockRow {
@@ -15,6 +16,10 @@ export interface ProfileIntelUnlockRow {
   unlockedAt: string;
   snappedAt: string | null;
   values: ProfileHiddenIntel | null;
+}
+
+function levelOrZero(value: number | null | undefined): number {
+  return Math.max(0, Math.floor(Number(value) || 0));
 }
 
 export async function hasProfileIntelUnlock(
@@ -46,11 +51,16 @@ export async function getProfileIntelUnlock(
     snapped_at: Date | null;
     money: string | null;
     has_server: boolean | null;
+    memory_level: number | null;
+    power_level: number | null;
+    speed_level: number | null;
+    security_level: number | null;
     agent_count: number | null;
     data_qty: number | null;
   }>(
     `SELECT target_kind, target_id, unlocked_at, snapped_at,
-            money::text, has_server, agent_count, data_qty
+            money::text, has_server, memory_level, power_level, speed_level,
+            security_level, agent_count, data_qty
      FROM profile_intel_unlocks
      WHERE observer_account_id = $1
        AND target_kind = $2
@@ -61,6 +71,30 @@ export async function getProfileIntelUnlock(
   const row = rows[0];
   if (!row) return null;
   const hasSnapshot = row.snapped_at != null && row.money != null;
+  const hasLevelColumns =
+    row.memory_level != null ||
+    row.power_level != null ||
+    row.speed_level != null ||
+    row.security_level != null;
+  let serverUpgrades: ProfileHiddenIntel["serverUpgrades"] = null;
+  if (row.has_server == null && !hasLevelColumns) {
+    serverUpgrades = null;
+  } else if (hasLevelColumns) {
+    serverUpgrades = profileServerUpgradeLevels({
+      memoryLevel: levelOrZero(row.memory_level),
+      powerLevel: levelOrZero(row.power_level),
+      speedLevel: levelOrZero(row.speed_level),
+      securityLevel: levelOrZero(row.security_level),
+    });
+  } else {
+    // Legacy Spy snapshots only stored has_server; levels unknown until refresh.
+    serverUpgrades = profileServerUpgradeLevels({
+      memoryLevel: 0,
+      powerLevel: 0,
+      speedLevel: 0,
+      securityLevel: 0,
+    });
+  }
   return {
     targetKind: row.target_kind as ProfileSubjectKind,
     targetId: row.target_id,
@@ -71,6 +105,7 @@ export async function getProfileIntelUnlock(
           // Decimal string from BIGINT::text — do not use Number().
           money: row.money!,
           hasServer: row.has_server,
+          serverUpgrades,
           agentCount: row.agent_count,
           dataQty: Math.max(0, Number(row.data_qty) || 0),
         }
@@ -87,14 +122,25 @@ export async function upsertSpyIntelSnapshot(
   client?: { query: typeof pool.query },
 ): Promise<void> {
   const db = client ?? pool;
+  const disk = values.serverUpgrades?.find((u) => u.id === "memory")?.level;
+  const cpu = values.serverUpgrades?.find((u) => u.id === "power")?.level;
+  const bandwidth = values.serverUpgrades?.find((u) => u.id === "speed")?.level;
+  const firewall = values.serverUpgrades?.find(
+    (u) => u.id === "security",
+  )?.level;
   await db.query(
     `INSERT INTO profile_intel_unlocks (
        observer_account_id, target_kind, target_id,
-       money, has_server, agent_count, data_qty, snapped_at, unlocked_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now())
+       money, has_server, memory_level, power_level, speed_level, security_level,
+       agent_count, data_qty, snapped_at, unlocked_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
      ON CONFLICT (observer_account_id, target_kind, target_id) DO UPDATE
        SET money = EXCLUDED.money,
            has_server = EXCLUDED.has_server,
+           memory_level = EXCLUDED.memory_level,
+           power_level = EXCLUDED.power_level,
+           speed_level = EXCLUDED.speed_level,
+           security_level = EXCLUDED.security_level,
            agent_count = EXCLUDED.agent_count,
            data_qty = EXCLUDED.data_qty,
            snapped_at = EXCLUDED.snapped_at`,
@@ -104,6 +150,10 @@ export async function upsertSpyIntelSnapshot(
       targetId,
       values.money,
       values.hasServer,
+      disk ?? null,
+      cpu ?? null,
+      bandwidth ?? null,
+      firewall ?? null,
       values.agentCount,
       values.dataQty,
     ],

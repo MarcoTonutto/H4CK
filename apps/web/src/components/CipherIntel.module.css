@@ -40,6 +40,7 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 1.4em;
+  flex-wrap: wrap;
 }
 
 .label {
@@ -48,21 +49,27 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .cipher {
+  flex: 0 0 auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.82rem;
   color: #1b4f72;
   letter-spacing: 0.06em;
+  text-align: right;
   user-select: none;
 }
 
 .plain {
+  flex: 0 0 auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.86rem;
   font-weight: 600;
   color: #152033;
+  text-align: right;
 }
 
 @media (prefers-reduced-motion: reduce) {
