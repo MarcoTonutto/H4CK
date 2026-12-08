@@ -12,15 +12,37 @@ export function HackJobVizSmoke() {
         </div>
       </header>
       <main className={styles.main}>
-        <section className={styles.panel}>
-          <h2 className={styles.panelTitle}>Active job · Steal data</h2>
-          <HackJobViz hackType="steal_data" />
-          <p className={styles.progress}>{`> Steal data\n> target smoke-npc\n> progress 42%`}</p>
-        </section>
-        <section className={styles.panel}>
-          <h2 className={styles.panelTitle}>Active job · Scam</h2>
-          <HackJobViz hackType="scam" />
-          <p className={styles.progress}>{`> SCAM\n> target smoke-mark\n> progress 42%`}</p>
+        <section className={styles.panel} aria-live="polite">
+          <h2 className={styles.panelTitle}>Active jobs</h2>
+          <div className={styles.activeJobs}>
+            <article className={styles.activeJobCard}>
+              <HackJobViz hackType="steal_data" />
+              <div className={styles.barTrack} aria-hidden="true">
+                <div className={styles.barFill} style={{ width: "42%" }} />
+              </div>
+              <p className={styles.progress}>
+                {`> Steal data\n> target smoke-npc\n> progress 42%`}
+              </p>
+            </article>
+            <article className={styles.activeJobCard}>
+              <HackJobViz hackType="scam" />
+              <div className={styles.barTrack} aria-hidden="true">
+                <div className={styles.barFill} style={{ width: "28%" }} />
+              </div>
+              <p className={styles.progress}>
+                {`> SCAM\n> target smoke-mark\n> progress 28%`}
+              </p>
+            </article>
+            <article className={styles.activeJobCard}>
+              <HackJobViz hackType="disinfo" />
+              <div className={styles.barTrack} aria-hidden="true">
+                <div className={styles.barFill} style={{ width: "61%" }} />
+              </div>
+              <p className={styles.progress}>
+                {`> Disinfo\n> target smoke-nation\n> progress 61%`}
+              </p>
+            </article>
+          </div>
         </section>
       </main>
     </div>

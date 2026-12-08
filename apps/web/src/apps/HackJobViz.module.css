@@ -379,26 +379,6 @@
   }
 }
 
-@media (max-width: 420px) {
-  .steal {
-    grid-template-columns: 1fr;
-  }
-
-  .matrix {
-    min-height: 72px;
-    border-right: none;
-    border-bottom: 1px solid #1a3226;
-  }
-
-  .matrixCol:nth-child(n + 6) {
-    display: none;
-  }
-
-  .siphon {
-    display: none;
-  }
-}
-
 /* —— Disinfo: globe / preference push —— */
 .disinfo {
   display: grid;
@@ -652,6 +632,113 @@
   }
 
   .siphonDot {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  /* Keep steal side-by-side so Parallel Threads jobs stay short on phones. */
+  .viz {
+    min-height: 0;
+    margin-bottom: 6px;
+  }
+
+  .steal {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  }
+
+  .matrix {
+    min-height: 64px;
+    max-height: 72px;
+    padding: 4px 3px;
+    font-size: 0.5rem;
+    line-height: 1.15;
+    border-right: 1px solid #1a3226;
+    border-bottom: none;
+  }
+
+  .matrixCol:nth-child(n + 6) {
+    display: none;
+  }
+
+  .exfil {
+    padding: 4px 6px 3px;
+    gap: 2px;
+  }
+
+  .console {
+    min-height: 0;
+    max-height: 58px;
+    font-size: 0.56rem;
+    gap: 1px;
+  }
+
+  .logLine:nth-child(n + 4) {
+    display: none;
+  }
+
+  .siphon {
+    display: none;
+  }
+
+  .scamTop {
+    padding: 4px 6px 0;
+  }
+
+  .wave {
+    height: 28px;
+  }
+
+  .lureGraph {
+    padding: 1px 2px 4px;
+    font-size: 0.52rem;
+    gap: 3px;
+  }
+
+  .node {
+    padding: 1px 4px;
+    min-width: 1.9rem;
+  }
+
+  .ledger {
+    min-height: 0;
+    max-height: 42px;
+    padding: 2px 6px 5px;
+    font-size: 0.56rem;
+    line-height: 1.25;
+    gap: 1px;
+  }
+
+  .ledgerLine:nth-child(n + 4) {
+    display: none;
+  }
+
+  .disinfo {
+    min-height: 88px;
+  }
+
+  .globeStage {
+    min-height: 88px;
+  }
+
+  .globeHalo {
+    width: 60px;
+    height: 60px;
+  }
+
+  .globeSphere {
+    width: 44px;
+    height: 44px;
+  }
+
+  .globeLog {
+    padding: 6px 6px 5px;
+    font-size: 0.55rem;
+    line-height: 1.25;
+    gap: 2px;
+  }
+
+  .globeLog span:nth-child(n + 4) {
     display: none;
   }
 }

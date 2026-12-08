@@ -547,3 +547,27 @@
   color: #6fa889;
   line-height: 1.4;
 }
+
+@media (max-width: 420px) {
+  .panel {
+    padding: 10px;
+  }
+
+  .activeJobs {
+    gap: 8px;
+  }
+
+  .activeJobCard {
+    gap: 5px;
+    padding-top: 2px;
+  }
+
+  .progress {
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .barTrack {
+    height: 6px;
+  }
+}
