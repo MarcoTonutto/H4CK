@@ -316,12 +316,16 @@ export function fetchH4ckHistory(opts?: {
   offset?: number;
   hackType?: string;
   status?: string;
+  origin?: "manual" | "ai_agents";
+  agentId?: string;
 }): Promise<H4ckHistoryResponse> {
   const params = new URLSearchParams();
   if (opts?.limit != null) params.set("limit", String(opts.limit));
   if (opts?.offset != null) params.set("offset", String(opts.offset));
   if (opts?.hackType) params.set("hackType", opts.hackType);
   if (opts?.status) params.set("status", opts.status);
+  if (opts?.origin) params.set("origin", opts.origin);
+  if (opts?.agentId) params.set("agentId", opts.agentId);
   const q = params.toString();
   return request<H4ckHistoryResponse>(
     `/api/h4ck/history${q ? `?${q}` : ""}`,

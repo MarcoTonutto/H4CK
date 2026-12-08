@@ -27,7 +27,8 @@ function hackTypeLabel(type: string): string {
   return type;
 }
 
-function remainingRatio(
+/** Elapsed fraction of the job window (0 empty → 1 full). */
+function completionRatio(
   startedAt: string,
   endsAt: string,
   nowMs: number,
@@ -37,9 +38,26 @@ function remainingRatio(
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
     return 0;
   }
-  const left = end - nowMs;
-  if (left <= 0) return 0;
-  return Math.max(0, Math.min(1, left / (end - start)));
+  if (nowMs <= start) return 0;
+  if (nowMs >= end) return 1;
+  return Math.max(0, Math.min(1, (nowMs - start) / (end - start)));
+}
+
+/** Shrink donuts as Parallel Threads slots pile up (keep the widget short). */
+function donutPixelSize(count: number, wide: boolean): number {
+  const bump = wide ? 4 : 0;
+  if (count <= 2) return 36 + bump;
+  if (count <= 4) return 30 + bump;
+  if (count <= 6) return 26 + bump;
+  if (count <= 8) return 22 + bump;
+  return 18 + bump;
+}
+
+function donutDensity(count: number): "sparse" | "mid" | "dense" | "tight" {
+  if (count <= 4) return "sparse";
+  if (count <= 6) return "mid";
+  if (count <= 8) return "dense";
+  return "tight";
 }
 
 function InterceptionBar({
@@ -113,57 +131,66 @@ function InterceptionBar({
   );
 }
 
-const DONUT_R = 14;
-const DONUT_C = 2 * Math.PI * DONUT_R;
-
 function HackDonut({
   job,
   nowMs,
+  sizePx,
 }: {
   job: HomeActiveHackView;
   nowMs: number;
+  sizePx: number;
 }) {
-  const remain = remainingRatio(job.startedAt, job.endsAt, nowMs);
+  const progress = completionRatio(job.startedAt, job.endsAt, nowMs);
+  const pct = Math.round(progress * 100);
   const leftLabel = formatRemaining(job.endsAt, nowMs);
   const typeLabel = hackTypeLabel(job.hackType);
-  const dash = DONUT_C * remain;
+  const radius = 14;
+  const circumference = 2 * Math.PI * radius;
+  const dash = circumference * progress;
+  const stroke = sizePx <= 22 ? 3.2 : 4;
+  const label = sizePx <= 20 ? `${pct}` : `${pct}%`;
 
   return (
     <div
       className={styles.donut}
+      style={{ width: sizePx, height: sizePx }}
       role="img"
-      aria-label={`${typeLabel} on ${job.targetLabel}, ${leftLabel} remaining`}
-      title={`${typeLabel} · ${job.targetLabel} · ${leftLabel}`}
+      aria-label={`${typeLabel} on ${job.targetLabel}, ${pct} percent complete, ${leftLabel} remaining`}
+      title={`${typeLabel}, ${job.targetLabel}, ${pct} percent, ${leftLabel} remaining`}
     >
       <svg
         className={styles.donutSvg}
         viewBox="0 0 36 36"
-        width="36"
-        height="36"
+        width={sizePx}
+        height={sizePx}
         aria-hidden="true"
       >
         <circle
           className={styles.donutTrack}
           cx="18"
           cy="18"
-          r={DONUT_R}
+          r={radius}
           fill="none"
-          strokeWidth="4"
+          strokeWidth={stroke}
         />
         <circle
           className={styles.donutProgress}
           cx="18"
           cy="18"
-          r={DONUT_R}
+          r={radius}
           fill="none"
-          strokeWidth="4"
-          strokeDasharray={`${dash} ${DONUT_C}`}
+          strokeWidth={stroke}
+          strokeDasharray={`${dash} ${circumference}`}
           strokeLinecap="round"
           transform="rotate(-90 18 18)"
         />
       </svg>
-      <span className={styles.donutLabel} aria-hidden="true">
-        {typeLabel.slice(0, 1)}
+      <span
+        className={styles.donutLabel}
+        style={{ fontSize: sizePx <= 22 ? "0.48rem" : sizePx <= 30 ? "0.55rem" : "0.62rem" }}
+        aria-hidden="true"
+      >
+        {label}
       </span>
     </div>
   );
@@ -179,13 +206,29 @@ function HackCountdownCard({
   policeLocked: boolean;
 }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [wide, setWide] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 900px)").matches,
+  );
   const hasJobs = activeHacks.length > 0;
+  const donutCount = activeHacks.length;
+  const sizePx = donutPixelSize(donutCount, wide);
+  const density = donutDensity(donutCount);
 
   useEffect(() => {
     if (!hasJobs) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [hasJobs]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 900px)");
+    const onChange = () => setWide(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   return (
     <article
@@ -195,9 +238,18 @@ function HackCountdownCard({
     >
       <p className={styles.eyebrow}>H4CK</p>
       {hasJobs ? (
-        <div className={styles.donutRow} aria-live="polite">
+        <div
+          className={styles.donutRow}
+          data-density={density}
+          aria-live="polite"
+        >
           {activeHacks.map((job) => (
-            <HackDonut key={job.id} job={job} nowMs={nowMs} />
+            <HackDonut
+              key={job.id}
+              job={job}
+              nowMs={nowMs}
+              sizePx={sizePx}
+            />
           ))}
         </div>
       ) : (

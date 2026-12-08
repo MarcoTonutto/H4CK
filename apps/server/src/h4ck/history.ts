@@ -6,6 +6,7 @@ import {
   H4CK_HISTORY_PAGE_DEFAULT,
   H4CK_HISTORY_PAGE_MAX,
   type H4ckHistoryEntry,
+  type H4ckHistoryOrigin,
   type H4ckHistoryResponse,
   type HackJobStatus,
   type HackType,
@@ -49,6 +50,10 @@ export async function listH4ckHistory(
     offset?: number;
     hackType?: HackType;
     status?: Exclude<HackJobStatus, "running">;
+    /** Manual vs AI Agents (omit = both). Ignored when agentId is set. */
+    origin?: H4ckHistoryOrigin;
+    /** Filter to one AI Agents slot (implies AI origin). */
+    agentId?: string;
   } = {},
 ): Promise<H4ckHistoryResponse> {
   await requireH4ckInstalled(accountId);
@@ -78,6 +83,14 @@ export async function listH4ckHistory(
   if (opts.status) {
     params.push(opts.status);
     filters.push(`status = $${params.length}`);
+  }
+  if (opts.agentId) {
+    params.push(opts.agentId);
+    filters.push(`agent_id = $${params.length}`);
+  } else if (opts.origin === "manual") {
+    filters.push("agent_id IS NULL");
+  } else if (opts.origin === "ai_agents") {
+    filters.push("agent_id IS NOT NULL");
   }
 
   const where = filters.join(" AND ");

@@ -410,6 +410,12 @@ export interface HackJobView {
 export const H4CK_HISTORY_PAGE_DEFAULT = 20;
 export const H4CK_HISTORY_PAGE_MAX = 50;
 
+/**
+ * History origin filter (server-side, combines with type/status + pagination).
+ * `manual` = no AI Agents slot; `ai_agents` = any agent; omit / all = both.
+ */
+export type H4ckHistoryOrigin = "manual" | "ai_agents";
+
 /** Settled H4CK job row for the History tab (manual + AI Agents). */
 export interface H4ckHistoryEntry extends HackJobView {
   moneyCost: number;

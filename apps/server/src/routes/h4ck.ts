@@ -83,6 +83,8 @@ const historySchema = z.object({
   status: z
     .enum(["succeeded", "failed", "cancelled_by_police"])
     .optional(),
+  origin: z.enum(["manual", "ai_agents"]).optional(),
+  agentId: z.string().uuid().optional(),
 });
 
 export async function h4ckRoutes(app: FastifyInstance) {

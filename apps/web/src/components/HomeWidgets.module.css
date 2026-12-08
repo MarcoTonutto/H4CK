@@ -72,21 +72,35 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
   gap: 6px;
   min-height: 36px;
+  max-height: 84px;
+  overflow: hidden;
+}
+
+.donutRow[data-density="mid"] {
+  gap: 4px;
+  max-height: 60px;
+}
+
+.donutRow[data-density="dense"] {
+  gap: 3px;
+  max-height: 52px;
+}
+
+.donutRow[data-density="tight"] {
+  gap: 2px;
+  max-height: 48px;
 }
 
 .donut {
   position: relative;
-  width: 36px;
-  height: 36px;
   flex: 0 0 auto;
 }
 
 .donutSvg {
   display: block;
-  width: 36px;
-  height: 36px;
 }
 
 .donutTrack {
@@ -238,16 +252,22 @@
   .donutRow {
     gap: 8px;
     min-height: 40px;
+    max-height: 96px;
   }
 
-  .donut,
-  .donutSvg {
-    width: 40px;
-    height: 40px;
+  .donutRow[data-density="mid"] {
+    gap: 5px;
+    max-height: 72px;
   }
 
-  .donutLabel {
-    font-size: 0.68rem;
+  .donutRow[data-density="dense"] {
+    gap: 4px;
+    max-height: 60px;
+  }
+
+  .donutRow[data-density="tight"] {
+    gap: 3px;
+    max-height: 56px;
   }
 
   .clockDate {
