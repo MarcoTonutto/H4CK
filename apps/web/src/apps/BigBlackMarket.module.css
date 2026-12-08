@@ -182,6 +182,58 @@
   box-shadow: inset 0 -2px 0 var(--bbm-accent);
 }
 
+.kindTabs {
+  display: flex;
+  gap: 0;
+  margin: 0 0 14px;
+  border: 1px solid var(--bbm-line);
+}
+
+.kindTab {
+  flex: 1;
+  min-height: 36px;
+  border: none;
+  border-right: 1px solid var(--bbm-line);
+  background: transparent;
+  color: var(--bbm-dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.kindTab:last-child {
+  border-right: none;
+}
+
+.kindTab[data-active="true"] {
+  background: var(--bbm-panel);
+  color: var(--bbm-text);
+  box-shadow: inset 0 -2px 0 var(--bbm-accent);
+}
+
+.kindTab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.searchRow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.searchRow .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.searchRow .secondary {
+  flex-shrink: 0;
+}
+
 .panel {
   margin: 0 0 20px;
 }

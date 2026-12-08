@@ -26,6 +26,7 @@ import {
   markPacketSold,
   type PacketRow,
 } from "../h4ck/packets.js";
+import { listActiveBounties } from "./bounty.js";
 import { applyMoneyDelta } from "./ledger.js";
 import {
   assertMemoryNotFull,
@@ -161,6 +162,7 @@ export async function getMarketStatus(
     return {
       installed: false,
       listings: [],
+      bounties: [],
       listablePackets: [],
       money: 0,
       memory,
@@ -177,12 +179,14 @@ export async function getMarketStatus(
   );
   const money = Number(rows[0]?.money ?? 0);
   const listings = await listActiveListings(accountId);
+  const bounties = await listActiveBounties(accountId);
   const packets = await listablePacketsFor(accountId);
   const feePct = Math.round(BIG_BLACK_MARKET_FEE_RATE * 100);
 
   return {
     installed: true,
     listings,
+    bounties,
     listablePackets: packets,
     money,
     memory,
@@ -191,8 +195,8 @@ export async function getMarketStatus(
     feeRate: BIG_BLACK_MARKET_FEE_RATE,
     note:
       `Sell now for ${NPC_DATA_SALE_PRICE_PER_UNIT} per data. ` +
-      `Player listings last ${MARKET_LISTING_TTL_DAYS} days; listed data stays on your Disk until sold. ` +
-      `Buyer and seller each pay a ${feePct}% fee on player sales.`,
+      `Player listings and bounties last ${MARKET_LISTING_TTL_DAYS} days; listed data stays on your Disk until sold. ` +
+      `Buyer and seller each pay a ${feePct}% fee on player sales and bounties.`,
   };
 }
 

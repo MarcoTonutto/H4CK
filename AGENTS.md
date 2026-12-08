@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`048`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`049`) |
 
 ### Dove vivono le cose di gioco
 
@@ -26,7 +26,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **AI Agents** | `ai-agents.ts`, `ai-risk.ts` | barrel `economy/aiAgents.ts` + moduli, `routes/aiAgents.ts` | `ai_agents` (+ `hack_jobs.agent_id`) |
 | **B.I.T.C.H.** | prezzi in `store.ts`, tipi in `bitch.ts` | `economy/bitch.ts`, `routes/bitch.ts` | `bitch_settings`, `bitch_holder_snapshots` |
 | **Aziende giocatore** (Entrepeniour + WorkWorkWork) | `entrepeniour.ts`, `sectors.ts` | barrel `economy/entrepeniour.ts` + moduli, `routes/entrepeniour.ts`, `routes/work.ts` | `player_companies`, `company_*` |
-| **Mercato dati** (BigBlackMarket) | `market.ts` (+ prezzo sblocco in `store.ts`) | `economy/market.ts`, `routes/market.ts` | `market_listings` |
+| **Mercato dati** (BigBlackMarket) | `market.ts` (+ prezzo sblocco in `store.ts`) | `economy/market.ts`, `economy/bounty.ts`, `routes/market.ts` | `market_listings`, `market_bounties` |
 | **Nazioni / preferenze prodotto** | `globalnews23.ts`, `disinfo.ts` | `economy/globalnews23.ts`, `nationPrefs.ts`, `nationMoney.ts` | `nation_sector_prefs` (+ stati in `world_targets`) |
 | **Store / ServerHub / polizia / memoria** | `store.ts`, `serverhub.ts`, `heat.ts`, `economy.ts` | `economy/store.ts`, `serverhub.ts`, `police.ts`, `memory.ts` | `installed_apps`, `data_backups`, colonne su `player_state` |
 | **F.I.G.A.** (duello a un tasto + classifica) | `figa.ts` | `economy/figa.ts`, `routes/figa.ts` | `figa_player`, `figa_meta`, `figa_runs` |

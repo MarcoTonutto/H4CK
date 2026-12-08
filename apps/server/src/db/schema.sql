@@ -521,6 +521,36 @@ CREATE INDEX IF NOT EXISTS market_listings_active_expires_idx
 CREATE INDEX IF NOT EXISTS market_listings_seller_idx
   ON market_listings (seller_account_id, created_at DESC);
 
+-- BigBlackMarket data bounties (buy orders; poster escrows buyer total)
+CREATE TABLE IF NOT EXISTS market_bounties (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  poster_account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  subject_kind        TEXT NOT NULL
+    CHECK (subject_kind IN ('player', 'company', 'state')),
+  subject_id          TEXT NOT NULL,
+  subject_label       TEXT NOT NULL,
+  data_qty            INT NOT NULL CHECK (data_qty > 0),
+  price               BIGINT NOT NULL CHECK (price >= 0),
+  escrow_amount       BIGINT NOT NULL CHECK (escrow_amount >= 0),
+  status              TEXT NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'filled', 'expired', 'cancelled')),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at          TIMESTAMPTZ NOT NULL,
+  filled_at           TIMESTAMPTZ,
+  filler_account_id   UUID REFERENCES accounts(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS market_bounties_active_expires_idx
+  ON market_bounties (expires_at)
+  WHERE status = 'active';
+
+CREATE INDEX IF NOT EXISTS market_bounties_poster_idx
+  ON market_bounties (poster_account_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS market_bounties_subject_idx
+  ON market_bounties (subject_kind, subject_id)
+  WHERE status = 'active';
+
 -- B.I.T.C.H.: scan / continuous delete settings + daily holder snapshots
 CREATE TABLE IF NOT EXISTS bitch_settings (
   account_id                    UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,

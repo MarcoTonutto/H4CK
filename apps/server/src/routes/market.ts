@@ -1,6 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/session.js";
+import {
+  cancelMarketBounty,
+  createMarketBounty,
+  fillMarketBounty,
+} from "../economy/bounty.js";
 import { attemptBuyData } from "../economy/hooks.js";
 import {
   cancelMarketListing,
@@ -66,6 +71,19 @@ const sellNpcSchema = z.union([
     qty: z.number().int().positive(),
   }),
 ]);
+
+const bountySubjectKindSchema = z.enum(["player", "company", "state"]);
+
+const createBountySchema = z.object({
+  subjectKind: bountySubjectKindSchema,
+  subjectId: z.string().min(1),
+  qty: z.number().int().positive(),
+  price: z.number().int().min(0),
+});
+
+const bountyIdSchema = z.object({
+  bountyId: z.string().uuid(),
+});
 
 export async function marketRoutes(app: FastifyInstance) {
   app.get("/api/market", async (request, reply) => {
@@ -169,6 +187,68 @@ export async function marketRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not sell data"));
+    }
+  });
+
+  app.post("/api/market/bounty", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = createBountySchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+
+    try {
+      const body = parsed.data;
+      const bounty = await createMarketBounty(
+        user.id,
+        body.subjectKind,
+        body.subjectId,
+        body.qty,
+        body.price,
+      );
+      return { ok: true, bounty };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not create bounty"));
+    }
+  });
+
+  app.post("/api/market/bounty/cancel", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = bountyIdSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+
+    try {
+      return await cancelMarketBounty(user.id, parsed.data.bountyId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not cancel bounty"));
+    }
+  });
+
+  app.post("/api/market/bounty/fill", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = bountyIdSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+
+    try {
+      return await fillMarketBounty(user.id, parsed.data.bountyId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not fill bounty"));
     }
   });
 }

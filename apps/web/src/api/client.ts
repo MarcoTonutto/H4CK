@@ -341,6 +341,43 @@ export function sellPacketNpc(body: {
   });
 }
 
+export function createMarketBounty(body: {
+  subjectKind: "player" | "company" | "state";
+  subjectId: string;
+  qty: number;
+  price: number;
+}): Promise<{
+  ok: boolean;
+  bounty: MarketStatusResponse["bounties"][number];
+}> {
+  return request("/api/market/bounty", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelMarketBounty(
+  bountyId: string,
+): Promise<{ ok: boolean }> {
+  return request("/api/market/bounty/cancel", {
+    method: "POST",
+    body: JSON.stringify({ bountyId }),
+  });
+}
+
+export function fillMarketBounty(bountyId: string): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  qty: number;
+  packetId: string;
+}> {
+  return request("/api/market/bounty/fill", {
+    method: "POST",
+    body: JSON.stringify({ bountyId }),
+  });
+}
+
 export function forceCompleteHack(
   outcome?: "succeeded" | "failed",
 ): Promise<{ ok: boolean; job: HackJobView }> {

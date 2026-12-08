@@ -55,6 +55,12 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "BigBlackMarket purchase";
     case "market_fee":
       return trimmed || "BigBlackMarket fee";
+    case "bounty_escrow":
+      return trimmed || "BigBlackMarket bounty posted";
+    case "bounty_payout":
+      return trimmed || "BigBlackMarket bounty filled";
+    case "bounty_refund":
+      return trimmed || "BigBlackMarket bounty refund";
     case "company_found":
       return trimmed || "Company founding";
     case "company_invest":

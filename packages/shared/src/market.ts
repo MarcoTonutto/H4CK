@@ -62,6 +62,8 @@ export interface MarketPacketOption {
 export interface MarketStatusResponse {
   installed: boolean;
   listings: MarketListing[];
+  /** Active data bounties (buy orders) on the board */
+  bounties: MarketBounty[];
   /** Packets the viewer can list (still in memory; not already listed) */
   listablePackets: MarketPacketOption[];
   money: number;
@@ -105,4 +107,55 @@ export interface StealDataHookRequest {
 
 export interface BuyDataHookRequest {
   listingId: string;
+}
+
+/** Bounty subject kinds (player, company, or nation). Person NPCs are out of scope. */
+export type MarketBountySubjectKind = Extract<
+  TargetKind,
+  "player" | "company" | "state"
+>;
+
+export type MarketBountyStatus = "active" | "filled" | "expired" | "cancelled";
+
+/**
+ * Open buy-order for exact qty of usable data on one subject.
+ * Poster escrows buyer total (list price + fee); filler gets seller payout.
+ * Same fee rate and TTL as player listings (no new numbers).
+ */
+export interface MarketBounty {
+  id: string;
+  posterAccountId: string;
+  posterNick: string;
+  subjectKind: MarketBountySubjectKind;
+  subjectId: string;
+  subjectLabel: string;
+  dataQty: number;
+  /** Total list price (same meaning as MarketListing.price) */
+  price: number;
+  status: MarketBountyStatus;
+  createdAt: string;
+  expiresAt: string;
+  /** True when the viewer posted this bounty */
+  mine: boolean;
+  /**
+   * How many usable (non-listed) data units the viewer holds on this subject.
+   * Used by the UI to enable Fill when ≥ dataQty.
+   */
+  viewerOwnedQty: number;
+}
+
+export interface CreateMarketBountyRequest {
+  subjectKind: MarketBountySubjectKind;
+  subjectId: string;
+  qty: number;
+  /** Total list price in in-game money (integer ≥ 0) */
+  price: number;
+}
+
+export interface CancelMarketBountyRequest {
+  bountyId: string;
+}
+
+export interface FillMarketBountyRequest {
+  bountyId: string;
 }
