@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`049`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`050`) |
 
 ### Dove vivono le cose di gioco
 
@@ -49,6 +49,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 |------|-----------|
 | `index.ts` | Solo re-export dei moduli sotto |
 | `hack.ts` / `hack-types.ts` | Tempi furto/truffa/disinformazione, probabilità di successo, loot, vendita NPC, tipi azione |
+| `parallel-threads.ts` | Parallel Threads: costi upgrade (5000 ×5), slot manuali concorrenti |
 | `ai-agents.ts` / `ai-risk.ts` | Costi acquisto/corsa agenti; fasce rischio per percentuale di successo |
 | `security-bands.ts` | Fasce di sicurezza NPC/azienda, saldi disponibili, HardenedRack, DunaTheDog |
 | `store.ts` / `economy.ts` / `market.ts` | Catalogo Store e prezzi app; sconto Accountant; commissioni BigBlackMarket |

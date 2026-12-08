@@ -1,5 +1,6 @@
 /** Player lock helpers and H4CK install / police / running-job guards. */
 import type { PoolClient } from "pg";
+import { parallelThreadsManualSlotCap } from "@h4ck/shared";
 import { isAppInstalled } from "../economy/store.js";
 import { assertPoliceLockInactive } from "../economy/police.js";
 import type { HackJobRow, PlayerHackRow } from "./types.js";
@@ -21,7 +22,8 @@ export async function lockPlayer(
   const { rows } = await client.query<PlayerHackRow>(
     `SELECT money::text, memory_cap, memory_used, has_server,
             memory_level, power_level, speed_level, security_level,
-            tracking, tracking_updated_at, active_job_id, police_lock_until,
+            tracking, tracking_updated_at, active_job_id,
+            parallel_threads_level, police_lock_until,
             a.created_at
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
@@ -48,11 +50,48 @@ export async function getRunningManualJob(
   const { rows } = await client.query<HackJobRow>(
     `SELECT * FROM hack_jobs
      WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     ORDER BY started_at ASC
      LIMIT 1
      FOR UPDATE`,
     [accountId],
   );
   return rows[0] ?? null;
+}
+
+/** All running manual jobs for the account (locks rows). Oldest first. */
+export async function listRunningManualJobs(
+  client: PoolClient,
+  accountId: string,
+): Promise<HackJobRow[]> {
+  const { rows } = await client.query<HackJobRow>(
+    `SELECT * FROM hack_jobs
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     ORDER BY started_at ASC
+     FOR UPDATE`,
+    [accountId],
+  );
+  return rows;
+}
+
+/**
+ * Refuse a new manual hack when Parallel Threads slots are full.
+ * Agent jobs must not call this.
+ */
+export function assertManualHackSlotAvailable(
+  row: PlayerHackRow,
+  runningManualCount: number,
+): void {
+  const cap = parallelThreadsManualSlotCap(row.parallel_threads_level ?? 0);
+  if (runningManualCount >= cap) {
+    throw Object.assign(
+      new Error(
+        cap <= 1
+          ? "Already running a hack. Finish it first"
+          : `All ${cap} Parallel Threads slots are busy. Finish one first`,
+      ),
+      { statusCode: 409, code: "HACK_IN_PROGRESS" },
+    );
+  }
 }
 
 export async function getRunningAgentJob(

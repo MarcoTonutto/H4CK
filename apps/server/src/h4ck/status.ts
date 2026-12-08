@@ -15,6 +15,8 @@ import {
   TRACKING_DECAY_MS,
   TRACKING_FAIL_BUMP,
   approxHackHours,
+  parallelThreadsManualSlotCap,
+  parallelThreadsNextCost,
   serverAxesStats,
   type H4ckStatusResponse,
 } from "@h4ck/shared";
@@ -58,7 +60,7 @@ export async function getH4ckStatus(
       `SELECT ps.money::text, ps.memory_cap, ps.memory_used, ps.has_server,
               ps.memory_level, ps.power_level, ps.speed_level, ps.security_level,
               ps.tracking, ps.tracking_updated_at, ps.active_job_id,
-              ps.police_lock_until, a.created_at
+              ps.parallel_threads_level, ps.police_lock_until, a.created_at
        FROM player_state ps
        JOIN accounts a ON a.id = ps.account_id
        WHERE ps.account_id = $1`,
@@ -83,9 +85,12 @@ export async function getH4ckStatus(
   const { rows: running } = await query<HackJobRow>(
     `SELECT * FROM hack_jobs
      WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
-     LIMIT 1`,
+     ORDER BY started_at ASC`,
     [accountId],
   );
+  const activeJobs = running.map(jobToView);
+  const parallelThreadsLevel = row.parallel_threads_level ?? 0;
+  const manualHackSlotCap = parallelThreadsManualSlotCap(parallelThreadsLevel);
 
   const playDays = playDaysSince(row.created_at, new Date(clock.nowUtc));
   const levels = {
@@ -112,7 +117,12 @@ export async function getH4ckStatus(
       speedLevel: levels.speedLevel,
       securityLevel: levels.securityLevel,
     }),
-    activeJob: running[0] ? jobToView(running[0]) : null,
+    activeJob: activeJobs[0] ?? null,
+    activeJobs,
+    parallelThreadsLevel,
+    manualHackSlotCap,
+    manualHackSlotsUsed: activeJobs.length,
+    nextParallelThreadsCost: parallelThreadsNextCost(parallelThreadsLevel),
     packets: await listPackets(accountId),
     targets: await listTargetsFor(accountId, {
       accountId,

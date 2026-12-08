@@ -76,6 +76,9 @@ CREATE TABLE IF NOT EXISTS player_state (
   security_level  INT NOT NULL DEFAULT 0 CHECK (security_level >= 0),
   police_lock_until TIMESTAMPTZ,
   active_job_id   TEXT,
+  -- Parallel Threads: 0 = 1 manual hack; each level adds one concurrent slot
+  parallel_threads_level INT NOT NULL DEFAULT 0
+    CHECK (parallel_threads_level >= 0),
   last_salary_game_day DATE,
   last_login_game_day DATE,
   salary_absence_days INT NOT NULL DEFAULT 0
@@ -373,8 +376,10 @@ CREATE TABLE IF NOT EXISTS hack_jobs (
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Manual job + one running job per AI agent (replaces single-running uniqueness)
-CREATE UNIQUE INDEX IF NOT EXISTS hack_jobs_one_manual_running_uidx
+-- Parallel Threads: multiple concurrent manual jobs (cap enforced in app).
+-- One running job per AI agent remains unique.
+-- Historical unique index hack_jobs_one_manual_running_uidx was dropped in 049.
+CREATE INDEX IF NOT EXISTS hack_jobs_manual_running_idx
   ON hack_jobs (attacker_id)
   WHERE status = 'running' AND agent_id IS NULL;
 

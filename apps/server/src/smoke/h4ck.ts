@@ -11,6 +11,8 @@ import {
   NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
+  PARALLEL_THREADS_BASE_COST,
+  PARALLEL_THREADS_COST_MULTIPLIER,
   SCAM_DURATION_MAX_MINUTES,
   SCAM_DURATION_MIN_MINUTES,
   SCAM_PACKETS_FOR_CAP,
@@ -23,6 +25,8 @@ import {
   hackDurationMinutes,
   hackSuccessChance,
   npcSalePrice,
+  parallelThreadsManualSlotCap,
+  parallelThreadsNextCost,
   rollStealPacketQty,
   scamMinutes,
   scamPacketsConsumed,
@@ -75,6 +79,7 @@ import {
   lockUsableScamPacketsOnSubject,
 } from "../h4ck/packets.js";
 import {
+  buyParallelThreads,
   expireDueTemporaryEffects,
   forceCompleteJob,
   getH4ckStatus,
@@ -1748,13 +1753,128 @@ async function main() {
     );
   }
 
+  // --- Parallel Threads: upgrade + concurrent manual hacks (same target) ---
+  {
+    await pool.query(
+      `UPDATE hack_jobs SET status = 'failed', completed_at = now()
+       WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL`,
+      [attackerId],
+    );
+    const memClient = await pool.connect();
+    try {
+      await setMemoryUsedForTests(memClient, attackerId, 0);
+    } finally {
+      memClient.release();
+    }
+    const before = await getH4ckStatus(attackerId);
+    assert(before.parallelThreadsLevel === 0, "default Parallel Threads level 0");
+    assert(before.manualHackSlotCap === 1, "default manual slot cap 1");
+    assert(before.manualHackSlotsUsed === 0, "no running manual jobs");
+    assert(
+      before.nextParallelThreadsCost === PARALLEL_THREADS_BASE_COST,
+      "first Parallel Threads cost 5000",
+    );
+    assert(
+      parallelThreadsNextCost(0) === PARALLEL_THREADS_BASE_COST,
+      "shared next cost matches",
+    );
+
+    const first = await startHack(attackerId, {
+      hackType: "steal_data",
+      targetId: "npc-cafe-wifi",
+      targetKind: "npc",
+    });
+    assert(first.status === "running", "first manual job running");
+
+    let blocked = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "steal_data",
+        targetId: "npc-cafe-wifi",
+        targetKind: "npc",
+      });
+    } catch (err) {
+      blocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "HACK_IN_PROGRESS";
+    }
+    assert(blocked, "second manual hack blocked without upgrade");
+
+    await pool.query(
+      `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+      [attackerId, PARALLEL_THREADS_BASE_COST + 50_000],
+    );
+    const moneyBeforeBuy = (await getH4ckStatus(attackerId)).money;
+    const bought = await buyParallelThreads(attackerId);
+    assert(bought.paid === PARALLEL_THREADS_BASE_COST, "paid 5000");
+    assert(bought.parallelThreadsLevel === 1, "level becomes 1");
+    assert(bought.manualHackSlotCap === 2, "slot cap becomes 2");
+    assert(
+      bought.nextParallelThreadsCost ===
+        PARALLEL_THREADS_BASE_COST * PARALLEL_THREADS_COST_MULTIPLIER,
+      "next cost ×5",
+    );
+    assert(
+      bought.balanceAfter === moneyBeforeBuy - PARALLEL_THREADS_BASE_COST,
+      "money deducted atomically",
+    );
+
+    const second = await startHack(attackerId, {
+      hackType: "steal_data",
+      targetId: "npc-cafe-wifi",
+      targetKind: "npc",
+    });
+    assert(second.status === "running", "second parallel job on same target");
+    assert(second.id !== first.id, "distinct job ids");
+
+    const mid = await getH4ckStatus(attackerId);
+    assert(mid.activeJobs.length === 2, "status lists two active jobs");
+    assert(mid.manualHackSlotsUsed === 2, "slots used = 2");
+    assert(mid.manualHackSlotCap === 2, "cap still 2");
+    assert(mid.activeJob?.id === mid.activeJobs[0]!.id, "activeJob is oldest");
+
+    let thirdBlocked = false;
+    try {
+      await startHack(attackerId, {
+        hackType: "steal_data",
+        targetId: "npc-cafe-wifi",
+        targetKind: "npc",
+      });
+    } catch (err) {
+      thirdBlocked =
+        err instanceof Error &&
+        "code" in err &&
+        (err as { code: string }).code === "HACK_IN_PROGRESS";
+    }
+    assert(thirdBlocked, "third manual hack blocked at cap 2");
+
+    await forceCompleteJob(attackerId, "succeeded", first.id);
+    await forceCompleteJob(attackerId, "succeeded", second.id);
+    const after = await getH4ckStatus(attackerId);
+    assert(after.activeJobs.length === 0, "both parallel jobs settled");
+    assert(
+      parallelThreadsManualSlotCap(after.parallelThreadsLevel) === 2,
+      "persisted level keeps slot cap 2",
+    );
+
+    const secondBuy = await buyParallelThreads(attackerId);
+    assert(
+      secondBuy.paid ===
+        PARALLEL_THREADS_BASE_COST * PARALLEL_THREADS_COST_MULTIPLIER,
+      "second upgrade costs 25000",
+    );
+    assert(secondBuy.parallelThreadsLevel === 2, "level becomes 2");
+    assert(secondBuy.manualHackSlotCap === 3, "slot cap becomes 3");
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack / parallel threads",
   );
   console.log(
     JSON.stringify(

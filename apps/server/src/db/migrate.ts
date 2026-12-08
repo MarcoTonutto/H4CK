@@ -80,6 +80,7 @@ function migrationFile(name: string): string {
  * 047 sets F.I.G.A. champion prize to a fixed 10 000 (no ×10 ladder).
  * 048 adds admin role, blocked accounts, and admin_audit_log.
  * 049 adds BigBlackMarket data bounties (buy orders with escrow).
+ * 050 adds player_state.parallel_threads_level (H4CK concurrent manual slots).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -319,6 +320,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "049_market_bounties",
     resolveSql: () => migrationFile("049_market_bounties.sql"),
+  },
+  {
+    id: "050_parallel_threads",
+    resolveSql: () => migrationFile("050_parallel_threads.sql"),
   },
 ];
 

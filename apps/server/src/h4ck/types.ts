@@ -14,6 +14,7 @@ export interface PlayerHackRow {
   tracking: number;
   tracking_updated_at: Date;
   active_job_id: string | null;
+  parallel_threads_level: number;
   police_lock_until: Date | null;
   created_at: Date;
 }

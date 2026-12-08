@@ -12,6 +12,7 @@ export * from "./security-bands.js";
 export * from "./hack-types.js";
 export * from "./hack.js";
 export * from "./hack-estimate-bands.js";
+export * from "./parallel-threads.js";
 export * from "./temporary-effects.js";
 export * from "./ai-agents.js";
 export * from "./ai-risk.js";
