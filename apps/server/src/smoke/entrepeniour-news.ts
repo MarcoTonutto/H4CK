@@ -47,9 +47,11 @@ import {
   runMidnightCompanyFinance,
 } from "../economy/entrepeniour.js";
 import { getGlobalNews23Status } from "../economy/globalnews23.js";
+import { applyCompanyCashDelta } from "../economy/entrepeniourCash.js";
 import { takeJob } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
 import { listNotifications } from "../notifications/service.js";
+import { getGlobalClock } from "../clock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -224,14 +226,71 @@ async function main() {
       "founder salary editable without combat gate",
     );
     assert(updated.finance.dailySalaries === 250, "salary in expenses");
-    const uncapped = await setEmployeeSalary(accountId, accountId, 50_000);
     assert(
-      uncapped.employees[0]!.dailySalary === 50_000,
-      "set allows high founder salary (no net % cap)",
+      updated.finance.maxDailySalaryPerPerson === 10_000,
+      "no-income ceiling is always-allowed 10k",
     );
-    assert(uncapped.finance.dailySalaries === 50_000, "uncapped salary in expenses");
+    let overCapBlocked = false;
+    try {
+      await setEmployeeSalary(accountId, accountId, 10_001);
+    } catch (err: unknown) {
+      overCapBlocked =
+        err instanceof Error &&
+        /cannot exceed/i.test(err.message) &&
+        (err as { statusCode?: number }).statusCode === 400;
+    }
+    assert(overCapBlocked, "salary above 10k blocked without lookback income");
+
+    const clock = getGlobalClock();
+    const seedClient = await pool.connect();
+    try {
+      await applyCompanyCashDelta(
+        seedClient,
+        company.id,
+        1_000_000,
+        "income",
+        "lookback seed for salary cap",
+        clock.gameDayUtc,
+      );
+    } finally {
+      seedClient.release();
+    }
+    const raised = await setEmployeeSalary(accountId, accountId, 50_000);
+    assert(
+      raised.employees[0]!.dailySalary === 50_000,
+      "5% of 1M lookback income allows 50k salary",
+    );
+    assert(
+      raised.finance.maxDailySalaryPerPerson === 50_000,
+      "ceiling reflects lookback income",
+    );
+    let stillBlocked = false;
+    try {
+      await setEmployeeSalary(accountId, accountId, 50_001);
+    } catch (err: unknown) {
+      stillBlocked =
+        err instanceof Error && /cannot exceed/i.test(err.message);
+    }
+    assert(stillBlocked, "salary above 5% lookback still blocked");
     const restored = await setEmployeeSalary(accountId, accountId, 250);
-    assert(restored.employees[0]!.dailySalary === 250, "salary restored after uncapped");
+    assert(
+      restored.employees[0]!.dailySalary === 250,
+      "salary restored after cap tests",
+    );
+    // Pull cash back so later invest asserts stay exact; leave income ledger for lookback.
+    const unwind = await pool.connect();
+    try {
+      await applyCompanyCashDelta(
+        unwind,
+        company.id,
+        -1_000_000,
+        "debt_settlement",
+        "reverse salary-cap seed cash",
+        clock.gameDayUtc,
+      );
+    } finally {
+      unwind.release();
+    }
   }
 
   {

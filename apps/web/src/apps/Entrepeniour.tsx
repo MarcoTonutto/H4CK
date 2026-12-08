@@ -3,6 +3,8 @@ import {
   balanceSeriesFromLedger,
   HQ_MOVE_COST,
   MIN_COMPANY_INVEST,
+  COMPANY_SALARY_ALWAYS_ALLOWED,
+  COMPANY_SALARY_REVENUE_LOOKBACK_DAYS,
   MIN_EMPLOYEE_DAILY_SALARY,
   SEAT_OPEN_BASE_COST,
   SEAT_OPEN_COST_MULTIPLIER,
@@ -101,7 +103,9 @@ function ledgerKindLabel(kind: string): string {
   if (kind === "debt_settlement") return "Debt settlement";
   if (kind === "company_close") return "Company close";
   if (kind === "ipo_proceeds") return "Stock sale proceeds";
-  if (kind === "stock_buyback") return "Stock buyback";
+  if (kind === "stock_buyback") return "Stock buyback (reserve)";
+  if (kind === "stock_buyback_reserve_lock") return "Buyback reserve lock";
+  if (kind === "stock_buyback_reserve_release") return "Buyback reserve release";
   if (kind === "stock_dividend") return "Stock dividend";
   if (kind === "stock_delist") return "Stock delist";
   return kind;
@@ -178,15 +182,24 @@ export function EntrepeniourApp({ onClose }: Props) {
   }
 
   async function onSaveSalary(accountId: string) {
-    if (busy || !data?.canManage) return;
+    if (busy || !data?.canManage || !data.company) return;
     const raw = salaryDrafts[accountId];
     const dailySalary = Number(raw);
+    const maxPay = data.company.finance.maxDailySalaryPerPerson;
     if (
       !Number.isInteger(dailySalary) ||
       dailySalary < MIN_EMPLOYEE_DAILY_SALARY
     ) {
       setError(
         `Salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
+      );
+      return;
+    }
+    if (dailySalary > maxPay) {
+      setError(
+        `Daily salary cannot exceed ${maxPay.toLocaleString("en-US")} per person ` +
+          `(always up to ${COMPANY_SALARY_ALWAYS_ALLOWED.toLocaleString("en-US")}; ` +
+          `above that, up to 5% of last ${COMPANY_SALARY_REVENUE_LOOKBACK_DAYS} game days' gross income).`,
       );
       return;
     }
@@ -752,6 +765,18 @@ function CompanyDashboard({
               <dt>Company cash</dt>
               <dd>{formatMoney(company.cash)}</dd>
             </div>
+            {company.finance.stockBuybackReserve > 0 ? (
+              <div>
+                <dt>Buyback reserve</dt>
+                <dd>
+                  {formatMoney(company.finance.stockBuybackReserve)}
+                  <span className={styles.panelHint}>
+                    {" "}
+                    (locked — bank buybacks only)
+                  </span>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt>Daily net</dt>
               <dd data-net={finance.dailyNet >= 0 ? "pos" : "neg"}>
@@ -861,8 +886,17 @@ function CompanyDashboard({
           <p className={styles.panelHint}>
             {canManage ? (
               <>
-                Daily pay from company cash. Any non-negative integer (floor{" "}
-                {MIN_EMPLOYEE_DAILY_SALARY}, no max).
+                Daily pay from company cash (floor {MIN_EMPLOYEE_DAILY_SALARY}).
+                Max per person:{" "}
+                {formatMoney(company.finance.maxDailySalaryPerPerson)}/day
+                (always up to{" "}
+                {formatMoney(COMPANY_SALARY_ALWAYS_ALLOWED)}; above that, up to
+                5% of last {COMPANY_SALARY_REVENUE_LOOKBACK_DAYS} game days'
+                gross income
+                {company.finance.salaryLookbackIncomeTotal > 0
+                  ? ` — lookback ${formatMoney(company.finance.salaryLookbackIncomeTotal)}`
+                  : ""}
+                ). Same ceiling for founder and each employee.
               </>
             ) : (
               <>Daily pay set by the owner (read-only).</>

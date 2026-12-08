@@ -60,14 +60,48 @@ export const COMPANY_NEGATIVE_WARNING_DAYS = 23;
 
 /**
  * Default / bounds for editable employee daily salaries (company expense).
- * No salary floor: employer may set 0 (locked 2026-12-02).
- * No max salary: boss may set any non-negative integer (locked 2026-12-03).
- * No combat / extract gate on founder or employee pay (locked 2026-12-06).
+ * Floor 0 allowed (locked 2026-12-02).
+ * Per-person daily ceiling (Marco 2026-12-08): always up to
+ * {@link COMPANY_SALARY_ALWAYS_ALLOWED}; above that,
+ * {@link maxDailySalaryFromLookbackIncome}.
+ * Applies to founder and employees, all player companies (listed or not).
+ * No combat / extract gate (locked 2026-12-06).
  * Salaries are always paid in full even if company cash goes negative
  * (locked 2026-12-07).
  */
 export const DEFAULT_EMPLOYEE_DAILY_SALARY = 100;
 export const MIN_EMPLOYEE_DAILY_SALARY = 0;
+
+/** Daily salary up to this amount is always allowed per person. */
+export const COMPANY_SALARY_ALWAYS_ALLOWED = 10_000;
+
+/**
+ * Share of last-{@link COMPANY_SALARY_REVENUE_LOOKBACK_DAYS}-days gross income
+ * that may raise the per-person daily salary ceiling above the always-allowed
+ * floor. Per person (not split across headcount).
+ */
+export const COMPANY_SALARY_REVENUE_SHARE = 0.05;
+
+/** Lookback window (game days, inclusive) for gross income (`kind=income`). */
+export const COMPANY_SALARY_REVENUE_LOOKBACK_DAYS = 30;
+
+/**
+ * Per-person daily salary ceiling from lookback gross income.
+ *
+ * Interpretation (simplest, locked in code):
+ * `avgDaily = sumIncomeLookback / 30`, then
+ * `max(10_000, floor(0.05 × avgDaily × 30))`
+ * ≡ `max(10_000, floor(0.05 × sumIncomeLookback))`.
+ * `sumIncomeLookback` = Σ company_cash_ledger amounts with kind `income`
+ * and game_day in the last 30 inclusive game days.
+ */
+export function maxDailySalaryFromLookbackIncome(
+  incomeSumLastLookbackDays: number,
+): number {
+  const sum = Math.max(0, Math.floor(incomeSumLastLookbackDays));
+  const fromRevenue = Math.floor(COMPANY_SALARY_REVENUE_SHARE * sum);
+  return Math.max(COMPANY_SALARY_ALWAYS_ALLOWED, fromRevenue);
+}
 
 /**
  * Gross daily income per seat (FINAL economy, no leveling):
@@ -272,6 +306,8 @@ export type CompanyCashLedgerKind =
   | "company_close"
   | "ipo_proceeds"
   | "stock_buyback"
+  | "stock_buyback_reserve_lock"
+  | "stock_buyback_reserve_release"
   | "stock_dividend"
   | "stock_delist";
 
@@ -312,6 +348,11 @@ export interface CompanyCashLedgerEntry {
 
 export interface CompanyFinanceView {
   cash: number;
+  /**
+   * Locked Stock&Tonic bank buyback reserve (not usable for salaries/dividends).
+   * Released into residual cash at delisting.
+   */
+  stockBuybackReserve: number;
   /** Projected gross income for the next settlement (server-authoritative). */
   dailyIncome: number;
   /** Sum of employee daily salaries. */
@@ -322,6 +363,13 @@ export interface CompanyFinanceView {
   dailyExpenses: number;
   /** income − expenses (can be negative). */
   dailyNet: number;
+  /**
+   * Per-person daily salary ceiling (founder and each employee).
+   * Server-authoritative from last-30-days gross income.
+   */
+  maxDailySalaryPerPerson: number;
+  /** Σ kind=income ledger amounts in the salary lookback window. */
+  salaryLookbackIncomeTotal: number;
   recentLedger: CompanyCashLedgerEntry[];
 }
 

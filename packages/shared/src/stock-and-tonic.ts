@@ -15,7 +15,7 @@ export const STOCK_AND_TONIC_NAME = "Stock&Tonic";
 export const STOCK_AND_TONIC_PRICE = 25_000;
 
 /** Fee on every buy and every sell (sink), same shape as BigBlackMarket. */
-export const STOCK_AND_TONIC_FEE_RATE = 0.01;
+export const STOCK_AND_TONIC_FEE_RATE = 0.02;
 
 /** Minimum company cash to go public. */
 export const STOCK_IPO_MIN_CASH = 1_000_000;
@@ -26,7 +26,12 @@ export const STOCK_IPO_MIN_AGE_DAYS = 14;
 /** Shares created at IPO (fixed for every listing). */
 export const STOCK_IPO_TOTAL_SHARES = 1_000_000;
 
-/** Fraction of IPO shares placed in the game bank inventory (30%). */
+/**
+ * Fraction of IPO shares placed in the game bank inventory (30%).
+ * The locked bank buyback reserve at IPO uses the same fraction of company
+ * cash (Marco 2026-12-08): if the bank share ever becomes variable, the
+ * reserve follows this ratio.
+ */
 export const STOCK_IPO_BANK_SHARE_NUM = 30;
 export const STOCK_IPO_BANK_SHARE_DEN = 100;
 
@@ -130,6 +135,26 @@ export function stockIpoFounderShares(
   total: number = STOCK_IPO_TOTAL_SHARES,
 ): number {
   return total - stockIpoBankShares(total);
+}
+
+/**
+ * Locked buyback reserve carved from free cash at IPO.
+ * Same ratio as bank share of total shares: floor(cash × NUM / DEN).
+ * Example: 1_000_000 cash → 300_000 reserve.
+ */
+export function stockIpoBuybackReserveFromCash(cash: number): number {
+  const c = Math.max(0, Math.floor(cash));
+  return Math.floor(
+    (c * STOCK_IPO_BANK_SHARE_NUM) / STOCK_IPO_BANK_SHARE_DEN,
+  );
+}
+
+/** Total capital for fair / IPO price: free cash + locked buyback reserve. */
+export function stockCompanyCapitalForValuation(
+  freeCash: number,
+  buybackReserve: number,
+): number {
+  return Math.floor(freeCash) + Math.max(0, Math.floor(buybackReserve));
 }
 
 /** Flat fee each side pays (floor of rate × notional). */
@@ -299,7 +324,8 @@ export function stockDelistRefundPerShare(input: {
 
 export interface StockListingView {
   id: string;
-  companyId: string;
+  /** Null after the company row is deleted; archive keeps the listing. */
+  companyId: string | null;
   companyName: string;
   sectorId: string;
   status: StockListingStatus;
@@ -309,6 +335,8 @@ export interface StockListingView {
   delistedGameDay: string | null;
   totalShares: number;
   bankInventory: number;
+  /** Locked company reserve for bank buybacks (0 when company gone / archive). */
+  buybackReserve: number;
   price: number;
   fairValue: number;
   netEma: number;
@@ -322,7 +350,7 @@ export interface StockListingView {
 
 export interface StockHoldingView {
   listingId: string;
-  companyId: string;
+  companyId: string | null;
   companyName: string;
   shares: number;
   price: number;
@@ -352,6 +380,8 @@ export interface StockAndTonicStatusResponse {
   feeRate: number;
   maxTradeQty: number;
   listings: StockListingView[];
+  /** Delisted titles kept for price/dividend chart archive. */
+  archive: StockListingView[];
   holdings: StockHoldingView[];
   gameDayUtc: string;
   note: string;

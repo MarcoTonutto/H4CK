@@ -9,6 +9,7 @@ import { pool } from "../db/pool.js";
 import { isAppInstalled } from "./store.js";
 import {
   loadActiveListings,
+  loadArchivedListings,
   loadDividendHistory,
   loadHoldingShares,
   loadHoldingsForAccount,
@@ -35,14 +36,16 @@ export async function getStockAndTonicStatus(
       feeRate: STOCK_AND_TONIC_FEE_RATE,
       maxTradeQty: STOCK_MAX_TRADE_QTY,
       listings: [],
+      archive: [],
       holdings: [],
       gameDayUtc,
       note: "Install Stock&Tonic from the Store to trade shares.",
     };
   }
 
-  const [listings, holdings] = await Promise.all([
+  const [listings, archive, holdings] = await Promise.all([
     loadActiveListings(),
+    loadArchivedListings(),
     loadHoldingsForAccount(accountId),
   ]);
 
@@ -52,9 +55,10 @@ export async function getStockAndTonicStatus(
     feeRate: STOCK_AND_TONIC_FEE_RATE,
     maxTradeQty: STOCK_MAX_TRADE_QTY,
     listings,
+    archive,
     holdings,
     gameDayUtc,
-    note: "Buy and sell player-company shares against the limited bank inventory.",
+    note: "Buy and sell player-company shares against the limited bank inventory. Delisted titles stay in the archive with charts.",
   };
 }
 

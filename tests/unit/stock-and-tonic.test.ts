@@ -20,8 +20,10 @@ import {
   stockDividendPeriodDays,
   stockFairValuePerShare,
   stockIpoBankShares,
+  stockIpoBuybackReserveFromCash,
   stockIpoFounderShares,
   stockIpoInitialPrice,
+  stockCompanyCapitalForValuation,
   stockMidnightPriceStep,
   stockTradeImpactFraction,
   stockUpdateNetEma,
@@ -30,22 +32,25 @@ import {
 describe("stock-and-tonic constants", () => {
   it("locks Marco numbers", () => {
     assert.equal(STOCK_AND_TONIC_PRICE, 25_000);
-    assert.equal(STOCK_AND_TONIC_FEE_RATE, 0.01);
+    assert.equal(STOCK_AND_TONIC_FEE_RATE, 0.02);
     assert.equal(STOCK_IPO_MIN_CASH, 1_000_000);
     assert.equal(STOCK_IPO_MIN_AGE_DAYS, 14);
     assert.equal(STOCK_IPO_TOTAL_SHARES, 1_000_000);
     assert.equal(stockIpoBankShares(), 300_000);
     assert.equal(stockIpoFounderShares(), 700_000);
+    assert.equal(stockIpoBuybackReserveFromCash(1_000_000), 300_000);
+    assert.equal(stockIpoBuybackReserveFromCash(2_000_000), 600_000);
+    assert.equal(stockCompanyCapitalForValuation(700_000, 300_000), 1_000_000);
     assert.equal(STOCK_FOUNDER_SELL_LOCK_DAYS, 30);
     assert.equal(stockDividendPeriodDays("weekly"), 7);
   });
 });
 
 describe("stock-and-tonic fees", () => {
-  it("burns 1% on buy and sell notional", () => {
-    assert.equal(stockAndTonicFee(10_000), 100);
-    assert.equal(stockAndTonicBuyerTotal(10_000), 10_100);
-    assert.equal(stockAndTonicSellerPayout(10_000), 9_900);
+  it("burns 2% on buy and sell notional", () => {
+    assert.equal(stockAndTonicFee(10_000), 200);
+    assert.equal(stockAndTonicBuyerTotal(10_000), 10_200);
+    assert.equal(stockAndTonicSellerPayout(10_000), 9_800);
   });
 });
 
