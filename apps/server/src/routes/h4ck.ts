@@ -4,6 +4,7 @@ import { requireUser } from "../auth/session.js";
 import { assertDevCheatsEnabled } from "../economy/devCheats.js";
 import { attemptStartAi } from "../economy/hooks.js";
 import {
+  buyParallelThreads,
   forceCompleteJob,
   getH4ckStatus,
   searchTargetsFor,
@@ -121,6 +122,20 @@ export async function h4ckRoutes(app: FastifyInstance) {
     }
   });
 
+  /** Buy one Parallel Threads upgrade (raises concurrent manual hack cap). */
+  app.post("/api/h4ck/parallel-threads", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    try {
+      return await buyParallelThreads(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not buy Parallel Threads"));
+    }
+  });
+
   /** AI Agents memory gate (post-MVP loop deferred). */
   app.post("/api/h4ck/start-ai", async (request, reply) => {
     const user = await requireUser(request, reply);
@@ -156,6 +171,7 @@ export async function h4ckRoutes(app: FastifyInstance) {
 
     const outcomeSchema = z.object({
       outcome: z.enum(["succeeded", "failed"]).optional(),
+      jobId: z.string().uuid().optional(),
     });
     const parsed = outcomeSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
@@ -163,7 +179,11 @@ export async function h4ckRoutes(app: FastifyInstance) {
     }
 
     try {
-      const job = await forceCompleteJob(user.id, parsed.data.outcome);
+      const job = await forceCompleteJob(
+        user.id,
+        parsed.data.outcome,
+        parsed.data.jobId,
+      );
       return { ok: true, job };
     } catch (err: unknown) {
       return reply

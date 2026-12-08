@@ -404,7 +404,27 @@ export interface H4ckStatusResponse {
   stats: ServerAxesStats;
   /** Approx Steal hours vs peer Sec (= own security) */
   approxEasyHackHours: number;
+  /**
+   * Oldest running manual job, or null. Prefer `activeJobs` when showing
+   * more than one concurrent Parallel Threads slot.
+   */
   activeJob: HackJobView | null;
+  /** All running manual jobs (agent_id IS NULL), oldest first. */
+  activeJobs: HackJobView[];
+  /**
+   * Parallel Threads upgrade level (0 = default one manual slot).
+   * Persisted on player_state; server is source of truth.
+   */
+  parallelThreadsLevel: number;
+  /** Concurrent manual hack cap = 1 + parallelThreadsLevel. */
+  manualHackSlotCap: number;
+  /** Running manual jobs right now (≤ manualHackSlotCap). */
+  manualHackSlotsUsed: number;
+  /**
+   * Cost of the next Parallel Threads upgrade, or null when the next
+   * price would overflow Number.MAX_SAFE_INTEGER (technical stop).
+   */
+  nextParallelThreadsCost: number | null;
   packets: DataPacketView[];
   targets: HackTarget[];
   constants: {

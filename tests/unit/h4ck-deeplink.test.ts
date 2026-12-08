@@ -29,7 +29,7 @@ describe("gateH4ckDeepLink", () => {
         initialTarget: link,
         alreadyApplied: false,
         statusReady: false,
-        hasActiveJob: false,
+        manualSlotsFull: false,
       }).action,
       "wait",
     );
@@ -40,7 +40,7 @@ describe("gateH4ckDeepLink", () => {
       initialTarget: link,
       alreadyApplied: false,
       statusReady: true,
-      hasActiveJob: false,
+      manualSlotsFull: false,
     });
     assert.equal(gate.action, "apply");
     if (gate.action !== "apply") return;
@@ -60,21 +60,33 @@ describe("gateH4ckDeepLink", () => {
         initialTarget: link,
         alreadyApplied: true,
         statusReady: true,
-        hasActiveJob: false,
+        manualSlotsFull: false,
       }).action,
       "idle",
     );
   });
 
-  it("waits while an active job blocks the wizard", () => {
+  it("waits while every Parallel Threads slot is full", () => {
     assert.equal(
       gateH4ckDeepLink({
         initialTarget: link,
         alreadyApplied: false,
         statusReady: true,
-        hasActiveJob: true,
+        manualSlotsFull: true,
       }).action,
       "wait",
+    );
+  });
+
+  it("applies when a slot is free even with another job running", () => {
+    assert.equal(
+      gateH4ckDeepLink({
+        initialTarget: link,
+        alreadyApplied: false,
+        statusReady: true,
+        manualSlotsFull: false,
+      }).action,
+      "apply",
     );
   });
 
@@ -84,7 +96,7 @@ describe("gateH4ckDeepLink", () => {
         initialTarget: null,
         alreadyApplied: false,
         statusReady: true,
-        hasActiveJob: false,
+        manualSlotsFull: false,
       }).action,
       "idle",
     );

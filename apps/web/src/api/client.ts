@@ -380,10 +380,25 @@ export function fillMarketBounty(bountyId: string): Promise<{
 
 export function forceCompleteHack(
   outcome?: "succeeded" | "failed",
+  jobId?: string,
 ): Promise<{ ok: boolean; job: HackJobView }> {
   return request("/api/h4ck/dev/force-complete", {
     method: "POST",
-    body: JSON.stringify({ outcome }),
+    body: JSON.stringify({ outcome, jobId }),
+  });
+}
+
+export function buyParallelThreads(): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  parallelThreadsLevel: number;
+  manualHackSlotCap: number;
+  nextParallelThreadsCost: number | null;
+}> {
+  return request("/api/h4ck/parallel-threads", {
+    method: "POST",
+    body: JSON.stringify({}),
   });
 }
 

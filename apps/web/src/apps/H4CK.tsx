@@ -36,6 +36,7 @@ import {
   SPY_SUCCESS_CHANCE_CAP,
 } from "@h4ck/shared";
 import {
+  buyParallelThreads,
   fetchH4ck,
   forceCompleteHack,
   searchH4ckTargets,
@@ -43,6 +44,7 @@ import {
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
+import { formatMoney } from "../lib/formatMoney";
 import {
   gateH4ckDeepLink,
   matchDeepLinkTarget,
@@ -267,11 +269,14 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
   // Resolve UserFaces deep link after status loads; set target sync so type
   // step never renders with step=type and target=null (race on status load).
   useEffect(() => {
+    const slotsFull =
+      data != null &&
+      data.manualHackSlotsUsed >= data.manualHackSlotCap;
     const gate = gateH4ckDeepLink({
       initialTarget,
       alreadyApplied: deepLinkAppliedRef.current,
       statusReady: data !== null,
-      hasActiveJob: Boolean(data?.activeJob),
+      manualSlotsFull: slotsFull,
     });
     if (gate.action !== "apply" || !initialTarget) return;
 
@@ -300,7 +305,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
   }, [initialTarget, data]);
 
   useEffect(() => {
-    if (!data?.activeJob) return;
+    const hasJobs = (data?.activeJobs?.length ?? 0) > 0;
+    if (!hasJobs) return;
     const tickId = window.setInterval(() => {
       setTick((t) => t + 1);
     }, 1000);
@@ -313,7 +319,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       window.clearInterval(tickId);
       window.clearInterval(reloadId);
     };
-  }, [data?.activeJob, reload]);
+  }, [data?.activeJobs, reload]);
 
   useEffect(() => {
     if (data == null) return;
@@ -338,7 +344,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
   // Held-data list for the current kind (does not share cancel with text search).
   useEffect(() => {
-    if (step !== "target" || data?.activeJob) return;
+    const slotsFull =
+      data != null && data.manualHackSlotsUsed >= data.manualHackSlotCap;
+    if (step !== "target" || slotsFull) return;
 
     let cancelled = false;
     setHeldBusy(true);
@@ -364,11 +372,13 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [step, data?.activeJob, targetCategory]);
+  }, [step, data?.manualHackSlotsUsed, data?.manualHackSlotCap, targetCategory]);
 
   // Text / nation list (separate cancel flag from held-data fetch).
   useEffect(() => {
-    if (step !== "target" || data?.activeJob) return;
+    const slotsFull =
+      data != null && data.manualHackSlotsUsed >= data.manualHackSlotCap;
+    if (step !== "target" || slotsFull) return;
 
     let cancelled = false;
     const q = normalizeTargetSearchQuery(targetQuery);
@@ -416,7 +426,13 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [step, data?.activeJob, targetCategory, targetQuery]);
+  }, [
+    step,
+    data?.manualHackSlotsUsed,
+    data?.manualHackSlotCap,
+    targetCategory,
+    targetQuery,
+  ]);
 
   function selectTarget(t: HackTarget) {
     setTarget(t);
@@ -457,13 +473,19 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     }
   }
 
-  async function onForceComplete(outcome: "succeeded" | "failed") {
+  async function onForceComplete(
+    outcome: "succeeded" | "failed",
+    jobId?: string,
+  ) {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const prev = data?.activeJob;
-      await forceCompleteHack(outcome);
+      const prev =
+        (jobId
+          ? data?.activeJobs?.find((j) => j.id === jobId)
+          : data?.activeJobs?.[0]) ?? data?.activeJob;
+      await forceCompleteHack(outcome, jobId);
       if (
         outcome === "succeeded" &&
         prev?.hackType === "disinfo"
@@ -488,6 +510,24 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     }
   }
 
+  async function onBuyParallelThreads() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await buyParallelThreads();
+      await reload();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not buy Parallel Threads",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const phase = resolveLoadPhase({
     loading,
     error,
@@ -502,9 +542,14 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
       )
     : 0;
 
-  const jobPct = data?.activeJob
-    ? progressPct(data.activeJob.startedAt, data.activeJob.endsAt)
-    : 0;
+  const activeJobs = data?.activeJobs ?? [];
+  const manualSlotsFull =
+    data != null && data.manualHackSlotsUsed >= data.manualHackSlotCap;
+  const canAffordParallel =
+    data?.nextParallelThreadsCost != null &&
+    data.money >= data.nextParallelThreadsCost;
+  // keep tick referenced so progress bars re-render each second
+  void tick;
 
   const trackingPct = data ? Math.round(data.tracking * 100) : 0;
   const policeLockedNow = Boolean(
@@ -600,73 +645,113 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           </section>
         ) : null}
 
-        {data?.activeJob ? (
-          <section className={styles.panel} aria-live="polite">
-            <h2 className={styles.panelTitle}>Active job</h2>
-            <HackJobViz hackType={data.activeJob.hackType} />
-            <div className={styles.barTrack} aria-hidden="true">
-              <div className={styles.barFill} style={{ width: `${jobPct}%` }} />
-            </div>
-            <p className={styles.progress}>
-              {`> ${hackTypeLabel(data.activeJob.hackType)}`}
-              {"\n> target "}
-              <EntityName>{data.activeJob.targetLabel}</EntityName>
-              {data.activeJob.hackType === "disinfo"
-                ? `\n> product ${data.activeJob.disinfoSectorId ?? "-"} · ${data.activeJob.disinfoDirection ?? "-"}`
+        {data ? (
+          <section className={styles.panel} aria-label="Parallel Threads">
+            <h2 className={styles.panelTitle}>Parallel Threads</h2>
+            <p className={styles.note}>
+              Manual slots {data.manualHackSlotsUsed}/{data.manualHackSlotCap}
+              {data.parallelThreadsLevel > 0
+                ? ` · upgrades ${data.parallelThreadsLevel}`
                 : ""}
-              {`\n> success ~${Math.round(data.activeJob.successChance * 100)}%`}
-              {`\n> remaining ${formatRemaining(data.activeJob.endsAt)}`}
-              {`\n> progress ${jobPct}%`}
+              . Same targets allowed. AI Agents are separate.
             </p>
-            {data.devCheats ? (
-              <div className={styles.devRow} aria-label="Developer cheats">
-                <p className={styles.devHint}>
-                  DEV - force outcome now (fail Interception by target: player{" "}
-                  {Math.round(data.constants.heatFailRanges.player.min * 100)}{" "}
-                  to{" "}
-                  {Math.round(data.constants.heatFailRanges.player.max * 100)}
-                  %, company{" "}
-                  {Math.round(data.constants.heatFailRanges.company.min * 100)}{" "}
-                  to{" "}
-                  {Math.round(data.constants.heatFailRanges.company.max * 100)}
-                  %, state{" "}
-                  {Math.round(data.constants.heatFailRanges.state.min * 100)} to{" "}
-                  {Math.round(data.constants.heatFailRanges.state.max * 100)}%,
-                  NPC ~
-                  {Math.round(data.constants.heatFailRanges.npc * 100)}%)
-                </p>
-                <div className={styles.devActions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    disabled={busy}
-                    aria-busy={busy}
-                    onClick={() => void onForceComplete("succeeded")}
-                  >
-                    <BusyLabel
-                      busy={busy}
-                      idle="Force succeed"
-                      pending="Completing…"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.devFail}
-                    disabled={busy}
-                    aria-busy={busy}
-                    onClick={() => void onForceComplete("failed")}
-                  >
-                    <BusyLabel
-                      busy={busy}
-                      idle="Force fail (Interception)"
-                      pending="Failing…"
-                    />
-                  </button>
-                </div>
-              </div>
-            ) : null}
+            {data.nextParallelThreadsCost != null ? (
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={busy || !canAffordParallel}
+                aria-busy={busy}
+                onClick={() => void onBuyParallelThreads()}
+              >
+                <BusyLabel
+                  busy={busy}
+                  idle={`Parallel Threads · ${formatMoney(data.nextParallelThreadsCost)}`}
+                  pending="Upgrading…"
+                />
+              </button>
+            ) : (
+              <p className={styles.note}>
+                Parallel Threads is at the technical money limit for this build.
+              </p>
+            )}
           </section>
-        ) : data ? (
+        ) : null}
+
+        {activeJobs.length > 0 ? (
+          <section className={styles.panel} aria-live="polite">
+            <h2 className={styles.panelTitle}>
+              Active job{activeJobs.length > 1 ? "s" : ""}
+            </h2>
+            <div className={styles.activeJobs}>
+              {activeJobs.map((job) => {
+                const pct = progressPct(job.startedAt, job.endsAt);
+                return (
+                  <article key={job.id} className={styles.activeJobCard}>
+                    <HackJobViz hackType={job.hackType} />
+                    <div className={styles.barTrack} aria-hidden="true">
+                      <div
+                        className={styles.barFill}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <p className={styles.progress}>
+                      {`> ${hackTypeLabel(job.hackType)}`}
+                      {"\n> target "}
+                      <EntityName>{job.targetLabel}</EntityName>
+                      {job.hackType === "disinfo"
+                        ? `\n> product ${job.disinfoSectorId ?? "-"} · ${job.disinfoDirection ?? "-"}`
+                        : ""}
+                      {`\n> success ~${Math.round(job.successChance * 100)}%`}
+                      {`\n> remaining ${formatRemaining(job.endsAt)}`}
+                      {`\n> progress ${pct}%`}
+                    </p>
+                    {data?.devCheats ? (
+                      <div
+                        className={styles.devRow}
+                        aria-label="Developer cheats"
+                      >
+                        <div className={styles.devActions}>
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            disabled={busy}
+                            aria-busy={busy}
+                            onClick={() =>
+                              void onForceComplete("succeeded", job.id)
+                            }
+                          >
+                            <BusyLabel
+                              busy={busy}
+                              idle="Force succeed"
+                              pending="Completing…"
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.devFail}
+                            disabled={busy}
+                            aria-busy={busy}
+                            onClick={() =>
+                              void onForceComplete("failed", job.id)
+                            }
+                          >
+                            <BusyLabel
+                              busy={busy}
+                              idle="Force fail"
+                              pending="Failing…"
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        {data && !manualSlotsFull ? (
           <section className={styles.panel}>
             <h2 className={styles.panelTitle}>New operation</h2>
             <div className={styles.wizardSteps}>
@@ -1132,7 +1217,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                                 ? "Your Disinfo on this nation hits twice as hard for 24 hours (you and your AI Agents)."
                                 : hackType === "counter_hack"
                                   ? "Free 15-minute job at 80% chance. Each shield lowers attacker success and makes their jobs longer. Failed shields do not fill the police bar."
-                                  : "One job at a time. You get a notification when it ends."}
+                                  : "Uses one Parallel Threads slot. You get a notification when it ends."}
                   </p>
                 </details>
                 <button

@@ -62,7 +62,8 @@ export function gateH4ckDeepLink(opts: {
   initialTarget: H4ckDeepLinkTarget | null;
   alreadyApplied: boolean;
   statusReady: boolean;
-  hasActiveJob: boolean;
+  /** True when every Parallel Threads manual slot is busy. */
+  manualSlotsFull: boolean;
 }):
   | { action: "idle" }
   | { action: "wait" }
@@ -75,7 +76,7 @@ export function gateH4ckDeepLink(opts: {
   if (!opts.initialTarget || opts.alreadyApplied) {
     return { action: "idle" };
   }
-  if (!opts.statusReady || opts.hasActiveJob) {
+  if (!opts.statusReady || opts.manualSlotsFull) {
     return { action: "wait" };
   }
   return {

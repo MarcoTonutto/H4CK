@@ -165,6 +165,25 @@
   font-family: var(--app-font-h4ck-mono);
 }
 
+.activeJobs {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.activeJobCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid #1f3d2d;
+}
+
+.activeJobCard:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
 .wizardSteps {
   display: flex;
   gap: 6px;

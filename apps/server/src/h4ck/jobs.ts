@@ -57,8 +57,10 @@ import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
 import { disinfoEffectiveSec, hackDurationMs, successChance } from "./estimates.js";
 import {
   assertNotPoliceLocked,
+  assertManualHackSlotAvailable,
   getRunningAgentJob,
   getRunningManualJob,
+  listRunningManualJobs,
   lockPlayer,
   requireH4ckInstalled,
 } from "./guards.js";
@@ -145,13 +147,8 @@ export async function startHack(
         );
       }
     } else {
-      const existing = await getRunningManualJob(client, accountId);
-      if (existing) {
-        throw Object.assign(
-          new Error("Already running a hack. Finish it first"),
-          { statusCode: 409, code: "HACK_IN_PROGRESS" },
-        );
-      }
+      const runningManual = await listRunningManualJobs(client, accountId);
+      assertManualHackSlotAvailable(player, runningManual.length);
     }
 
     let packetId: string | null = null;
@@ -904,16 +901,32 @@ export async function completeAllDueHackJobs(): Promise<number> {
   return n;
 }
 
-/** Test helper: force-complete a running job now (optionally force outcome). */
+/**
+ * Test helper: force-complete a running manual job now (optionally force
+ * outcome). When `jobId` is omitted, completes the oldest running manual job.
+ */
 export async function forceCompleteJob(
   accountId: string,
   outcome?: "succeeded" | "failed",
+  jobId?: string,
 ): Promise<HackJobView> {
   const client = await pool.connect();
   let finished: FinishJobOutcome | null = null;
   try {
     await client.query("BEGIN");
-    const job = await getRunningManualJob(client, accountId);
+    let job: HackJobRow | null = null;
+    if (jobId) {
+      const { rows } = await client.query<HackJobRow>(
+        `SELECT * FROM hack_jobs
+         WHERE id = $1 AND attacker_id = $2 AND status = 'running'
+           AND agent_id IS NULL
+         FOR UPDATE`,
+        [jobId, accountId],
+      );
+      job = rows[0] ?? null;
+    } else {
+      job = await getRunningManualJob(client, accountId);
+    }
     if (!job) {
       throw Object.assign(new Error("No running hack"), { statusCode: 404 });
     }
