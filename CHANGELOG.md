@@ -5,6 +5,11 @@ Format: version → date (UTC). Alpha builds are pre-releases.
 
 ## Unreleased
 
+### F.I.G.A. imperfect computer foe (2026-12-08)
+
+- Computer foe: random reaction delay, occasional missed openings / bad strikes into your swing; skill scales with consecutive wins in the run up to a cap; level 1 clearly beatable
+- All AI knobs are **proposal** constants in `packages/shared/src/figa.ts` (easy to retune); scoring and champion prize unchanged; deterministic with the fight seed
+
 ### H4CK donut widget + History origin filter (2026-12-08)
 
 - Home H4CK donuts fill green as each manual hack completes (empty → full); center shows completion percent; accessible label keeps remaining time; donut size shrinks when many Parallel Threads are active
