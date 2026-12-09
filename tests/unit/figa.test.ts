@@ -1,16 +1,18 @@
 /**
- * F.I.G.A. defend/strike timing, ×2.3 scoring, speed bonus, champion prize.
+ * F.I.G.A. defend/strike timing, ×2.3 scoring, speed bonus, champion prize,
+ * unlimited levels + logarithmic AI skill.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  FIGA_AI_LOG_KAPPA,
+  FIGA_AI_LOG_TAU,
   FIGA_AI_MISS_OPENING_CHANCE_EASY,
   FIGA_AI_MISS_OPENING_CHANCE_HARD,
   FIGA_AI_REACT_MAX_TICKS_EASY,
   FIGA_AI_REACT_MIN_TICKS_EASY,
   FIGA_AI_REACT_MAX_TICKS_HARD,
   FIGA_AI_REACT_MIN_TICKS_HARD,
-  FIGA_AI_SKILL_CAP,
   FIGA_ATTACK_TICKS,
   FIGA_CHAMPION_PRIZE,
   FIGA_COUNTDOWN_TOTAL_TICKS,
@@ -28,7 +30,10 @@ import {
   figaEnemyMaxHp,
   figaMulberry32,
   figaPointsForLevel,
+  figaPointsForLevelBig,
+  figaScoreCmp,
   figaScoreFromFightTicks,
+  figaScoreFromFightTicksBig,
   figaSpeedBonusPoints,
   replayFigaRun,
   stepFigaFight,
@@ -89,13 +94,19 @@ describe("figa scoring", () => {
     );
   });
 
-  it("cumulativo con bonus pieno resta safe integer fino a FIGA_MAX_LEVEL", () => {
-    const ticks = Array.from({ length: FIGA_MAX_LEVEL }, () =>
-      FIGA_SPEED_BONUS_FULL_TICKS,
-    );
-    const score = figaScoreFromFightTicks(ticks);
-    assert.ok(Number.isSafeInteger(score), `score ${score} must be safe`);
-    assert.equal(FIGA_MAX_LEVEL, 38);
+  it("BigInt scoring supera Number.MAX_SAFE_INTEGER oltre il vecchio tetto 38", () => {
+    const ticks = Array.from({ length: 45 }, () => FIGA_SPEED_BONUS_FULL_TICKS);
+    const score = figaScoreFromFightTicksBig(ticks);
+    assert.ok(score > BigInt(Number.MAX_SAFE_INTEGER));
+    assert.equal(FIGA_MAX_LEVEL, 500);
+    assert.ok(figaPointsForLevelBig(50) > figaPointsForLevelBig(40));
+  });
+
+  it("figaScoreCmp confronta stringhe decimali", () => {
+    assert.equal(figaScoreCmp("100", "99"), 1);
+    assert.equal(figaScoreCmp("99", "100"), -1);
+    assert.equal(figaScoreCmp("100", "100"), 0);
+    assert.equal(figaScoreCmp("9007199254740993", "9007199254740992"), 1);
   });
 
   it("premio campione fisso 10000 a ogni cambio di primo posto", () => {
@@ -147,7 +158,6 @@ describe("figa defend / strike rules", () => {
       assert.equal(state.player.hp, FIGA_PLAYER_MAX_HP, `block ${n}`);
       assert.equal(state.player.blockedStreak, n);
       assert.equal(state.fx, "block");
-      // Finish enemy attack+exposed without further resolves.
       state.enemy.phase = { kind: "defend" };
       state.enemy.blockedStreak = 0;
     }
@@ -181,7 +191,6 @@ describe("figa defend / strike rules", () => {
     skipCountdown(state, rng, thinking);
     const php = state.player.hp;
     const ehp = state.enemy.hp;
-    // Force both into unresolved attack same tick resolve path.
     state.player.phase = {
       kind: "attack",
       remaining: FIGA_ATTACK_TICKS,
@@ -235,7 +244,6 @@ describe("figa defend / strike rules", () => {
     skipCountdown(state, rng, thinking);
     stepFigaFight(state, press(), rng, thinking);
     assert.equal(state.player.phase.kind, "attack");
-    // Press tick already advanced attack once; need ATTACK_TICKS-1 more to expose.
     for (let i = 0; i < FIGA_ATTACK_TICKS - 1; i++) {
       stepFigaFight(state, idle(), rng, thinking);
     }
@@ -247,9 +255,9 @@ describe("figa defend / strike rules", () => {
     assert.equal(state.player.phase.kind, "exposed");
   });
 
-  it("a abilità massima, spammare il tasto fa spesso perdere", () => {
+  it("a abilità alta, spammare il tasto fa spesso perdere", () => {
     const seed = 0x51a55;
-    const level = FIGA_AI_SKILL_CAP + 1;
+    const level = 40;
     const fightSeed = (seed ^ Math.imul(level, 0x9e3779b9)) >>> 0;
     const rng = figaMulberry32(fightSeed);
     const state = createFigaFight(fightSeed, level);
@@ -260,14 +268,13 @@ describe("figa defend / strike rules", () => {
       };
       stepFigaFight(state, input, rng, thinking);
     }
-    assert.equal(state.winner, "enemy", "spam should lose at capped skill");
+    assert.equal(state.winner, "enemy", "spam should lose at high skill");
   });
 
   it("stesso seed e stessi input: stesso esito", () => {
     const seed = 0xc0ffee;
     const buildLog = (): FigaInputEvent[] => {
       const events: FigaInputEvent[] = [{ tick: 0, press: false }];
-      // After countdown, wait then strike once when it might land.
       const t0 = FIGA_COUNTDOWN_TOTAL_TICKS;
       events.push({ tick: t0 + 80, press: true });
       events.push({ tick: t0 + 81, press: false });
@@ -291,41 +298,47 @@ describe("figa defend / strike rules", () => {
       ],
     });
     assert.equal(bad.levelsCleared, 0);
-    assert.equal(bad.score, 0);
+    assert.equal(bad.score, "0");
   });
 });
 
-describe("figa imperfect AI (proposal values)", () => {
-  it("abilità 0 al livello 1, tetto dopo FIGA_AI_SKILL_CAP vittorie", () => {
+describe("figa imperfect AI (log skill proposal)", () => {
+  it("abilità 0 al livello 1; cresce in modo logaritmico senza tetto a 1", () => {
     assert.equal(figaAiSkill01(1), 0);
-    assert.equal(figaAiSkill01(FIGA_AI_SKILL_CAP + 1), 1);
-    assert.equal(figaAiSkill01(FIGA_MAX_LEVEL), 1);
-    assert.ok(figaAiSkill01(2) > 0);
-    assert.ok(figaAiSkill01(2) < 1);
+    assert.equal(FIGA_AI_LOG_TAU, 4);
+    assert.equal(FIGA_AI_LOG_KAPPA, 1.2);
+    const s5 = figaAiSkill01(5);
+    const s10 = figaAiSkill01(10);
+    const s20 = figaAiSkill01(20);
+    const s50 = figaAiSkill01(50);
+    const s100 = figaAiSkill01(100);
+    assert.ok(s5 > 0 && s5 < s10);
+    assert.ok(s10 < s20 && s20 < s50 && s50 < s100);
+    assert.ok(s100 < 1);
+    assert.ok(figaAiSkill01(500) < 1);
+    assert.ok(Math.abs(s5 - 0.3661) < 0.001);
+    assert.ok(Math.abs(s10 - 0.4955) < 0.001);
+    assert.ok(Math.abs(s100 - 0.7302) < 0.001);
   });
 
   it("profilo facile: reazione lenta e molti errori; hard più stretto", () => {
     const easy = figaAiForLevel(1);
-    const hard = figaAiForLevel(FIGA_AI_SKILL_CAP + 1);
+    const hard = figaAiForLevel(100);
     assert.equal(easy.reactMinTicks, FIGA_AI_REACT_MIN_TICKS_EASY);
     assert.equal(easy.reactMaxTicks, FIGA_AI_REACT_MAX_TICKS_EASY);
     assert.equal(easy.missOpeningChance, FIGA_AI_MISS_OPENING_CHANCE_EASY);
     assert.ok(easy.reactMinTicks > hard.reactMinTicks);
     assert.ok(easy.reactMaxTicks > hard.reactMaxTicks);
     assert.ok(easy.missOpeningChance > hard.missOpeningChance);
-    assert.equal(hard.reactMinTicks, FIGA_AI_REACT_MIN_TICKS_HARD);
-    assert.equal(hard.reactMaxTicks, FIGA_AI_REACT_MAX_TICKS_HARD);
+    assert.ok(hard.reactMinTicks >= FIGA_AI_REACT_MIN_TICKS_HARD);
+    assert.ok(hard.reactMaxTicks <= FIGA_AI_REACT_MAX_TICKS_EASY);
     assert.ok(
-      Math.abs(hard.missOpeningChance - FIGA_AI_MISS_OPENING_CHANCE_HARD) <
-        1e-9,
+      hard.missOpeningChance > FIGA_AI_MISS_OPENING_CHANCE_HARD,
+      "log curve at L100 still above hard asymptote",
     );
     assert.ok(
       easy.reactMaxTicks > FIGA_EXPOSED_TICKS,
       "easy max reaction often misses the 0.4s expose window",
-    );
-    assert.ok(
-      hard.reactMaxTicks < FIGA_EXPOSED_TICKS,
-      "hard max reaction still fits inside expose",
     );
   });
 

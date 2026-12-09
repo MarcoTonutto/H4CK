@@ -5,10 +5,12 @@
  */
 import "dotenv/config";
 import {
-  FIGA_AI_SKILL_CAP,
+  FIGA_AI_LOG_KAPPA,
+  FIGA_AI_LOG_TAU,
   FIGA_ARENA_WIDTH,
   FIGA_CHAMPION_PRIZE,
   FIGA_MAX_FIGHT_TICKS,
+  FIGA_MAX_LEVEL,
   FIGA_PRICE,
   createFigaEnemyThinking,
   createFigaFight,
@@ -16,6 +18,7 @@ import {
   figaAiSkill01,
   figaChampionPrizeAmount,
   figaMulberry32,
+  figaScoreCmp,
   replayFigaRun,
   stepFigaFight,
   type FigaInputEvent,
@@ -109,7 +112,7 @@ async function startWinnableRun(
   throw new Error(`Could not find winnable F.I.G.A. seed for ${levels} levels`);
 }
 
-function expectedScore(seed: number, logs: FigaInputEvent[][]): number {
+function expectedScore(seed: number, logs: FigaInputEvent[][]): string {
   return replayFigaRun({ seed, fightLogs: logs }).score;
 }
 
@@ -150,13 +153,15 @@ async function main() {
     figaChampionPrizeAmount() === "10000",
     `prize string 10000 (got ${figaChampionPrizeAmount()})`,
   );
-  assert(FIGA_AI_SKILL_CAP === 12, "AI skill cap proposal 12");
+  assert(FIGA_AI_LOG_TAU === 4, "AI log tau proposal 4");
+  assert(FIGA_AI_LOG_KAPPA === 1.2, "AI log kappa proposal 1.2");
+  assert(FIGA_MAX_LEVEL === 500, "technical fight cap 500");
   assert(figaAiSkill01(1) === 0, "level 1 AI skill 0");
-  assert(figaAiSkill01(FIGA_AI_SKILL_CAP + 1) === 1, "AI skill capped");
+  assert(figaAiSkill01(100) < 1, "log skill never reaches 1");
   assert(
     figaAiForLevel(1).missOpeningChance >
-      figaAiForLevel(FIGA_AI_SKILL_CAP + 1).missOpeningChance,
-    "easy AI misses openings more than hard",
+      figaAiForLevel(100).missOpeningChance,
+    "easy AI misses openings more than late-run AI",
   );
 
   await pool.query(`DELETE FROM figa_runs`);
@@ -239,7 +244,7 @@ async function main() {
 
   const runB = await startWinnableRun(b, 4);
   const submitB = await submitFigaRun(b, runB.runId, runB.logs);
-  assert(submitB.score > submitA2.score, "B beats A's best");
+  assert(figaScoreCmp(submitB.score, submitA2.score) > 0, "B beats A's best");
   assert(submitB.becameChampion === true, "B becomes champion");
   assert(
     submitB.prizePaid === "10000",
@@ -254,9 +259,9 @@ async function main() {
   // Same player taking #1 again after being overtaken still gets 10000 once.
   await pool.query(
     `UPDATE figa_player
-     SET best_score = $2, updated_at = now()
+     SET best_score = $2::numeric, updated_at = now()
      WHERE account_id = $1`,
-    [a, submitB.score + 1_000_000],
+    [a, (BigInt(submitB.score) + 1_000_000n).toString(10)],
   );
   clearFigaRateLimitsForTests();
   const runRetake = await startWinnableRun(a, 1);

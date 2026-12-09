@@ -13,8 +13,10 @@ import {
   createFigaFight,
   figaEnemyTier,
   figaMulberry32,
-  figaPointsForLevel,
-  figaSpeedBonusPoints,
+  figaPointsForLevelBig,
+  figaPointsForLevelString,
+  figaSpeedBonusPointsBig,
+  formatFigaScore,
   stepFigaFight,
   type FigaFightScoreBreakdown,
   type FigaFightState,
@@ -151,7 +153,7 @@ function drawHpBar(
 function drawFight(
   canvas: HTMLCanvasElement,
   state: FigaFightState,
-  scoreSoFar: number,
+  scoreSoFar: string,
   sprites: SpritePack | null,
 ): void {
   const ctx = canvas.getContext("2d");
@@ -292,7 +294,7 @@ function drawFight(
   ctx.fillStyle = "#f0b446";
   ctx.font = `700 ${Math.max(12, Math.floor(w * 0.038))}px sans-serif`;
   ctx.textAlign = "left";
-  ctx.fillText(`Score ${scoreSoFar}`, 12 * scale, 18 * scale);
+  ctx.fillText(`Score ${formatFigaScore(scoreSoFar)}`, 12 * scale, 18 * scale);
   ctx.textAlign = "right";
   ctx.fillText(`Fight ${state.level}`, w - 12 * scale, 18 * scale);
   ctx.textAlign = "left";
@@ -323,9 +325,9 @@ export function FigaApp({ onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [screen, setScreen] = useState<Screen>("hub");
   const [paused, setPaused] = useState(false);
-  const [resultScore, setResultScore] = useState(0);
+  const [resultScore, setResultScore] = useState("0");
   const [resultLevels, setResultLevels] = useState(0);
-  const [resultBest, setResultBest] = useState(0);
+  const [resultBest, setResultBest] = useState("0");
   const [resultPersonalBest, setResultPersonalBest] = useState(false);
   const [resultFights, setResultFights] = useState<FigaFightScoreBreakdown[]>(
     [],
@@ -334,7 +336,7 @@ export function FigaApp({ onClose }: Props) {
   const [resultPrize, setResultPrize] = useState<string | null>(null);
   const [roundSummary, setRoundSummary] =
     useState<FigaFightScoreBreakdown | null>(null);
-  const [runScoreUi, setRunScoreUi] = useState(0);
+  const [runScoreUi, setRunScoreUi] = useState("0");
   const [pressHeld, setPressHeld] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -349,7 +351,7 @@ export function FigaApp({ onClose }: Props) {
   const rngRef = useRef<() => number>(() => 0.5);
   const thinkingRef = useRef(createFigaEnemyThinking());
   const levelsClearedRef = useRef(0);
-  const runScoreRef = useRef(0);
+  const runScoreRef = useRef(0n);
   const rafRef = useRef<number | null>(null);
   const lastTsRef = useRef(0);
   const accRef = useRef(0);
@@ -496,20 +498,20 @@ export function FigaApp({ onClose }: Props) {
         fightLogsRef.current.push(currentLogRef.current);
         currentLogRef.current = [];
         levelsClearedRef.current = state.level;
-        const basePoints = figaPointsForLevel(state.level);
-        const speedBonusPoints = figaSpeedBonusPoints(
+        const basePoints = figaPointsForLevelBig(state.level);
+        const speedBonusPoints = figaSpeedBonusPointsBig(
           basePoints,
           state.combatTicks,
         );
         const totalPoints = basePoints + speedBonusPoints;
         runScoreRef.current += totalPoints;
-        setRunScoreUi(runScoreRef.current);
+        setRunScoreUi(runScoreRef.current.toString(10));
         setRoundSummary({
           level: state.level,
           ticks: state.combatTicks,
-          basePoints,
-          speedBonusPoints,
-          totalPoints,
+          basePoints: basePoints.toString(10),
+          speedBonusPoints: speedBonusPoints.toString(10),
+          totalPoints: totalPoints.toString(10),
         });
         setScreen("round");
         return;
@@ -588,7 +590,12 @@ export function FigaApp({ onClose }: Props) {
           }
           stepFigaFight(state, input, rngRef.current, thinkingRef.current);
           if (state.winner) {
-            drawFight(canvas, state, runScoreRef.current, spritesRef.current);
+            drawFight(
+              canvas,
+              state,
+              runScoreRef.current.toString(10),
+              spritesRef.current,
+            );
             window.setTimeout(() => {
               void advanceOrEnd(state);
             }, 650);
@@ -597,7 +604,12 @@ export function FigaApp({ onClose }: Props) {
         }
       }
 
-      drawFight(canvas, state, runScoreRef.current, spritesRef.current);
+      drawFight(
+        canvas,
+        state,
+        runScoreRef.current.toString(10),
+        spritesRef.current,
+      );
       rafRef.current = requestAnimationFrame(loop);
     };
 
@@ -630,8 +642,8 @@ export function FigaApp({ onClose }: Props) {
       seedRef.current = started.seed;
       fightLogsRef.current = [];
       levelsClearedRef.current = 0;
-      runScoreRef.current = 0;
-      setRunScoreUi(0);
+      runScoreRef.current = 0n;
+      setRunScoreUi("0");
       setRoundSummary(null);
       setResultFights([]);
       setResultChampion(false);
@@ -735,7 +747,7 @@ export function FigaApp({ onClose }: Props) {
                 <div className={styles.stat}>
                   <span className={styles.statLabel}>Best score</span>
                   <span className={styles.statValue}>
-                    {status.bestScore.toLocaleString("en-US")}
+                    {formatFigaScore(status.bestScore)}
                   </span>
                 </div>
                 <div className={styles.stat}>
@@ -753,7 +765,7 @@ export function FigaApp({ onClose }: Props) {
                 <div className={styles.stat}>
                   <span className={styles.statLabel}>Level 1 base</span>
                   <span className={styles.statValue}>
-                    {figaPointsForLevel(1).toLocaleString("en-US")}
+                    {formatFigaScore(figaPointsForLevelString(1))}
                   </span>
                 </div>
               </div>
@@ -791,7 +803,7 @@ export function FigaApp({ onClose }: Props) {
                         ) : null}
                       </span>
                       <span className={styles.score}>
-                        {row.score.toLocaleString("en-US")}
+                        {formatFigaScore(row.score)}
                       </span>
                     </li>
                   ))}
@@ -839,16 +851,16 @@ export function FigaApp({ onClose }: Props) {
           <section className={styles.panel}>
             <h2>Fight {roundSummary.level} cleared</h2>
             <p>
-              Base {roundSummary.basePoints.toLocaleString("en-US")} points.
+              Base {formatFigaScore(roundSummary.basePoints)} points.
             </p>
             <p>
-              {roundSummary.speedBonusPoints > 0
-                ? `Speed bonus +${roundSummary.speedBonusPoints.toLocaleString("en-US")} (cleared fast).`
+              {BigInt(roundSummary.speedBonusPoints) > 0n
+                ? `Speed bonus +${formatFigaScore(roundSummary.speedBonusPoints)} (cleared fast).`
                 : "Speed bonus +0 (too slow for a bonus)."}
             </p>
             <p>
-              Fight total {roundSummary.totalPoints.toLocaleString("en-US")}.
-              Run score {runScoreUi.toLocaleString("en-US")}.
+              Fight total {formatFigaScore(roundSummary.totalPoints)}.
+              Run score {formatFigaScore(runScoreUi)}.
             </p>
             <div className={styles.row}>
               <button
@@ -871,10 +883,10 @@ export function FigaApp({ onClose }: Props) {
             <p>
               Cleared {resultLevels} fight
               {resultLevels === 1 ? "" : "s"} for{" "}
-              {resultScore.toLocaleString("en-US")} points.
+              {formatFigaScore(resultScore)} points.
             </p>
             <p>
-              Best score: {resultBest.toLocaleString("en-US")}
+              Best score: {formatFigaScore(resultBest)}
               {resultPersonalBest ? " (new best)" : ""}.
             </p>
             {resultChampion ? (
@@ -891,13 +903,13 @@ export function FigaApp({ onClose }: Props) {
                   <li key={f.level}>
                     <span className={styles.rank}>Fight {f.level}</span>
                     <span className={styles.nick}>
-                      {f.basePoints.toLocaleString("en-US")}
-                      {f.speedBonusPoints > 0
-                        ? ` +${f.speedBonusPoints.toLocaleString("en-US")} speed`
+                      {formatFigaScore(f.basePoints)}
+                      {BigInt(f.speedBonusPoints) > 0n
+                        ? ` +${formatFigaScore(f.speedBonusPoints)} speed`
                         : " +0 speed"}
                     </span>
                     <span className={styles.score}>
-                      {f.totalPoints.toLocaleString("en-US")}
+                      {formatFigaScore(f.totalPoints)}
                     </span>
                   </li>
                 ))}
