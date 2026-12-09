@@ -353,6 +353,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "056_scam_packet_reserve",
     resolveSql: () => migrationFile("056_scam_packet_reserve.sql"),
   },
+  {
+    id: "057_figa_score_numeric",
+    resolveSql: () => migrationFile("057_figa_score_numeric.sql"),
+  },
 ];
 
 async function migrate() {

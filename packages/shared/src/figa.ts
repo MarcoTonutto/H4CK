@@ -37,21 +37,41 @@ export const FIGA_SPEED_BONUS_FULL_TICKS = 480;
 export const FIGA_SPEED_BONUS_ZERO_TICKS = 1800;
 
 /**
- * Soft + technical cap on fights per run. Chosen so the worst-case
- * cumulative score (every level with full +50% speed bonus) stays inside
- * Number.MAX_SAFE_INTEGER. Level 39 would overflow; the run stops at 38.
+ * Technical safety cap on fights per run (DoS / payload / run length).
+ * Gameplay levels are otherwise unlimited: difficulty asymptotes via the
+ * log skill curve, and scores use BigInt / numeric strings (no JS
+ * Number overflow). 500 is intentionally large — disclose if retuning.
  */
-export const FIGA_MAX_LEVEL = 38;
+export const FIGA_MAX_LEVEL = 500;
 
-/** Base points for fight level n (1-based), before speed bonus. */
-export function figaPointsForLevel(level: number): number {
-  if (!Number.isInteger(level) || level < 1) return 0;
+/** Base points for fight level n (1-based), before speed bonus (BigInt). */
+export function figaPointsForLevelBig(level: number): bigint {
+  if (!Number.isInteger(level) || level < 1) return 0n;
   const capped = Math.min(level, FIGA_MAX_LEVEL);
-  let points = FIGA_LEVEL1_BASE_POINTS;
+  let points = BigInt(FIGA_LEVEL1_BASE_POINTS);
+  const num = BigInt(FIGA_LEVEL_POINT_NUM);
+  const den = BigInt(FIGA_LEVEL_POINT_DEN);
   for (let i = 2; i <= capped; i++) {
-    points = Math.floor((points * FIGA_LEVEL_POINT_NUM) / FIGA_LEVEL_POINT_DEN);
+    points = (points * num) / den;
   }
   return points;
+}
+
+/**
+ * Base points as a decimal string (authoritative wire / DB form).
+ * Prefer this over the Number helper for high levels.
+ */
+export function figaPointsForLevelString(level: number): string {
+  return figaPointsForLevelBig(level).toString(10);
+}
+
+/**
+ * Base points for fight level n as Number when safe; otherwise still
+ * returns Number (may lose precision past MAX_SAFE_INTEGER). Prefer
+ * figaPointsForLevelBig / String for scoring and persistence.
+ */
+export function figaPointsForLevel(level: number): number {
+  return Number(figaPointsForLevelBig(level));
 }
 
 /**
@@ -59,37 +79,54 @@ export function figaPointsForLevel(level: number): number {
  * Linear from full bonus at FIGA_SPEED_BONUS_FULL_TICKS down to 0 at
  * FIGA_SPEED_BONUS_ZERO_TICKS. Pass combat ticks only (after countdown).
  */
-export function figaSpeedBonusPoints(basePoints: number, ticks: number): number {
-  if (!Number.isInteger(basePoints) || basePoints <= 0) return 0;
-  if (!Number.isFinite(ticks) || ticks < 0) return 0;
-  const maxBonus = Math.floor(
-    (basePoints * FIGA_SPEED_BONUS_MAX_FRAC_NUM) /
-      FIGA_SPEED_BONUS_MAX_FRAC_DEN,
-  );
-  if (maxBonus <= 0) return 0;
+export function figaSpeedBonusPointsBig(
+  basePoints: bigint,
+  ticks: number,
+): bigint {
+  if (basePoints <= 0n) return 0n;
+  if (!Number.isFinite(ticks) || ticks < 0) return 0n;
+  const maxBonus =
+    (basePoints * BigInt(FIGA_SPEED_BONUS_MAX_FRAC_NUM)) /
+    BigInt(FIGA_SPEED_BONUS_MAX_FRAC_DEN);
+  if (maxBonus <= 0n) return 0n;
   if (ticks <= FIGA_SPEED_BONUS_FULL_TICKS) return maxBonus;
-  if (ticks >= FIGA_SPEED_BONUS_ZERO_TICKS) return 0;
+  if (ticks >= FIGA_SPEED_BONUS_ZERO_TICKS) return 0n;
   const span = FIGA_SPEED_BONUS_ZERO_TICKS - FIGA_SPEED_BONUS_FULL_TICKS;
   const remain = FIGA_SPEED_BONUS_ZERO_TICKS - ticks;
-  return Math.floor((maxBonus * remain) / span);
+  return (maxBonus * BigInt(Math.floor(remain))) / BigInt(span);
+}
+
+export function figaSpeedBonusPoints(basePoints: number, ticks: number): number {
+  if (!Number.isInteger(basePoints) || basePoints <= 0) return 0;
+  return Number(figaSpeedBonusPointsBig(BigInt(basePoints), ticks));
 }
 
 /** Total points for clearing one level in `ticks`. */
+export function figaLevelScoreBig(level: number, ticks: number): bigint {
+  const base = figaPointsForLevelBig(level);
+  return base + figaSpeedBonusPointsBig(base, ticks);
+}
+
 export function figaLevelScore(level: number, ticks: number): number {
-  const base = figaPointsForLevel(level);
-  return base + figaSpeedBonusPoints(base, ticks);
+  return Number(figaLevelScoreBig(level, ticks));
 }
 
 /** Sum of per-fight scores (each entry is ticks for that cleared level). */
+export function figaScoreFromFightTicksBig(
+  fightTicks: readonly number[],
+): bigint {
+  let total = 0n;
+  const n = Math.min(fightTicks.length, FIGA_MAX_LEVEL);
+  for (let i = 0; i < n; i++) {
+    total += figaLevelScoreBig(i + 1, fightTicks[i]!);
+  }
+  return total;
+}
+
 export function figaScoreFromFightTicks(
   fightTicks: readonly number[],
 ): number {
-  let total = 0;
-  const n = Math.min(fightTicks.length, FIGA_MAX_LEVEL);
-  for (let i = 0; i < n; i++) {
-    total += figaLevelScore(i + 1, fightTicks[i]!);
-  }
-  return total;
+  return Number(figaScoreFromFightTicksBig(fightTicks));
 }
 
 /**
@@ -98,10 +135,29 @@ export function figaScoreFromFightTicks(
  */
 export function figaScoreForClearedLevels(cleared: number): number {
   if (!Number.isInteger(cleared) || cleared < 1) return 0;
-  let total = 0;
+  let total = 0n;
   const n = Math.min(cleared, FIGA_MAX_LEVEL);
-  for (let i = 1; i <= n; i++) total += figaPointsForLevel(i);
-  return total;
+  for (let i = 1; i <= n; i++) total += figaPointsForLevelBig(i);
+  return Number(total);
+}
+
+/** Compare two non-negative integer decimal score strings. */
+export function figaScoreCmp(a: string, b: string): number {
+  const left = BigInt(a || "0");
+  const right = BigInt(b || "0");
+  if (left === right) return 0;
+  return left > right ? 1 : -1;
+}
+
+/** Locale grouping for BigInt / decimal score strings (UI). */
+export function formatFigaScore(score: string | number | bigint): string {
+  const asBig =
+    typeof score === "bigint"
+      ? score
+      : typeof score === "number"
+        ? BigInt(Math.trunc(score))
+        : BigInt(score || "0");
+  return asBig.toLocaleString("en-US");
 }
 
 /** Simulation tick rate (shared by client render and server replay). */
@@ -139,15 +195,21 @@ export const FIGA_COUNTDOWN_TOTAL_TICKS =
 
 /** Soft cap on ticks per fight including countdown (about 90 seconds). */
 export const FIGA_MAX_FIGHT_TICKS = FIGA_TICK_HZ * 90;
-/** Soft cap on total input events in one submit. */
-export const FIGA_MAX_INPUT_EVENTS = 12_000;
+/**
+ * Soft cap on input events across the whole submit (sparse logs).
+ * Sized for FIGA_MAX_LEVEL long runs with room to spare.
+ */
+export const FIGA_MAX_INPUT_EVENTS = 250_000;
 /**
  * Minimum gap between score submits for one account (abuse guard).
  * Not shown to the player as a balance number.
  */
 export const FIGA_SUBMIT_MIN_INTERVAL_MS = 2_500;
-/** How long a server-issued run seed stays valid. */
-export const FIGA_RUN_TTL_MS = 30 * 60 * 1000;
+/**
+ * How long a server-issued run seed stays valid.
+ * Wide enough for very long unlimited runs (technical safety).
+ */
+export const FIGA_RUN_TTL_MS = 4 * 60 * 60 * 1000;
 
 /** Enemy portrait tier for sprites (1 easy, 2 mid, 3 boss). */
 export function figaEnemyTier(level: number): 1 | 2 | 3 {
@@ -158,7 +220,7 @@ export function figaEnemyTier(level: number): 1 | 2 | 3 {
 
 /** Hit points for the foe at fight level n. */
 export function figaEnemyMaxHp(level: number): number {
-  const lv = Math.max(1, Math.min(FIGA_MAX_LEVEL, level));
+  const lv = Math.max(1, Math.floor(level));
   return Math.min(
     FIGA_ENEMY_HP_CAP,
     FIGA_ENEMY_BASE_HP + Math.floor((lv - 1) / 3),
@@ -224,10 +286,25 @@ export interface FigaInputEvent {
 }
 
 /**
- * AI skill rises with consecutive fight wins in the current run
- * (`level - 1`), then stops at this cap. Proposal: easy to retune.
+ * Log skill curve (proposal — Marco retunes after play).
+ *
+ * Let wins = max(0, level − 1) consecutive clears in the current run.
+ *   u = ln(1 + wins / FIGA_AI_LOG_TAU)
+ *   skill01 = u / (u + FIGA_AI_LOG_KAPPA)   ∈ [0, 1)
+ *
+ * skill01 = 0 at level 1; rises fast early, then slows; approaches 1 as
+ * wins → ∞ (never a hard skill ceiling). Profiles lerp easy→hard by skill01.
+ *
+ * Examples with τ=4, κ=1.2 (wins at that level):
+ *   L1  (0)   → 0.000
+ *   L5  (4)   → ~0.366
+ *   L10 (9)   → ~0.496
+ *   L20 (19)  → ~0.593
+ *   L50 (49)  → ~0.683
+ *   L100 (99) → ~0.730
  */
-export const FIGA_AI_SKILL_CAP = 12;
+export const FIGA_AI_LOG_TAU = 4;
+export const FIGA_AI_LOG_KAPPA = 1.2;
 
 /**
  * Reaction delay while the player is exposed (ticks @ 60 Hz).
@@ -301,13 +378,16 @@ function figaLerp(a: number, b: number, t: number): number {
 }
 
 /**
- * Skill 0 at fight level 1 (clearly beatable); reaches 1 after
- * FIGA_AI_SKILL_CAP consecutive wins in the run.
+ * Skill 0 at fight level 1 (clearly beatable); logarithmic rise with
+ * consecutive wins in the run toward (but never reaching) 1.
+ * See FIGA_AI_LOG_TAU / FIGA_AI_LOG_KAPPA comments.
  */
 export function figaAiSkill01(level: number): number {
-  const lv = Math.max(1, Math.min(FIGA_MAX_LEVEL, level));
-  const wins = lv - 1;
-  return Math.min(1, wins / FIGA_AI_SKILL_CAP);
+  const lv = Math.max(1, Math.floor(level));
+  const wins = Math.max(0, lv - 1);
+  const u = Math.log(1 + wins / FIGA_AI_LOG_TAU);
+  if (u <= 0) return 0;
+  return u / (u + FIGA_AI_LOG_KAPPA);
 }
 
 /** Profile for the current fight level (proposal curves). */
@@ -503,7 +583,7 @@ function enemyBrain(
 }
 
 export function createFigaFight(seed: number, level: number): FigaFightState {
-  const lv = Math.max(1, Math.min(FIGA_MAX_LEVEL, level));
+  const lv = Math.max(1, Math.min(FIGA_MAX_LEVEL, Math.floor(level)));
   const enemyHp = figaEnemyMaxHp(lv);
   return {
     tick: 0,
@@ -676,14 +756,16 @@ export interface FigaFightScoreBreakdown {
   level: number;
   /** Combat ticks after countdown (speed bonus input). */
   ticks: number;
-  basePoints: number;
-  speedBonusPoints: number;
-  totalPoints: number;
+  /** Decimal integer strings (BigInt-safe for unlimited levels). */
+  basePoints: string;
+  speedBonusPoints: string;
+  totalPoints: string;
 }
 
 export interface FigaReplayResult {
   levelsCleared: number;
-  score: number;
+  /** Decimal integer string cumulative score. */
+  score: string;
   diedOnLevel: number | null;
   ticksSimulated: number;
   /** One entry per cleared fight (player win), in order. */
@@ -691,9 +773,9 @@ export interface FigaReplayResult {
 }
 
 /**
- * Replay a full run: fight level 1, then 2, … until loss or max level.
+ * Replay a full run: fight level 1, then 2, … until loss or technical max.
  * Tick counters reset per fight. Score includes speed bonuses from clear time
- * (combat ticks only).
+ * (combat ticks only). Cumulative score is a decimal string (no overflow).
  */
 export function replayFigaRun(opts: {
   seed: number;
@@ -704,6 +786,7 @@ export function replayFigaRun(opts: {
   let ticksSimulated = 0;
   let diedOnLevel: number | null = null;
   const fights: FigaFightScoreBreakdown[] = [];
+  let scoreBig = 0n;
   const baseSeed = opts.seed >>> 0;
 
   const fightCount = Math.min(opts.fightLogs.length, FIGA_MAX_LEVEL);
@@ -714,7 +797,7 @@ export function replayFigaRun(opts: {
     if (err) {
       return {
         levelsCleared,
-        score: fights.reduce((s, f) => s + f.totalPoints, 0),
+        score: scoreBig.toString(10),
         diedOnLevel: level,
         ticksSimulated,
         fights,
@@ -738,21 +821,23 @@ export function replayFigaRun(opts: {
     }
 
     const ticks = state.combatTicks;
-    const basePoints = figaPointsForLevel(level);
-    const speedBonusPoints = figaSpeedBonusPoints(basePoints, ticks);
+    const basePoints = figaPointsForLevelBig(level);
+    const speedBonusPoints = figaSpeedBonusPointsBig(basePoints, ticks);
+    const totalPoints = basePoints + speedBonusPoints;
+    scoreBig += totalPoints;
     fights.push({
       level,
       ticks,
-      basePoints,
-      speedBonusPoints,
-      totalPoints: basePoints + speedBonusPoints,
+      basePoints: basePoints.toString(10),
+      speedBonusPoints: speedBonusPoints.toString(10),
+      totalPoints: totalPoints.toString(10),
     });
     levelsCleared = level;
   }
 
   return {
     levelsCleared,
-    score: fights.reduce((s, f) => s + f.totalPoints, 0),
+    score: scoreBig.toString(10),
     diedOnLevel,
     ticksSimulated,
     fights,
@@ -767,7 +852,8 @@ export function figaChampionPrizeAmount(): string {
 export interface FigaLeaderboardEntry {
   rank: number;
   nick: string;
-  score: number;
+  /** Decimal integer string (BigInt-safe). */
+  score: string;
   isSelf: boolean;
   /** True when this row holds the live #1 badge. */
   champion: boolean;
@@ -775,7 +861,8 @@ export interface FigaLeaderboardEntry {
 
 export interface FigaStatusResponse {
   installed: boolean;
-  bestScore: number;
+  /** Decimal integer string (BigInt-safe). */
+  bestScore: string;
   /** Visible badge for current or past first-place holders (min recognition). */
   hasChampionBadge: boolean;
   /** True when this account currently holds #1. */
@@ -803,8 +890,9 @@ export interface FigaSubmitRunRequest {
 export interface FigaSubmitRunResponse {
   ok: boolean;
   levelsCleared: number;
-  score: number;
-  bestScore: number;
+  /** Decimal integer strings (BigInt-safe for unlimited levels). */
+  score: string;
+  bestScore: string;
   personalBest: boolean;
   /** Authoritative per-fight breakdown (includes speed bonus). */
   fights: FigaFightScoreBreakdown[];

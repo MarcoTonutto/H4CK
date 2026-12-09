@@ -11,6 +11,7 @@ import {
   FIGA_RUN_TTL_MS,
   FIGA_SUBMIT_MIN_INTERVAL_MS,
   figaChampionPrizeAmount,
+  figaScoreCmp,
   replayFigaRun,
   validateFigaInputEvents,
   type FigaInputEvent,
@@ -99,7 +100,7 @@ async function loadLeaderboard(
   const entries: FigaLeaderboardEntry[] = top.map((row, i) => ({
     rank: i + 1,
     nick: row.nick,
-    score: Number(row.best_score),
+    score: row.best_score,
     isSelf: row.account_id === accountId,
     champion: row.account_id === championAccountId && i === 0,
   }));
@@ -112,7 +113,7 @@ async function loadLeaderboard(
   );
   const self = selfRows[0];
   let selfRank: number | null = null;
-  if (self && Number(self.best_score) > 0) {
+  if (self && figaScoreCmp(self.best_score, "0") > 0) {
     const inTop = entries.find((e) => e.isSelf);
     if (inTop) {
       selfRank = inTop.rank;
@@ -122,11 +123,11 @@ async function loadLeaderboard(
          FROM figa_player
          WHERE best_score > 0
            AND (
-             best_score > $2::bigint
-             OR (best_score = $2::bigint AND updated_at < (
+             best_score > $2::numeric
+             OR (best_score = $2::numeric AND updated_at < (
                SELECT updated_at FROM figa_player WHERE account_id = $1
              ))
-             OR (best_score = $2::bigint AND updated_at = (
+             OR (best_score = $2::numeric AND updated_at = (
                SELECT updated_at FROM figa_player WHERE account_id = $1
              ) AND account_id < $1)
            )`,
@@ -137,7 +138,7 @@ async function loadLeaderboard(
         entries.push({
           rank: selfRank,
           nick: "You",
-          score: Number(self.best_score),
+          score: self.best_score,
           isSelf: true,
           champion: false,
         });
@@ -246,7 +247,7 @@ export async function getFigaStatus(
     }>(`SELECT next_prize, prize_takeovers FROM figa_meta WHERE id = 1`);
     return {
       installed: false,
-      bestScore: 0,
+      bestScore: "0",
       hasChampionBadge: false,
       isCurrentChampion: false,
       nextChampionPrize: figaChampionPrizeAmount(),
@@ -288,7 +289,7 @@ export async function getFigaStatus(
 
   return {
     installed: true,
-    bestScore: Number(row.best_score),
+    bestScore: row.best_score,
     hasChampionBadge: row.has_champion_badge,
     isCurrentChampion: meta.champion_account_id === accountId,
     nextChampionPrize: figaChampionPrizeAmount(),
@@ -396,15 +397,15 @@ export async function submitFigaRun(
        WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
-    const prevBest = Number(playerRows[0]?.best_score ?? 0);
+    const prevBest = playerRows[0]?.best_score ?? "0";
     const hasBadge = playerRows[0]?.has_champion_badge ?? false;
-    const personalBest = score > prevBest;
+    const personalBest = figaScoreCmp(score, prevBest) > 0;
     const bestScore = personalBest ? score : prevBest;
 
     if (personalBest) {
       await client.query(
         `UPDATE figa_player
-         SET best_score = $2,
+         SET best_score = $2::numeric,
              last_submit_at = now(),
              updated_at = now()
          WHERE account_id = $1`,

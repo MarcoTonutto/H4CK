@@ -745,7 +745,7 @@ CREATE INDEX IF NOT EXISTS temporary_effects_source_idx
 -- F.I.G.A. (Fighters In Glorious Arenas)
 CREATE TABLE IF NOT EXISTS figa_player (
   account_id          UUID PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
-  best_score          BIGINT NOT NULL DEFAULT 0 CHECK (best_score >= 0),
+  best_score          NUMERIC NOT NULL DEFAULT 0 CHECK (best_score >= 0),
   has_champion_badge  BOOLEAN NOT NULL DEFAULT FALSE,
   seen_tutorial       BOOLEAN NOT NULL DEFAULT FALSE,
   last_submit_at      TIMESTAMPTZ,
