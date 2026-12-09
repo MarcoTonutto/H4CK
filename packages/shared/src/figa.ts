@@ -168,8 +168,15 @@ export const FIGA_PLAYER_X = 96;
 export const FIGA_ENEMY_X = 224;
 
 export const FIGA_PLAYER_MAX_HP = 3;
+/** Enemy hit points at fight level 1 (also the compound base). */
 export const FIGA_ENEMY_BASE_HP = 2;
-export const FIGA_ENEMY_HP_CAP = 8;
+/**
+ * Per-round compound HP growth (proposal, Marco 2026-12-09).
+ * Round = fight level in the run. HP = round(BASE × GROWTH^(level − 1)).
+ * Exact factor 1.023 via integer math: numerator 1023 / denominator 1000.
+ */
+export const FIGA_ENEMY_HP_GROWTH_NUM = 1023;
+export const FIGA_ENEMY_HP_GROWTH_DEN = 1000;
 export const FIGA_DAMAGE = 1;
 
 /** Strike window: 0.2 seconds at 60 Hz (Marco). */
@@ -218,12 +225,18 @@ export function figaEnemyTier(level: number): 1 | 2 | 3 {
   return 1;
 }
 
-/** Hit points for the foe at fight level n. */
+/**
+ * Hit points for the foe at fight level n (1-based round in the run).
+ * Compound +2.3% each round: round(BASE × 1.023^(level − 1)).
+ * Linear alternative (not used): round(BASE × (1 + 0.023 × (level − 1))).
+ */
 export function figaEnemyMaxHp(level: number): number {
   const lv = Math.max(1, Math.floor(level));
-  return Math.min(
-    FIGA_ENEMY_HP_CAP,
-    FIGA_ENEMY_BASE_HP + Math.floor((lv - 1) / 3),
+  const growth =
+    FIGA_ENEMY_HP_GROWTH_NUM / FIGA_ENEMY_HP_GROWTH_DEN;
+  return Math.max(
+    1,
+    Math.round(FIGA_ENEMY_BASE_HP * Math.pow(growth, lv - 1)),
   );
 }
 
@@ -309,16 +322,16 @@ export const FIGA_AI_LOG_KAPPA = 1.2;
 /**
  * Reaction delay while the player is exposed (ticks @ 60 Hz).
  * Easy often waits past the 0.4s expose window; hard still reacts inside it.
- * Proposal values — retune freely.
+ * Marco 2026-12-09: easy 0.32s / 0.60s → hard 0.05s / 0.20s (rounded ticks).
  */
-export const FIGA_AI_REACT_MIN_TICKS_EASY = 14; // ~0.23 s
-export const FIGA_AI_REACT_MAX_TICKS_EASY = 32; // ~0.53 s (often too late)
-export const FIGA_AI_REACT_MIN_TICKS_HARD = 3; // ~0.05 s
-export const FIGA_AI_REACT_MAX_TICKS_HARD = 10; // ~0.17 s
+export const FIGA_AI_REACT_MIN_TICKS_EASY = 19; // 0.32 s → 19/60 ≈ 0.3167 s
+export const FIGA_AI_REACT_MAX_TICKS_EASY = 36; // 0.60 s exact
+export const FIGA_AI_REACT_MIN_TICKS_HARD = 3; // 0.05 s exact
+export const FIGA_AI_REACT_MAX_TICKS_HARD = 12; // 0.20 s exact
 
-/** Chance to ignore an exposed opening entirely (proposal). */
-export const FIGA_AI_MISS_OPENING_CHANCE_EASY = 0.4;
-export const FIGA_AI_MISS_OPENING_CHANCE_HARD = 0.08;
+/** Chance to ignore an exposed opening entirely (Marco 2026-12-09: 60% → 15%). */
+export const FIGA_AI_MISS_OPENING_CHANCE_EASY = 0.6;
+export const FIGA_AI_MISS_OPENING_CHANCE_HARD = 0.15;
 
 /**
  * Chance, once per player attack window, to leave guard into their strike
