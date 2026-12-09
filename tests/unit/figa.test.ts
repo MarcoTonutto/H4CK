@@ -114,9 +114,12 @@ describe("figa scoring", () => {
     assert.equal(figaChampionPrizeAmount(), "10000");
   });
 
-  it("vita nemico scala col livello", () => {
+  it("vita nemico cresce del 2.3% composto per round", () => {
     assert.equal(figaEnemyMaxHp(1), 2);
-    assert.equal(figaEnemyMaxHp(4), 3);
+    assert.equal(figaEnemyMaxHp(5), 2);
+    assert.equal(figaEnemyMaxHp(20), 3);
+    assert.equal(figaEnemyMaxHp(50), 6);
+    assert.equal(figaEnemyMaxHp(100), 19);
     assert.equal(FIGA_PLAYER_MAX_HP, 3);
   });
 
@@ -324,6 +327,12 @@ describe("figa imperfect AI (log skill proposal)", () => {
   it("profilo facile: reazione lenta e molti errori; hard più stretto", () => {
     const easy = figaAiForLevel(1);
     const hard = figaAiForLevel(100);
+    assert.equal(FIGA_AI_REACT_MIN_TICKS_EASY, 19);
+    assert.equal(FIGA_AI_REACT_MAX_TICKS_EASY, 36);
+    assert.equal(FIGA_AI_REACT_MIN_TICKS_HARD, 3);
+    assert.equal(FIGA_AI_REACT_MAX_TICKS_HARD, 12);
+    assert.equal(FIGA_AI_MISS_OPENING_CHANCE_EASY, 0.6);
+    assert.equal(FIGA_AI_MISS_OPENING_CHANCE_HARD, 0.15);
     assert.equal(easy.reactMinTicks, FIGA_AI_REACT_MIN_TICKS_EASY);
     assert.equal(easy.reactMaxTicks, FIGA_AI_REACT_MAX_TICKS_EASY);
     assert.equal(easy.missOpeningChance, FIGA_AI_MISS_OPENING_CHANCE_EASY);
@@ -339,6 +348,10 @@ describe("figa imperfect AI (log skill proposal)", () => {
     assert.ok(
       easy.reactMaxTicks > FIGA_EXPOSED_TICKS,
       "easy max reaction often misses the 0.4s expose window",
+    );
+    assert.ok(
+      FIGA_AI_REACT_MAX_TICKS_HARD < FIGA_EXPOSED_TICKS,
+      "hard max reaction still fits inside expose",
     );
   });
 
@@ -392,8 +405,8 @@ describe("figa imperfect AI (log skill proposal)", () => {
     }
     assert.ok(attempts === 80);
     assert.ok(
-      misses >= 15,
-      `expected several missed openings at level 1, got ${misses}`,
+      misses >= 30,
+      `expected many missed openings at level 1 (60%), got ${misses}`,
     );
   });
 });
