@@ -126,7 +126,7 @@ describe("figa scoring", () => {
   it("tempi attacco ed esposizione sono 0.2s e 0.4s a 60 Hz", () => {
     assert.equal(FIGA_ATTACK_TICKS, 12);
     assert.equal(FIGA_EXPOSED_TICKS, 24);
-    assert.equal(FIGA_GUARD_BREAK_HITS, 4);
+    assert.equal(FIGA_GUARD_BREAK_HITS, 2);
   });
 });
 
@@ -145,25 +145,23 @@ describe("figa defend / strike rules", () => {
     assert.equal(state.combatTicks, 0);
   });
 
-  it("difesa ferma para i colpi; al 4° consecutivo la guardia si rompe", () => {
+  it("difesa ferma para i colpi; al 2° consecutivo la guardia si rompe", () => {
     const state = createFigaFight(9, 1);
     const rng = figaMulberry32(9);
     const thinking = createFigaEnemyThinking();
     skipCountdown(state, rng, thinking);
 
-    for (let n = 1; n <= 3; n++) {
-      state.enemy.phase = {
-        kind: "attack",
-        remaining: FIGA_ATTACK_TICKS,
-        resolved: false,
-      };
-      stepFigaFight(state, idle(), rng, thinking);
-      assert.equal(state.player.hp, FIGA_PLAYER_MAX_HP, `block ${n}`);
-      assert.equal(state.player.blockedStreak, n);
-      assert.equal(state.fx, "block");
-      state.enemy.phase = { kind: "defend" };
-      state.enemy.blockedStreak = 0;
-    }
+    state.enemy.phase = {
+      kind: "attack",
+      remaining: FIGA_ATTACK_TICKS,
+      resolved: false,
+    };
+    stepFigaFight(state, idle(), rng, thinking);
+    assert.equal(state.player.hp, FIGA_PLAYER_MAX_HP);
+    assert.equal(state.player.blockedStreak, 1);
+    assert.equal(state.fx, "block");
+    state.enemy.phase = { kind: "defend" };
+    state.enemy.blockedStreak = 0;
 
     state.enemy.phase = {
       kind: "attack",
@@ -176,12 +174,43 @@ describe("figa defend / strike rules", () => {
     assert.equal(state.fx, "hit");
   });
 
+  it("la guardia rotta al 2° vale anche contro l'avversario", () => {
+    const state = createFigaFight(13, 1);
+    const rng = figaMulberry32(13);
+    const thinking = createFigaEnemyThinking();
+    skipCountdown(state, rng, thinking);
+
+    state.player.phase = {
+      kind: "attack",
+      remaining: FIGA_ATTACK_TICKS,
+      resolved: false,
+    };
+    state.enemy.phase = { kind: "defend" };
+    state.prevPlayerPress = true;
+    stepFigaFight(state, idle(), rng, thinking);
+    assert.equal(state.enemy.hp, state.enemy.maxHp);
+    assert.equal(state.enemy.blockedStreak, 1);
+    assert.equal(state.fx, "block");
+
+    state.player.phase = {
+      kind: "attack",
+      remaining: FIGA_ATTACK_TICKS,
+      resolved: false,
+    };
+    state.enemy.phase = { kind: "defend" };
+    state.prevPlayerPress = true;
+    stepFigaFight(state, idle(), rng, thinking);
+    assert.equal(state.enemy.hp, state.enemy.maxHp - 1);
+    assert.equal(state.enemy.blockedStreak, 0);
+    assert.equal(state.fx, "hit");
+  });
+
   it("attaccare azzera lo streak di parate", () => {
     const state = createFigaFight(3, 1);
     const rng = figaMulberry32(3);
     const thinking = createFigaEnemyThinking();
     skipCountdown(state, rng, thinking);
-    state.player.blockedStreak = 3;
+    state.player.blockedStreak = 1;
     stepFigaFight(state, press(), rng, thinking);
     assert.equal(state.player.phase.kind, "attack");
     assert.equal(state.player.blockedStreak, 0);
