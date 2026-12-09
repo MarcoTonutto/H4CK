@@ -3,8 +3,8 @@
  * deterministic simulation, scoring, and API types.
  *
  * Idle = defense (auto-block). Press = strike (0.2s), then 0.4s exposed.
- * Both striking in the 0.2s window → both miss. Fourth blocked strike in a
- * row without attacking breaks the guard. Client and server share this sim.
+ * Both striking in the 0.2s window → both miss. Second blocked strike in a
+ * row without attacking breaks the guard (symmetric). Client and server share this sim.
  */
 
 /** Store / OS id */
@@ -185,10 +185,11 @@ export const FIGA_ATTACK_TICKS = 12;
 export const FIGA_EXPOSED_TICKS = 24;
 /**
  * While defending, the Nth consecutive blocked foe strike breaks the guard
- * and deals damage. Count starts at 1 on the first block; the 4th lands.
+ * and deals damage. Count starts at 1 on the first block; the 2nd lands
+ * (Marco 2026-12-09; was 4). Same rule for player and foe (shared resolve).
  * Resets when you attack, or when a strike deals damage to you.
  */
-export const FIGA_GUARD_BREAK_HITS = 4;
+export const FIGA_GUARD_BREAK_HITS = 2;
 
 /**
  * Round-start countdown: "3", "2", "1", "GO".
@@ -586,7 +587,7 @@ function enemyBrain(
 
   clearExposedPlan(thinking);
 
-  // Occasional pressure when they stay on guard (can break after 4 blocks).
+  // Occasional pressure when they stay on guard (can break after 2 blocks).
   if (waited >= ai.minGap && rng() < ai.attackChance) {
     thinking.tick = state.combatTicks;
     return { press: true };
