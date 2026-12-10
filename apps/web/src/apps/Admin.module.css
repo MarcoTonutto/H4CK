@@ -9,6 +9,7 @@
   color: #1a2433;
   font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
   animation: fade 220ms ease both;
+  padding-bottom: var(--os-safe-bottom, 0px);
 }
 
 @keyframes fade {
@@ -37,7 +38,8 @@
   background: transparent;
   color: #e8e2d6;
   border-radius: 6px;
-  min-height: 40px;
+  min-height: var(--os-touch-min, 44px);
+  min-width: var(--os-touch-min, 44px);
   padding: 0 12px;
   cursor: pointer;
   font-weight: 600;
@@ -63,7 +65,7 @@
 }
 
 .main {
-  padding: 18px 16px 40px;
+  padding: 18px 16px calc(40px + var(--os-safe-bottom, 0px));
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
@@ -130,8 +132,8 @@
 .select {
   border: 1px solid #aeb8c6;
   border-radius: 8px;
-  min-height: 42px;
-  height: 42px;
+  min-height: var(--os-touch-min, 44px);
+  height: var(--os-touch-min, 44px);
   box-sizing: border-box;
   padding: 0 12px;
   background: #fff;
@@ -139,6 +141,7 @@
   font: inherit;
   flex: 0 0 auto;
   line-height: 1.2;
+  font-size: 16px;
 }
 
 /* Grow width in horizontal rows; never stretch height in column layouts. */
@@ -151,9 +154,9 @@
 .dangerBox .input {
   flex: 0 0 auto;
   width: 100%;
-  height: 42px;
-  min-height: 42px;
-  max-height: 42px;
+  height: var(--os-touch-min, 44px);
+  min-height: var(--os-touch-min, 44px);
+  max-height: var(--os-touch-min, 44px);
 }
 
 .inputNarrow {
@@ -166,7 +169,7 @@
 .danger {
   border: none;
   border-radius: 8px;
-  min-height: 42px;
+  min-height: var(--os-touch-min, 44px);
   padding: 0 14px;
   font: inherit;
   font-weight: 650;

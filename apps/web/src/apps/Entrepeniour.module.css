@@ -11,6 +11,7 @@
   color: #1a2433;
   font-family: var(--app-font-entre);
   animation: fade 220ms ease both;
+  padding-bottom: var(--os-safe-bottom, 0px);
 }
 
 @keyframes fade {
@@ -39,8 +40,8 @@
   background: transparent;
   color: #d7e6f5;
   border-radius: 4px;
-  width: 40px;
-  min-height: 40px;
+  width: var(--os-touch-min, 44px);
+  min-height: var(--os-touch-min, 44px);
   padding: 0;
   display: grid;
   place-items: center;
@@ -182,12 +183,13 @@
 
 .field input,
 .field select {
-  min-height: 42px;
+  min-height: var(--os-touch-min, 44px);
   padding: 0 12px;
   border: 1px solid #9aabbc;
   background: #fff;
   color: #1a2433;
   border-radius: 2px;
+  font-size: 16px;
 }
 
 .nationField {
@@ -233,8 +235,8 @@
   grid-template-columns: 12px 1fr auto;
   align-items: center;
   gap: 10px;
-  min-height: 40px;
-  padding: 6px 10px;
+  min-height: var(--os-touch-min, 44px);
+  padding: 8px 10px;
   border: 1px solid transparent;
   background: transparent;
   color: #1a2433;
@@ -243,7 +245,8 @@
   font: inherit;
 }
 
-.nationOption:hover:not(:disabled) {
+.nationOption:hover:not(:disabled),
+.nationOption:active:not(:disabled) {
   background: #f3f6fa;
 }
 
@@ -325,7 +328,7 @@
 .tab {
   flex: 1 1 auto;
   min-width: 72px;
-  min-height: 40px;
+  min-height: var(--os-touch-min, 44px);
   border: none;
   border-bottom: 3px solid transparent;
   background: transparent;
@@ -474,16 +477,17 @@
 
 .salaryInput {
   width: 100px;
-  min-height: 36px;
+  min-height: var(--os-touch-min, 44px);
   padding: 0 10px;
   border: 1px solid #9aabbc;
   background: #fff;
   color: #1a2433;
   font-variant-numeric: tabular-nums;
+  font-size: 16px;
 }
 
 .smallBtn {
-  min-height: 36px;
+  min-height: var(--os-touch-min, 44px);
   padding: 0 12px;
   border: 1px solid #17324f;
   background: #fff;
@@ -498,7 +502,7 @@
 }
 
 .dangerBtn {
-  min-height: 36px;
+  min-height: var(--os-touch-min, 44px);
   padding: 0 12px;
   border: 1px solid #8a1f1f;
   background: #fff;
@@ -615,11 +619,12 @@
 .seatSelect {
   flex: 1;
   min-width: 160px;
-  min-height: 40px;
+  min-height: var(--os-touch-min, 44px);
   padding: 0 10px;
   border: 1px solid #9aabbc;
   background: #fff;
   color: #1a2433;
+  font-size: 16px;
 }
 
 @media (max-width: 520px) {

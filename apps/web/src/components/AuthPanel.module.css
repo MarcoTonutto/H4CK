@@ -2,7 +2,7 @@
   flex: 1;
   display: grid;
   place-items: center;
-  padding: 24px 16px 96px;
+  padding: 24px 16px calc(96px + var(--os-safe-bottom, 0px));
 }
 
 .card {
@@ -113,5 +113,5 @@
   font-family: var(--os-font);
   font-size: 0.85rem;
   cursor: pointer;
-  min-height: 40px;
+  min-height: var(--os-touch-min, 44px);
 }

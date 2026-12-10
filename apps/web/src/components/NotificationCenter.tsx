@@ -170,68 +170,76 @@ function TrayBell({
   const tray =
     open && typeof document !== "undefined"
       ? createPortal(
-          <div
-            ref={trayRef}
-            id={trayId}
-            className={styles.tray}
-            role="dialog"
-            aria-label={trayTitle}
-          >
-            <div className={styles.trayHead}>
-              <p className={styles.trayTitle}>{trayTitle}</p>
-              <button
-                type="button"
-                className={styles.markAll}
-                onClick={onMarkAllRead}
-                disabled={unreadCount === 0 || markAllBusy}
-                aria-busy={markAllBusy}
-              >
-                <BusyLabel
-                  busy={markAllBusy}
-                  idle="Mark all read"
-                  pending="Marking…"
-                />
-              </button>
-            </div>
-            <div className={styles.list}>
-              {listPhase === "loading" || listPhase === "idle" ? (
-                <LoadingBlock label="Loading…" size={16} />
-              ) : null}
-              {listPhase === "empty" ? (
-                <p className={styles.empty}>{emptyLabel}</p>
-              ) : null}
-              {listPhase === "ready"
-                ? items.map((n) => {
-                    const sender = senderNickFrom(n);
-                    const skin = resolveNotificationSkin(n);
-                    return (
-                      <button
-                        key={n.id}
-                        type="button"
-                        data-skin={skin}
-                        className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}${sender ? ` ${styles.rowWithAvatar}` : ""}`}
-                        onClick={() => onSelect(n)}
-                      >
-                        {sender ? <SenderAvatar nick={sender} /> : null}
-                        <span className={styles.rowCopy}>
-                          <span className={styles.rowTitle}>
-                            {sourceLabel(n, skin)} · {n.title}
-                          </span>
-                          {n.body ? (
-                            <span className={styles.rowBody}>
-                              {renderEntityRichText(n.body)}
+          <>
+            <button
+              type="button"
+              className={styles.trayScrim}
+              aria-label={`Close ${trayTitle}`}
+              onClick={() => onToggle()}
+            />
+            <div
+              ref={trayRef}
+              id={trayId}
+              className={styles.tray}
+              role="dialog"
+              aria-label={trayTitle}
+            >
+              <div className={styles.trayHead}>
+                <p className={styles.trayTitle}>{trayTitle}</p>
+                <button
+                  type="button"
+                  className={styles.markAll}
+                  onClick={onMarkAllRead}
+                  disabled={unreadCount === 0 || markAllBusy}
+                  aria-busy={markAllBusy}
+                >
+                  <BusyLabel
+                    busy={markAllBusy}
+                    idle="Mark all read"
+                    pending="Marking…"
+                  />
+                </button>
+              </div>
+              <div className={styles.list}>
+                {listPhase === "loading" || listPhase === "idle" ? (
+                  <LoadingBlock label="Loading…" size={16} />
+                ) : null}
+                {listPhase === "empty" ? (
+                  <p className={styles.empty}>{emptyLabel}</p>
+                ) : null}
+                {listPhase === "ready"
+                  ? items.map((n) => {
+                      const sender = senderNickFrom(n);
+                      const skin = resolveNotificationSkin(n);
+                      return (
+                        <button
+                          key={n.id}
+                          type="button"
+                          data-skin={skin}
+                          className={`${styles.row}${n.readAt ? "" : ` ${styles.rowUnread}`}${sender ? ` ${styles.rowWithAvatar}` : ""}`}
+                          onClick={() => onSelect(n)}
+                        >
+                          {sender ? <SenderAvatar nick={sender} /> : null}
+                          <span className={styles.rowCopy}>
+                            <span className={styles.rowTitle}>
+                              {sourceLabel(n, skin)} · {n.title}
                             </span>
-                          ) : null}
-                          <span className={styles.rowMeta}>
-                            {formatWhen(n.createdAt)}
+                            {n.body ? (
+                              <span className={styles.rowBody}>
+                                {renderEntityRichText(n.body)}
+                              </span>
+                            ) : null}
+                            <span className={styles.rowMeta}>
+                              {formatWhen(n.createdAt)}
+                            </span>
                           </span>
-                        </span>
-                      </button>
-                    );
-                  })
-                : null}
+                        </button>
+                      );
+                    })
+                  : null}
+              </div>
             </div>
-          </div>,
+          </>,
           document.body,
         )
       : null;

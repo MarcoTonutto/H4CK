@@ -27,6 +27,7 @@
   color: var(--uf-text);
   font-family: var(--app-font-userfaces);
   animation: shellIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  padding-bottom: var(--os-safe-bottom, 0px);
 }
 
 @keyframes shellIn {
@@ -69,15 +70,17 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  justify-content: center;
   gap: 1px;
   border: none;
   background: none;
-  padding: 0;
+  padding: 4px 0;
   margin: 0;
   text-align: right;
   cursor: pointer;
   color: inherit;
   font: inherit;
+  min-height: var(--os-touch-min, 44px);
 }
 
 .headerNick {
@@ -113,8 +116,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0;
+  min-height: var(--os-touch-min, 44px);
   border: none;
   background: none;
   padding: 0;
@@ -152,8 +156,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: var(--os-touch-min, 44px);
+  height: var(--os-touch-min, 44px);
+  min-width: var(--os-touch-min, 44px);
+  min-height: var(--os-touch-min, 44px);
   border: none;
   border-radius: 14px;
   background: transparent;
@@ -315,7 +321,8 @@
   border: none;
   background: none;
   text-align: left;
-  padding: 10px 14px;
+  padding: 12px 14px;
+  min-height: var(--os-touch-min, 44px);
   font: inherit;
   font-weight: 600;
   color: var(--uf-text);
@@ -323,7 +330,9 @@
 }
 
 .menuItem:hover,
-.menuItemDanger:hover {
+.menuItemDanger:hover,
+.menuItem:active,
+.menuItemDanger:active {
   background: #f2f5fa;
 }
 
@@ -448,7 +457,7 @@
 .danger {
   border: none;
   border-radius: 12px;
-  min-height: 42px;
+  min-height: var(--os-touch-min, 44px);
   padding: 0 14px;
   font-weight: 700;
   cursor: pointer;
@@ -591,10 +600,12 @@
   padding: 12px 14px;
   border-radius: 14px;
   min-width: 108px;
+  min-height: var(--os-touch-min, 44px);
   transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 
-.ghostIcon:hover {
+.ghostIcon:hover,
+.ghostIcon:focus-visible {
   background: var(--uf-accent-soft);
   border-color: #b7e6e2;
 }
@@ -963,6 +974,8 @@
   padding: 8px 14px;
   border-radius: 12px;
   cursor: pointer;
+  min-height: var(--os-touch-min, 44px);
+  min-width: var(--os-touch-min, 44px);
 }
 
 .sendLink:disabled {

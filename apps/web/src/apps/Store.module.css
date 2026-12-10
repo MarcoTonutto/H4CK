@@ -18,6 +18,7 @@
   color: var(--store-text);
   font-family: var(--app-font-store);
   animation: rise 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  padding-bottom: var(--os-safe-bottom, 0px);
 }
 
 @keyframes rise {
@@ -71,8 +72,9 @@
   color: var(--store-blue);
   font-size: 1.05rem;
   font-weight: 400;
-  min-height: 36px;
-  padding: 0 4px;
+  min-height: var(--os-touch-min, 44px);
+  min-width: var(--os-touch-min, 44px);
+  padding: 0 8px;
   cursor: pointer;
 }
 
@@ -118,8 +120,8 @@
   top: 50%;
   z-index: 5;
   transform: translateY(-50%);
-  width: 36px;
-  height: 36px;
+  width: var(--os-touch-min, 44px);
+  height: var(--os-touch-min, 44px);
   border: none;
   border-radius: 999px;
   background: rgb(255 255 255 / 96%);
@@ -485,9 +487,9 @@
 
 .get,
 .buy {
-  min-height: 30px;
+  min-height: var(--os-touch-min, 44px);
   min-width: 72px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: none;
   border-radius: 999px;
   font-size: 0.86rem;
@@ -534,7 +536,7 @@
   color: var(--store-blue);
   background: var(--store-blue-soft);
   border-radius: 999px;
-  min-height: 30px;
+  min-height: var(--os-touch-min, 44px);
   min-width: 72px;
   display: inline-grid;
   place-items: center;
@@ -589,8 +591,6 @@
 
 @media (max-width: 520px) {
   .carouselArrow {
-    width: 30px;
-    height: 30px;
     font-size: 1.2rem;
   }
 

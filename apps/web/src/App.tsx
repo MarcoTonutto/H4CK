@@ -392,6 +392,9 @@ export function App() {
                   ) {
                     return;
                   }
+                  notifications.setAlertsOpen(false);
+                  notifications.setMessagesOpen(false);
+                  notifications.dismissBanner();
                   setUfDeepLink(null);
                   setH4ckDeepLink(null);
                   setOpenApp(id);

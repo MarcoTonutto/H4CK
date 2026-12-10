@@ -38,8 +38,8 @@
 .trailing {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
+  gap: 6px;
+  min-height: var(--os-touch-min, 44px);
   margin-left: auto;
   flex: 0 0 auto;
 }
@@ -117,15 +117,15 @@
 }
 
 .avatar {
-  width: 28px;
-  height: 28px;
+  width: var(--os-touch-min, 44px);
+  height: var(--os-touch-min, 44px);
   border-radius: 50%;
   border: 1px solid rgb(255 255 255 / 22%);
   background:
     radial-gradient(circle at 30% 25%, #7ec8ff 0%, transparent 45%),
     linear-gradient(145deg, #2a5f9e 0%, #163a66 55%, #0f2744 100%);
   color: #f4f8fc;
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   display: grid;
@@ -133,6 +133,7 @@
   cursor: pointer;
   padding: 0;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
+  flex: 0 0 auto;
 }
 
 .avatar:focus-visible {
@@ -195,7 +196,7 @@
   font-family: var(--os-font);
   font-size: 0.75rem;
   cursor: pointer;
-  min-height: 36px;
+  min-height: var(--os-touch-min, 44px);
 }
 
 .menuLogout:hover {

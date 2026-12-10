@@ -8,7 +8,7 @@
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  padding: 16px 16px 88px;
+  padding: 16px 16px calc(88px + var(--os-safe-bottom, 0px));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-x: none;
@@ -37,7 +37,8 @@
   font-family: var(--os-font);
   font-size: 0.9rem;
   font-weight: 650;
-  padding: 6px 12px;
+  padding: 10px 14px;
+  min-height: var(--os-touch-min, 44px);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   box-shadow: 0 4px 12px rgb(0 0 0 / 22%);

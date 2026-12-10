@@ -10,6 +10,7 @@
   font-family: var(--app-font-work);
   font-size: 13px;
   animation: rise 200ms ease both;
+  padding-bottom: var(--os-safe-bottom, 0px);
 }
 
 @keyframes rise {
@@ -39,8 +40,8 @@
   background: #6688cc;
   color: #fff;
   cursor: pointer;
-  min-height: 36px;
-  padding: 4px 10px;
+  min-height: var(--os-touch-min, 44px);
+  padding: 8px 12px;
   font-family: inherit;
   font-size: 12px;
 }
@@ -127,8 +128,8 @@
 .apply {
   font-family: inherit;
   cursor: pointer;
-  min-height: 36px;
-  padding: 4px 12px;
+  min-height: var(--os-touch-min, 44px);
+  padding: 8px 12px;
   border: 2px outset #bbb;
   background: #ddd;
   color: #000;
@@ -141,16 +142,27 @@
 }
 
 .apply:not(:disabled):hover,
-.resign:not(:disabled):hover {
+.resign:not(:disabled):hover,
+.apply:not(:disabled):active,
+.resign:not(:disabled):active {
   background: #eee;
+}
+
+.tableScroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-bottom: 12px;
 }
 
 .table {
   width: 100%;
+  min-width: 480px;
   border-collapse: collapse;
   background: #fff;
   border: 2px solid #666;
-  margin-bottom: 12px;
+  margin-bottom: 0;
 }
 
 .table caption {
@@ -242,12 +254,12 @@
 .search {
   width: 100%;
   box-sizing: border-box;
-  min-height: 36px;
-  padding: 6px 8px;
+  min-height: var(--os-touch-min, 44px);
+  padding: 8px 10px;
   border: 2px inset #999;
   background: #fff;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 16px;
   margin-bottom: 10px;
 }
 

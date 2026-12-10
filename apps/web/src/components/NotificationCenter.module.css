@@ -4,9 +4,9 @@
 
 .bell {
   position: relative;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+  width: var(--os-touch-min, 44px);
+  height: var(--os-touch-min, 44px);
+  border-radius: 10px;
   border: 1px solid rgb(255 255 255 / 16%);
   background: color-mix(in srgb, var(--os-chrome) 70%, #1a2a40);
   color: var(--os-text);
@@ -16,6 +16,7 @@
   padding: 0;
   font-size: 0.85rem;
   line-height: 1;
+  flex: 0 0 auto;
 }
 
 .bellIcon {
@@ -45,6 +46,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.trayScrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: rgb(0 0 0 / 28%);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
 .tray {
   /* Portaled to document.body — stay inside the viewport (status bar is narrow on mobile). */
   position: fixed;
@@ -52,7 +64,7 @@
   right: max(12px, env(safe-area-inset-right, 0px));
   left: auto;
   width: min(320px, calc(100dvw - 24px));
-  max-height: min(420px, 70vh);
+  max-height: min(420px, calc(100dvh - var(--os-status-h) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px));
   display: flex;
   flex-direction: column;
   border-radius: 12px;
@@ -98,8 +110,8 @@
   color: var(--os-accent);
   font-size: 0.7rem;
   cursor: pointer;
-  padding: 4px 0;
-  min-height: 32px;
+  padding: 8px 4px;
+  min-height: var(--os-touch-min, 44px);
 }
 
 .list {
@@ -272,10 +284,10 @@
 
 .bannerClose {
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: var(--os-touch-min, 44px);
+  height: var(--os-touch-min, 44px);
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--notif-muted);
   font-size: 1.25rem;
