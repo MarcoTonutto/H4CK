@@ -36,14 +36,16 @@
   border: 1px solid rgb(242 239 230 / 30%);
   background: transparent;
   color: #f2efe6;
-  width: 38px;
-  min-height: 38px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   display: grid;
   place-items: center;
   cursor: pointer;
   font-size: 0.95rem;
   line-height: 1;
+  touch-action: manipulation;
 }
 
 .close:hover {
@@ -91,13 +93,14 @@
 
 .tabs button {
   flex: 1;
-  min-height: 42px;
+  min-height: 44px;
   border: none;
   background: transparent;
   color: #4a453c;
   font-weight: 700;
   cursor: pointer;
   border-bottom: 3px solid transparent;
+  touch-action: manipulation;
 }
 
 .tabs button[data-active="true"] {
@@ -244,7 +247,7 @@
 
 .layerToggle button {
   flex: 1;
-  min-height: 36px;
+  min-height: 44px;
   min-width: 0;
   border: none;
   background: transparent;
@@ -256,6 +259,7 @@
   cursor: pointer;
   border-bottom: 3px solid transparent;
   padding: 0 6px;
+  touch-action: manipulation;
 }
 
 .layerToggle button[data-active="true"] {
@@ -305,15 +309,16 @@
 }
 
 .mapZoomBtns button {
-  min-height: 28px;
-  min-width: 28px;
-  padding: 0 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
   border: 1px solid #b8af9a;
   background: #f2efe6;
   color: #1b1f24;
   font-weight: 700;
-  font-size: 0.78rem;
+  font-size: 0.9rem;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .mapZoomBtns button:hover {
@@ -459,11 +464,12 @@
 .filterField input,
 .filterField select {
   width: 100%;
-  min-height: 34px;
-  padding: 4px 8px;
+  min-height: 44px;
+  padding: 6px 10px;
   border: 1px solid #cfc7b6;
   background: #fffdf8;
   color: #1c1c1c;
+  font-size: 16px;
 }
 
 .nationList {
@@ -486,13 +492,15 @@
   gap: 8px;
   align-items: center;
   width: 100%;
-  padding: 7px 10px;
+  min-height: 44px;
+  padding: 8px 10px;
   border: none;
   border-bottom: 1px solid #ebe4d4;
   background: transparent;
   text-align: left;
   cursor: pointer;
   color: inherit;
+  touch-action: manipulation;
 }
 
 .nationRow:hover {
@@ -599,14 +607,15 @@
 }
 
 .detailClose {
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   border: 1px solid #cfc7b6;
   background: #fffdf8;
   color: #4a453c;
   cursor: pointer;
   font-size: 1rem;
   line-height: 1;
+  touch-action: manipulation;
 }
 
 .detailAxes {
@@ -830,17 +839,18 @@
 
 .adPopupClose {
   flex-shrink: 0;
-  width: 22px;
-  height: 20px;
+  width: 44px;
+  height: 44px;
   border: 2px solid;
   border-color: #fff #404040 #404040 #fff;
   background: #c0c0c0;
   color: #000;
-  font-size: 14px;
+  font-size: 18px;
   line-height: 1;
   font-weight: 700;
   cursor: pointer;
   padding: 0;
+  touch-action: manipulation;
 }
 
 .adPopupClose:active {
@@ -990,7 +1000,7 @@
 
   .layerToggle button {
     font-size: 0.72rem;
-    min-height: 34px;
+    min-height: 44px;
   }
 }
 

@@ -149,7 +149,12 @@ export function StockAndTonicApp({ onClose }: Props) {
   );
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-app="stockandtonic"
+      role="dialog"
+      aria-modal="true"
+    >
       <header className={styles.header}>
         <button
           type="button"

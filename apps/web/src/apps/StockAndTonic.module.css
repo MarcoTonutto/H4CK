@@ -38,8 +38,12 @@
   background: transparent;
   color: #d7ebe0;
   border-radius: 8px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 8px 12px;
   font: inherit;
+  flex-shrink: 0;
+  touch-action: manipulation;
 }
 
 .title {
@@ -53,6 +57,8 @@
   margin: 2px 0 0;
   font-size: 0.78rem;
   color: #9bb8aa;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .body {
@@ -98,6 +104,8 @@
   border-radius: 10px;
   padding: 12px;
   font: inherit;
+  min-height: 44px;
+  touch-action: manipulation;
 }
 
 .row:active {
@@ -150,29 +158,48 @@
 }
 
 .input {
-  flex: 1;
+  flex: 1 1 120px;
   min-width: 100px;
+  min-height: 44px;
   border: 1px solid #3d6b58;
   background: #0b1612;
   color: #e8f2ec;
   border-radius: 8px;
   padding: 10px 12px;
   font: inherit;
+  font-size: 16px;
 }
 
 .btn {
   border: none;
   border-radius: 8px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 10px 14px;
   font: inherit;
   font-weight: 600;
   background: #3f8f6e;
   color: #f4fff9;
+  touch-action: manipulation;
 }
 
 .btnSecondary {
   background: #2a4a3d;
   color: #d7ebe0;
+}
+
+@media (max-width: 420px) {
+  .meta {
+    overflow-wrap: anywhere;
+  }
+
+  .tradeRow .btn {
+    flex: 1 1 calc(50% - 4px);
+  }
+
+  .tradeRow .input {
+    flex: 1 1 100%;
+  }
 }
 
 .btn:disabled,

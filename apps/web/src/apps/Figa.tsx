@@ -669,7 +669,12 @@ export function FigaApp({ onClose }: Props) {
 
   if (phase === "loading") {
     return (
-      <div className={styles.shell} role="dialog" aria-modal="true">
+      <div
+        className={styles.shell}
+        data-app="figa"
+        role="dialog"
+        aria-modal="true"
+      >
         <header className={styles.header}>
           <button type="button" className={styles.back} onClick={onClose}>
             Home
@@ -687,7 +692,12 @@ export function FigaApp({ onClose }: Props) {
 
   if (!status) {
     return (
-      <div className={styles.shell} role="dialog" aria-modal="true">
+      <div
+        className={styles.shell}
+        data-app="figa"
+        role="dialog"
+        aria-modal="true"
+      >
         <header className={styles.header}>
           <button type="button" className={styles.back} onClick={onClose}>
             Home
@@ -704,7 +714,13 @@ export function FigaApp({ onClose }: Props) {
   }
 
   return (
-    <div className={styles.shell} role="dialog" aria-modal="true">
+    <div
+      className={styles.shell}
+      data-app="figa"
+      role="dialog"
+      aria-modal="true"
+      data-screen={screen}
+    >
       <header className={styles.header}>
         <button type="button" className={styles.back} onClick={onClose}>
           Home

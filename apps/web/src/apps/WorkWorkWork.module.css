@@ -42,8 +42,10 @@
   cursor: pointer;
   min-height: var(--os-touch-min, 44px);
   padding: 8px 12px;
+  min-width: 44px;
   font-family: inherit;
   font-size: 12px;
+  touch-action: manipulation;
 }
 
 .portalId {
@@ -130,9 +132,11 @@
   cursor: pointer;
   min-height: var(--os-touch-min, 44px);
   padding: 8px 12px;
+  min-width: 44px;
   border: 2px outset #bbb;
   background: #ddd;
   color: #000;
+  touch-action: manipulation;
 }
 
 .apply:disabled,
@@ -150,10 +154,10 @@
 
 .tableScroll {
   width: 100%;
-  max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   margin-bottom: 12px;
+  overscroll-behavior-x: contain;
 }
 
 .table {
@@ -184,6 +188,54 @@
   background: #003399;
   color: #fff;
   font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .tableScroll {
+    overflow-x: visible;
+  }
+
+  .table {
+    min-width: 0;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tr {
+    border-bottom: 2px solid #666;
+    padding: 8px;
+  }
+
+  .table td {
+    border: none;
+    border-bottom: 1px dotted #ccc;
+    padding: 6px 4px;
+  }
+
+  .table td:last-child {
+    border-bottom: none;
+    padding-top: 8px;
+  }
+
+  .table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #003399;
+    margin-bottom: 2px;
+  }
 }
 
 .activeRow {

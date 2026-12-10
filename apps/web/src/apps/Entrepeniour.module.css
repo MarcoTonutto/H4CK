@@ -42,6 +42,7 @@
   border-radius: 4px;
   width: var(--os-touch-min, 44px);
   min-height: var(--os-touch-min, 44px);
+  min-width: 44px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -49,6 +50,8 @@
   font-size: 1.15rem;
   font-weight: 600;
   line-height: 1;
+  flex-shrink: 0;
+  touch-action: manipulation;
 }
 
 .brandBlock {
@@ -243,6 +246,7 @@
   text-align: left;
   cursor: pointer;
   font: inherit;
+  touch-action: manipulation;
 }
 
 .nationOption:hover:not(:disabled),
@@ -339,6 +343,7 @@
   letter-spacing: 0.02em;
   cursor: pointer;
   padding: 0 8px;
+  touch-action: manipulation;
 }
 
 .tab[data-active="true"] {
@@ -488,12 +493,14 @@
 
 .smallBtn {
   min-height: var(--os-touch-min, 44px);
+  min-width: 44px;
   padding: 0 12px;
   border: 1px solid #17324f;
   background: #fff;
   color: #17324f;
   font-weight: 600;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .smallBtn:disabled {
@@ -503,12 +510,14 @@
 
 .dangerBtn {
   min-height: var(--os-touch-min, 44px);
+  min-width: 44px;
   padding: 0 12px;
   border: 1px solid #8a1f1f;
   background: #fff;
   color: #8a1f1f;
   font-weight: 600;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .dangerBtn:disabled {

@@ -328,12 +328,12 @@ export function WorkWorkWorkApp({ onClose }: Props) {
                         key={job.id}
                         className={isActive ? styles.activeRow : undefined}
                       >
-                        <td>{job.name}</td>
-                        <td>{job.dailySalary}</td>
-                        <td>
+                        <td data-label="Position">{job.name}</td>
+                        <td data-label="Pay / day">{job.dailySalary}</td>
+                        <td data-label="Perk">
                           {job.perkDeferred ? "" : job.perk}
                         </td>
-                        <td>
+                        <td data-label="Action">
                           <button
                             type="button"
                             className={styles.apply}
@@ -575,13 +575,13 @@ function EmployeeDesk({
           <tbody>
             {company.employees.map((e) => (
               <tr key={e.accountId}>
-                <td>
+                <td data-label="Nick">
                   <EntityName>{e.nick ?? "-"}</EntityName>
                   {e.isFounder ? " (founder)" : ""}
                 </td>
-                <td>{e.productivity}</td>
-                <td>{formatMoney(e.dailySalary)}</td>
-                <td>{e.absenceDays}</td>
+                <td data-label="Productivity">{e.productivity}</td>
+                <td data-label="Pay / day">{formatMoney(e.dailySalary)}</td>
+                <td data-label="Absence">{e.absenceDays}</td>
               </tr>
             ))}
           </tbody>
