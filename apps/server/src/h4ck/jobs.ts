@@ -920,6 +920,24 @@ async function pushHackIdleEvents(
   hookOnboardingSafe("hack-finished", accountId, () =>
     onHackFinished(accountId, view),
   );
+
+  if (
+    view.status === "succeeded" &&
+    view.agentId == null &&
+    (view.hackType === "steal_data" || view.hackType === "scam")
+  ) {
+    try {
+      const { maybeGrantAmarketActivityDrop } = await import(
+        "../economy/amarket.js"
+      );
+      await maybeGrantAmarketActivityDrop(
+        accountId,
+        view.hackType === "steal_data" ? "steal" : "scam",
+      );
+    } catch {
+      /* Amarket optional / pre-migration */
+    }
+  }
 }
 
 export async function completeDueJobsForAttacker(

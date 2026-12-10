@@ -63,6 +63,8 @@ export function notificationSkinLabel(skin: NotificationSkinId): string {
       return "B.I.T.C.H.";
     case "bigblackmarket":
       return "BigBlackMarket";
+    case "amarket":
+      return "Amarket";
     case "aiagents":
       return "AI Agents";
     case "entrepeniour":

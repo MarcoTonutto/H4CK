@@ -35,6 +35,7 @@ import { AiAgentsApp } from "./apps/AiAgents";
 import { BitchApp } from "./apps/Bitch";
 import { FigaApp } from "./apps/Figa";
 import { StockAndTonicApp } from "./apps/StockAndTonic";
+import { AmarketApp } from "./apps/Amarket";
 import { AdminApp } from "./apps/Admin";
 import { UserFacesProfileOpener } from "./lib/userFacesNavigation";
 import styles from "./App.module.css";
@@ -312,6 +313,9 @@ export function App() {
     }
     if (openApp === "stockandtonic") {
       return <StockAndTonicApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "amarket") {
+      return <AmarketApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "admin") {
       return <AdminApp onClose={() => setOpenApp(null)} />;

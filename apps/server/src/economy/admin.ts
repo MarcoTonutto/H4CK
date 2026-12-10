@@ -398,6 +398,18 @@ export async function getAdminPlayerDetail(
   const installedSet = new Set(installedApps);
   const unlockableApps = STORE_CATALOG_IDS.filter((id) => !installedSet.has(id));
   const recentActions = await loadRecentActions(targetAccountId);
+  let amarketAudit: Array<{
+    id: string;
+    kind: string;
+    detail: unknown;
+    createdAt: string;
+  }> = [];
+  try {
+    const { listAmarketAuditForAdmin } = await import("./amarket.js");
+    amarketAudit = await listAmarketAuditForAdmin(targetAccountId, 40);
+  } catch {
+    amarketAudit = [];
+  }
 
   return {
     accountId: row.id,
@@ -411,6 +423,7 @@ export async function getAdminPlayerDetail(
     installedApps,
     unlockableApps,
     recentActions,
+    amarketAudit,
   };
 }
 

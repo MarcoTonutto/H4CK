@@ -89,6 +89,15 @@ const FEATURED: FeaturedSlide[] = [
     artLabel: "BM",
   },
   {
+    id: "amarket",
+    eyebrow: "COLLECT",
+    title: "Amarket",
+    copy: "Collect grotesque cards, open packs, and trade with players.",
+    theme: "ember",
+    appId: "amarket",
+    artLabel: "AM",
+  },
+  {
     id: "entre",
     eyebrow: "NEW",
     title: "Entrepeniour",

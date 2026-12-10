@@ -25,6 +25,7 @@ import { aiAgentsRoutes } from "./routes/aiAgents.js";
 import { bitchRoutes } from "./routes/bitch.js";
 import { figaRoutes } from "./routes/figa.js";
 import { stockAndTonicRoutes } from "./routes/stockAndTonic.js";
+import { amarketRoutes } from "./routes/amarket.js";
 import { adminRoutes } from "./routes/admin.js";
 import { ensureNationPrefsSeeded } from "./economy/nationPrefs.js";
 import { ensureGamberoSeeded } from "./gambero/service.js";
@@ -74,6 +75,7 @@ async function main() {
   await app.register(bitchRoutes);
   await app.register(figaRoutes);
   await app.register(stockAndTonicRoutes);
+  await app.register(amarketRoutes);
   await app.register(adminRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap

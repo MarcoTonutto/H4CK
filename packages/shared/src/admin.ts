@@ -75,6 +75,13 @@ export type AdminRecentAction =
   | AdminRecentMoneyAction
   | AdminRecentHackAction;
 
+export interface AdminAmarketAuditRow {
+  id: string;
+  kind: string;
+  detail: unknown;
+  createdAt: string;
+}
+
 export interface AdminPlayerDetail {
   accountId: string;
   nick: string | null;
@@ -87,6 +94,8 @@ export interface AdminPlayerDetail {
   installedApps: OsAppId[];
   unlockableApps: StoreCatalogId[];
   recentActions: AdminRecentAction[];
+  /** Amarket card events (login, drop, pack, prize, trade) */
+  amarketAudit: AdminAmarketAuditRow[];
 }
 
 export interface AdminAdjustMoneyRequest {

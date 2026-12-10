@@ -63,6 +63,11 @@ import type {
   StockTradeResponse,
   StockDividendFrequency,
   StockListingView,
+  AmarketStatusResponse,
+  AmarketOpenPackResponse,
+  AmarketListingView,
+  AmarketBountyView,
+  AmarketPackKind,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -985,4 +990,71 @@ export function adminDeletePlayer(
       body: JSON.stringify(body),
     },
   );
+}
+
+export function fetchAmarket(): Promise<AmarketStatusResponse> {
+  return request<AmarketStatusResponse>("/api/amarket");
+}
+
+export function openAmarketPack(
+  kind: AmarketPackKind,
+): Promise<AmarketOpenPackResponse> {
+  return request<AmarketOpenPackResponse>("/api/amarket/pack", {
+    method: "POST",
+    body: JSON.stringify({ kind }),
+  });
+}
+
+export function createAmarketListing(body: {
+  cardId: string;
+  qty: number;
+  price: number;
+}): Promise<AmarketListingView> {
+  return request<AmarketListingView>("/api/amarket/list", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelAmarketListing(listingId: string): Promise<{ ok: boolean }> {
+  return request("/api/amarket/cancel", {
+    method: "POST",
+    body: JSON.stringify({ listingId }),
+  });
+}
+
+export function buyAmarketListing(
+  listingId: string,
+): Promise<AmarketStatusResponse> {
+  return request<AmarketStatusResponse>("/api/amarket/buy", {
+    method: "POST",
+    body: JSON.stringify({ listingId }),
+  });
+}
+
+export function createAmarketBounty(body: {
+  cardId: string;
+  qty: number;
+  price: number;
+}): Promise<AmarketBountyView> {
+  return request<AmarketBountyView>("/api/amarket/bounty", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelAmarketBounty(bountyId: string): Promise<{ ok: boolean }> {
+  return request("/api/amarket/bounty/cancel", {
+    method: "POST",
+    body: JSON.stringify({ bountyId }),
+  });
+}
+
+export function fillAmarketBounty(
+  bountyId: string,
+): Promise<AmarketStatusResponse> {
+  return request<AmarketStatusResponse>("/api/amarket/bounty/fill", {
+    method: "POST",
+    body: JSON.stringify({ bountyId }),
+  });
 }
