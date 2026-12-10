@@ -27,7 +27,8 @@ import {
   searchH4ckTargets,
   sellPacketNpc,
 } from "../api/client";
-import { EntityName } from "../components/EntityName";
+import { PlayerName } from "../components/PlayerName";
+import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./BigBlackMarket.module.css";
@@ -206,7 +207,10 @@ function GroupPicker({
                       }}
                     >
                       <span className={styles.pickerOptionTitle}>
-                        <EntityName>{g.subjectLabel}</EntityName>
+                        <SubjectName
+                          label={g.subjectLabel}
+                          kind={g.subjectKind}
+                        />
                       </span>
                       <span className={styles.pickerOptionMeta}>
                         {g.qty} data · {subjectKindLabel(g.subjectKind)}
@@ -680,11 +684,14 @@ export function BigBlackMarketApp({ onClose }: Props) {
                       <li key={row.id} className={styles.row}>
                         <div className={styles.rowInfo}>
                           <p className={styles.rowTitle}>
-                            <EntityName>{row.subjectLabel}</EntityName> · ×
-                            {row.dataQty}
+                            <SubjectName
+                              label={row.subjectLabel}
+                              kind={row.subjectKind}
+                            />{" "}
+                            · ×{row.dataQty}
                           </p>
                           <p className={styles.rowMeta}>
-                            <EntityName>{row.sellerNick}</EntityName>
+                            <PlayerName nick={row.sellerNick} />
                             {row.mine ? " (you)" : ""} ·{" "}
                             {formatMoney(row.price)} ·{" "}
                             {formatExpiry(row.expiresAt)}
@@ -886,11 +893,14 @@ export function BigBlackMarketApp({ onClose }: Props) {
                           <li key={row.id} className={styles.row}>
                             <div className={styles.rowInfo}>
                               <p className={styles.rowTitle}>
-                                <EntityName>{row.subjectLabel}</EntityName> · ×
-                                {row.dataQty}
+                                <SubjectName
+                                  label={row.subjectLabel}
+                                  kind={row.subjectKind}
+                                />{" "}
+                                · ×{row.dataQty}
                               </p>
                               <p className={styles.rowMeta}>
-                                <EntityName>{row.posterNick}</EntityName>
+                                <PlayerName nick={row.posterNick} />
                                 {row.mine ? " (you)" : ""} ·{" "}
                                 {bountyKindLabel(row.subjectKind)} ·{" "}
                                 {formatMoney(row.price)} · you hold{" "}
@@ -1011,7 +1021,10 @@ export function BigBlackMarketApp({ onClose }: Props) {
                           <li key={`${hit.kind}:${hit.id}`} className={styles.row}>
                             <div className={styles.rowInfo}>
                               <p className={styles.rowTitle}>
-                                <EntityName>{hit.label}</EntityName>
+                                <SubjectName
+                                  label={hit.label}
+                                  kind={hit.kind}
+                                />
                               </p>
                               <p className={styles.rowMeta}>
                                 {subjectKindLabel(hit.kind)}
@@ -1035,8 +1048,12 @@ export function BigBlackMarketApp({ onClose }: Props) {
 
                   {bountyTarget ? (
                     <p className={styles.meta}>
-                      Target: <EntityName>{bountyTarget.label}</EntityName> (
-                      {subjectKindLabel(bountyTarget.kind)})
+                      Target:{" "}
+                      <SubjectName
+                        label={bountyTarget.label}
+                        kind={bountyTarget.kind}
+                      />{" "}
+                      ({subjectKindLabel(bountyTarget.kind)})
                     </p>
                   ) : (
                     <p className={styles.meta}>Pick a target from search.</p>

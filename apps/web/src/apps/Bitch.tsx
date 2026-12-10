@@ -7,6 +7,7 @@ import {
   setBitchScan,
 } from "../api/client";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
+import { PlayerName } from "../components/PlayerName";
 import { resolveLoadPhase } from "../lib/loadState";
 import { BitchChart } from "./BitchChart";
 import { BitchCrawlerViz } from "./BitchCrawlerViz";
@@ -269,7 +270,13 @@ export function BitchApp({ onClose }: Props) {
                       className={styles.holderRow}
                     >
                       <div className={styles.holderText}>
-                        <span className={styles.holderName}>{holder.name}</span>
+                        <span className={styles.holderName}>
+                          {holder.kind === "person" ? (
+                            <PlayerName nick={holder.name} />
+                          ) : (
+                            holder.name
+                          )}
+                        </span>
                         {holder.listedQty > 0 ? (
                           <span className={styles.holderListed}>
                             {formatMoney(holder.listedQty)} listed for sale

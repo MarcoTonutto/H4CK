@@ -32,10 +32,11 @@ import {
   wsUrl,
 } from "../api/client";
 import { CipherIntel } from "../components/CipherIntel";
-import { EntityName } from "../components/EntityName";
+import { PlayerName } from "../components/PlayerName";
 import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { renderEntityRichText } from "../lib/richText";
+import { UserFacesProfileOpener } from "../lib/userFacesNavigation";
 import type { H4ckDeepLinkTarget } from "./H4CK";
 import {
   messageActionDisabledReason,
@@ -49,6 +50,8 @@ interface Props {
   /** Deep-link from OS notification → open this conversation */
   initialConversationId?: string | null;
   initialPeerNick?: string | null;
+  /** Deep-link from a player name click → open this public profile */
+  initialProfileNick?: string | null;
   /** Open H4CK with this profile prefilled as target */
   onOpenH4ck?: (target: H4ckDeepLinkTarget) => void;
 }
@@ -245,6 +248,7 @@ export function UserFacesApp({
   onClose,
   initialConversationId = null,
   initialPeerNick = null,
+  initialProfileNick = null,
   onOpenH4ck,
 }: Props) {
   const [me, setMe] = useState<UserFacesMeResponse | null>(null);
@@ -306,6 +310,23 @@ export function UserFacesApp({
     return res.conversations;
   }, []);
 
+  const openPublicProfile = useCallback(async (nick: string) => {
+    setViewProfileLoading(true);
+    setError(null);
+    setMenuOpen(false);
+    setThreadMenuOpen(false);
+    setShowReport(false);
+    try {
+      const { profile } = await fetchUserFacesProfile(nick);
+      setViewedProfile(profile);
+      setScreen("viewProfile");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open profile");
+    } finally {
+      setViewProfileLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     setMeLoading(true);
@@ -318,6 +339,11 @@ export function UserFacesApp({
           try {
             const list = await reloadConversations();
             if (cancelled || deepLinkHandled.current) return;
+            if (initialProfileNick) {
+              deepLinkHandled.current = true;
+              await openPublicProfile(initialProfileNick);
+              return;
+            }
             if (initialConversationId || initialPeerNick) {
               deepLinkHandled.current = true;
               let target =
@@ -380,8 +406,10 @@ export function UserFacesApp({
   }, [
     reloadMe,
     reloadConversations,
+    openPublicProfile,
     initialConversationId,
     initialPeerNick,
+    initialProfileNick,
   ]);
 
   useEffect(() => {
@@ -479,22 +507,6 @@ export function UserFacesApp({
     setShowReport(false);
   }
 
-  async function openPublicProfile(nick: string) {
-    setViewProfileLoading(true);
-    setError(null);
-    setMenuOpen(false);
-    setThreadMenuOpen(false);
-    setShowReport(false);
-    try {
-      const { profile } = await fetchUserFacesProfile(nick);
-      setViewedProfile(profile);
-      setScreen("viewProfile");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open profile");
-    } finally {
-      setViewProfileLoading(false);
-    }
-  }
 
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -845,6 +857,7 @@ export function UserFacesApp({
   });
 
   return (
+    <UserFacesProfileOpener openProfile={(nick) => void openPublicProfile(nick)}>
     <div
       className={styles.shell}
       data-app="userfaces"
@@ -884,7 +897,7 @@ export function UserFacesApp({
               }
               className={styles.peerAvatar}
             />
-            <EntityName prefix="@">{active.peerNick}</EntityName>
+            <PlayerName nick={active.peerNick} prefix="@" />
           </div>
         ) : (
           <button
@@ -947,9 +960,11 @@ export function UserFacesApp({
                 onClick={goHome}
                 aria-label={`@${me.profile.nick} home`}
               >
-                <EntityName className={styles.headerNick} prefix="@">
-                  {me.profile.nick}
-                </EntityName>
+                <PlayerName
+                  nick={me.profile.nick}
+                  prefix="@"
+                  className={styles.headerNick}
+                />
                 <span className={styles.headerBio}>
                   {me.profile.bio || "No bio yet"}
                 </span>
@@ -979,7 +994,7 @@ export function UserFacesApp({
                 {menuOpen ? (
                   <div className={styles.menu} role="menu">
                     <p className={styles.menuNick}>
-                      <EntityName prefix="@">{nick}</EntityName>
+                      <PlayerName nick={nick} prefix="@" />
                     </p>
                     <button
                       type="button"
@@ -1152,9 +1167,7 @@ export function UserFacesApp({
                     />
                     <div className={styles.profileHeroText}>
                       <h2 className={styles.panelTitle}>
-                        <EntityName prefix="@">
-                          {viewedProfile.nick}
-                        </EntityName>
+                        <PlayerName nick={viewedProfile.nick} prefix="@" />
                       </h2>
                       <p className={styles.profileBio}>
                         {viewedProfile.bio || "No description yet."}
@@ -1353,7 +1366,7 @@ export function UserFacesApp({
                         {me.mutedNicks.map((n) => (
                           <li key={n} className={styles.relationRow}>
                             <span>
-                              <EntityName prefix="@">{n}</EntityName>
+                              <PlayerName nick={n} prefix="@" />
                             </span>
                             <button
                               type="button"
@@ -1377,7 +1390,7 @@ export function UserFacesApp({
                         {me.blockedNicks.map((n) => (
                           <li key={n} className={styles.relationRow}>
                             <span>
-                              <EntityName prefix="@">{n}</EntityName>
+                              <PlayerName nick={n} prefix="@" />
                             </span>
                             <button
                               type="button"
@@ -1423,7 +1436,7 @@ export function UserFacesApp({
                           className={styles.listAvatar}
                         />
                         <div className={styles.resultText}>
-                          <EntityName prefix="@">{r.nick}</EntityName>
+                          <PlayerName nick={r.nick} prefix="@" />
                           <p className={styles.resultBio}>
                             {r.bio || "No bio"}
                             {r.kind === "npc" ? " · NPC" : ""}
@@ -1475,7 +1488,7 @@ export function UserFacesApp({
                           className={styles.listAvatar}
                         />
                         <div className={styles.resultText}>
-                          <EntityName prefix="@">{r.nick}</EntityName>
+                          <PlayerName nick={r.nick} prefix="@" />
                           <p className={styles.resultBio}>
                             {r.bio || "No bio"}
                             {r.kind === "npc" ? " · NPC" : ""}
@@ -1546,7 +1559,7 @@ export function UserFacesApp({
                           className={styles.listAvatar}
                         />
                         <div className={styles.resultText}>
-                          <EntityName prefix="@">{r.nick}</EntityName>
+                          <PlayerName nick={r.nick} prefix="@" />
                           <p className={styles.resultBio}>
                             {r.bio || "No bio"}
                             {r.kind === "npc" ? " · NPC" : ""}
@@ -1623,7 +1636,7 @@ export function UserFacesApp({
                           />
                           <span className={styles.chatText}>
                             <span className={styles.chatNick}>
-                              <EntityName prefix="@">{c.peerNick}</EntityName>
+                              <PlayerName nick={c.peerNick} prefix="@" />
                               {isGambero ? " · Guide" : ""}
                               {c.muted ? " · muted" : ""}
                             </span>
@@ -1739,7 +1752,7 @@ export function UserFacesApp({
                             {mine ? (
                               "You"
                             ) : (
-                              <EntityName prefix="@">{m.senderNick}</EntityName>
+                              <PlayerName nick={m.senderNick} prefix="@" />
                             )}
                           </span>
                         </div>
@@ -1774,7 +1787,7 @@ export function UserFacesApp({
               {showReport ? (
                 <div className={styles.reportBox}>
                   <h3 className={styles.subhead}>
-                    Report <EntityName prefix="@">{active.peerNick}</EntityName>
+                    Report <PlayerName nick={active.peerNick} prefix="@" />
                   </h3>
                   <div className={styles.reportRow}>
                     <select
@@ -1827,5 +1840,6 @@ export function UserFacesApp({
         </main>
       )}
     </div>
+    </UserFacesProfileOpener>
   );
 }

@@ -50,6 +50,7 @@ import {
   startHack,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
+import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { formatMoney } from "../lib/formatMoney";
 import {
@@ -216,7 +217,7 @@ function TargetRowButton({
     >
       <span className={styles.targetRowPrimary}>
         <span className={styles.targetLabel}>
-          <EntityName>{t.label}</EntityName>
+          <SubjectName label={t.label} kind={t.kind} />
         </span>
       </span>
       <span className={styles.targetRowSecondary}>
@@ -977,7 +978,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     </span>
                   </div>
                   <p className={styles.historyTarget}>
-                    <EntityName>{entry.targetLabel}</EntityName>
+                    <SubjectName
+                      label={entry.targetLabel}
+                      kind={entry.targetKind}
+                    />
                     <span className={styles.historyMeta}>
                       {" "}
                       · {entry.targetKind}
@@ -1101,7 +1105,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     <p className={styles.progress}>
                       {`> ${hackTypeLabel(job.hackType)}`}
                       {"\n> target "}
-                      <EntityName>{job.targetLabel}</EntityName>
+                      <SubjectName
+                        label={job.targetLabel}
+                        kind={job.targetKind}
+                      />
                       {job.hackType === "disinfo"
                         ? `\n> product ${job.disinfoSectorId ?? "-"} · ${job.disinfoDirection ?? "-"}`
                         : ""}
@@ -1342,7 +1349,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             {step === "type" && target ? (
               <div className={styles.typeGrid}>
                 <p className={styles.confirmLine}>
-                  Target: <EntityName>{target.label}</EntityName> (
+                  Target:{" "}
+                  <SubjectName label={target.label} kind={target.kind} /> (
                   {kindUiLabel(target.kind)})
                   {dataHeldOnTarget(target) > 0
                     ? ` · ${dataHeldOnTarget(target)} data held`
@@ -1467,7 +1475,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             {step === "product" && target && hackType === "disinfo" ? (
               <div className={styles.confirmBox}>
                 <p className={styles.confirmLine}>
-                  Product for <EntityName>{target.label}</EntityName>
+                  Product for{" "}
+                  <SubjectName label={target.label} kind={target.kind} />
                 </p>
                 <label className={styles.fieldLabel} htmlFor="h4ck-sector">
                   Industry product
@@ -1519,7 +1528,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                   <strong className={styles.mono}>
                     {hackTypeLabel(hackType)}
                   </strong>{" "}
-                  on <EntityName>{target.label}</EntityName> (
+                  on <SubjectName label={target.label} kind={target.kind} /> (
                   {kindUiLabel(target.kind)}
                   )
                   {hackType === "disinfo"

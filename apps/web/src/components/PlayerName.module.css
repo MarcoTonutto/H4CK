@@ -1,0 +1,43 @@
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  vertical-align: baseline;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  /* Expand hit area without shifting layout (mobile thumb target). */
+  min-height: var(--os-touch-min, 44px);
+  box-sizing: content-box;
+  padding-block: 10px;
+  margin-block: -10px;
+}
+
+.link:hover .name,
+.link:focus-visible .name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--os-accent, #5ec8ff);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.name {
+  font-weight: 700;
+}
+
+.prefix {
+  font-weight: 650;
+}

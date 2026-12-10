@@ -29,6 +29,7 @@ import {
   stopAiAgent,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
+import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./AiAgents.module.css";
@@ -271,7 +272,10 @@ export function ActiveAgentStatus({
           </span>
           <span className={styles.objectiveBody}>
             {jobType} →{" "}
-            <EntityName>{agent.activeJob.targetLabel}</EntityName>
+            <SubjectName
+              label={agent.activeJob.targetLabel}
+              kind={agent.activeJob.targetKind}
+            />
             <span className={styles.objectiveSep}>|</span>
             {Math.round(agent.activeJob.successChance * 100)}%
             <span className={styles.objectiveSep}>|</span>
