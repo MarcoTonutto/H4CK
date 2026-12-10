@@ -26,6 +26,7 @@
   color: var(--aa-text);
   font-family: "Space Grotesk", "Avenir Next", sans-serif;
   animation: aaIn 240ms ease both;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @keyframes aaIn {
@@ -56,12 +57,14 @@
   border: 1px solid var(--aa-line);
   background: transparent;
   color: var(--aa-accent);
-  width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   display: grid;
   place-items: center;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .home:hover {
@@ -696,6 +699,9 @@
   cursor: pointer;
   font-weight: 600;
   color: var(--aa-text);
+  min-height: 44px;
+  padding-block: 12px;
+  box-sizing: border-box;
 }
 
 .panelDetails .panelCopy {
@@ -713,7 +719,7 @@
   border: 1px solid var(--aa-accent);
   background: rgb(46 196 182 / 14%);
   color: var(--aa-text);
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   cursor: pointer;
   font: inherit;
@@ -826,8 +832,52 @@
   font: inherit;
 }
 
+.field input[type="range"] {
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--aa-accent);
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+.field input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--aa-line);
+}
+
+.field input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: var(--aa-accent);
+  border: 2px solid var(--aa-bg0);
+  box-shadow: 0 0 0 2px rgb(7 16 24 / 80%);
+  cursor: pointer;
+}
+
+.field input[type="range"]::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--aa-line);
+}
+
+.field input[type="range"]::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--aa-accent);
+  border: 2px solid var(--aa-bg0);
+  box-shadow: 0 0 0 2px rgb(7 16 24 / 80%);
+  cursor: pointer;
+}
+
 .field select {
-  min-height: 38px;
+  min-height: 44px;
   border: 1px solid var(--aa-line);
   background: var(--aa-bg0);
   color: var(--aa-text);
@@ -976,11 +1026,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 28px;
-  padding: 2px 0;
-  color: var(--aa-dim);
+  min-height: 44px;
+  padding: 6px 0;
+  color: var(--aa-muted);
   font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   user-select: none;

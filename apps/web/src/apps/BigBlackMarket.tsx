@@ -584,7 +584,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
         >
           ←
         </button>
-        <div>
+        <div className={styles.brandBlock}>
           <p className={styles.brand}>BigBlackMarket</p>
           <p className={styles.tagline}>Turn your data into money.</p>
         </div>

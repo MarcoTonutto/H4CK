@@ -11,6 +11,7 @@
   color: #b7f5cf;
   font-family: var(--app-font-h4ck);
   animation: boot 240ms ease both;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @keyframes boot {
@@ -43,11 +44,13 @@
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 
 .brand {
@@ -162,8 +165,8 @@
   color: #7db894;
   font-family: inherit;
   font-size: 0.78rem;
-  min-height: 34px;
-  padding: 0 12px;
+  min-height: 44px;
+  padding: 0 14px;
   cursor: pointer;
 }
 
@@ -313,8 +316,9 @@
   font-family: inherit;
   font-size: 0.78rem;
   font-weight: 600;
-  min-height: 32px;
-  padding: 0 10px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -363,8 +367,8 @@
   color: #7db894;
   font-family: inherit;
   font-size: 0.78rem;
-  min-height: 34px;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 0 12px;
   cursor: pointer;
 }
 
@@ -439,6 +443,9 @@
   cursor: pointer;
   color: #8fd9ae;
   user-select: none;
+  min-height: 44px;
+  padding-block: 12px;
+  box-sizing: border-box;
 }
 
 .typeDetails p,
@@ -470,7 +477,7 @@
   color: #b7f5cf;
   font-family: inherit;
   font-size: 0.92rem;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 0;
 }
@@ -594,7 +601,48 @@
 .dataQtySlider {
   width: 100%;
   accent-color: #3d8a5f;
-  min-height: 28px;
+  min-height: 44px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+.dataQtySlider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #1a3d2a;
+  border: 1px solid #2a5a40;
+}
+
+.dataQtySlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: #8fd9ae;
+  border: 2px solid #143526;
+  box-shadow: 0 0 0 2px #0a1a12;
+  cursor: pointer;
+}
+
+.dataQtySlider::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #1a3d2a;
+  border: 1px solid #2a5a40;
+}
+
+.dataQtySlider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #8fd9ae;
+  border: 2px solid #143526;
+  box-shadow: 0 0 0 2px #0a1a12;
+  cursor: pointer;
 }
 
 .dataQtyHint {
@@ -635,7 +683,7 @@
   background: transparent;
   color: #8fd9ae;
   font-family: inherit;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 12px;
   cursor: pointer;
 }
@@ -764,9 +812,9 @@
   }
 
   .parallelBuy {
-    min-height: 28px;
-    padding: 0 8px;
-    font-size: 0.72rem;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 0.78rem;
   }
 
   .activeJobs {
