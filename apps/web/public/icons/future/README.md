@@ -12,7 +12,7 @@ Do **not** invent gameplay for Casyno / Amarket / Lover here.
 | `note.png` | Note | Future |
 | `email.png` | Email | Future |
 | `casyno.png` | Casyno | Intentional spelling; no app yet |
-| `amarket.png` | Amarket | No app yet |
+| `amarket.png` | Amarket | Shipped to `/icons/apps/amarket.png` (collectible cards) |
 | `lover.png` | Lover | No app yet |
 
 Source sheet: `../source/app-icons-sheet-v2.png` (also mirrored as `app-icons-sheet.png`)

@@ -20,6 +20,7 @@ export const STORE_CATALOG_IDS = [
   "globalnews23",
   "figa",
   "stockandtonic",
+  "amarket",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -63,6 +64,8 @@ export const FIGA_PRICE = 0;
  * this is the app unlock cost only.
  */
 export const ENTREPENIOUR_PRICE = 100_000;
+/** Store unlock — Amarket (collectible cards album, packs, card trade) */
+export const AMARKET_PRICE = 5_000;
 
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
@@ -141,6 +144,13 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "Stock&Tonic",
     blurb: "Buy and sell shares in player companies.",
     price: STOCK_AND_TONIC_PRICE,
+    free: false,
+  },
+  amarket: {
+    id: "amarket",
+    name: "Amarket",
+    blurb: "Collect grotesque cards, open packs, and trade with players.",
+    price: AMARKET_PRICE,
     free: false,
   },
 };

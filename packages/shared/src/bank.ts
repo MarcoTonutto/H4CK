@@ -40,6 +40,13 @@ export type LedgerKind =
   | "stock_fee"
   | "stock_dividend"
   | "stock_delist_refund"
+  | "amarket_pack"
+  | "amarket_series_prize"
+  | "amarket_buy"
+  | "amarket_sale"
+  | "amarket_bounty_escrow"
+  | "amarket_bounty_payout"
+  | "amarket_bounty_refund"
   | "dev_cheat"
   | "admin_adjust";
 

@@ -443,6 +443,18 @@ export function AdminApp({ onClose }: Props) {
               )}
             </ul>
 
+            <h3 className={styles.subTitle}>Amarket audit</h3>
+            <ul className={styles.actionList}>
+              {(detail.amarketAudit ?? []).map((row) => (
+                <li key={row.id}>
+                  {row.kind} · {formatWhen(row.createdAt)}
+                </li>
+              ))}
+              {(detail.amarketAudit ?? []).length === 0 && (
+                <li className={styles.empty}>No Amarket events.</li>
+              )}
+            </ul>
+
             <h3 className={styles.subTitle}>Account controls</h3>
             <div className={styles.row}>
               <button

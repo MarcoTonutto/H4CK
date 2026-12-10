@@ -361,6 +361,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "058_figa_linear_score_reconvert",
     resolveSql: () => migrationFile("058_figa_linear_score_reconvert.sql"),
   },
+  {
+    id: "059_amarket",
+    resolveSql: () => migrationFile("059_amarket.sql"),
+  },
 ];
 
 async function migrate() {
