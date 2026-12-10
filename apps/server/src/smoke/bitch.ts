@@ -12,7 +12,9 @@ import { hashPassword } from "../auth/crypto.js";
 import {
   bitchChangeAll,
   countForeignHolders,
+  getBitchHolders,
   getBitchStatus,
+  listForeignHolders,
   setBitchContinuousDelete,
   setBitchScanEnabled,
   tickBitch,
@@ -23,6 +25,10 @@ function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
 }
 
+function stampNick(): string {
+  return `${Date.now()}`.slice(-6);
+}
+
 async function fund(accountId: string, money: number): Promise<void> {
   await pool.query(`UPDATE player_state SET money = $2 WHERE account_id = $1`, [
     accountId,
@@ -30,7 +36,10 @@ async function fund(accountId: string, money: number): Promise<void> {
   ]);
 }
 
-async function makeAccount(tag: string): Promise<string> {
+async function makeAccount(
+  tag: string,
+  nick?: string,
+): Promise<string> {
   const stamp = `${Date.now()}`.slice(-8);
   const email = `smoke-bitch-${tag}-${stamp}@example.com`;
   const passwordHash = await hashPassword("smoketest-password");
@@ -49,6 +58,13 @@ async function makeAccount(tag: string): Promise<string> {
      VALUES ($1, 'userfaces', 0)`,
     [accountId],
   );
+  if (nick) {
+    await pool.query(
+      `INSERT INTO userfaces_profiles (account_id, nick, nick_lower)
+       VALUES ($1, $2, lower($2))`,
+      [accountId, nick],
+    );
+  }
   return accountId;
 }
 
@@ -79,9 +95,11 @@ async function main() {
   assert(BITCH_CONTINUOUS_DELETE_FEE === 1_000, "continuous fee 1k");
   assert(BITCH_CHANGE_ALL_COST === 100_000_000, "change-all 100M");
 
-  const victim = await makeAccount("victim");
-  const thiefA = await makeAccount("thief-a");
-  const thiefB = await makeAccount("thief-b");
+  const victim = await makeAccount("victim", `Vic${stampNick()}`);
+  const nickA = `ThiefA${stampNick()}`;
+  const nickB = `ThiefB${stampNick()}`;
+  const thiefA = await makeAccount("thief-a", nickA);
+  const thiefB = await makeAccount("thief-b", nickB);
 
   await plantForeignCopy(thiefA, victim, 4);
   await plantForeignCopy(thiefB, victim, 2);
@@ -92,6 +110,15 @@ async function main() {
   assert(holders.people === 2, `people holders ${holders.people}`);
   assert(holders.companies === 0 && holders.nations === 0, "alpha zeros");
 
+  let detail = await listForeignHolders(victim);
+  assert(detail.holders.length === 2, `holder list ${detail.holders.length}`);
+  assert(detail.totalQty === 6, `total qty ${detail.totalQty}`);
+  assert(detail.holders[0]!.name === nickA, `top holder ${detail.holders[0]!.name}`);
+  assert(detail.holders[0]!.qty === 4, `top qty ${detail.holders[0]!.qty}`);
+  assert(detail.holders[0]!.listedQty === 0, "not listed yet");
+  assert(detail.holders[1]!.name === nickB, `second ${detail.holders[1]!.name}`);
+  assert(detail.holders[1]!.qty === 2, `second qty ${detail.holders[1]!.qty}`);
+
   await fund(victim, BITCH_PRICE);
   const unlock = await installStoreApp(victim, "bitch");
   assert(unlock.paid === BITCH_PRICE, `unlock paid ${unlock.paid}`);
@@ -100,7 +127,33 @@ async function main() {
   assert(status.installed, "installed");
   assert(status.scanEnabled === true, "scan on by default");
   assert(status.holders.people === 2, "status holders 2");
+  assert(status.holderList.length === 2, "status holder list");
+  assert(status.holderTotalQty === 6, `status total ${status.holderTotalQty}`);
   assert(status.history.length >= 1, "snapshot written");
+
+  const viaRoute = await getBitchHolders(victim);
+  assert(viaRoute.totalQty === 6, "holders endpoint total");
+  assert(viaRoute.holders[0]!.id === thiefA, "holders endpoint order");
+
+  // Soft escrow: active BigBlackMarket listing still counts as held by seller
+  const listedPacketId = await plantForeignCopy(thiefA, victim, 5);
+  await pool.query(
+    `INSERT INTO market_listings (
+       seller_account_id, packet_id, subject_kind, subject_id, subject_label,
+       data_qty, price, status, expires_at
+     ) VALUES ($1, $2, 'player', $3, 'smoke-victim', 5, 500, 'active',
+               now() + interval '7 days')`,
+    [thiefA, listedPacketId, victim],
+  );
+  detail = await listForeignHolders(victim);
+  const listedHolder = detail.holders.find((h) => h.id === thiefA);
+  assert(listedHolder, "listed holder present");
+  assert(listedHolder!.qty === 9, `listed holder qty ${listedHolder!.qty}`);
+  assert(
+    listedHolder!.listedQty === 5,
+    `listed qty ${listedHolder!.listedQty}`,
+  );
+  assert(detail.totalQty === 11, `total with listing ${detail.totalQty}`);
 
   status = await setBitchScanEnabled(victim, false);
   assert(status.scanEnabled === false, "scan off");

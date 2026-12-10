@@ -77,12 +77,12 @@ export function BitchApp({ onClose }: Props) {
   }, [reload]);
 
   useEffect(() => {
-    if (!data?.installed || !data.scanEnabled) return;
+    if (!data?.installed) return;
     const t = window.setInterval(() => {
       void reload().catch(() => undefined);
     }, 20_000);
     return () => window.clearInterval(t);
-  }, [data?.installed, data?.scanEnabled, reload]);
+  }, [data?.installed, reload]);
 
   async function onScanToggle() {
     if (!data || busy) return;
@@ -242,6 +242,47 @@ export function BitchApp({ onClose }: Props) {
                   nations={data.holders.nations}
                 />
               </div>
+            </section>
+
+            <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Who holds your data</h2>
+              <p className={styles.panelCopy}>
+                People who still have copies of your data on Disk, sorted by
+                how much they hold. Listed BigBlackMarket units stay with the
+                seller until sold.
+              </p>
+              <div className={styles.holderTotal}>
+                <span className={styles.holderTotalLabel}>Total units</span>
+                <span className={styles.holderTotalValue}>
+                  {formatMoney(data.holderTotalQty)}
+                </span>
+              </div>
+              {data.holderList.length === 0 ? (
+                <p className={styles.holderEmpty} role="status">
+                  Nobody else holds your data right now.
+                </p>
+              ) : (
+                <ul className={styles.holderList} aria-live="polite">
+                  {data.holderList.map((holder) => (
+                    <li
+                      key={`${holder.kind}:${holder.id}`}
+                      className={styles.holderRow}
+                    >
+                      <div className={styles.holderText}>
+                        <span className={styles.holderName}>{holder.name}</span>
+                        {holder.listedQty > 0 ? (
+                          <span className={styles.holderListed}>
+                            {formatMoney(holder.listedQty)} listed for sale
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className={styles.holderQty}>
+                        {formatMoney(holder.qty)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             <section className={styles.panel}>

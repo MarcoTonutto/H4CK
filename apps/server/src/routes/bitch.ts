@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/session.js";
 import {
   bitchChangeAll,
+  getBitchHolders,
   getBitchStatus,
   setBitchContinuousDelete,
   setBitchScanEnabled,
@@ -40,6 +41,18 @@ export async function bitchRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not load B.I.T.C.H."));
+    }
+  });
+
+  app.get("/api/bitch/holders", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      return await getBitchHolders(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not load holders"));
     }
   });
 

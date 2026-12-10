@@ -16,6 +16,34 @@ export interface BitchHolderCounts {
   nations: number;
 }
 
+/**
+ * One foreign holder of the caller's data copies.
+ * Alpha: only `person` (other players). Companies / nations reserved for beta.
+ */
+export type BitchHolderKind = "person" | "company" | "nation";
+
+export interface BitchHolderEntry {
+  kind: BitchHolderKind;
+  /** Account / company / nation id of the holder */
+  id: string;
+  /** Visible name (UserFaces nick, company name, or nation name) */
+  name: string;
+  /** Units of your data this holder still has on Disk (includes listed) */
+  qty: number;
+  /**
+   * Units currently listed on BigBlackMarket. Soft escrow: still held by the
+   * seller until sold; counted inside `qty`.
+   */
+  listedQty: number;
+}
+
+/** Authenticated list of who holds the caller's data, ordered by qty desc. */
+export interface BitchHoldersResponse {
+  holders: BitchHolderEntry[];
+  /** Sum of `qty` across all holders */
+  totalQty: number;
+}
+
 export interface BitchStatusResponse {
   installed: boolean;
   money: number;
@@ -26,6 +54,10 @@ export interface BitchStatusResponse {
   /** ISO of last continuous-delete fee charge */
   lastBilledAt: string | null;
   holders: BitchHolderCounts;
+  /** Named holders of your data (same payload as GET /api/bitch/holders) */
+  holderList: BitchHolderEntry[];
+  /** Sum of quantities across holderList */
+  holderTotalQty: number;
   history: BitchHolderSnapshot[];
   constants: {
     unlockPrice: number;
