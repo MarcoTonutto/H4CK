@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AuthUserPublic } from "@h4ck/shared";
+import { playerAvatarUrl, type AuthUserPublic } from "@h4ck/shared";
+import { fetchUserFacesMe } from "../api/client";
 import { APP_VERSION } from "../version";
 import { BusyLabel } from "./Loading";
 import styles from "./StatusBar.module.css";
@@ -11,6 +12,9 @@ interface StatusBarProps {
   onLogout?: () => void;
   logoutBusy?: boolean;
   trailingStart?: ReactNode;
+  /** Optional override (DEV smoke / tests); skips UserFaces fetch when set. */
+  profileNick?: string | null;
+  profileAvatarUrl?: string | null;
 }
 
 function avatarInitials(email: string): string {
@@ -20,6 +24,10 @@ function avatarInitials(email: string): string {
     return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
   }
   return local.slice(0, 2).toUpperCase() || "?";
+}
+
+function avatarLetter(nick: string): string {
+  return (nick.trim()[0] ?? "?").toUpperCase();
 }
 
 /** Random fill 0.35–1.0, chosen once per page load (no device APIs). */
@@ -106,12 +114,47 @@ export function StatusBar({
   onLogout,
   logoutBusy = false,
   trailingStart = null,
+  profileNick: profileNickProp,
+  profileAvatarUrl: profileAvatarUrlProp,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [fetchedNick, setFetchedNick] = useState<string | null>(null);
+  const [fetchedAvatarUrl, setFetchedAvatarUrl] = useState<string | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const wifiLevel = useMemo(() => randomFillLevel(), []);
   const batteryLevel = useMemo(() => randomFillLevel(), []);
+  const profileOverride = profileNickProp !== undefined;
+  const profileNick = profileOverride ? profileNickProp : fetchedNick;
+  const profileAvatarUrl = profileOverride
+    ? (profileAvatarUrlProp ?? null)
+    : fetchedAvatarUrl;
+
+  useEffect(() => {
+    if (profileOverride || !user) {
+      if (!user && !profileOverride) {
+        setFetchedNick(null);
+        setFetchedAvatarUrl(null);
+      }
+      return;
+    }
+    let cancelled = false;
+    fetchUserFacesMe()
+      .then((me) => {
+        if (cancelled) return;
+        const nick = me.profile?.nick?.trim() || null;
+        setFetchedNick(nick);
+        setFetchedAvatarUrl(me.profile?.avatarUrl ?? null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFetchedNick(null);
+        setFetchedAvatarUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, profileOverride]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -149,7 +192,26 @@ export function StatusBar({
         aria-controls={menuId}
         onClick={() => setMenuOpen((open) => !open)}
       >
-        <span aria-hidden="true">{avatarInitials(user.email)}</span>
+        {profileNick ? (
+          <img
+            className={styles.avatarImg}
+            src={profileAvatarUrl || playerAvatarUrl(profileNick)}
+            alt=""
+            width={28}
+            height={28}
+            loading="lazy"
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+              const parent = e.currentTarget.parentElement;
+              if (parent && !parent.dataset.fallback) {
+                parent.dataset.fallback = "1";
+                parent.textContent = avatarLetter(profileNick);
+              }
+            }}
+          />
+        ) : (
+          <span aria-hidden="true">{avatarInitials(user.email)}</span>
+        )}
       </button>
       {menuOpen ? (
         <div

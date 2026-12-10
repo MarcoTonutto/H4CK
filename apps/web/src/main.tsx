@@ -47,6 +47,16 @@ async function boot() {
     return;
   }
 
+  if (smoke === "mobile-shell") {
+    const { MobileShellSmoke } = await import("./apps/MobileShellSmoke");
+    createRoot(root!).render(
+      <StrictMode>
+        <MobileShellSmoke />
+      </StrictMode>,
+    );
+    return;
+  }
+
   if (smoke === "bitch-crawler") {
     const { BitchCrawlerVizSmoke } = await import("./apps/BitchCrawlerVizSmoke");
     createRoot(root!).render(

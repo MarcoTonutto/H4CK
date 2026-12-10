@@ -995,7 +995,8 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
   );
 }
 
-function ActivateForm({
+/** Exported for DEV smoke (`?smoke=mobile-shell`). */
+export function ActivateForm({
   agent,
   busy,
   onActivate,
@@ -1099,9 +1100,9 @@ function ActivateForm({
             disabled={busy}
             onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
           >
-            <option value="easy">Easy (soft targets vs your CPU)</option>
-            <option value="mid">Mid (targets near your CPU)</option>
-            <option value="hard">Hard (tough targets, quick steal jobs)</option>
+            <option value="easy">Easy · soft vs your CPU</option>
+            <option value="mid">Mid · near your CPU</option>
+            <option value="hard">Hard · tough, quick steal</option>
           </select>
         </div>
       )}
