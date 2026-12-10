@@ -1,6 +1,6 @@
 /**
  * Local smoke for F.I.G.A.: free Store install, defend/strike timing,
- * deterministic submit with ×2.3 + speed bonus, auto leaderboard + fixed
+ * deterministic submit with linear 100×n + speed bonus, auto leaderboard + fixed
  * champion prize (10 000) paid once whenever first place changes hands.
  */
 import "dotenv/config";

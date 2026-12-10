@@ -58,7 +58,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `entrepeniour.ts` / `sectors.ts` | Costi azienda/posti, produttività; settori industriali |
 | `disinfo.ts` / `globalnews23.ts` / `world.ts` | Drift preferenze; tipi GlobalNews23; nazioni mondo |
 | `bitch.ts` / `gambero.ts` / `jobs.ts` / `bank.ts` | Tipi B.I.T.C.H.; Gambero; lavori/stipendio; ledger |
-| `figa.ts` | F.I.G.A.: sim duello a un tasto (difesa/colpo/esposto, guardia al 2°), punteggio ×2.3 + bonus velocità (BigInt), livelli illimitati (cap tecnico submit), AI logaritmica, premio campione, tipi API |
+| `figa.ts` | F.I.G.A.: sim duello a un tasto (difesa/colpo/esposto, guardia al 2°), punteggio lineare 100×n + bonus velocità, livelli illimitati (cap tecnico submit), AI logaritmica, premio campione, tipi API |
 | `stock-and-tonic.ts` | Stock&Tonic: IPO, fee 2%, prezzo fair/trade/midnight, dividendi, archivio delisting, tipi API |
 | `admin.ts` | Admin: tipi API, conferma cancellazione `DELETE`, azioni audit (niente classifica F.I.G.A.) |
 | `auth.ts` / `os-apps.ts` / `home-layout.ts` / `os-status.ts` / `userfaces.ts` / `notifications.ts` / `money-notifications.ts` / `ws.ts` / `clock.ts` | Auth, catalogo app OS, ordine home + widget, stato OS, UserFaces, notifiche (canali alert/messaggi + copy soldi), WebSocket, orologio |

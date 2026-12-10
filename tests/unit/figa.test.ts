@@ -1,6 +1,6 @@
 /**
- * F.I.G.A. defend/strike timing, ×2.3 scoring, speed bonus, champion prize,
- * unlimited levels + logarithmic AI skill.
+ * F.I.G.A. defend/strike timing, linear 100×n scoring, speed bonus,
+ * champion prize, unlimited levels + logarithmic AI skill.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -18,6 +18,7 @@ import {
   FIGA_COUNTDOWN_TOTAL_TICKS,
   FIGA_EXPOSED_TICKS,
   FIGA_GUARD_BREAK_HITS,
+  FIGA_LEVEL_BASE_POINTS_PER_LEVEL,
   FIGA_MAX_LEVEL,
   FIGA_PLAYER_MAX_HP,
   FIGA_SPEED_BONUS_FULL_TICKS,
@@ -28,12 +29,14 @@ import {
   figaAiSkill01,
   figaChampionPrizeAmount,
   figaEnemyMaxHp,
+  figaInvertLegacyFullBonusLevels,
+  figaLegacyFullBonusRunScoreBig,
+  figaLinearFullBonusRunScore,
   figaMulberry32,
   figaPointsForLevel,
-  figaPointsForLevelBig,
+  figaReconvertLegacyFullBonusScore,
   figaScoreCmp,
   figaScoreFromFightTicks,
-  figaScoreFromFightTicksBig,
   figaSpeedBonusPoints,
   replayFigaRun,
   stepFigaFight,
@@ -62,11 +65,12 @@ function skipCountdown(
 }
 
 describe("figa scoring", () => {
-  it("base points: livello 1 = 100, poi ×2.3 intero", () => {
+  it("base points: livello n = 100 × n", () => {
+    assert.equal(FIGA_LEVEL_BASE_POINTS_PER_LEVEL, 100);
     assert.equal(figaPointsForLevel(1), 100);
-    assert.equal(figaPointsForLevel(2), 230);
-    assert.equal(figaPointsForLevel(3), 529);
-    assert.equal(figaPointsForLevel(4), 1216);
+    assert.equal(figaPointsForLevel(2), 200);
+    assert.equal(figaPointsForLevel(3), 300);
+    assert.equal(figaPointsForLevel(32), 3200);
   });
 
   it("bonus velocità lineare fino a +50%", () => {
@@ -90,16 +94,32 @@ describe("figa scoring", () => {
         FIGA_SPEED_BONUS_FULL_TICKS,
         FIGA_SPEED_BONUS_ZERO_TICKS,
       ]),
-      150 + 230,
+      150 + 200,
     );
   });
 
-  it("BigInt scoring supera Number.MAX_SAFE_INTEGER oltre il vecchio tetto 38", () => {
-    const ticks = Array.from({ length: 45 }, () => FIGA_SPEED_BONUS_FULL_TICKS);
-    const score = figaScoreFromFightTicksBig(ticks);
-    assert.ok(score > BigInt(Number.MAX_SAFE_INTEGER));
+  it("bonus pieno cumulativo: 32→79200, 38→111150, 60→274500", () => {
+    assert.equal(figaLinearFullBonusRunScore(32), 79_200);
+    assert.equal(figaLinearFullBonusRunScore(38), 111_150);
+    assert.equal(figaLinearFullBonusRunScore(60), 274_500);
+    assert.equal(figaLinearFullBonusRunScore(31), 74_400);
+    assert.equal(figaLinearFullBonusRunScore(8), 5_400);
+    assert.equal(figaLinearFullBonusRunScore(2), 450);
     assert.equal(FIGA_MAX_LEVEL, 500);
-    assert.ok(figaPointsForLevelBig(50) > figaPointsForLevelBig(40));
+    assert.ok(
+      figaLinearFullBonusRunScore(FIGA_MAX_LEVEL) < Number.MAX_SAFE_INTEGER,
+    );
+  });
+
+  it("inversione legacy ×2.3 bonus pieno è esatta e unica", () => {
+    assert.equal(figaInvertLegacyFullBonusLevels(495), 2);
+    assert.equal(figaInvertLegacyFullBonusLevels(90_155), 8);
+    assert.equal(figaInvertLegacyFullBonusLevels("18848192847380"), 31);
+    assert.equal(figaInvertLegacyFullBonusLevels("6417480663708077"), 38);
+    assert.equal(figaInvertLegacyFullBonusLevels(12345), null);
+    const turbo = figaReconvertLegacyFullBonusScore("6417480663708077");
+    assert.deepEqual(turbo, { levels: 38, newScore: "111150" });
+    assert.equal(figaLegacyFullBonusRunScoreBig(2), 495n);
   });
 
   it("figaScoreCmp confronta stringhe decimali", () => {
