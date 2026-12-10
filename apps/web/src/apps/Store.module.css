@@ -361,19 +361,23 @@
 }
 
 .dot {
+  /* Visual 7px pill; hit area padded to thumb size. */
+  box-sizing: content-box;
   width: 7px;
   height: 7px;
   border-radius: 999px;
   border: none;
-  padding: 0;
-  background: #c7c7cc;
+  padding: 18px 12px;
+  margin: -18px -8px;
+  background-clip: content-box;
+  background-color: #c7c7cc;
   cursor: pointer;
-  transition: width 180ms ease, background 180ms ease;
+  transition: width 180ms ease, background-color 180ms ease;
 }
 
 .dot[data-active="true"] {
   width: 18px;
-  background: #8e8e93;
+  background-color: #8e8e93;
 }
 
 .shelf {
@@ -407,11 +411,13 @@
   color: var(--store-blue);
   font-size: 0.95rem;
   font-weight: 400;
-  padding: 0;
+  padding: 10px 4px;
+  min-height: var(--os-touch-min, 44px);
   cursor: pointer;
 }
 
-.sectionLink:hover {
+.sectionLink:hover,
+.sectionLink:active {
   text-decoration: underline;
 }
 

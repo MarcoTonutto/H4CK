@@ -363,6 +363,9 @@
 .link {
   color: #0000ee;
   text-decoration: underline;
+  display: inline-block;
+  min-height: var(--os-touch-min, 44px);
+  line-height: var(--os-touch-min, 44px);
 }
 
 @media (min-width: 720px) {
