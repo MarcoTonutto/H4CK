@@ -10,7 +10,9 @@ import {
   BITCH_DELETE_PER_HOUR_MIN,
   BITCH_PRICE,
   type BitchHolderCounts,
+  type BitchHolderEntry,
   type BitchHolderSnapshot,
+  type BitchHoldersResponse,
   type BitchStatusResponse,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
@@ -83,6 +85,60 @@ export async function countForeignHolders(
     companies: 0,
     nations: 0,
   };
+}
+
+/**
+ * Named foreign holders of this player's data, with quantities.
+ * Listed BigBlackMarket packets stay with the seller (soft escrow) and count
+ * toward qty; `listedQty` reports how many of those units are on the market.
+ * Alpha: people only. Companies / nations stay empty until beta.
+ */
+export async function listForeignHolders(
+  accountId: string,
+): Promise<BitchHoldersResponse> {
+  const { rows } = await query<{
+    owner_account_id: string;
+    name: string | null;
+    qty: string;
+    listed_qty: string;
+  }>(
+    `SELECT
+       dp.owner_account_id,
+       uf.nick AS name,
+       COALESCE(SUM(dp.qty), 0)::text AS qty,
+       COALESCE(
+         SUM(
+           CASE
+             WHEN ml.id IS NOT NULL THEN dp.qty
+             ELSE 0
+           END
+         ),
+         0
+       )::text AS listed_qty
+     FROM data_packets dp
+     LEFT JOIN userfaces_profiles uf
+       ON uf.account_id = dp.owner_account_id
+     LEFT JOIN market_listings ml
+       ON ml.packet_id = dp.id
+      AND ml.status = 'active'
+     WHERE dp.subject_kind = 'player'
+       AND dp.subject_id = $1
+       AND dp.owner_account_id <> $1::uuid
+       AND dp.still_occupies_memory = TRUE
+     GROUP BY dp.owner_account_id, uf.nick
+     ORDER BY SUM(dp.qty) DESC, uf.nick ASC NULLS LAST`,
+    [accountId],
+  );
+
+  const holders: BitchHolderEntry[] = rows.map((row) => ({
+    kind: "person",
+    id: row.owner_account_id,
+    name: row.name?.trim() ? row.name : "Unknown player",
+    qty: Number(row.qty),
+    listedQty: Number(row.listed_qty),
+  }));
+  const totalQty = holders.reduce((sum, h) => sum + h.qty, 0);
+  return { holders, totalQty };
 }
 
 async function upsertDailySnapshot(
@@ -226,6 +282,8 @@ export async function getBitchStatus(
       continuousDeleteOnAt: null,
       lastBilledAt: null,
       holders: { people: 0, companies: 0, nations: 0 },
+      holderList: [],
+      holderTotalQty: 0,
       history: [],
       constants,
       gameDayUtc: clock.gameDayUtc,
@@ -235,6 +293,7 @@ export async function getBitchStatus(
 
   const settings = await ensureSettings(pool, accountId);
   const holders = await countForeignHolders(accountId);
+  const holderDetail = await listForeignHolders(accountId);
   await upsertDailySnapshot(accountId, clock.gameDayUtc, holders);
   const history = await listHistory(accountId);
 
@@ -250,11 +309,21 @@ export async function getBitchStatus(
       ? settings.last_billed_at.toISOString()
       : null,
     holders,
+    holderList: holderDetail.holders,
+    holderTotalQty: holderDetail.totalQty,
     history,
     constants,
     gameDayUtc: clock.gameDayUtc,
     policeLocked,
   };
+}
+
+/** Authenticated holder list for the caller's own data only. */
+export async function getBitchHolders(
+  accountId: string,
+): Promise<BitchHoldersResponse> {
+  await requireBitchInstalled(accountId);
+  return listForeignHolders(accountId);
 }
 
 export async function setBitchScanEnabled(

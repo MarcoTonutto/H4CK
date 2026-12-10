@@ -10,6 +10,7 @@ import type {
   AiAgentsStatusResponse,
   AuthResponse,
   BankSummaryResponse,
+  BitchHoldersResponse,
   BitchStatusResponse,
   ChatConversationSummary,
   ChatMessage,
@@ -478,6 +479,10 @@ export function stopAiAgent(
 
 export function fetchBitch(): Promise<BitchStatusResponse> {
   return request<BitchStatusResponse>("/api/bitch");
+}
+
+export function fetchBitchHolders(): Promise<BitchHoldersResponse> {
+  return request<BitchHoldersResponse>("/api/bitch/holders");
 }
 
 export function setBitchScan(
