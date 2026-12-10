@@ -18,7 +18,11 @@
   z-index: 15;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-x: none;
+  max-width: 100%;
+  min-width: 0;
   background:
     radial-gradient(ellipse 70% 45% at 15% 0%, rgb(46 196 182 / 16%), transparent 55%),
     radial-gradient(ellipse 55% 40% at 100% 100%, rgb(240 162 2 / 10%), transparent 50%),
@@ -26,7 +30,7 @@
   color: var(--aa-text);
   font-family: "Space Grotesk", "Avenir Next", sans-serif;
   animation: aaIn 240ms ease both;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--os-safe-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 @keyframes aaIn {
@@ -43,14 +47,19 @@
 .header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 14px;
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
   background: rgb(7 16 24 / 92%);
   border-bottom: 1px solid var(--aa-line);
   backdrop-filter: blur(8px);
   position: sticky;
   top: 0;
   z-index: 2;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .home {
@@ -65,6 +74,7 @@
   place-items: center;
   cursor: pointer;
   flex-shrink: 0;
+  touch-action: manipulation;
 }
 
 .home:hover {
@@ -84,9 +94,11 @@
 
 .brand {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: clamp(0.95rem, 4.2vw, 1.15rem);
   font-weight: 700;
   letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
 }
 
 .tagline {
@@ -95,11 +107,15 @@
   color: var(--aa-muted);
   line-height: 1.3;
   max-width: 22rem;
+  overflow-wrap: anywhere;
 }
 
 .wallet {
   text-align: right;
   font-family: "JetBrains Mono", ui-monospace, monospace;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
 }
 
 .walletLabel {
@@ -111,18 +127,26 @@
 }
 
 .walletValue {
-  font-size: 0.95rem;
+  display: block;
+  font-size: clamp(0.75rem, 3.4vw, 0.95rem);
   font-weight: 600;
   color: var(--aa-accent);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .body {
-  padding: 14px 14px 28px;
+  padding: 14px 14px calc(28px + var(--os-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
   display: flex;
   flex-direction: column;
   gap: 16px;
   position: relative;
   z-index: 1;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .error {
@@ -674,6 +698,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .panelTitle {
@@ -720,10 +747,13 @@
   background: rgb(46 196 182 / 14%);
   color: var(--aa-text);
   min-height: 44px;
+  min-width: 44px;
   padding: 0 14px;
   cursor: pointer;
   font: inherit;
   font-weight: 600;
+  touch-action: manipulation;
+  box-sizing: border-box;
 }
 
 .btn:disabled {
@@ -763,6 +793,9 @@
   flex-direction: column;
   gap: 8px;
   overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .buyFooter {
@@ -806,6 +839,8 @@
 .formGrid {
   display: grid;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (min-width: 640px) {
@@ -818,6 +853,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field label {
@@ -825,11 +862,16 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--aa-dim);
+  overflow-wrap: anywhere;
 }
 
 .field select,
 .field input[type="range"] {
   font: inherit;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .field input[type="range"] {
@@ -882,12 +924,19 @@
   background: var(--aa-bg0);
   color: var(--aa-text);
   padding: 0 10px;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+
+.formGrid > .btn {
+  width: 100%;
 }
 
 .rangeValue {
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 0.8rem;
   color: var(--aa-accent-2);
+  overflow-wrap: anywhere;
 }
 
 .jobLine {
@@ -1182,6 +1231,28 @@
 .smokeFail {
   color: #ffb4aa;
   border-color: rgb(232 93 76 / 40%) !important;
+}
+
+@media (max-width: 420px) {
+  .header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .wallet {
+    max-width: none;
+    margin-left: auto;
+  }
+
+  .tagline {
+    font-size: 0.72rem;
+  }
+
+  .panel,
+  .agentList {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

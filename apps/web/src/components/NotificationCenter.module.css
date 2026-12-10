@@ -4,9 +4,9 @@
 
 .bell {
   position: relative;
-  width: var(--os-touch-min, 44px);
-  height: var(--os-touch-min, 44px);
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   border: 1px solid rgb(255 255 255 / 16%);
   background: color-mix(in srgb, var(--os-chrome) 70%, #1a2a40);
   color: var(--os-text);
