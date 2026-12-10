@@ -1081,6 +1081,80 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           </section>
         ) : null}
 
+        {activeJobs.length > 0 ? (
+          <section className={styles.panel} aria-live="polite">
+            <h2 className={styles.panelTitle}>
+              Active job{activeJobs.length > 1 ? "s" : ""}
+            </h2>
+            <div className={styles.activeJobs}>
+              {activeJobs.map((job) => {
+                const pct = progressPct(job.startedAt, job.endsAt);
+                return (
+                  <article key={job.id} className={styles.activeJobCard}>
+                    <HackJobViz hackType={job.hackType} />
+                    <div className={styles.barTrack} aria-hidden="true">
+                      <div
+                        className={styles.barFill}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <p className={styles.progress}>
+                      {`> ${hackTypeLabel(job.hackType)}`}
+                      {"\n> target "}
+                      <EntityName>{job.targetLabel}</EntityName>
+                      {job.hackType === "disinfo"
+                        ? `\n> product ${job.disinfoSectorId ?? "-"} · ${job.disinfoDirection ?? "-"}`
+                        : ""}
+                      {`\n> success ~${Math.round(job.successChance * 100)}%`}
+                      {`\n> remaining ${formatRemaining(job.endsAt)}`}
+                      {`\n> progress ${pct}%`}
+                    </p>
+                    {data?.devCheats ? (
+                      <div
+                        className={styles.devRow}
+                        aria-label="Developer cheats"
+                      >
+                        <div className={styles.devActions}>
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            disabled={busy}
+                            aria-busy={busy}
+                            onClick={() =>
+                              void onForceComplete("succeeded", job.id)
+                            }
+                          >
+                            <BusyLabel
+                              busy={busy}
+                              idle="Force succeed"
+                              pending="Completing…"
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.devFail}
+                            disabled={busy}
+                            aria-busy={busy}
+                            onClick={() =>
+                              void onForceComplete("failed", job.id)
+                            }
+                          >
+                            <BusyLabel
+                              busy={busy}
+                              idle="Force fail"
+                              pending="Failing…"
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
         {data && !manualSlotsFull ? (
           <section className={styles.panel}>
             <h2 className={styles.panelTitle}>New operation</h2>
@@ -1102,15 +1176,17 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
               >
                 2 · Type
               </button>
-              <button
-                type="button"
-                className={styles.step}
-                data-active={step === "product"}
-                disabled={hackType !== "disinfo" || !target}
-                onClick={() => setStep("product")}
-              >
-                3 · Product
-              </button>
+              {hackType === "disinfo" ? (
+                <button
+                  type="button"
+                  className={styles.step}
+                  data-active={step === "product"}
+                  disabled={!target}
+                  onClick={() => setStep("product")}
+                >
+                  3 · Product
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={styles.step}
@@ -1646,80 +1722,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                 Agents until you free space. Sell data in BigBlackMarket.
               </p>
             ) : null}
-          </section>
-        ) : null}
-
-        {activeJobs.length > 0 ? (
-          <section className={styles.panel} aria-live="polite">
-            <h2 className={styles.panelTitle}>
-              Active job{activeJobs.length > 1 ? "s" : ""}
-            </h2>
-            <div className={styles.activeJobs}>
-              {activeJobs.map((job) => {
-                const pct = progressPct(job.startedAt, job.endsAt);
-                return (
-                  <article key={job.id} className={styles.activeJobCard}>
-                    <HackJobViz hackType={job.hackType} />
-                    <div className={styles.barTrack} aria-hidden="true">
-                      <div
-                        className={styles.barFill}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <p className={styles.progress}>
-                      {`> ${hackTypeLabel(job.hackType)}`}
-                      {"\n> target "}
-                      <EntityName>{job.targetLabel}</EntityName>
-                      {job.hackType === "disinfo"
-                        ? `\n> product ${job.disinfoSectorId ?? "-"} · ${job.disinfoDirection ?? "-"}`
-                        : ""}
-                      {`\n> success ~${Math.round(job.successChance * 100)}%`}
-                      {`\n> remaining ${formatRemaining(job.endsAt)}`}
-                      {`\n> progress ${pct}%`}
-                    </p>
-                    {data?.devCheats ? (
-                      <div
-                        className={styles.devRow}
-                        aria-label="Developer cheats"
-                      >
-                        <div className={styles.devActions}>
-                          <button
-                            type="button"
-                            className={styles.secondary}
-                            disabled={busy}
-                            aria-busy={busy}
-                            onClick={() =>
-                              void onForceComplete("succeeded", job.id)
-                            }
-                          >
-                            <BusyLabel
-                              busy={busy}
-                              idle="Force succeed"
-                              pending="Completing…"
-                            />
-                          </button>
-                          <button
-                            type="button"
-                            className={styles.devFail}
-                            disabled={busy}
-                            aria-busy={busy}
-                            onClick={() =>
-                              void onForceComplete("failed", job.id)
-                            }
-                          >
-                            <BusyLabel
-                              busy={busy}
-                              idle="Force fail"
-                              pending="Failing…"
-                            />
-                          </button>
-                        </div>
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })}
-            </div>
           </section>
         ) : null}
 

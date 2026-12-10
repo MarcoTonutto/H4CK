@@ -28,6 +28,7 @@
   color: var(--bbm-text);
   font-family: "IBM Plex Mono", "SFMono-Regular", ui-monospace, monospace;
   animation: fade 220ms ease both;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .shell::before {
@@ -72,8 +73,9 @@
   border: 1px solid var(--bbm-line);
   background: transparent;
   color: var(--bbm-muted);
-  width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -83,6 +85,7 @@
   line-height: 1;
   letter-spacing: 0.02em;
   transition: border-color 140ms ease, color 140ms ease;
+  flex-shrink: 0;
 }
 
 .back:hover {
@@ -90,14 +93,21 @@
   color: var(--bbm-text);
 }
 
+.brandBlock {
+  flex: 1;
+  min-width: 0;
+}
+
 .brand {
   margin: 0;
   font-family: "Syne", "IBM Plex Mono", sans-serif;
-  font-size: 1.15rem;
+  font-size: clamp(0.92rem, 4.2vw, 1.15rem);
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--bbm-text);
+  overflow-wrap: anywhere;
+  line-height: 1.15;
 }
 
 .tagline {
@@ -112,7 +122,7 @@
 .main {
   position: relative;
   z-index: 1;
-  padding: 20px 16px 40px;
+  padding: 20px 16px calc(40px + env(safe-area-inset-bottom, 0px));
   max-width: 640px;
   width: 100%;
   margin: 0 auto;
@@ -143,6 +153,9 @@
   cursor: pointer;
   user-select: none;
   color: var(--bbm-muted);
+  min-height: 44px;
+  padding-block: 12px;
+  box-sizing: border-box;
 }
 
 .metaDetails .meta,
@@ -159,11 +172,11 @@
 
 .tab {
   flex: 1;
-  min-height: 40px;
+  min-height: 44px;
   border: none;
   border-right: 1px solid var(--bbm-line);
   background: transparent;
-  color: var(--bbm-dim);
+  color: var(--bbm-muted);
   cursor: pointer;
   font: inherit;
   font-size: 0.78rem;
@@ -191,11 +204,11 @@
 
 .kindTab {
   flex: 1;
-  min-height: 36px;
+  min-height: 44px;
   border: none;
   border-right: 1px solid var(--bbm-line);
   background: transparent;
-  color: var(--bbm-dim);
+  color: var(--bbm-muted);
   cursor: pointer;
   font: inherit;
   font-size: 0.72rem;
@@ -343,7 +356,43 @@
   flex: 1;
   min-width: 0;
   accent-color: var(--bbm-accent);
+  min-height: 44px;
+  height: 44px;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+.range::-webkit-slider-runnable-track {
+  height: 8px;
+  background: #1a0c10;
+  border: 1px solid var(--bbm-line);
+}
+
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
   height: 28px;
+  margin-top: -11px;
+  background: var(--bbm-accent);
+  border: 2px solid #1a0c10;
+  cursor: pointer;
+}
+
+.range::-moz-range-track {
+  height: 8px;
+  background: #1a0c10;
+  border: 1px solid var(--bbm-line);
+}
+
+.range::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  background: var(--bbm-accent);
+  border: 2px solid #1a0c10;
+  cursor: pointer;
 }
 
 .qtyInput {
@@ -399,8 +448,8 @@
 
 .sellSwitch {
   position: relative;
-  width: 52px;
-  height: 28px;
+  width: 56px;
+  height: 44px;
   flex-shrink: 0;
   border: 1px solid var(--bbm-line);
   background: #080a0e;
@@ -417,16 +466,16 @@
 
 .sellSwitchKnob {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
+  top: 8px;
+  left: 4px;
+  width: 24px;
+  height: 28px;
   background: var(--bbm-dim);
   transition: transform 120ms ease, background 120ms ease;
 }
 
 .sellSwitch[data-on="true"] .sellSwitchKnob {
-  transform: translateX(22px);
+  transform: translateX(24px);
   background: var(--bbm-accent);
 }
 
@@ -456,7 +505,7 @@
   display: block;
   width: 100%;
   box-sizing: border-box;
-  min-height: 40px;
+  min-height: 44px;
   border: none;
   border-bottom: 1px solid var(--bbm-line);
   background: #0c1016;
@@ -585,7 +634,7 @@
 
 .primary,
 .secondary {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   cursor: pointer;
   font: inherit;

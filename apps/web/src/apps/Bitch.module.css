@@ -33,6 +33,7 @@
   color: var(--b-text);
   font-family: "Lato", "Segoe UI", Tahoma, sans-serif;
   animation: bitchIn 180ms ease both;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @keyframes bitchIn {
@@ -68,8 +69,10 @@
 
 .close {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   border: 1px solid #7a1a12;
   border-radius: 3px;
@@ -84,6 +87,8 @@
   line-height: 1;
   cursor: pointer;
   text-shadow: 0 1px 0 rgb(0 0 0 / 35%);
+  display: grid;
+  place-items: center;
 }
 
 .close:hover {
@@ -152,10 +157,14 @@
 }
 
 .menuItem {
-  padding: 3px 9px;
+  padding: 10px 12px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   border-radius: 2px;
   cursor: default;
   user-select: none;
+  box-sizing: border-box;
 }
 
 .menuItem:hover {
@@ -321,6 +330,9 @@
   cursor: pointer;
   font-weight: 700;
   color: var(--b-chrome);
+  min-height: 44px;
+  padding-block: 12px;
+  box-sizing: border-box;
 }
 
 .hintDetails .rowHint,
@@ -330,8 +342,8 @@
 
 .toggle {
   position: relative;
-  width: 54px;
-  height: 26px;
+  width: 64px;
+  height: 44px;
   border-radius: 3px;
   border: 1px solid #8e98a8;
   background: linear-gradient(180deg, #f2f4f7, #c9d0db);
@@ -350,10 +362,10 @@
 
 .toggleKnob {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 28px;
-  height: 20px;
+  top: 6px;
+  left: 4px;
+  width: 32px;
+  height: 32px;
   border-radius: 2px;
   background: linear-gradient(180deg, #fff, #e4e8ef);
   border: 1px solid #9aa3b2;
@@ -376,7 +388,7 @@
 }
 
 .toggle[data-on="true"] .toggleKnob {
-  transform: translateX(22px);
+  transform: translateX(24px);
   border-color: #16458a;
 }
 
@@ -392,7 +404,7 @@
 
 .dangerBtn {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   border-radius: 3px;
   border: 1px solid #8f2a22;
   background: linear-gradient(180deg, #e36b5f, #b42318);

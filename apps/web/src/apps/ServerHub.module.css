@@ -15,6 +15,7 @@
   color: #d7e0ea;
   font-family: var(--app-font-serverhub);
   animation: rackIn 260ms ease both;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @keyframes rackIn {
@@ -47,13 +48,15 @@
   border: 1px solid #3a4552;
   background: #14191f;
   color: #9fd0ff;
-  width: 40px;
-  min-height: 40px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 2px;
   display: grid;
   place-items: center;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .home:hover {
@@ -102,10 +105,11 @@
 }
 
 .main {
-  padding: 18px 14px 36px;
+  padding: 18px 14px calc(36px + env(safe-area-inset-bottom, 0px));
   max-width: 640px;
   margin: 0 auto;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .unitMeta {
@@ -264,7 +268,7 @@
 
 .axisBuy {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   border-radius: 2px;
   border: 1px solid #4aa3ff;
   background: #163554;
