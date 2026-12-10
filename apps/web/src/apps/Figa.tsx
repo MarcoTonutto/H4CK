@@ -31,6 +31,7 @@ import {
   submitFigaRun,
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
+import { PlayerName } from "../components/PlayerName";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Figa.module.css";
 
@@ -811,7 +812,7 @@ export function FigaApp({ onClose }: Props) {
                     <li key={`${row.rank}-${row.nick}`} data-self={row.isSelf}>
                       <span className={styles.rank}>#{row.rank}</span>
                       <span className={styles.nick}>
-                        {row.nick}
+                        <PlayerName nick={row.nick} />
                         {row.champion ? (
                           <span className={styles.crown} title="Champion">
                             ★

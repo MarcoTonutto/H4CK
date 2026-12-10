@@ -36,6 +36,7 @@ import { BitchApp } from "./apps/Bitch";
 import { FigaApp } from "./apps/Figa";
 import { StockAndTonicApp } from "./apps/StockAndTonic";
 import { AdminApp } from "./apps/Admin";
+import { UserFacesProfileOpener } from "./lib/userFacesNavigation";
 import styles from "./App.module.css";
 
 const DEFAULT_HOME: HomeLayoutItem[] = [
@@ -62,6 +63,8 @@ export function App() {
   const [ufDeepLink, setUfDeepLink] = useState<{
     conversationId?: string;
     peerNick?: string;
+    /** Open public profile for this nick (takes priority over chat deep-link). */
+    profileNick?: string;
   } | null>(null);
   const [h4ckDeepLink, setH4ckDeepLink] =
     useState<H4ckDeepLinkTarget | null>(null);
@@ -187,6 +190,17 @@ export function App() {
     }
   }, [latestNotifId, latestNotifKind, refreshOs, user]);
 
+  const openUserFacesProfile = useCallback((nick: string) => {
+    const trimmed = nick.trim();
+    if (!trimmed) return;
+    notifications.setAlertsOpen(false);
+    notifications.setMessagesOpen(false);
+    notifications.dismissBanner();
+    setH4ckDeepLink(null);
+    setUfDeepLink({ profileNick: trimmed });
+    setOpenApp("userfaces");
+  }, [notifications]);
+
   function openFromNotification(n: OsNotification) {
     void notifications.markRead(n.id);
     notifications.dismissBanner();
@@ -247,7 +261,7 @@ export function App() {
         <UserFacesApp
           key={
             ufDeepLink
-              ? `uf-${ufDeepLink.conversationId ?? ""}-${ufDeepLink.peerNick ?? ""}`
+              ? `uf-${ufDeepLink.profileNick ?? ""}-${ufDeepLink.conversationId ?? ""}-${ufDeepLink.peerNick ?? ""}`
               : "uf-default"
           }
           onClose={() => {
@@ -256,6 +270,7 @@ export function App() {
           }}
           initialConversationId={ufDeepLink?.conversationId ?? null}
           initialPeerNick={ufDeepLink?.peerNick ?? null}
+          initialProfileNick={ufDeepLink?.profileNick ?? null}
           onOpenH4ck={(target) => {
             setUfDeepLink(null);
             setH4ckDeepLink(target);
@@ -305,6 +320,7 @@ export function App() {
   }
 
   return (
+    <UserFacesProfileOpener openProfile={openUserFacesProfile}>
     <div className={styles.os}>
       <div className={styles.wallpaper} aria-hidden="true" />
       <StatusBar
@@ -405,5 +421,6 @@ export function App() {
         )}
       </div>
     </div>
+    </UserFacesProfileOpener>
   );
 }

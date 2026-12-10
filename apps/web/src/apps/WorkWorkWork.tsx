@@ -16,7 +16,7 @@ import {
   takeJob,
 } from "../api/client";
 import { CashflowChart } from "../components/CashflowChart";
-import { EntityName } from "../components/EntityName";
+import { PlayerName } from "../components/PlayerName";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./WorkWorkWork.module.css";
@@ -470,7 +470,13 @@ function CompanyList({
                 <p className={styles.companyName}>{c.name}</p>
                 <p className={styles.companyMeta}>
                   {c.sectorName} · HQ {c.hqNationName}
-                  {c.ownerNick ? ` · Boss ${c.ownerNick}` : ""} · Productivity{" "}
+                  {c.ownerNick ? (
+                    <>
+                      {" · Boss "}
+                      <PlayerName nick={c.ownerNick} />
+                    </>
+                  ) : null}{" "}
+                  · Productivity{" "}
                   {formatMoney(c.productivity)} · Income{" "}
                   {formatMoney(c.dailyIncome)}/day · Open seats {c.openSlots}/
                   {c.employeeCap}
@@ -576,7 +582,7 @@ function EmployeeDesk({
             {company.employees.map((e) => (
               <tr key={e.accountId}>
                 <td data-label="Nick">
-                  <EntityName>{e.nick ?? "-"}</EntityName>
+                  {e.nick ? <PlayerName nick={e.nick} /> : "-"}
                   {e.isFounder ? " (founder)" : ""}
                 </td>
                 <td data-label="Productivity">{e.productivity}</td>

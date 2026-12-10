@@ -34,7 +34,7 @@ import {
 } from "../api/client";
 import type { StockDividendFrequency } from "@h4ck/shared";
 import { CashflowChart } from "../components/CashflowChart";
-import { EntityName } from "../components/EntityName";
+import { PlayerName } from "../components/PlayerName";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Entrepeniour.module.css";
@@ -815,7 +815,7 @@ function CompanyDashboard({
               {company.employees.map((e) => (
                 <li key={e.accountId}>
                   <span>
-                    <EntityName>{e.nick ?? "You"}</EntityName>
+                    {e.nick ? <PlayerName nick={e.nick} /> : "You"}
                   </span>
                   {e.isFounder ? (
                     <span className={styles.badge}>founder</span>
@@ -849,9 +849,11 @@ function CompanyDashboard({
                   {data.incomingApplications.map((app) => (
                     <li key={app.id}>
                       <span className={styles.salaryName}>
-                        <EntityName>
-                          {app.applicantNick ?? "Unknown"}
-                        </EntityName>
+                        {app.applicantNick ? (
+                          <PlayerName nick={app.applicantNick} />
+                        ) : (
+                          "Unknown"
+                        )}
                       </span>
                       <button
                         type="button"
@@ -906,7 +908,7 @@ function CompanyDashboard({
             {company.employees.map((e) => (
               <li key={e.accountId}>
                 <span className={styles.salaryName}>
-                  <EntityName>{e.nick ?? "You"}</EntityName>
+                  {e.nick ? <PlayerName nick={e.nick} /> : "You"}
                 </span>
                 {canManage ? (
                   <>
@@ -956,7 +958,7 @@ function CompanyDashboard({
             {company.employees.map((e) => (
               <li key={e.accountId}>
                 <span className={styles.salaryName}>
-                  <EntityName>{e.nick ?? "You"}</EntityName>
+                  {e.nick ? <PlayerName nick={e.nick} /> : "You"}
                 </span>
                 <span>output {e.productivity}</span>
                 <span>absence {e.absenceDays}d</span>

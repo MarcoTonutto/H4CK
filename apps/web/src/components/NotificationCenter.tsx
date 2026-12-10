@@ -9,6 +9,7 @@ import {
 } from "../lib/notificationSkins";
 import { renderEntityRichText } from "../lib/richText";
 import { BusyLabel, LoadingBlock } from "./Loading";
+import { PlayerName } from "./PlayerName";
 import styles from "./NotificationCenter.module.css";
 
 function IconBell({ className }: { className?: string }) {
@@ -222,7 +223,15 @@ function TrayBell({
                           {sender ? <SenderAvatar nick={sender} /> : null}
                           <span className={styles.rowCopy}>
                             <span className={styles.rowTitle}>
-                              {sourceLabel(n, skin)} · {n.title}
+                              {sourceLabel(n, skin)} ·{" "}
+                              {sender ? (
+                                <>
+                                  Message from{" "}
+                                  <PlayerName nick={sender} prefix="@" />
+                                </>
+                              ) : (
+                                renderEntityRichText(n.title)
+                              )}
                             </span>
                             {n.body ? (
                               <span className={styles.rowBody}>
@@ -336,7 +345,15 @@ export function NotificationBanner({
           <span className={styles.bannerKind}>
             {sourceLabel(notification, skin)}
           </span>
-          <span className={styles.bannerTitle}>{notification.title}</span>
+          <span className={styles.bannerTitle}>
+            {sender ? (
+              <>
+                Message from <PlayerName nick={sender} prefix="@" />
+              </>
+            ) : (
+              renderEntityRichText(notification.title)
+            )}
+          </span>
           {notification.body ? (
             <span className={styles.bannerBody}>
               {renderEntityRichText(notification.body)}

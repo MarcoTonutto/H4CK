@@ -19,6 +19,7 @@ import {
   adminUnlockApp,
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
+import { PlayerName } from "../components/PlayerName";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Admin.module.css";
 
@@ -307,7 +308,11 @@ export function AdminApp({ onClose }: Props) {
                     disabled={busy}
                   >
                     <span className={styles.playerName}>
-                      {player.nick ?? "(no UserFaces name)"}
+                      {player.nick ? (
+                        <PlayerName nick={player.nick} />
+                      ) : (
+                        "(no UserFaces name)"
+                      )}
                     </span>
                     <span className={styles.playerMeta}>
                       {formatMoney(player.money)} money
@@ -327,7 +332,11 @@ export function AdminApp({ onClose }: Props) {
         {detail && (
           <section className={styles.panel} aria-label="Player details">
             <h2 className={styles.sectionTitle}>
-              {detail.nick ?? detail.email}
+              {detail.nick ? (
+                <PlayerName nick={detail.nick} />
+              ) : (
+                detail.email
+              )}
             </h2>
             <p className={styles.meta}>
               Email: {detail.email}
