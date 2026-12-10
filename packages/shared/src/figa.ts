@@ -16,11 +16,11 @@ export const FIGA_APP_ID = "figa" as const;
  */
 export const FIGA_CHAMPION_PRIZE = 10_000;
 
-/** Level 1 base points. Each next level is ×2.3 of the previous (integer). */
-export const FIGA_LEVEL1_BASE_POINTS = 100;
-/** Exact ×2.3 via integer math: floor(prev × 23 / 10). */
-export const FIGA_LEVEL_POINT_NUM = 23;
-export const FIGA_LEVEL_POINT_DEN = 10;
+/**
+ * Base points for fight level n (1-based): 100 × n (Marco 2026-12-10).
+ * Level 1 = 100, level 2 = 200, …
+ */
+export const FIGA_LEVEL_BASE_POINTS_PER_LEVEL = 100;
 /** Max speed bonus as a fraction of that level's base points (+50%). */
 export const FIGA_SPEED_BONUS_MAX_FRAC_NUM = 1;
 export const FIGA_SPEED_BONUS_MAX_FRAC_DEN = 2;
@@ -39,8 +39,8 @@ export const FIGA_SPEED_BONUS_ZERO_TICKS = 1800;
 /**
  * Technical safety cap on fights per run (DoS / payload / run length).
  * Gameplay levels are otherwise unlimited: difficulty asymptotes via the
- * log skill curve, and scores use BigInt / numeric strings (no JS
- * Number overflow). 500 is intentionally large — disclose if retuning.
+ * log skill curve. Linear scoring stays well inside Number.MAX_SAFE_INTEGER
+ * even at this cap; BigInt / NUMERIC strings remain for wire/DB safety.
  */
 export const FIGA_MAX_LEVEL = 500;
 
@@ -48,13 +48,7 @@ export const FIGA_MAX_LEVEL = 500;
 export function figaPointsForLevelBig(level: number): bigint {
   if (!Number.isInteger(level) || level < 1) return 0n;
   const capped = Math.min(level, FIGA_MAX_LEVEL);
-  let points = BigInt(FIGA_LEVEL1_BASE_POINTS);
-  const num = BigInt(FIGA_LEVEL_POINT_NUM);
-  const den = BigInt(FIGA_LEVEL_POINT_DEN);
-  for (let i = 2; i <= capped; i++) {
-    points = (points * num) / den;
-  }
-  return points;
+  return BigInt(FIGA_LEVEL_BASE_POINTS_PER_LEVEL) * BigInt(capped);
 }
 
 /**
@@ -65,11 +59,7 @@ export function figaPointsForLevelString(level: number): string {
   return figaPointsForLevelBig(level).toString(10);
 }
 
-/**
- * Base points for fight level n as Number when safe; otherwise still
- * returns Number (may lose precision past MAX_SAFE_INTEGER). Prefer
- * figaPointsForLevelBig / String for scoring and persistence.
- */
+/** Base points for fight level n as Number. */
 export function figaPointsForLevel(level: number): number {
   return Number(figaPointsForLevelBig(level));
 }
@@ -139,6 +129,81 @@ export function figaScoreForClearedLevels(cleared: number): number {
   const n = Math.min(cleared, FIGA_MAX_LEVEL);
   for (let i = 1; i <= n; i++) total += figaPointsForLevelBig(i);
   return Number(total);
+}
+
+/**
+ * Run score for clearing levels 1..N with full speed bonus on every fight
+ * under the current linear formula: sum_n (100n + 50n) = 75 × N × (N+1).
+ */
+export function figaLinearFullBonusRunScore(cleared: number): number {
+  if (!Number.isInteger(cleared) || cleared < 1) return 0;
+  const n = Math.min(cleared, FIGA_MAX_LEVEL);
+  return 75 * n * (n + 1);
+}
+
+/**
+ * Legacy ×2.3 base for level n (pre 2026-12-10). Kept only to invert old
+ * leaderboard scores that used full speed bonus on every fight.
+ */
+export function figaLegacyPointsForLevelBig(level: number): bigint {
+  if (!Number.isInteger(level) || level < 1) return 0n;
+  const capped = Math.min(level, FIGA_MAX_LEVEL);
+  let points = 100n;
+  for (let i = 2; i <= capped; i++) {
+    points = (points * 23n) / 10n;
+  }
+  return points;
+}
+
+/** Legacy run score for levels 1..N with full +50% speed bonus each fight. */
+export function figaLegacyFullBonusRunScoreBig(cleared: number): bigint {
+  if (!Number.isInteger(cleared) || cleared < 1) return 0n;
+  const n = Math.min(cleared, FIGA_MAX_LEVEL);
+  let total = 0n;
+  for (let i = 1; i <= n; i++) {
+    const base = figaLegacyPointsForLevelBig(i);
+    total += base + base / 2n;
+  }
+  return total;
+}
+
+/**
+ * Invert a legacy full-bonus run score to a unique cleared-level count.
+ * Returns null if the score does not match exactly one N in 1..FIGA_MAX_LEVEL.
+ */
+export function figaInvertLegacyFullBonusLevels(
+  score: string | number | bigint,
+): number | null {
+  const target =
+    typeof score === "bigint"
+      ? score
+      : typeof score === "number"
+        ? BigInt(Math.trunc(score))
+        : BigInt(score || "0");
+  if (target <= 0n) return null;
+  let match: number | null = null;
+  for (let n = 1; n <= FIGA_MAX_LEVEL; n++) {
+    if (figaLegacyFullBonusRunScoreBig(n) === target) {
+      if (match != null) return null;
+      match = n;
+    }
+  }
+  return match;
+}
+
+/**
+ * Convert a legacy full-bonus best_score string to the new linear full-bonus
+ * score. Returns null if inversion is not exact/unique.
+ */
+export function figaReconvertLegacyFullBonusScore(
+  legacyScore: string | number | bigint,
+): { levels: number; newScore: string } | null {
+  const levels = figaInvertLegacyFullBonusLevels(legacyScore);
+  if (levels == null) return null;
+  return {
+    levels,
+    newScore: String(figaLinearFullBonusRunScore(levels)),
+  };
 }
 
 /** Compare two non-negative integer decimal score strings. */
