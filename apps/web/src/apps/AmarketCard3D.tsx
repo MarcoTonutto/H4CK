@@ -22,6 +22,11 @@ export interface AmarketCardTiltProps {
   style?: CSSProperties;
   /** Stretch card to fill the parent box (pack reveal). */
   fill?: boolean;
+  /**
+   * When true, only apply tilt after the pointer moves (so parent tap handlers
+   * can flip / advance without fighting capture).
+   */
+  tiltOnly?: boolean;
   /** Extra overlay (rare burst, new badge, etc.) */
   children?: ReactNode;
 }
@@ -34,12 +39,15 @@ export function AmarketCardTilt({
   className,
   style,
   fill = false,
+  tiltOnly = false,
   children,
 }: AmarketCardTiltProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const pointerId = useRef<number | null>(null);
+  const origin = useRef<{ x: number; y: number } | null>(null);
+  const tilting = useRef(false);
   const holo = rarity === "rare" || rarity === "uncommon";
   const holoStrong = rarity === "rare";
 
@@ -56,6 +64,8 @@ export function AmarketCardTilt({
 
   function rest() {
     pointerId.current = null;
+    origin.current = null;
+    tilting.current = false;
     setDragging(false);
     setTilt({ x: 0, y: 0 });
   }
@@ -83,12 +93,31 @@ export function AmarketCardTilt({
       style={style}
       onPointerDown={(e) => {
         pointerId.current = e.pointerId;
-        setDragging(true);
-        e.currentTarget.setPointerCapture(e.pointerId);
-        applyFromClient(e.clientX, e.clientY);
+        origin.current = { x: e.clientX, y: e.clientY };
+        tilting.current = !tiltOnly;
+        if (!tiltOnly) {
+          setDragging(true);
+          e.currentTarget.setPointerCapture(e.pointerId);
+          applyFromClient(e.clientX, e.clientY);
+        }
       }}
       onPointerMove={(e) => {
         if (pointerId.current !== e.pointerId) return;
+        if (tiltOnly && !tilting.current && origin.current) {
+          const dist = Math.hypot(
+            e.clientX - origin.current.x,
+            e.clientY - origin.current.y,
+          );
+          if (dist < 10) return;
+          tilting.current = true;
+          setDragging(true);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
+        }
+        if (!tilting.current && tiltOnly) return;
         applyFromClient(e.clientX, e.clientY);
       }}
       onPointerUp={rest}

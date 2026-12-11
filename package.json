@@ -23,7 +23,8 @@
     "admin:revoke": "npm run admin:revoke -w @h4ck/server --",
     "test:unit": "tsx --test tests/unit/**/*.test.ts",
     "test": "npm run test:unit",
-    "test:smoke": "npm run test:smoke -w @h4ck/server"
+    "test:smoke": "npm run test:smoke -w @h4ck/server",
+    "test:amarket-pack": "node tests/e2e/amarket-pack-opening.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -32,6 +33,7 @@
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.9",
+    "playwright": "^1.49.1",
     "prettier": "^3.10.2",
     "typescript-eslint": "^8.74.0"
   }

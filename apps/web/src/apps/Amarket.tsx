@@ -521,16 +521,30 @@ export function AmarketApp({ onClose }: Props) {
                 </p>
                 {status.packs.map((pack) => (
                   <div key={pack.kind} className={styles.packCard}>
-                    <h3 className={styles.packTitle}>
-                      {pack.kind === "standard" ? "Standard" : "Premium"} Pack
-                    </h3>
-                    <p className={styles.productPrice}>
-                      {formatMoney(pack.price)}
-                    </p>
-                    <p className={styles.productMeta}>
-                      {pack.cardCount} cards · {pack.remainingToday}/
-                      {pack.dailyLimit} left today
-                    </p>
+                    <div className={styles.packArtRow}>
+                      <img
+                        className={styles.packArtThumb}
+                        src={
+                          pack.kind === "premium"
+                            ? "/amarket/packs/premium.webp"
+                            : "/amarket/packs/standard.webp"
+                        }
+                        alt=""
+                      />
+                      <div className={styles.packArtCopy}>
+                        <h3 className={styles.packTitle}>
+                          {pack.kind === "standard" ? "Standard" : "Premium"}{" "}
+                          Pack
+                        </h3>
+                        <p className={styles.productPrice}>
+                          {formatMoney(pack.price)}
+                        </p>
+                        <p className={styles.productMeta}>
+                          {pack.cardCount} cards / {pack.remainingToday}/
+                          {pack.dailyLimit} left today
+                        </p>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       className={styles.btn}
