@@ -4,11 +4,15 @@
   z-index: 15;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   background: #cfc9b8;
   color: #111;
   font-family: var(--app-font-work);
-  font-size: 13px;
+  font-size: clamp(12px, 2.8vw, 13px);
   animation: rise 200ms ease both;
   padding-bottom: var(--os-safe-bottom, 0px);
 }
@@ -28,11 +32,15 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 6px 10px;
   background: #003399;
   color: #fff;
   border-bottom: 3px solid #ffcc00;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .homeLink {
@@ -44,11 +52,16 @@
   padding: 4px 10px;
   font-family: inherit;
   font-size: 12px;
+  flex-shrink: 0;
 }
 
 .portalId {
   font-size: 11px;
   opacity: 0.9;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .banner {
@@ -56,6 +69,10 @@
   border-bottom: 1px solid #999;
   padding: 8px 12px;
   color: #003399;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .marquee {
@@ -64,28 +81,35 @@
   padding: 6px 12px;
   color: #660000;
   font-size: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .main {
   padding: 12px;
-  max-width: 720px;
+  max-width: min(720px, 100%);
   width: 100%;
   margin: 0 auto;
   box-sizing: border-box;
+  min-width: 0;
 }
 
 .h1 {
   margin: 0 0 8px;
-  font-size: 18px;
+  font-size: clamp(16px, 4.5vw, 18px);
   color: #003399;
   text-decoration: underline;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .rulesDetails {
   margin: -4px 0 12px;
   font-size: 0.85rem;
   color: #333;
+  max-width: 100%;
 }
 
 .rulesDetails summary {
@@ -103,6 +127,9 @@
   background: #eeeada;
   border: 1px solid #999;
   padding: 8px;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .current,
@@ -111,6 +138,10 @@
   background: #f5f2e6;
   padding: 10px;
   margin-bottom: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .currentTitle {
@@ -122,6 +153,7 @@
 .meta {
   margin: 6px 0 10px;
   color: #333;
+  overflow-wrap: anywhere;
 }
 
 .resign,
@@ -134,6 +166,8 @@
   background: #ddd;
   color: #000;
   flex-shrink: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .apply:disabled,
@@ -149,21 +183,36 @@
   background: #eee;
 }
 
+.tableBlock {
+  margin-bottom: 12px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.tableScrollHint {
+  margin: 0 0 4px;
+  font-size: 11px;
+  color: #555;
+  overflow-wrap: anywhere;
+}
+
 .tableScroll {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  margin-bottom: 12px;
   overscroll-behavior-x: contain;
+  min-width: 0;
 }
 
 .table {
   width: 100%;
-  min-width: 480px;
+  min-width: 28rem;
   border-collapse: collapse;
   background: #fff;
   border: 2px solid #666;
   margin-bottom: 0;
+  table-layout: auto;
 }
 
 .table caption {
@@ -171,6 +220,7 @@
   font-weight: 700;
   padding: 4px 0;
   color: #333;
+  caption-side: top;
 }
 
 .table th,
@@ -179,12 +229,32 @@
   padding: 8px 6px;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
 }
 
 .table th {
   background: #003399;
   color: #fff;
   font-weight: 700;
+}
+
+/* Keep PlayerName from forcing a wide flex line inside dense cells. */
+.table :global(span[role="link"]),
+.companyMeta :global(span[role="link"]),
+.seatList :global(span[role="link"]) {
+  display: inline;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table :global(span[role="link"] strong),
+.companyMeta :global(span[role="link"] strong),
+.seatList :global(span[role="link"] strong) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .activeRow {
@@ -197,10 +267,14 @@
   border: 1px solid #900;
   padding: 8px;
   margin-bottom: 10px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .loading {
   color: #444;
+  overflow-wrap: anywhere;
 }
 
 .companyNote {
@@ -211,6 +285,9 @@
   color: #222;
   font-size: 12px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .playerBoard {
@@ -218,6 +295,9 @@
   padding: 12px 10px;
   border: 2px solid #666;
   background: #f7f3e6;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .employeeDesk {
@@ -225,25 +305,30 @@
   padding: 0;
   border: none;
   background: transparent;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .h2 {
   margin: 0 0 8px;
-  font-size: 16px;
+  font-size: clamp(14px, 4vw, 16px);
   color: #003399;
   text-decoration: underline;
+  overflow-wrap: anywhere;
 }
 
 .h3 {
   margin: 14px 0 6px;
   font-size: 13px;
   color: #003399;
+  overflow-wrap: anywhere;
 }
 
 .boardBlurb {
   margin: 0 0 10px;
   line-height: 1.4;
   color: #333;
+  overflow-wrap: anywhere;
 }
 
 .searchLabel {
@@ -254,6 +339,7 @@
 
 .search {
   width: 100%;
+  max-width: 100%;
   box-sizing: border-box;
   min-height: 36px;
   padding: 6px 8px;
@@ -270,10 +356,15 @@
   list-style: square;
   background: #ffffcc;
   border: 1px solid #999;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .rankBlock {
   margin-top: 8px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .companyList {
@@ -282,6 +373,8 @@
   padding: 0;
   border: 1px solid #999;
   background: #fff;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .companyRow {
@@ -291,11 +384,15 @@
   align-items: flex-start;
   padding: 8px;
   border-bottom: 1px solid #ccc;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .companyRow > div:first-child {
   min-width: 0;
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .companyRow:last-child {
@@ -305,6 +402,7 @@
 .companyName {
   margin: 0 0 4px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .companyMeta {
@@ -313,6 +411,7 @@
   font-size: 12px;
   line-height: 1.35;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .stats {
@@ -320,12 +419,16 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 0 0 10px;
+  max-width: 100%;
 }
 
 .stats div {
   background: #fff;
   border: 1px solid #999;
   padding: 8px;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .stats dt {
@@ -338,12 +441,17 @@
   margin: 4px 0 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .seatList {
   margin: 0 0 10px;
   padding-left: 18px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .charts {
@@ -351,12 +459,18 @@
   flex-direction: column;
   gap: 12px;
   margin: 8px 0 12px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .chartBlock {
   background: #fff;
   border: 1px solid #999;
   padding: 8px;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .footer {
@@ -365,6 +479,8 @@
   border-top: 1px solid #999;
   color: #555;
   font-size: 11px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .link {
@@ -380,5 +496,15 @@
   .chartBlock {
     flex: 1;
     min-width: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .companyRow {
+    flex-wrap: wrap;
+  }
+
+  .companyRow .apply {
+    width: 100%;
   }
 }
