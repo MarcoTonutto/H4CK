@@ -40,23 +40,35 @@ export const AMARKET_ACTIVITY_RARITY_WEIGHTS = {
 
 export type AmarketPackKind = "standard" | "premium";
 
-export const AMARKET_STANDARD_PACK_PRICE = 3_000;
+export const AMARKET_STANDARD_PACK_PRICE = 2_000;
 export const AMARKET_STANDARD_PACK_CARDS = 3;
 export const AMARKET_STANDARD_PACK_DAILY_LIMIT = 10;
+/** Percent weights (sum 100): common 68% / uncommon 27% / rare 5%. */
 export const AMARKET_STANDARD_PACK_RARITY_WEIGHTS = {
-  common: 60,
-  uncommon: 30,
+  common: 68,
+  uncommon: 27,
+  rare: 5,
+} as const;
+
+export const AMARKET_PREMIUM_PACK_PRICE = 5_000;
+export const AMARKET_PREMIUM_PACK_CARDS = 5;
+export const AMARKET_PREMIUM_PACK_DAILY_LIMIT = 3;
+/** Percent weights (sum 100): common 50% / uncommon 40% / rare 10%. */
+export const AMARKET_PREMIUM_PACK_RARITY_WEIGHTS = {
+  common: 50,
+  uncommon: 40,
   rare: 10,
 } as const;
 
-export const AMARKET_PREMIUM_PACK_PRICE = 8_000;
-export const AMARKET_PREMIUM_PACK_CARDS = 5;
-export const AMARKET_PREMIUM_PACK_DAILY_LIMIT = 3;
-export const AMARKET_PREMIUM_PACK_RARITY_WEIGHTS = {
-  common: 40,
-  uncommon: 40,
-  rare: 20,
-} as const;
+export function amarketPackRarityWeights(kind: AmarketPackKind): {
+  common: number;
+  uncommon: number;
+  rare: number;
+} {
+  return kind === "standard"
+    ? { ...AMARKET_STANDARD_PACK_RARITY_WEIGHTS }
+    : { ...AMARKET_PREMIUM_PACK_RARITY_WEIGHTS };
+}
 
 /** Suggested price: median of last N sales; floor when fewer than M sales */
 export const AMARKET_SUGGESTED_SALES_WINDOW = 20;
@@ -465,6 +477,12 @@ export interface AmarketPackInfo {
   dailyLimit: number;
   openedToday: number;
   remainingToday: number;
+  /** Per-card series rarity odds as percent (sum 100). */
+  rarityOdds: {
+    common: number;
+    uncommon: number;
+    rare: number;
+  };
 }
 
 export interface AmarketStoreOfferView {

@@ -543,6 +543,11 @@ export function AmarketApp({ onClose }: Props) {
                           {pack.cardCount} cards / {pack.remainingToday}/
                           {pack.dailyLimit} left today
                         </p>
+                        <p className={styles.productMeta}>
+                          Odds {pack.rarityOdds.common}% common ·{" "}
+                          {pack.rarityOdds.uncommon}% uncommon ·{" "}
+                          {pack.rarityOdds.rare}% rare
+                        </p>
                       </div>
                     </div>
                     <button

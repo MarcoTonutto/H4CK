@@ -5,6 +5,7 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import {
   AMARKET_PRICE,
+  AMARKET_PREMIUM_PACK_PRICE,
   AMARKET_SERIES,
   AMARKET_STANDARD_PACK_CARDS,
   AMARKET_STANDARD_PACK_PRICE,
@@ -75,9 +76,34 @@ async function main() {
       ?.purchasedByViewer,
   );
 
+  const beforePackMoney = Number(
+    (
+      await pool.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1`,
+        [a],
+      )
+    ).rows[0]?.money ?? 0,
+  );
+  const stdInfo = afterStore.packs.find((p) => p.kind === "standard");
+  assert.ok(stdInfo);
+  assert.equal(stdInfo.price, AMARKET_STANDARD_PACK_PRICE);
+  assert.equal(stdInfo.rarityOdds.common, 68);
+  assert.equal(stdInfo.rarityOdds.uncommon, 27);
+  assert.equal(stdInfo.rarityOdds.rare, 5);
+  const premInfo = afterStore.packs.find((p) => p.kind === "premium");
+  assert.ok(premInfo);
+  assert.equal(premInfo.price, AMARKET_PREMIUM_PACK_PRICE);
+  assert.equal(premInfo.rarityOdds.common, 50);
+  assert.equal(premInfo.rarityOdds.uncommon, 40);
+  assert.equal(premInfo.rarityOdds.rare, 10);
+
   const pack = await openAmarketPack(a, "standard");
   assert.equal(pack.cards.length, AMARKET_STANDARD_PACK_CARDS);
-  assert.ok(pack.status.money <= 100_000 - AMARKET_PRICE - AMARKET_STANDARD_PACK_PRICE + offer.price);
+  assert.equal(pack.status.money, beforePackMoney - AMARKET_STANDARD_PACK_PRICE);
+  assert.ok(
+    pack.status.money <=
+      100_000 - AMARKET_PRICE - AMARKET_STANDARD_PACK_PRICE + offer.price,
+  );
 
   const sellable = pack.status.series
     .flatMap((s) => s.cards)

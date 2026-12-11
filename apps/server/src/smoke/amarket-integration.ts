@@ -6,17 +6,22 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
 import {
+  AMARKET_PREMIUM_PACK_CARDS,
   AMARKET_PREMIUM_PACK_DAILY_LIMIT,
   AMARKET_PREMIUM_PACK_PRICE,
+  AMARKET_PREMIUM_PACK_RARITY_WEIGHTS,
   AMARKET_SERIES,
   AMARKET_SERIES_PRIZE_COMMON,
+  AMARKET_STANDARD_PACK_CARDS,
   AMARKET_STANDARD_PACK_DAILY_LIMIT,
   AMARKET_STANDARD_PACK_PRICE,
+  AMARKET_STANDARD_PACK_RARITY_WEIGHTS,
   amarketCardBuyerTotal,
   amarketCardSellerPayout,
   amarketSeriesPrize,
   amarketStoreOffersForCycle,
 } from "@h4ck/shared";
+import { drawPackCards } from "../economy/amarketDraw.js";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import {
@@ -91,8 +96,29 @@ async function main() {
   // If attendance already granted, login1 may be null — still ok
   void login1;
 
-  // --- Pack daily limits ---
-  for (let i = 0; i < AMARKET_STANDARD_PACK_DAILY_LIMIT; i++) {
+  // --- Pack prices charged + daily limits ---
+  assert.equal(AMARKET_STANDARD_PACK_PRICE, 2_000);
+  assert.equal(AMARKET_PREMIUM_PACK_PRICE, 5_000);
+  assert.equal(AMARKET_STANDARD_PACK_CARDS, 3);
+  assert.equal(AMARKET_PREMIUM_PACK_CARDS, 5);
+
+  const statusPacks = await getAmarketStatus(seller);
+  const stdPack = statusPacks.packs.find((p) => p.kind === "standard")!;
+  const premPack = statusPacks.packs.find((p) => p.kind === "premium")!;
+  assert.equal(stdPack.price, 2_000);
+  assert.deepEqual(stdPack.rarityOdds, { ...AMARKET_STANDARD_PACK_RARITY_WEIGHTS });
+  assert.equal(premPack.price, 5_000);
+  assert.deepEqual(premPack.rarityOdds, { ...AMARKET_PREMIUM_PACK_RARITY_WEIGHTS });
+
+  let packMoneyBefore = await moneyOf(seller);
+  const firstStd = await openAmarketPack(seller, "standard");
+  assert.equal(firstStd.cards.length, AMARKET_STANDARD_PACK_CARDS);
+  assert.equal(
+    await moneyOf(seller),
+    packMoneyBefore - AMARKET_STANDARD_PACK_PRICE,
+  );
+
+  for (let i = 1; i < AMARKET_STANDARD_PACK_DAILY_LIMIT; i++) {
     await openAmarketPack(seller, "standard");
   }
   let limited = false;
@@ -106,7 +132,15 @@ async function main() {
   }
   assert.ok(limited, "11th Standard pack must hit daily limit");
 
-  for (let i = 0; i < AMARKET_PREMIUM_PACK_DAILY_LIMIT; i++) {
+  packMoneyBefore = await moneyOf(seller);
+  const firstPrem = await openAmarketPack(seller, "premium");
+  assert.equal(firstPrem.cards.length, AMARKET_PREMIUM_PACK_CARDS);
+  assert.equal(
+    await moneyOf(seller),
+    packMoneyBefore - AMARKET_PREMIUM_PACK_PRICE,
+  );
+
+  for (let i = 1; i < AMARKET_PREMIUM_PACK_DAILY_LIMIT; i++) {
     await openAmarketPack(seller, "premium");
   }
   limited = false;
@@ -119,7 +153,26 @@ async function main() {
         /Daily pack limit/i.test(err.message));
   }
   assert.ok(limited, "4th Premium pack must hit daily limit");
-  assert.ok(AMARKET_STANDARD_PACK_PRICE > 0 && AMARKET_PREMIUM_PACK_PRICE > 0);
+
+  // --- Pack rarity distribution (many draws, crypto RNG) ---
+  const DIST_N = 40_000;
+  const TOL = 0.012;
+  for (const [kind, expected] of [
+    ["standard", AMARKET_STANDARD_PACK_RARITY_WEIGHTS],
+    ["premium", AMARKET_PREMIUM_PACK_RARITY_WEIGHTS],
+  ] as const) {
+    const draws = drawPackCards(kind, DIST_N);
+    const counts = { common: 0, uncommon: 0, rare: 0 };
+    for (const d of draws) counts[d.rarity] += 1;
+    for (const rarity of ["common", "uncommon", "rare"] as const) {
+      const got = counts[rarity] / DIST_N;
+      const want = expected[rarity] / 100;
+      assert.ok(
+        Math.abs(got - want) < TOL,
+        `${kind} ${rarity}: got ${(got * 100).toFixed(2)}% want ${expected[rarity]}%`,
+      );
+    }
+  }
 
   // --- Series prize once ---
   const series = AMARKET_SERIES[0]!;
