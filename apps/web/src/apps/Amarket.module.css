@@ -73,6 +73,7 @@
 }
 
 .close {
+  flex-shrink: 0;
   min-height: var(--am-touch);
   min-width: var(--am-touch);
   border: 1px solid #3d4c5c;
