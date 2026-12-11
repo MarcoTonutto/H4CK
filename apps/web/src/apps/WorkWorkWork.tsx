@@ -309,65 +309,53 @@ export function WorkWorkWorkApp({ onClose }: Props) {
           phase === "loading" || phase === "idle" ? (
             <p className={styles.loading}>Loading listings…</p>
           ) : (
-            <div className={styles.tableBlock}>
-              <p className={styles.tableScrollHint}>
-                Swipe sideways to see every column.
-              </p>
-              <div
-                className={styles.tableScroll}
-                tabIndex={0}
-                role="region"
-                aria-label="Available public vacancies table. Swipe sideways to see every column."
-              >
-                <table className={styles.table}>
-                  <caption>Available public vacancies</caption>
-                  <thead>
-                    <tr>
-                      <th>Position</th>
-                      <th>Pay / day</th>
-                      <th>Perk</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(data?.jobs ?? []).map((job) => {
-                      const isActive = data?.employment.activeJobId === job.id;
-                      return (
-                        <tr
-                          key={job.id}
-                          className={isActive ? styles.activeRow : undefined}
+            <table className={styles.table}>
+              <caption>Available public vacancies</caption>
+              <thead>
+                <tr>
+                  <th>Position</th>
+                  <th>Pay / day</th>
+                  <th>Perk</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.jobs ?? []).map((job) => {
+                  const isActive = data?.employment.activeJobId === job.id;
+                  return (
+                    <tr
+                      key={job.id}
+                      className={isActive ? styles.activeRow : undefined}
+                    >
+                      <td data-label="Position">{job.name}</td>
+                      <td data-label="Pay / day">{job.dailySalary}</td>
+                      <td data-label="Perk">
+                        {job.perkDeferred ? "" : job.perk}
+                      </td>
+                      <td data-label="Action">
+                        <button
+                          type="button"
+                          className={styles.apply}
+                          disabled={busyKind !== null || isActive}
+                          aria-busy={busyJobId === job.id}
+                          onClick={() => void onTake(job.id)}
                         >
-                          <td data-label="Position">{job.name}</td>
-                          <td data-label="Pay / day">{job.dailySalary}</td>
-                          <td data-label="Perk">
-                            {job.perkDeferred ? "" : job.perk}
-                          </td>
-                          <td data-label="Action">
-                            <button
-                              type="button"
-                              className={styles.apply}
-                              disabled={busyKind !== null || isActive}
-                              aria-busy={busyJobId === job.id}
-                              onClick={() => void onTake(job.id)}
-                            >
-                              {isActive ? (
-                                "Employed"
-                              ) : (
-                                <BusyLabel
-                                  busy={busyJobId === job.id}
-                                  idle="Apply"
-                                  pending="Applying…"
-                                />
-                              )}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                          {isActive ? (
+                            "Employed"
+                          ) : (
+                            <BusyLabel
+                              busy={busyJobId === job.id}
+                              idle="Apply"
+                              pending="Applying…"
+                            />
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )
         ) : null}
 
@@ -578,41 +566,29 @@ function EmployeeDesk({
       </ul>
 
       <h3 className={styles.h3}>Employees &amp; productivity</h3>
-      <div className={styles.tableBlock}>
-        <p className={styles.tableScrollHint}>
-          Swipe sideways to see every column.
-        </p>
-        <div
-          className={styles.tableScroll}
-          tabIndex={0}
-          role="region"
-          aria-label="Employees and productivity table. Swipe sideways to see every column."
-        >
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Nick</th>
-                <th>Productivity</th>
-                <th>Pay / day</th>
-                <th>Absence</th>
-              </tr>
-            </thead>
-            <tbody>
-              {company.employees.map((e) => (
-                <tr key={e.accountId}>
-                  <td data-label="Nick">
-                    {e.nick ? <PlayerName nick={e.nick} /> : "-"}
-                    {e.isFounder ? " (founder)" : ""}
-                  </td>
-                  <td data-label="Productivity">{e.productivity}</td>
-                  <td data-label="Pay / day">{formatMoney(e.dailySalary)}</td>
-                  <td data-label="Absence">{e.absenceDays}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th>Nick</th>
+            <th>Productivity</th>
+            <th>Pay / day</th>
+            <th>Absence</th>
+          </tr>
+        </thead>
+        <tbody>
+          {company.employees.map((e) => (
+            <tr key={e.accountId}>
+              <td data-label="Nick">
+                {e.nick ? <PlayerName nick={e.nick} /> : "-"}
+                {e.isFounder ? " (founder)" : ""}
+              </td>
+              <td data-label="Productivity">{e.productivity}</td>
+              <td data-label="Pay / day">{formatMoney(e.dailySalary)}</td>
+              <td data-label="Absence">{e.absenceDays}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
 
       <div className={styles.charts}>
         <div className={styles.chartBlock}>
