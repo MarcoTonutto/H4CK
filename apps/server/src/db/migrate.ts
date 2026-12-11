@@ -89,6 +89,8 @@ function migrationFile(name: string): string {
  * 059 adds Amarket collectible cards.
  * 060 Amarket official Store featured purchases (per cycle).
  * 061 B.I.T.C.H. prepaid continuous delete + permanent upgrades.
+ * 062 widens company_employees.daily_salary to BIGINT (no design max;
+ *     technical stop = Number.MAX_SAFE_INTEGER in shared).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -376,6 +378,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "061_bitch_continuous_delete_prepaid",
     resolveSql: () => migrationFile("061_bitch_continuous_delete_prepaid.sql"),
+  },
+  {
+    id: "062_employee_salary_bigint",
+    resolveSql: () => migrationFile("062_employee_salary_bigint.sql"),
   },
 ];
 

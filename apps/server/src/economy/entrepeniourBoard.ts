@@ -269,7 +269,7 @@ export async function getEntrepeniourStatus(
     employeeCapPerExtraSeat: EMPLOYEE_CAP_PER_EXTRA_SEAT,
     stockListing,
     note: company
-      ? "Your company desk: hire, fire, salaries, cashflow, invest, seats, and Stock&Tonic listing. Each nation seat earns from team productivity and nation bonus. Salaries are always paid, even if company cash goes negative."
+      ? "Your company desk: hire, fire, salaries, cashflow, invest, seats, and Stock&Tonic listing. Each nation seat earns from team productivity and nation bonus. Salaries pay all-or-nothing from company cash: if the treasury cannot cover everyone, nobody is paid that day."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
         : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs 100,000.",

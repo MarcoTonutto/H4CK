@@ -673,7 +673,7 @@ CREATE TABLE IF NOT EXISTS company_employees (
     CHECK (productivity >= 1),
   last_prod_game_day DATE,
   is_founder         BOOLEAN NOT NULL DEFAULT FALSE,
-  daily_salary       INT NOT NULL DEFAULT 100
+  daily_salary       BIGINT NOT NULL DEFAULT 100
     CHECK (daily_salary >= 0),
   absence_days       INT NOT NULL DEFAULT 0 CHECK (absence_days >= 0),
   joined_at          TIMESTAMPTZ NOT NULL DEFAULT now(),

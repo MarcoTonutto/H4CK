@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   balanceSeriesFromLedger,
   HQ_MOVE_COST,
+  MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
-  COMPANY_SALARY_ALWAYS_ALLOWED,
-  COMPANY_SALARY_REVENUE_LOOKBACK_DAYS,
   MIN_EMPLOYEE_DAILY_SALARY,
   SEAT_OPEN_BASE_COST,
   SEAT_OPEN_COST_MULTIPLIER,
@@ -185,7 +184,6 @@ export function EntrepeniourApp({ onClose }: Props) {
     if (busy || !data?.canManage || !data.company) return;
     const raw = salaryDrafts[accountId];
     const dailySalary = Number(raw);
-    const maxPay = data.company.finance.maxDailySalaryPerPerson;
     if (
       !Number.isInteger(dailySalary) ||
       dailySalary < MIN_EMPLOYEE_DAILY_SALARY
@@ -195,11 +193,9 @@ export function EntrepeniourApp({ onClose }: Props) {
       );
       return;
     }
-    if (dailySalary > maxPay) {
+    if (dailySalary > MAX_EMPLOYEE_DAILY_SALARY) {
       setError(
-        `Daily salary cannot exceed ${maxPay.toLocaleString("en-US")} per person ` +
-          `(always up to ${COMPANY_SALARY_ALWAYS_ALLOWED.toLocaleString("en-US")}; ` +
-          `above that, up to 5% of last ${COMPANY_SALARY_REVENUE_LOOKBACK_DAYS} game days' gross income).`,
+        `Daily salary exceeds the technical money limit (${MAX_EMPLOYEE_DAILY_SALARY.toLocaleString("en-US")}).`,
       );
       return;
     }
@@ -889,16 +885,9 @@ function CompanyDashboard({
             {canManage ? (
               <>
                 Daily pay from company cash (floor {MIN_EMPLOYEE_DAILY_SALARY}).
-                Max per person:{" "}
-                {formatMoney(company.finance.maxDailySalaryPerPerson)}/day
-                (always up to{" "}
-                {formatMoney(COMPANY_SALARY_ALWAYS_ALLOWED)}; above that, up to
-                5% of last {COMPANY_SALARY_REVENUE_LOOKBACK_DAYS} game days'
-                gross income
-                {company.finance.salaryLookbackIncomeTotal > 0
-                  ? ` — lookback ${formatMoney(company.finance.salaryLookbackIncomeTotal)}`
-                  : ""}
-                ). Same ceiling for founder and each employee.
+                No per-person design max. At midnight the company pays everyone
+                only if cash covers the full payroll; otherwise nobody is paid
+                that day.
               </>
             ) : (
               <>Daily pay set by the owner (read-only).</>

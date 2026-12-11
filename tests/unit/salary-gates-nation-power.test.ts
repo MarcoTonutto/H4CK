@@ -1,18 +1,16 @@
 /**
- * Entrepeniour salary: floor 0, per-person ceiling from lookback income,
- * no combat extract gate. H4CK nations: player-facing label is "Nation power".
+ * Entrepeniour salary: floor 0, no design per-person max (technical
+ * Number.MAX_SAFE_INTEGER stop only), no combat extract gate.
+ * H4CK nations: player-facing label is "Nation power".
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as shared from "@h4ck/shared";
 import {
-  COMPANY_SALARY_ALWAYS_ALLOWED,
-  COMPANY_SALARY_REVENUE_LOOKBACK_DAYS,
-  COMPANY_SALARY_REVENUE_SHARE,
   DEFAULT_EMPLOYEE_DAILY_SALARY,
+  MAX_EMPLOYEE_DAILY_SALARY,
   MIN_EMPLOYEE_DAILY_SALARY,
   formatNationPowerLabel,
-  maxDailySalaryFromLookbackIncome,
 } from "@h4ck/shared";
 
 describe("Entrepeniour salary gates", () => {
@@ -31,23 +29,27 @@ describe("Entrepeniour salary gates", () => {
     );
   });
 
-  it("caps daily salary with always-allowed floor and 5% of lookback income", () => {
-    assert.equal(COMPANY_SALARY_ALWAYS_ALLOWED, 10_000);
-    assert.equal(COMPANY_SALARY_REVENUE_SHARE, 0.05);
-    assert.equal(COMPANY_SALARY_REVENUE_LOOKBACK_DAYS, 30);
-    assert.equal(maxDailySalaryFromLookbackIncome(0), 10_000);
-    assert.equal(maxDailySalaryFromLookbackIncome(100_000), 10_000); // 5% = 5k < 10k
-    assert.equal(maxDailySalaryFromLookbackIncome(200_000), 10_000); // 5% = 10k
-    assert.equal(maxDailySalaryFromLookbackIncome(1_000_000), 50_000); // 5% = 50k
-    // avgDaily × 30 ≡ sum: 5% × (avg × 30) = 5% × sum
-    const sum = 400_000;
-    const avgDaily = sum / COMPANY_SALARY_REVENUE_LOOKBACK_DAYS;
+  it("has no design salary ceiling; only a technical safe-integer stop", () => {
+    assert.equal(MAX_EMPLOYEE_DAILY_SALARY, Number.MAX_SAFE_INTEGER);
     assert.equal(
-      maxDailySalaryFromLookbackIncome(sum),
-      Math.max(
-        COMPANY_SALARY_ALWAYS_ALLOWED,
-        Math.floor(COMPANY_SALARY_REVENUE_SHARE * avgDaily * 30),
-      ),
+      "COMPANY_SALARY_ALWAYS_ALLOWED" in shared,
+      false,
+      "lookback always-allowed ceiling must be removed",
+    );
+    assert.equal(
+      "COMPANY_SALARY_REVENUE_SHARE" in shared,
+      false,
+      "lookback revenue share must be removed",
+    );
+    assert.equal(
+      "COMPANY_SALARY_REVENUE_LOOKBACK_DAYS" in shared,
+      false,
+      "lookback window must be removed",
+    );
+    assert.equal(
+      "maxDailySalaryFromLookbackIncome" in shared,
+      false,
+      "lookback ceiling helper must be removed",
     );
   });
 });

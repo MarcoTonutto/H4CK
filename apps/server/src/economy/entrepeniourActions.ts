@@ -2,10 +2,9 @@ import {
   COMPANY_FOUNDING_COST,
   COMPANY_NAME_MAX,
   COMPANY_NAME_MIN,
-  COMPANY_SALARY_ALWAYS_ALLOWED,
-  COMPANY_SALARY_REVENUE_LOOKBACK_DAYS,
   DEFAULT_EMPLOYEE_DAILY_SALARY,
   HQ_MOVE_COST,
+  MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   WORLD_NATIONS,
@@ -30,13 +29,27 @@ import { applyMoneyDelta } from "./ledger.js";
 import { moneyBigInt, moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
-import {
-  applyCompanyCashDelta,
-  companyMaxDailySalaryPerPerson,
-} from "./entrepeniourCash.js";
+import { applyCompanyCashDelta } from "./entrepeniourCash.js";
 import type { CompanyRow } from "./entrepeniourTypes.js";
 import { loadCompanyForOwner } from "./entrepeniourViews.js";
 import { delistCompanyWithRefundInTransaction } from "./stockAndTonicDelist.js";
+
+function assertValidDailySalary(salary: number): void {
+  if (
+    !Number.isInteger(salary) ||
+    salary < MIN_EMPLOYEE_DAILY_SALARY ||
+    salary > MAX_EMPLOYEE_DAILY_SALARY
+  ) {
+    throw Object.assign(
+      new Error(
+        salary > MAX_EMPLOYEE_DAILY_SALARY
+          ? `Daily salary exceeds the technical money limit (${MAX_EMPLOYEE_DAILY_SALARY.toLocaleString("en-US")})`
+          : `Daily salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
+      ),
+      { statusCode: 400 },
+    );
+  }
+}
 
 async function cancelPendingApplicationsForAccount(
   client: PoolClient,
@@ -93,27 +106,7 @@ async function insertEmployeeIfCapAllows(
   }
 
   const salary = opts.dailySalary ?? DEFAULT_EMPLOYEE_DAILY_SALARY;
-  if (!Number.isInteger(salary) || salary < MIN_EMPLOYEE_DAILY_SALARY) {
-    throw Object.assign(
-      new Error(
-        `Daily salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
-      ),
-      { statusCode: 400 },
-    );
-  }
-  const { maxDailySalary } = await companyMaxDailySalaryPerPerson(
-    opts.companyId,
-    opts.gameDay,
-    client,
-  );
-  if (salary > maxDailySalary) {
-    throw Object.assign(
-      new Error(
-        `Daily salary cannot exceed ${maxDailySalary.toLocaleString("en-US")} per person`,
-      ),
-      { statusCode: 400 },
-    );
-  }
+  assertValidDailySalary(salary);
   await client.query(
     `INSERT INTO company_employees
        (company_id, account_id, productivity, last_prod_game_day, is_founder,
@@ -649,14 +642,7 @@ export async function setEmployeeSalary(
 ): Promise<PlayerCompanyView> {
   await assertAccountNotPoliceLocked(ownerAccountId);
 
-  if (!Number.isInteger(dailySalary) || dailySalary < MIN_EMPLOYEE_DAILY_SALARY) {
-    throw Object.assign(
-      new Error(
-        `Daily salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
-      ),
-      { statusCode: 400 },
-    );
-  }
+  assertValidDailySalary(dailySalary);
 
   const client = await pool.connect();
   try {
@@ -677,9 +663,9 @@ export async function setEmployeeSalary(
     const { rows: empRows } = await client.query<{
       account_id: string;
       is_founder: boolean;
-      daily_salary: number;
+      daily_salary: string;
     }>(
-      `SELECT account_id, is_founder, daily_salary
+      `SELECT account_id, is_founder, daily_salary::text
        FROM company_employees
        WHERE company_id = $1
        FOR UPDATE`,
@@ -688,22 +674,6 @@ export async function setEmployeeSalary(
     const target = empRows.find((e) => e.account_id === employeeAccountId);
     if (!target) {
       throw Object.assign(new Error("Employee not found"), { statusCode: 404 });
-    }
-
-    const today = getGlobalClock().gameDayUtc;
-    const { maxDailySalary, lookbackIncomeTotal } =
-      await companyMaxDailySalaryPerPerson(company.id, today, client);
-    if (dailySalary > maxDailySalary) {
-      throw Object.assign(
-        new Error(
-          `Daily salary cannot exceed ${maxDailySalary.toLocaleString("en-US")} ` +
-            `per person (always up to ${COMPANY_SALARY_ALWAYS_ALLOWED.toLocaleString("en-US")}; ` +
-            `above that, up to 5% of this company's gross income over the last ` +
-            `${COMPANY_SALARY_REVENUE_LOOKBACK_DAYS} game days` +
-            `${lookbackIncomeTotal > 0 ? ` — lookback income ${lookbackIncomeTotal.toLocaleString("en-US")}` : ""}).`,
-        ),
-        { statusCode: 400 },
-      );
     }
 
     const { rows: updated } = await client.query(
