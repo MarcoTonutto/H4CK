@@ -237,7 +237,7 @@ async function main() {
   assert(lockRows[0]?.police_lock_until, "police lock set");
   assert(
     Number(lockRows[0]!.tracking) === TRACKING_AFTER_POLICE,
-    "heat set to half after raid (Soft Restart 0)",
+    "heat set to half after raid (Burner Identity 0)",
   );
 
   const expectedLockMs = policeLockDurationMs(riskQty);

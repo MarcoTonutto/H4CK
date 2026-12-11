@@ -1,6 +1,6 @@
 /**
  * Dead Drop Donut: Store unlock, upgrade purchase (funds / max / idempotency),
- * persistence after uninstall, Soft Restart / Quick Cool effects.
+ * persistence after uninstall, Burner Identity / Lay Low effects.
  */
 import "dotenv/config";
 import {
@@ -76,7 +76,7 @@ async function main() {
   const unlock = await installStoreApp(accountId, "deaddropdonut");
   assert(Number(unlock.paid) === DEAD_DROP_DONUT_PRICE, "paid unlock price");
 
-  // Insufficient funds for Quiet Keys (20k) after spending unlock
+  // Insufficient funds for Log Wipe (20k) after spending unlock
   await fund(accountId, 1_000);
   let poor = false;
   try {
@@ -92,11 +92,11 @@ async function main() {
 
   await fund(accountId, 20_000);
   const bought = await buyDeadDropDonutUpgrade(accountId, "quiet_keys");
-  assert(bought.ok && bought.paid === 20_000, "first Quiet Keys level");
+  assert(bought.ok && bought.paid === 20_000, "first Log Wipe level");
   assert(bought.levels.quietKeys === 1, "level 1");
   assert(bought.money === 0, "wallet emptied");
 
-  // Max level: set Soft Restart to 5, next buy fails
+  // Max level: set Burner Identity to 5, next buy fails
   await pool.query(
     `UPDATE player_state
      SET dead_drop_soft_restart_level = 5,
@@ -129,11 +129,11 @@ async function main() {
     buyDeadDropDonutUpgrade(accountId, "bot_blanket"),
   ]);
   const okCount = [a, b].filter((r) => r.status === "fulfilled").length;
-  assert(okCount >= 1, "at least one Bot Blanket buy succeeds");
+  assert(okCount >= 1, "at least one Zombie Proxies buy succeeds");
   const status = await getDeadDropDonutStatus(accountId);
   assert(
     status.levels.botBlanket === okCount || status.levels.botBlanket === 2,
-    `Bot Blanket level matches buys (level=${status.levels.botBlanket}, ok=${okCount})`,
+    `Zombie Proxies level matches buys (level=${status.levels.botBlanket}, ok=${okCount})`,
   );
   // No double charge beyond levels bought
   const { rows: moneyRows } = await pool.query<{ money: string }>(
@@ -154,13 +154,13 @@ async function main() {
   );
   const afterUninstall = await getDeadDropDonutStatus(accountId);
   assert(afterUninstall.installed === false, "app uninstalled");
-  assert(afterUninstall.levels.quietKeys === 1, "Quiet Keys kept");
+  assert(afterUninstall.levels.quietKeys === 1, "Log Wipe kept");
   assert(
     afterUninstall.levels.softRestart === 5,
-    "Soft Restart kept at max",
+    "Burner Identity kept at max",
   );
 
-  // Soft Restart effect on raid
+  // Burner Identity effect on raid
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -176,7 +176,7 @@ async function main() {
     const raid = await applyPoliceRaid(client, accountId);
     assert(
       Math.abs(raid.trackingAfter - trackingAfterPolice(5)) < 1e-9,
-      "raid uses Soft Restart",
+      "raid uses Burner Identity",
     );
     assert(
       Math.abs(raid.trackingAfter - TRACKING_AFTER_POLICE * 0.5) < 1e-9,
@@ -190,10 +190,10 @@ async function main() {
     client.release();
   }
 
-  // Quick Cool shortens decay window
+  // Lay Low shortens decay window
   assert(
     trackingDecayWindowMs(5) === TRACKING_DECAY_MS * 0.5,
-    "Quick Cool level 5 halves window",
+    "Lay Low level 5 halves window",
   );
   await pool.query(
     `UPDATE player_state
@@ -207,7 +207,7 @@ async function main() {
   try {
     await client2.query("BEGIN");
     const next = await applyTrackingDecay(client2, accountId);
-    assert(next < 0.02, `half Quick Cool window → near 0 (got ${next})`);
+    assert(next < 0.02, `half Lay Low window → near 0 (got ${next})`);
     await client2.query("COMMIT");
   } catch (err) {
     await client2.query("ROLLBACK");

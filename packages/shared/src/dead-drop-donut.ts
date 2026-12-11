@@ -33,15 +33,19 @@ export const DEAD_DROP_DONUT_UPGRADE_IDS = [
 export type DeadDropDonutUpgradeId =
   (typeof DEAD_DROP_DONUT_UPGRADE_IDS)[number];
 
-/** Player-facing English names (short, fun). */
+/**
+ * Player-facing English names (Marco 2026-12-11).
+ * Wire ids stay quiet_keys / bot_blanket / quick_cool / soft_restart
+ * so saved levels on player_state keep working.
+ */
 export const DEAD_DROP_DONUT_UPGRADE_NAMES: Record<
   DeadDropDonutUpgradeId,
   string
 > = {
-  quiet_keys: "Quiet Keys",
-  bot_blanket: "Bot Blanket",
-  quick_cool: "Quick Cool",
-  soft_restart: "Soft Restart",
+  quiet_keys: "Log Wipe",
+  bot_blanket: "Zombie Proxies",
+  quick_cool: "Lay Low",
+  soft_restart: "Burner Identity",
 };
 
 /** One-line English blurbs for the app UI. */
@@ -128,7 +132,7 @@ export function deadDropDonutLevelForId(
   }
 }
 
-/** Apply Quiet Keys / Bot Blanket to a raw Interception bump. */
+/** Apply Log Wipe / Zombie Proxies to a raw Interception bump. */
 export function applyDeadDropDonutBumpReduction(
   rawBump: number,
   level: number,
