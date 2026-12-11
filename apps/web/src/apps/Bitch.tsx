@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import type { BitchStatusResponse } from "@h4ck/shared";
+import {
+  BITCH_DELETE_UPGRADE_MAX_BONUS,
+  BITCH_DELETE_UPGRADE_MIN_BONUS,
+  type BitchStatusResponse,
+} from "@h4ck/shared";
 import {
   fetchBitch,
-  runBitchChangeAll,
   setBitchContinuousDelete,
   setBitchScan,
+  upgradeBitchContinuousDelete,
 } from "../api/client";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
@@ -19,6 +23,18 @@ interface Props {
 
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
+}
+
+function formatDurationHours(hours: number): string {
+  if (hours < 24) {
+    return `${hours} hour${hours === 1 ? "" : "s"}`;
+  }
+  const days = Math.floor(hours / 24);
+  const rem = hours % 24;
+  if (rem === 0) {
+    return `${days} day${days === 1 ? "" : "s"}`;
+  }
+  return `${days} day${days === 1 ? "" : "s"} ${rem} hour${rem === 1 ? "" : "s"}`;
 }
 
 function Switch({
@@ -52,6 +68,8 @@ export function BitchApp({ onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [durationHours, setDurationHours] = useState(24);
+  const [confirmStop, setConfirmStop] = useState(false);
 
   const reload = useCallback(async () => {
     const status = await fetchBitch();
@@ -85,6 +103,13 @@ export function BitchApp({ onClose }: Props) {
     return () => window.clearInterval(t);
   }, [data?.installed, reload]);
 
+  useEffect(() => {
+    if (!data?.installed) return;
+    const min = data.constants.durationMinHours;
+    const max = data.constants.durationMaxHours;
+    setDurationHours((prev) => Math.min(max, Math.max(min, prev)));
+  }, [data?.installed, data?.constants.durationMinHours, data?.constants.durationMaxHours]);
+
   async function onScanToggle() {
     if (!data || busy) return;
     setBusy("scan");
@@ -99,13 +124,18 @@ export function BitchApp({ onClose }: Props) {
     }
   }
 
-  async function onDeleteToggle() {
-    if (!data || busy) return;
-    const turningOn = !data.continuousDeleteEnabled;
+  async function onDeleteTurnOn() {
+    if (!data || busy || data.continuousDeleteEnabled) return;
+    const prepaid = durationHours * data.constants.hourlyFee;
+    if (data.money < prepaid) {
+      setError(
+        `Not enough money. Continuous delete needs ${formatMoney(prepaid)} for ${formatDurationHours(durationHours)}.`,
+      );
+      return;
+    }
     if (
-      turningOn &&
       !window.confirm(
-        `Turn on continuous delete?\nCharge ${formatMoney(data.constants.continuousDeleteFee)} now, then every 24h while on.\nDeletes ${data.constants.deletePerHourMin} to ${data.constants.deletePerHourMax} foreign copies of your data each hour.`,
+        `Turn on continuous delete for ${formatDurationHours(durationHours)}?\nPrepaid cost ${formatMoney(prepaid)} (no refund if you stop early).\nRemoves ${data.constants.sessionDeletePerHourMin} to ${data.constants.sessionDeletePerHourMax} foreign copies of your data each hour.`,
       )
     ) {
       return;
@@ -113,33 +143,50 @@ export function BitchApp({ onClose }: Props) {
     setBusy("delete");
     setError(null);
     try {
-      const next = await setBitchContinuousDelete(turningOn);
+      const next = await setBitchContinuousDelete(true, durationHours);
       setData(next);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Continuous delete toggle failed",
+        err instanceof Error ? err.message : "Continuous delete start failed",
       );
     } finally {
       setBusy(null);
     }
   }
 
-  async function onChangeAll() {
+  async function onDeleteStopConfirmed() {
     if (!data || busy) return;
+    setBusy("delete");
+    setError(null);
+    setConfirmStop(false);
+    try {
+      const next = await setBitchContinuousDelete(false);
+      setData(next);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Continuous delete stop failed",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onUpgrade() {
+    if (!data || busy || data.constants.nextUpgradeCost == null) return;
     if (
       !window.confirm(
-        `Wipe ALL copies of your data that others hold for ${formatMoney(data.constants.changeAllCost)}?\nThey stay on Disk but cannot be used for Scam or sale.`,
+        `Buy continuous delete upgrade for ${formatMoney(data.constants.nextUpgradeCost)}?\nHourly cost doubles. Removal range becomes ${data.constants.deletePerHourMin + BITCH_DELETE_UPGRADE_MIN_BONUS} to ${data.constants.deletePerHourMax + BITCH_DELETE_UPGRADE_MAX_BONUS}.\nIf a session is already running, the new range and rate apply on the next turn on.`,
       )
     ) {
       return;
     }
-    setBusy("change");
+    setBusy("upgrade");
     setError(null);
     try {
-      const result = await runBitchChangeAll();
-      setData(result.status);
+      const next = await upgradeBitchContinuousDelete();
+      setData(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Change-all failed");
+      setError(err instanceof Error ? err.message : "Upgrade failed");
     } finally {
       setBusy(null);
     }
@@ -151,6 +198,9 @@ export function BitchApp({ onClose }: Props) {
     settled: data !== null,
     isEmpty: false,
   });
+
+  const prepaidPreview =
+    data != null ? durationHours * data.constants.hourlyFee : 0;
 
   return (
     <div
@@ -183,7 +233,6 @@ export function BitchApp({ onClose }: Props) {
             </span>
           </div>
         </header>
-
       </div>
 
       <div className={styles.body}>
@@ -316,60 +365,121 @@ export function BitchApp({ onClose }: Props) {
             </section>
 
             <section className={styles.panel}>
-              <div className={styles.row}>
-                <div className={styles.rowText}>
-                  <p className={styles.rowTitle}>Continuous delete</p>
-                  <p className={styles.rowHint}>
-                    Keeps deleting other people&apos;s copies of your data over
-                    time.
-                  </p>
-                  <details className={styles.hintDetails}>
-                    <summary>Details</summary>
-                    <p className={styles.rowHint}>
-                      Costs {formatMoney(data.constants.continuousDeleteFee)}{" "}
-                      when turned on, then every 24 hours. Removes{" "}
-                      {data.constants.deletePerHourMin} to{" "}
-                      {data.constants.deletePerHourMax} copies each hour,
-                      including backed-up copies.
-                    </p>
-                  </details>
-                </div>
-                <Switch
-                  on={data.continuousDeleteEnabled}
-                  disabled={busy !== null || data.policeLocked}
-                  label="Toggle continuous delete"
-                  onToggle={() => void onDeleteToggle()}
-                />
-              </div>
-            </section>
-
-            <section className={styles.panel}>
-              <h2 className={styles.panelTitle}>Wipe all copies</h2>
-              <p className={styles.panelCopy}>
-                Remove every copy of your data that other people hold, in one
-                shot.
+              <p className={styles.rowTitle}>Continuous delete</p>
+              <p className={styles.rowHint}>
+                Prepaid run that removes other people&apos;s copies of your
+                data over time. Stops when time ends or you turn it off. No
+                refund if you stop early.
               </p>
               <details className={styles.hintDetails}>
                 <summary>Details</summary>
-                <p className={styles.panelCopy}>
-                  Costs {formatMoney(data.constants.changeAllCost)}. Does not
-                  remove data you hold about other people.
+                <p className={styles.rowHint}>
+                  Pay upfront for the hours you pick (hours times hourly rate).
+                  Each hour removes{" "}
+                  {data.constants.sessionDeletePerHourMin} to{" "}
+                  {data.constants.sessionDeletePerHourMax} copies, including
+                  backed up copies. Only your data held by others is removed.
                 </p>
               </details>
-              <div style={{ marginTop: 12 }}>
+
+              {data.continuousDeleteEnabled ? (
+                <div className={styles.sessionBox}>
+                  <p className={styles.sessionLine}>
+                    Running for{" "}
+                    {formatDurationHours(
+                      data.continuousDeleteDurationHours ?? 0,
+                    )}
+                    . Prepaid {formatMoney(data.continuousDeletePrepaidCost ?? 0)}.
+                  </p>
+                  <p className={styles.sessionLine}>
+                    Ends{" "}
+                    {data.continuousDeleteEndsAt
+                      ? new Date(data.continuousDeleteEndsAt).toLocaleString()
+                      : "soon"}
+                    . Removes {data.constants.sessionDeletePerHourMin} to{" "}
+                    {data.constants.sessionDeletePerHourMax} copies each hour.
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.dangerBtn}
+                    disabled={busy !== null || data.policeLocked}
+                    onClick={() => setConfirmStop(true)}
+                  >
+                    <BusyLabel
+                      busy={busy === "delete"}
+                      idle="Stop without refund"
+                      pending="Stopping…"
+                    />
+                  </button>
+                </div>
+              ) : (
+                <div className={styles.durationBlock}>
+                  <label
+                    className={styles.durationLabel}
+                    htmlFor="bitch-delete-hours"
+                  >
+                    Duration: {formatDurationHours(durationHours)} · prepaid{" "}
+                    {formatMoney(prepaidPreview)}
+                  </label>
+                  <input
+                    id="bitch-delete-hours"
+                    className={styles.durationSlider}
+                    type="range"
+                    min={data.constants.durationMinHours}
+                    max={data.constants.durationMaxHours}
+                    step={1}
+                    value={durationHours}
+                    disabled={busy !== null || data.policeLocked}
+                    onChange={(e) => setDurationHours(Number(e.target.value))}
+                  />
+                  <p className={styles.rowHint}>
+                    Hourly rate {formatMoney(data.constants.hourlyFee)}. Maximum
+                    estimated cost equals the prepaid total above.
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.primaryBtn}
+                    disabled={busy !== null || data.policeLocked}
+                    onClick={() => void onDeleteTurnOn()}
+                  >
+                    <BusyLabel
+                      busy={busy === "delete"}
+                      idle={`Turn on · ${formatMoney(prepaidPreview)}`}
+                      pending="Starting…"
+                    />
+                  </button>
+                </div>
+              )}
+            </section>
+
+            <section className={styles.panel}>
+              <h2 className={styles.panelTitle}>Delete upgrades</h2>
+              <p className={styles.panelCopy}>
+                Level {data.deleteUpgradeLevel}. Each upgrade doubles the hourly
+                rate and raises the removal range by 5 minimum and 15 maximum.
+                Upgrades stay on this account.
+              </p>
+              <p className={styles.rowHint}>
+                Current range {data.constants.deletePerHourMin} to{" "}
+                {data.constants.deletePerHourMax} copies per hour. Hourly rate{" "}
+                {formatMoney(data.constants.hourlyFee)}.
+              </p>
+              {data.constants.nextUpgradeCost != null ? (
                 <button
                   type="button"
-                  className={styles.dangerBtn}
+                  className={styles.primaryBtn}
                   disabled={busy !== null || data.policeLocked}
-                  onClick={() => void onChangeAll()}
+                  onClick={() => void onUpgrade()}
                 >
                   <BusyLabel
-                    busy={busy === "change"}
-                    idle={`Wipe all · ${formatMoney(data.constants.changeAllCost)}`}
-                    pending="Wiping…"
+                    busy={busy === "upgrade"}
+                    idle={`Upgrade · ${formatMoney(data.constants.nextUpgradeCost)}`}
+                    pending="Upgrading…"
                   />
                 </button>
-              </div>
+              ) : (
+                <p className={styles.rowHint}>No further upgrades available.</p>
+              )}
             </section>
           </>
         ) : null}
@@ -390,6 +500,53 @@ export function BitchApp({ onClose }: Props) {
         </span>
         <span>B.I.T.C.H. Privacy Suite 2010</span>
       </footer>
+
+      {confirmStop ? (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onClick={() => setConfirmStop(false)}
+        >
+          <div
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bitch-stop-title"
+            aria-describedby="bitch-stop-desc"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="bitch-stop-title" className={styles.modalTitle}>
+              Stop continuous delete?
+            </h2>
+            <p id="bitch-stop-desc" className={styles.modalCopy}>
+              Time already paid is spent. Stopping now ends the run and you will{" "}
+              <strong>not be refunded</strong>.
+            </p>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                disabled={busy !== null}
+                onClick={() => setConfirmStop(false)}
+              >
+                Keep running
+              </button>
+              <button
+                type="button"
+                className={styles.dangerBtn}
+                disabled={busy !== null}
+                onClick={() => void onDeleteStopConfirmed()}
+              >
+                <BusyLabel
+                  busy={busy === "delete"}
+                  idle="Stop without refund"
+                  pending="Stopping…"
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

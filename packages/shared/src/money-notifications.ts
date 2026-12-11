@@ -93,8 +93,10 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "AI Agents run cost";
     case "bitch_continuous_delete":
       return trimmed || "B.I.T.C.H. continuous delete";
+    case "bitch_continuous_delete_upgrade":
+      return trimmed || "B.I.T.C.H. continuous delete upgrade";
     case "bitch_change_all":
-      return trimmed || "B.I.T.C.H. change-all";
+      return trimmed || "B.I.T.C.H. change all";
     case "hidden_port":
       return trimmed.replace(/^Hidden Port\b/i, "Hidden Port") || "Hidden Port";
     case "sabotage":

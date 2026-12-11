@@ -55,6 +55,8 @@ function kindLabel(kind: string): string {
   if (kind === "gambero_daily") return "Gambero daily reward";
   if (kind === "gambero_onboarding") return "Gambero guide reward";
   if (kind === "bitch_continuous_delete") return "B.I.T.C.H. continuous delete";
+  if (kind === "bitch_continuous_delete_upgrade")
+    return "B.I.T.C.H. continuous delete upgrade";
   if (kind === "bitch_change_all") return "B.I.T.C.H. change all";
   if (kind === "hidden_port") return "Hidden Port";
   if (kind === "sabotage") return "Sabotage";

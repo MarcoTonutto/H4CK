@@ -42,13 +42,26 @@ export const BIG_BLACK_MARKET_FEE_RATE = 0.02;
 export const AI_AGENTS_PRICE = 10_000;
 /** Store unlock — B.I.T.C.H. (Ban Invasive Trackers & Clear History) */
 export const BITCH_PRICE = 50_000;
-/** Continuous-delete daily fee while the switch stays ON */
-export const BITCH_CONTINUOUS_DELETE_FEE = 1_000;
-/** One-shot invalidate-all foreign copies */
-export const BITCH_CHANGE_ALL_COST = 100_000_000;
-/** Continuous delete removes 1–10 random foreign copies per hour */
-export const BITCH_DELETE_PER_HOUR_MIN = 1;
-export const BITCH_DELETE_PER_HOUR_MAX = 10;
+/**
+ * Continuous delete base hourly rate at upgrade level 0.
+ * Prepaid at turn-on: hours chosen × hourly rate for the account level.
+ * Each upgrade doubles this rate (1000, 2000, 4000, …).
+ */
+export const BITCH_CONTINUOUS_DELETE_HOURLY_FEE = 1_000;
+/** First continuous-delete upgrade price (level 0 → 1) */
+export const BITCH_DELETE_UPGRADE_BASE_COST = 100_000;
+/** Each further continuous-delete upgrade costs this × the previous */
+export const BITCH_DELETE_UPGRADE_COST_MULT = 5;
+/** Base delete-per-hour range at upgrade level 0 (inclusive) */
+export const BITCH_DELETE_PER_HOUR_MIN = 0;
+export const BITCH_DELETE_PER_HOUR_MAX = 5;
+/** Each upgrade adds this to the delete-per-hour minimum */
+export const BITCH_DELETE_UPGRADE_MIN_BONUS = 5;
+/** Each upgrade adds this to the delete-per-hour maximum */
+export const BITCH_DELETE_UPGRADE_MAX_BONUS = 15;
+/** Prepaid continuous-delete duration slider bounds (hours) */
+export const BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS = 1;
+export const BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS = 168;
 /** Store unlock — WorkWorkWork (Gambero funds this in onboarding) */
 export const WORKWORKWORK_PRICE = 50;
 /** Store unlock — H4CK (Gambero funds this in onboarding) */
