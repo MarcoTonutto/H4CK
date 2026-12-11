@@ -31,6 +31,7 @@ import {
 import { EntityName } from "../components/EntityName";
 import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
+import { ModalOverlay } from "../components/ModalOverlay";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./AiAgents.module.css";
 
@@ -300,7 +301,8 @@ export function ActiveAgentStatus({
   );
 }
 
-function StopConfirmModal({
+/** Exported for DEV smoke (`?smoke=mobile-shell`). */
+export function StopConfirmModal({
   agent,
   busy,
   onCancel,
@@ -312,18 +314,13 @@ function StopConfirmModal({
   onConfirm: () => void;
 }) {
   return (
-    <div
-      className={styles.modalBackdrop}
-      role="presentation"
-      onClick={onCancel}
-    >
+    <ModalOverlay onBackdropClick={onCancel} backdropClassName={styles.modalTint}>
       <div
         className={styles.modal}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="aa-stop-title"
         aria-describedby="aa-stop-desc"
-        onClick={(e) => e.stopPropagation()}
       >
         <h2 id="aa-stop-title" className={styles.modalTitle}>
           Stop Agent #{agent.slotIndex}?
@@ -355,7 +352,7 @@ function StopConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
 
