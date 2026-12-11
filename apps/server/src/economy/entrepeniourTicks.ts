@@ -26,6 +26,7 @@ import {
   notifyCompanyIncomeReduced,
 } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
+import { moneyLessThan } from "./moneySafe.js";
 import { getLiveNationMod } from "./nationPrefs.js";
 import { autoCloseCompanyInTransaction } from "./entrepeniourActions.js";
 import { applyCompanyCashDelta } from "./entrepeniourCash.js";
@@ -192,8 +193,10 @@ async function settleEmployeeMissDay(
 }
 
 /**
- * Midnight company cash settlement: +income, −salaries (always paid in full),
- * −seat management (always charged in full). Negative cash is allowed.
+ * Midnight company cash settlement: +income, −seat management (always charged
+ * in full), −salaries all-or-nothing on the full payroll total (if cash cannot
+ * cover every set salary, nobody is paid). Seat management may leave cash
+ * negative; salaries never deepen red when unpaid.
  * Continuous red for COMPANY_NEGATIVE_CLOSE_DAYS → auto-close.
  * Idempotent per game day via world_state.
  */
@@ -268,18 +271,22 @@ async function settleCompanyFinanceDay(
     if (!isIndustrySectorId(company.sector_id)) continue;
     const sectorId = company.sector_id as IndustrySectorId;
 
-    const { rows: employees } = await client.query<{
+    const { rows: employeeRows } = await client.query<{
       account_id: string;
       productivity: number;
-      daily_salary: number;
+      daily_salary: string;
       is_founder: boolean;
     }>(
-      `SELECT account_id, productivity, daily_salary, is_founder
+      `SELECT account_id, productivity, daily_salary::text, is_founder
        FROM company_employees
        WHERE company_id = $1
        FOR UPDATE`,
       [company.id],
     );
+    const employees = employeeRows.map((e) => ({
+      ...e,
+      daily_salary: Number(e.daily_salary),
+    }));
     const { rows: seatRows } = await client.query<{
       nation_id: string;
       is_hq: boolean;
@@ -369,64 +376,41 @@ async function settleCompanyFinanceDay(
       cash = balanceAfter;
     }
 
-    const nonFounders = employees.filter((e) => !e.is_founder);
-    const founders = employees.filter((e) => e.is_founder);
-
-    // Pay every employee the full set salary even if company cash goes negative.
-    for (const emp of nonFounders) {
-      if (emp.daily_salary <= 0) continue;
-      const due = emp.daily_salary;
-      dayExpenses += due;
-      const { balanceAfter } = await applyCompanyCashDelta(
-        client,
-        company.id,
-        -due,
-        "salaries",
-        `Salary → employee`,
-        gameDay,
-        { allowNegative: true },
-      );
-      cash = balanceAfter;
-      await client.query(
-        `INSERT INTO player_state (account_id) VALUES ($1)
-         ON CONFLICT DO NOTHING`,
-        [emp.account_id],
-      );
-      await applyMoneyDelta(
-        client,
-        emp.account_id,
-        due,
-        "company_salary",
-        `Salary from ${company.name}`,
-      );
+    // All-or-nothing payroll: pay everyone the full set amount, or nobody.
+    const payable = employees.filter((e) => e.daily_salary > 0);
+    let payrollTotal = 0n;
+    for (const emp of payable) {
+      payrollTotal += BigInt(emp.daily_salary);
     }
-
-    for (const emp of founders) {
-      if (emp.daily_salary <= 0) continue;
-      const due = emp.daily_salary;
-      dayExpenses += due;
-      const { balanceAfter } = await applyCompanyCashDelta(
-        client,
-        company.id,
-        -due,
-        "salaries",
-        `Founder salary`,
-        gameDay,
-        { allowNegative: true },
-      );
-      cash = balanceAfter;
-      await client.query(
-        `INSERT INTO player_state (account_id) VALUES ($1)
-         ON CONFLICT DO NOTHING`,
-        [emp.account_id],
-      );
-      await applyMoneyDelta(
-        client,
-        emp.account_id,
-        due,
-        "company_salary",
-        `Salary from ${company.name}`,
-      );
+    const canPayPayroll =
+      payrollTotal > 0n && !moneyLessThan(String(cash), payrollTotal);
+    if (canPayPayroll) {
+      for (const emp of payable) {
+        const due = emp.daily_salary;
+        dayExpenses += due;
+        const memo = emp.is_founder ? "Founder salary" : "Salary → employee";
+        const { balanceAfter } = await applyCompanyCashDelta(
+          client,
+          company.id,
+          -due,
+          "salaries",
+          memo,
+          gameDay,
+        );
+        cash = balanceAfter;
+        await client.query(
+          `INSERT INTO player_state (account_id) VALUES ($1)
+           ON CONFLICT DO NOTHING`,
+          [emp.account_id],
+        );
+        await applyMoneyDelta(
+          client,
+          emp.account_id,
+          due,
+          "company_salary",
+          `Salary from ${company.name}`,
+        );
+      }
     }
 
     // Dividends after salaries (all-or-nothing). Then price follows fundamentals.

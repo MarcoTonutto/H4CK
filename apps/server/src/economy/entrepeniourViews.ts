@@ -7,7 +7,6 @@ import {
   employeeCapForSeatCount,
   isIndustrySectorId,
   isWorldNationId,
-  maxDailySalaryFromLookbackIncome,
   sabotageIncomeMultiplier,
   seatDailyGrossIncome,
   seatDailyManagementTotal,
@@ -30,7 +29,6 @@ import {
   temporaryEffectSubjectKey,
 } from "../h4ck/temporaryEffects.js";
 import { getLiveAffinity, getLiveNationMod } from "./nationPrefs.js";
-import { sumCompanyGrossIncomeLookback } from "./entrepeniourCash.js";
 import type {
   CompanyLedgerRow,
   CompanyRow,
@@ -88,7 +86,6 @@ function financeFromParts(
   seatCount: number,
   ledger: CompanyLedgerRow[],
   incomeMult = 1,
-  salaryLookbackIncomeTotal = 0,
   stockBuybackReserve = 0,
 ): CompanyFinanceView {
   const gross = seatDailyIncomes.reduce((sum, n) => sum + n, 0);
@@ -107,10 +104,6 @@ function financeFromParts(
     dailySeatManagement,
     dailyExpenses,
     dailyNet: dailyIncome - dailyExpenses,
-    maxDailySalaryPerPerson: maxDailySalaryFromLookbackIncome(
-      salaryLookbackIncomeTotal,
-    ),
-    salaryLookbackIncomeTotal,
     recentLedger: ledger.map(
       (row): CompanyCashLedgerEntry => ({
         id: row.id,
@@ -187,12 +180,6 @@ async function viewFromRows(
     company.negative_since_game_day ?? null,
     Boolean(company.negative_warning_sent),
   );
-  const gameDay = getGlobalClock().gameDayUtc;
-  const salaryLookbackIncomeTotal = await sumCompanyGrossIncomeLookback(
-    company.id,
-    gameDay,
-    client ?? pool,
-  );
   return {
     id: company.id,
     name: company.name,
@@ -225,7 +212,6 @@ async function viewFromRows(
       seatCount,
       ledger,
       incomeMult,
-      salaryLookbackIncomeTotal,
       Number(company.stock_buyback_reserve ?? 0),
     ),
     sabotage,
@@ -294,10 +280,19 @@ async function loadEmployees(
   client: PoolClient | typeof pool,
   companyId: string,
 ): Promise<EmployeeRow[]> {
-  const { rows } = await client.query<EmployeeRow>(
+  const { rows } = await client.query<{
+    company_id: string;
+    account_id: string;
+    productivity: number;
+    last_prod_game_day: string | null;
+    is_founder: boolean;
+    daily_salary: string;
+    absence_days: number;
+    nick: string | null;
+  }>(
     `SELECT e.company_id, e.account_id, e.productivity,
             e.last_prod_game_day::text, e.is_founder,
-            e.daily_salary, e.absence_days,
+            e.daily_salary::text, e.absence_days,
             p.nick
      FROM company_employees e
      LEFT JOIN userfaces_profiles p ON p.account_id = e.account_id
@@ -305,7 +300,10 @@ async function loadEmployees(
      ORDER BY e.is_founder DESC, e.joined_at ASC`,
     [companyId],
   );
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    daily_salary: Number(row.daily_salary),
+  }));
 }
 
 async function materializeCompanyView(

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   INDUSTRY_SECTOR_IDS,
+  MAX_EMPLOYEE_DAILY_SALARY,
   MIN_COMPANY_INVEST,
   MIN_EMPLOYEE_DAILY_SALARY,
   STOCK_DIVIDEND_FREQUENCIES,
@@ -34,10 +35,14 @@ const foundSchema = z.object({
   sectorId: z.enum(INDUSTRY_SECTOR_IDS as unknown as [string, ...string[]]),
 });
 
-/** Floor 0; per-person ceiling from lookback income (server enforces). */
+/** Floor 0; technical max = Number.MAX_SAFE_INTEGER (server enforces). */
 const salarySchema = z.object({
   accountId: z.string().uuid(),
-  dailySalary: z.number().int().min(MIN_EMPLOYEE_DAILY_SALARY),
+  dailySalary: z
+    .number()
+    .int()
+    .min(MIN_EMPLOYEE_DAILY_SALARY)
+    .max(MAX_EMPLOYEE_DAILY_SALARY),
 });
 
 const investSchema = z.object({

@@ -47,11 +47,9 @@ import {
   runMidnightCompanyFinance,
 } from "../economy/entrepeniour.js";
 import { getGlobalNews23Status } from "../economy/globalnews23.js";
-import { applyCompanyCashDelta } from "../economy/entrepeniourCash.js";
 import { takeJob } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
 import { listNotifications } from "../notifications/service.js";
-import { getGlobalClock } from "../clock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -219,7 +217,7 @@ async function main() {
     assert(zeroPay.employees[0]!.dailySalary === 0, "salary 0 allowed");
     assert(zeroPay.finance.dailySalaries === 0, "zero salary in expenses");
 
-    // No combat gate on founder salary / extract (Marco 2026-12-06).
+    // No combat gate and no design per-person max (Marco 2026-12-11).
     const updated = await setEmployeeSalary(accountId, accountId, 250);
     assert(
       updated.employees[0]!.dailySalary === 250,
@@ -227,70 +225,39 @@ async function main() {
     );
     assert(updated.finance.dailySalaries === 250, "salary in expenses");
     assert(
-      updated.finance.maxDailySalaryPerPerson === 10_000,
-      "no-income ceiling is always-allowed 10k",
+      !("maxDailySalaryPerPerson" in updated.finance),
+      "lookback salary ceiling field removed from finance view",
     );
-    let overCapBlocked = false;
+
+    const high = await setEmployeeSalary(accountId, accountId, 100_000);
+    assert(
+      high.employees[0]!.dailySalary === 100_000,
+      "high salary allowed without lookback income",
+    );
+
+    let overTechBlocked = false;
     try {
-      await setEmployeeSalary(accountId, accountId, 10_001);
+      await setEmployeeSalary(
+        accountId,
+        accountId,
+        Number.MAX_SAFE_INTEGER + 1,
+      );
     } catch (err: unknown) {
-      overCapBlocked =
+      overTechBlocked =
         err instanceof Error &&
-        /cannot exceed/i.test(err.message) &&
+        /technical money limit/i.test(err.message) &&
         (err as { statusCode?: number }).statusCode === 400;
     }
-    assert(overCapBlocked, "salary above 10k blocked without lookback income");
+    assert(
+      overTechBlocked,
+      "salary above Number.MAX_SAFE_INTEGER blocked as technical stop",
+    );
 
-    const clock = getGlobalClock();
-    const seedClient = await pool.connect();
-    try {
-      await applyCompanyCashDelta(
-        seedClient,
-        company.id,
-        1_000_000,
-        "income",
-        "lookback seed for salary cap",
-        clock.gameDayUtc,
-      );
-    } finally {
-      seedClient.release();
-    }
-    const raised = await setEmployeeSalary(accountId, accountId, 50_000);
-    assert(
-      raised.employees[0]!.dailySalary === 50_000,
-      "5% of 1M lookback income allows 50k salary",
-    );
-    assert(
-      raised.finance.maxDailySalaryPerPerson === 50_000,
-      "ceiling reflects lookback income",
-    );
-    let stillBlocked = false;
-    try {
-      await setEmployeeSalary(accountId, accountId, 50_001);
-    } catch (err: unknown) {
-      stillBlocked =
-        err instanceof Error && /cannot exceed/i.test(err.message);
-    }
-    assert(stillBlocked, "salary above 5% lookback still blocked");
     const restored = await setEmployeeSalary(accountId, accountId, 250);
     assert(
       restored.employees[0]!.dailySalary === 250,
       "salary restored after cap tests",
     );
-    // Pull cash back so later invest asserts stay exact; leave income ledger for lookback.
-    const unwind = await pool.connect();
-    try {
-      await applyCompanyCashDelta(
-        unwind,
-        company.id,
-        -1_000_000,
-        "debt_settlement",
-        "reverse salary-cap seed cash",
-        clock.gameDayUtc,
-      );
-    } finally {
-      unwind.release();
-    }
   }
 
   {
@@ -414,7 +381,7 @@ async function main() {
     );
   }
 
-  // Salaries pay into negative company cash; red counter starts.
+  // Seat management can push cash red; unpaid payroll does not deepen red.
   {
     await pool.query(
       `UPDATE player_companies
@@ -423,6 +390,11 @@ async function main() {
       [accountId],
     );
     await setEmployeeSalary(accountId, accountId, 2_000);
+    const { rows: moneyBefore } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    const walletBefore = Number(moneyBefore[0]!.money);
     await pool.query(
       `DELETE FROM world_state WHERE key = 'company_finance_last_settled_game_day'`,
     );
@@ -431,11 +403,29 @@ async function main() {
     const status = await getEntrepeniourStatus(accountId);
     assert(
       status.company !== null && status.company.cash < 0,
-      "company cash went negative after full salary pay",
+      "company cash went negative from seat management",
     );
     assert(
       status.company.negativeCash !== null,
       "negative cash status present",
+    );
+    const { rows: moneyAfter } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    assert(
+      Number(moneyAfter[0]!.money) === walletBefore,
+      "all-or-nothing: founder unpaid when cash cannot cover payroll",
+    );
+    const { rows: salaryLedger } = await pool.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM company_cash_ledger
+       WHERE company_id = $1 AND kind = 'salaries'
+         AND game_day = $2::date`,
+      [status.company.id, finance.settledDay],
+    );
+    assert(
+      Number(salaryLedger[0]!.n) === 0,
+      "no salaries ledger rows when payroll skipped",
     );
     const alerts = await listNotifications(accountId, 20, "alerts");
     assert(
