@@ -24,6 +24,7 @@ export * from "./userfaces.js";
 export * from "./profiles.js";
 export * from "./notifications.js";
 export * from "./money-notifications.js";
+export * from "./dead-drop-donut.js";
 export * from "./heat.js";
 export * from "./ws.js";
 export * from "./gambero.js";

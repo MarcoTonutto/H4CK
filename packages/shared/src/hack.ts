@@ -518,13 +518,25 @@ export interface H4ckStatusResponse {
     newbieProtectionDays: number;
     /** ServerHub CPU (`power_level`) that ends the newbie shield early. */
     newbiePowerLevelExit: number;
-    /** Failed-hack Interception bump for people (players + NPCs) */
+    /** Failed-hack Interception bump floor for people (players + NPCs) */
+    interceptionFailPersonMin: number;
+    /** Failed-hack Interception bump ceiling for people */
+    interceptionFailPersonMax: number;
+    /** Failed-hack Interception bump floor for companies */
+    interceptionFailCompanyMin: number;
+    /** Failed-hack Interception bump ceiling for companies */
+    interceptionFailCompanyMax: number;
+    /** Failed-hack Interception bump floor for nations */
+    interceptionFailNationMin: number;
+    /** Failed-hack Interception bump ceiling for nations */
+    interceptionFailNationMax: number;
+    /** @deprecated Prefer interceptionFailPersonMin */
     interceptionFailPerson: number;
-    /** Failed-hack Interception bump for companies */
+    /** @deprecated Prefer interceptionFailCompanyMin */
     interceptionFailCompany: number;
-    /** Failed-hack Interception bump for nations */
+    /** @deprecated Prefer interceptionFailNationMin */
     interceptionFailNation: number;
-    /** @deprecated Prefer interceptionFailPerson */
+    /** @deprecated Prefer interceptionFailPersonMin */
     trackingFailBump: number;
     trackingDecayMs: number;
     policeLockBaseMs: number;

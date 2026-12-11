@@ -79,6 +79,18 @@ CREATE TABLE IF NOT EXISTS player_state (
   -- Parallel Threads: 0 = 1 manual hack; each level adds one concurrent slot
   parallel_threads_level INT NOT NULL DEFAULT 0
     CHECK (parallel_threads_level >= 0),
+  -- Dead Drop Donut: permanent Interception mitigations (keep after uninstall)
+  dead_drop_quiet_keys_level INT NOT NULL DEFAULT 0
+    CHECK (dead_drop_quiet_keys_level >= 0 AND dead_drop_quiet_keys_level <= 5),
+  dead_drop_bot_blanket_level INT NOT NULL DEFAULT 0
+    CHECK (dead_drop_bot_blanket_level >= 0 AND dead_drop_bot_blanket_level <= 5),
+  dead_drop_quick_cool_level INT NOT NULL DEFAULT 0
+    CHECK (dead_drop_quick_cool_level >= 0 AND dead_drop_quick_cool_level <= 5),
+  dead_drop_soft_restart_level INT NOT NULL DEFAULT 0
+    CHECK (
+      dead_drop_soft_restart_level >= 0
+      AND dead_drop_soft_restart_level <= 5
+    ),
   last_salary_game_day DATE,
   last_login_game_day DATE,
   salary_absence_days INT NOT NULL DEFAULT 0

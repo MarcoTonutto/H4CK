@@ -69,6 +69,8 @@ import type {
   AmarketListingView,
   AmarketBountyView,
   AmarketPackKind,
+  DeadDropDonutStatusResponse,
+  DeadDropDonutUpgradeId,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -522,6 +524,19 @@ export function setBitchContinuousDelete(
 export function upgradeBitchContinuousDelete(): Promise<BitchStatusResponse> {
   return request<BitchStatusResponse>("/api/bitch/continuous-delete/upgrade", {
     method: "POST",
+  });
+}
+
+export function fetchDeadDropDonut(): Promise<DeadDropDonutStatusResponse> {
+  return request<DeadDropDonutStatusResponse>("/api/deaddropdonut");
+}
+
+export function buyDeadDropDonutUpgrade(
+  upgradeId: DeadDropDonutUpgradeId,
+): Promise<DeadDropDonutStatusResponse & { ok: true; paid: number }> {
+  return request("/api/deaddropdonut/upgrade", {
+    method: "POST",
+    body: JSON.stringify({ upgradeId }),
   });
 }
 

@@ -92,6 +92,7 @@ function migrationFile(name: string): string {
  * 062 widens company_employees.daily_salary to BIGINT (no design max;
  *     technical stop = Number.MAX_SAFE_INTEGER in shared).
  * 063 adds hack_jobs status `cancelled` (player cancel with full refund).
+ * 064 adds Dead Drop Donut permanent Interception upgrade levels on player_state.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -387,6 +388,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "063_h4ck_cancel",
     resolveSql: () => migrationFile("063_h4ck_cancel.sql"),
+  },
+  {
+    id: "064_dead_drop_donut",
+    resolveSql: () => migrationFile("064_dead_drop_donut.sql"),
   },
 ];
 

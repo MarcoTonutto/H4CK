@@ -15,6 +15,10 @@ export interface PlayerHackRow {
   tracking_updated_at: Date;
   active_job_id: string | null;
   parallel_threads_level: number;
+  dead_drop_quiet_keys_level?: number;
+  dead_drop_bot_blanket_level?: number;
+  dead_drop_quick_cool_level?: number;
+  dead_drop_soft_restart_level?: number;
   police_lock_until: Date | null;
   created_at: Date;
 }

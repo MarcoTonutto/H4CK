@@ -2,7 +2,7 @@
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
-Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Admin.
+Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Dead Drop Donut, Admin.
 
 ## Mappa del monorepo
 
@@ -54,7 +54,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `ai-agents.ts` / `ai-risk.ts` | Costi acquisto/corsa agenti; fasce rischio per percentuale di successo |
 | `security-bands.ts` | Fasce di sicurezza NPC/azienda, saldi disponibili, HardenedRack, DunaTheDog |
 | `store.ts` / `economy.ts` / `market.ts` | Catalogo Store e prezzi app; sconto Accountant; commissioni BigBlackMarket |
-| `serverhub.ts` / `heat.ts` | Memoria, assi server, upkeep; Interception (tracking) polizia: bump fissi `INTERCEPTION_FAIL_PERSON` / `_COMPANY` / `_NATION` |
+| `serverhub.ts` / `heat.ts` / `dead-drop-donut.ts` | Memoria, assi server, upkeep; Interception dinamica (`INTERCEPTION_FAIL_*_MIN/MAX`) + Dead Drop Donut |
 | `entrepeniour.ts` / `sectors.ts` | Costi azienda/posti, produttività; settori industriali |
 | `disinfo.ts` / `globalnews23.ts` / `world.ts` | Drift preferenze; tipi GlobalNews23; nazioni mondo |
 | `bitch.ts` / `gambero.ts` / `jobs.ts` / `bank.ts` | Tipi B.I.T.C.H.; Gambero; lavori/stipendio; ledger |
