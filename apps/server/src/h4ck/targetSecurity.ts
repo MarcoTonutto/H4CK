@@ -1,6 +1,6 @@
 /**
  * Resolve absolute target Sec for hack duration + success formulas.
- * Heat gradient stays on separate level proxies (unchanged).
+ * Interception fail bumps are fixed by kind in shared (not level-based).
  */
 import {
   companyLevelFromDataStock,
@@ -14,12 +14,21 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
-import { stateLevelProxy } from "../economy/heatTarget.js";
 import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
 
 /**
+ * Fallback geopolitics-style level when nation id is unknown
+ * (difficulty × 40 + data_stock).
+ */
+export function stateLevelProxy(difficulty: number, dataStock: number): number {
+  const d = Math.min(1, Math.max(0, difficulty));
+  const stock = Math.max(0, dataStock);
+  return Math.max(1, Math.round(d * 40 + stock));
+}
+
+/**
  * Fallback state power for Sec = 250×power when seed nation id is unknown.
- * Scales the heat geopolitics proxy down so mid-states are hard but finite.
+ * Scales the geopolitics proxy down so mid-states are hard but finite.
  */
 export function statePowerForSecurity(
   difficulty: number,

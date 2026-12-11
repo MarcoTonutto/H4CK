@@ -19,12 +19,12 @@ import {
   type HackJobView,
   type HackType,
   type IndustrySectorId,
+  heatFailBumpForTarget,
   type LedgerKind,
   type TargetKind,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool, query } from "../db/pool.js";
-import { resolveHeatFailBump } from "../economy/heatTarget.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { assertMemoryNotFull } from "../economy/memory.js";
 import { moneyLessThan } from "../economy/moneySafe.js";
@@ -667,12 +667,8 @@ async function finishJob(
     // Service failure: no heat, no police.
     result = { ok: false, reason: "Counter-hack activation failed" };
   } else {
-    const heat = await resolveHeatFailBump(client, {
-      attackerMemoryUsed: player.memory_used,
-      targetKind: job.target_kind,
-      targetId: job.target_id,
-    });
-    const scaledBump = heat.heatBump * (job.heat_scale ?? 1);
+    const scaledBump =
+      heatFailBumpForTarget(job.target_kind) * (job.heat_scale ?? 1);
     const bump = await bumpTrackingOnFail(
       client,
       job.attacker_id,
@@ -686,9 +682,6 @@ async function finishJob(
         ok: false,
         heatBump: scaledBump,
         heatScale: job.heat_scale ?? 1,
-        attackerLevel: heat.attackerLevel,
-        targetLevel: heat.targetLevel,
-        targetLevelSource: heat.targetLevelSource,
         trackingAfter: bump.trackingAfter,
         policeLockUntil: bump.lockUntil,
         confiscatedQty: bump.confiscatedQty,
@@ -720,9 +713,6 @@ async function finishJob(
         ok: false,
         heatBump: scaledBump,
         heatScale: job.heat_scale ?? 1,
-        attackerLevel: heat.attackerLevel,
-        targetLevel: heat.targetLevel,
-        targetLevelSource: heat.targetLevelSource,
         trackingAfter: bump.trackingAfter,
       };
     }
