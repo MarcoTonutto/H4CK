@@ -5,6 +5,7 @@ import {
   AMARKET_PREMIUM_PACK_CARDS,
   AMARKET_PREMIUM_PACK_DAILY_LIMIT,
   AMARKET_PREMIUM_PACK_PRICE,
+  AMARKET_PREMIUM_PACK_RARITY_WEIGHTS,
   AMARKET_SERIES,
   AMARKET_SERIES_PRIZE_COMMON,
   AMARKET_SERIES_PRIZE_RARE,
@@ -12,6 +13,8 @@ import {
   AMARKET_STANDARD_PACK_CARDS,
   AMARKET_STANDARD_PACK_DAILY_LIMIT,
   AMARKET_STANDARD_PACK_PRICE,
+  AMARKET_STANDARD_PACK_RARITY_WEIGHTS,
+  amarketPackRarityWeights,
   AMARKET_STORE_OFFER_COUNT_MAX,
   AMARKET_STORE_OFFER_COUNT_MIN,
   AMARKET_STORE_PRICE_COMMON,
@@ -49,12 +52,29 @@ describe("amarket shared", () => {
 
   it("uses approved store and pack prices", () => {
     assert.equal(AMARKET_PRICE, 5_000);
-    assert.equal(AMARKET_STANDARD_PACK_PRICE, 3_000);
+    assert.equal(AMARKET_STANDARD_PACK_PRICE, 2_000);
     assert.equal(AMARKET_STANDARD_PACK_CARDS, 3);
     assert.equal(AMARKET_STANDARD_PACK_DAILY_LIMIT, 10);
-    assert.equal(AMARKET_PREMIUM_PACK_PRICE, 8_000);
+    assert.equal(AMARKET_PREMIUM_PACK_PRICE, 5_000);
     assert.equal(AMARKET_PREMIUM_PACK_CARDS, 5);
     assert.equal(AMARKET_PREMIUM_PACK_DAILY_LIMIT, 3);
+  });
+
+  it("uses Marco pack rarity odds", () => {
+    assert.deepEqual(AMARKET_STANDARD_PACK_RARITY_WEIGHTS, {
+      common: 68,
+      uncommon: 27,
+      rare: 5,
+    });
+    assert.deepEqual(AMARKET_PREMIUM_PACK_RARITY_WEIGHTS, {
+      common: 50,
+      uncommon: 40,
+      rare: 10,
+    });
+    const std = amarketPackRarityWeights("standard");
+    const prem = amarketPackRarityWeights("premium");
+    assert.equal(std.common + std.uncommon + std.rare, 100);
+    assert.equal(prem.common + prem.uncommon + prem.rare, 100);
   });
 
   it("series prizes match Marco numbers", () => {

@@ -17,6 +17,7 @@ import {
   AMARKET_STEAL_DROP_CHANCE,
   AMARKET_SUGGESTED_MIN_SALES,
   AMARKET_SUGGESTED_SALES_WINDOW,
+  amarketPackRarityWeights,
   amarketCardBuyerTotal,
   amarketCardFee,
   amarketCardSellerPayout,
@@ -367,6 +368,7 @@ async function packInfo(
       dailyLimit: AMARKET_STANDARD_PACK_DAILY_LIMIT,
       openedToday: std,
       remainingToday: Math.max(0, AMARKET_STANDARD_PACK_DAILY_LIMIT - std),
+      rarityOdds: amarketPackRarityWeights("standard"),
     },
     {
       kind: "premium",
@@ -375,6 +377,7 @@ async function packInfo(
       dailyLimit: AMARKET_PREMIUM_PACK_DAILY_LIMIT,
       openedToday: prem,
       remainingToday: Math.max(0, AMARKET_PREMIUM_PACK_DAILY_LIMIT - prem),
+      rarityOdds: amarketPackRarityWeights("premium"),
     },
   ];
 }
