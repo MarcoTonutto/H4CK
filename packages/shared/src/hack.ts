@@ -397,7 +397,8 @@ export interface HackJobView {
   moneyCost?: number;
   /**
    * Data units reserved at job start for Scam/Sabotage (0 for other types).
-   * Success consumes this quantity; failure / police cancel releases it.
+   * Success consumes this quantity; failure / police cancel / player cancel
+   * releases it.
    */
   reservedPacketQty?: number;
   /** Disinfo product sector (hackType=disinfo) */
@@ -432,6 +433,22 @@ export interface H4ckHistoryResponse {
   limit: number;
   offset: number;
   entries: H4ckHistoryEntry[];
+}
+
+/**
+ * Player cancel of a running manual hack.
+ * Full refund of money charged at start and release of reserved data;
+ * no heat and no target effects (as if the job never ran).
+ */
+export interface CancelHackResponse {
+  ok: true;
+  job: HackJobView;
+  /** True when the job was already cancelled (idempotent; no second refund). */
+  alreadyCancelled: boolean;
+  /** Money credited back on this call (0 when already cancelled or free type). */
+  refundedMoney: number;
+  /** Reserved data units released on this call (0 when none / already cancelled). */
+  packetsReleased: number;
 }
 
 /**

@@ -21,6 +21,7 @@ function formatHistoryOutcome(
   result: Record<string, unknown> | null,
 ): string | null {
   if (status === "cancelled_by_police") return "Cancelled by police";
+  if (status === "cancelled") return "Cancelled";
   if (status === "failed") {
     if (typeof result?.reason === "string" && result.reason.trim()) {
       return result.reason;
@@ -110,7 +111,7 @@ export async function listAgentHistory(
        FROM hack_jobs hj
        WHERE hj.attacker_id = $1
          AND hj.agent_id = ANY($2::uuid[])
-         AND hj.status IN ('succeeded', 'failed', 'cancelled_by_police')
+         AND hj.status IN ('succeeded', 'failed', 'cancelled_by_police', 'cancelled')
          AND hj.completed_at IS NOT NULL
      )
      SELECT id, agent_id, hack_type, target_label, status, completed_at, result_json

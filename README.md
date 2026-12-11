@@ -151,6 +151,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/memory` | Cap / used / full + blocked actions |
 | `GET` | `/api/h4ck` | Status: data inventory, targets, active job, memory |
 | `POST` | `/api/h4ck/start` | `{ hackType, targetId, targetKind, packetId? }` — `hackType` includes `spy` |
+| `POST` | `/api/h4ck/cancel` | `{ jobId }` — cancel own running manual hack (full start-cost refund, release reserved data, no heat); idempotent |
 | `POST` | `/api/h4ck/steal-data` | Compat helper → starts Steal data (memory gate) |
 | `POST` | `/api/h4ck/start-ai` | Memory gate (prefer `/api/ai-agents`) |
 | `POST` | `/api/h4ck/dev/force-complete` | Dev/smoke only (manual job) |

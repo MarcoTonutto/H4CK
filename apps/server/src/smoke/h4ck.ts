@@ -87,6 +87,7 @@ import {
 } from "../h4ck/packets.js";
 import {
   buyParallelThreads,
+  cancelHack,
   expireDueTemporaryEffects,
   forceCompleteJob,
   getH4ckStatus,
@@ -962,6 +963,136 @@ async function main() {
        SET police_lock_until = NULL, tracking = 0, updated_at = now()
        WHERE account_id = $1`,
       [attackerId],
+    );
+  }
+
+  // --- Player cancel: full money refund + release reserved data, no heat ---
+  {
+    await pool.query(
+      `UPDATE player_state
+       SET money = $2, tracking = 0, police_lock_until = NULL, updated_at = now()
+       WHERE account_id = $1`,
+      [attackerId, HIDDEN_PORT_COST + SABOTAGE_COST + 50_000],
+    );
+    await pool.query(
+      `DELETE FROM data_packets WHERE owner_account_id = $1`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state SET memory_used = 0 WHERE account_id = $1`,
+      [attackerId],
+    );
+
+    const beforePort = await pool.query<{ money: string; tracking: number }>(
+      `SELECT money::text AS money, tracking FROM player_state WHERE account_id = $1`,
+      [attackerId],
+    );
+    const moneyBeforePort = Number(beforePort.rows[0]!.money);
+    const trackingBefore = Number(beforePort.rows[0]!.tracking);
+
+    const portJob = await startHack(attackerId, {
+      hackType: "hidden_port",
+      targetId: "npc-duna-the-dog",
+      targetKind: "npc",
+    });
+    assert(portJob.moneyCost === HIDDEN_PORT_COST, "port money_cost recorded");
+    const afterDebit = await pool.query<{ money: string }>(
+      `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+      [attackerId],
+    );
+    assert(
+      Number(afterDebit.rows[0]!.money) === moneyBeforePort - HIDDEN_PORT_COST,
+      "Hidden Port debited at start before cancel",
+    );
+
+    const cancelled = await cancelHack(attackerId, portJob.id);
+    assert(cancelled.ok && !cancelled.alreadyCancelled, "cancel ok");
+    assert(cancelled.job.status === "cancelled", "status cancelled");
+    assert(
+      cancelled.refundedMoney === HIDDEN_PORT_COST,
+      "full Hidden Port refund",
+    );
+    assert(cancelled.packetsReleased === 0, "no packets on Hidden Port");
+
+    const afterCancel = await pool.query<{ money: string; tracking: number }>(
+      `SELECT money::text AS money, tracking FROM player_state WHERE account_id = $1`,
+      [attackerId],
+    );
+    assert(
+      Number(afterCancel.rows[0]!.money) === moneyBeforePort,
+      "money restored after cancel",
+    );
+    assert(
+      Number(afterCancel.rows[0]!.tracking) === trackingBefore,
+      "no heat on cancel",
+    );
+
+    const again = await cancelHack(attackerId, portJob.id);
+    assert(again.alreadyCancelled, "cancel idempotent");
+    assert(again.refundedMoney === 0, "no double refund");
+    const afterIdem = await pool.query<{ money: string }>(
+      `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
+      [attackerId],
+    );
+    assert(
+      Number(afterIdem.rows[0]!.money) === moneyBeforePort,
+      "money unchanged on idempotent cancel",
+    );
+
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'npc', 'npc-cafe-wifi', 'CafeWiFi', 8, 'steal', TRUE, TRUE)`,
+      [attackerId],
+    );
+    await pool.query(
+      `UPDATE player_state SET memory_used = 8 WHERE account_id = $1`,
+      [attackerId],
+    );
+    const scamJob = await startHack(attackerId, {
+      hackType: "scam",
+      targetId: "npc-cafe-wifi",
+      targetKind: "npc",
+      packetQty: 5,
+    });
+    assert(scamJob.reservedPacketQty === 5, "scam reserved 5");
+    assert(
+      (await sumUsableScamQtyOnSubject(attackerId, "npc", "npc-cafe-wifi")) ===
+        3,
+      "3 free after reserve",
+    );
+    const scamCancel = await cancelHack(attackerId, scamJob.id);
+    assert(scamCancel.packetsReleased === 5, "scam cancel releases 5");
+    assert(
+      (await sumUsableScamQtyOnSubject(attackerId, "npc", "npc-cafe-wifi")) ===
+        8,
+      "all scam data free after cancel",
+    );
+
+    const finished = await startHack(attackerId, {
+      hackType: "steal_data",
+      targetId: "npc-duna-the-dog",
+      targetKind: "npc",
+    });
+    await forceCompleteJob(attackerId, "succeeded", finished.id);
+    let finishedRefuse = false;
+    try {
+      await cancelHack(attackerId, finished.id);
+    } catch (err: unknown) {
+      finishedRefuse =
+        err instanceof Error &&
+        (err as { statusCode?: number }).statusCode === 409;
+    }
+    assert(finishedRefuse, "cannot cancel already finished hack");
+
+    const cancelHist = await listH4ckHistory(attackerId, {
+      status: "cancelled",
+      limit: 10,
+    });
+    assert(
+      cancelHist.entries.some((e) => e.id === portJob.id),
+      "cancelled jobs appear in history",
     );
   }
 

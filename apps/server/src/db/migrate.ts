@@ -91,6 +91,7 @@ function migrationFile(name: string): string {
  * 061 B.I.T.C.H. prepaid continuous delete + permanent upgrades.
  * 062 widens company_employees.daily_salary to BIGINT (no design max;
  *     technical stop = Number.MAX_SAFE_INTEGER in shared).
+ * 063 adds hack_jobs status `cancelled` (player cancel with full refund).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -382,6 +383,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "062_employee_salary_bigint",
     resolveSql: () => migrationFile("062_employee_salary_bigint.sql"),
+  },
+  {
+    id: "063_h4ck_cancel",
+    resolveSql: () => migrationFile("063_h4ck_cancel.sql"),
   },
 ];
 

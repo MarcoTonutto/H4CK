@@ -364,7 +364,13 @@ CREATE TABLE IF NOT EXISTS hack_jobs (
   target_id          TEXT NOT NULL,
   target_label       TEXT NOT NULL,
   status             TEXT NOT NULL DEFAULT 'running'
-    CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled_by_police')),
+    CHECK (status IN (
+      'running',
+      'succeeded',
+      'failed',
+      'cancelled_by_police',
+      'cancelled'
+    )),
   packet_id          UUID REFERENCES data_packets(id) ON DELETE SET NULL,
   agent_id           UUID REFERENCES ai_agents(id) ON DELETE SET NULL,
   heat_scale         REAL NOT NULL DEFAULT 1.0
