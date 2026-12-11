@@ -213,56 +213,59 @@ export function GlobalNews23App({ onClose }: Props) {
       </div>
 
       <div className={styles.body}>
-        <main
-          className={styles.main}
-          aria-hidden={showModal ? true : undefined}
-        >
-          {phase === "loading" || phase === "idle" ? (
-            <LoadingBlock label="Loading wire desk…" size={18} />
-          ) : null}
+        <div className={styles.bodyScroll}>
+          <main
+            className={styles.main}
+            aria-hidden={showModal ? true : undefined}
+          >
+            {phase === "loading" || phase === "idle" ? (
+              <LoadingBlock label="Loading wire desk…" size={18} />
+            ) : null}
 
-          {error ? <p className={styles.error}>{error}</p> : null}
+            {error ? <p className={styles.error}>{error}</p> : null}
 
-          {data && !data.installed ? (
-            <p className={styles.note}>
-              GlobalNews23 is free. Get it from the Store, then open it from home.
-            </p>
-          ) : null}
+            {data && !data.installed ? (
+              <p className={styles.note}>
+                GlobalNews23 is free. Get it from the Store, then open it from
+                home.
+              </p>
+            ) : null}
 
-          {data?.installed && tab === "headlines" ? (
-            <section
-              className={
-                headlinesBlocked
-                  ? `${styles.feed} ${styles.feedBlocked}`
-                  : styles.feed
-              }
-              aria-label="Headlines"
-              inert={headlinesBlocked ? true : undefined}
-            >
-              {topBanner ? <FakeBanner ad={topBanner} /> : null}
-              {feedRows.map((row, i) =>
-                row.type === "ad" ? (
-                  <FakeBanner key={`ad-${row.ad.id}-${i}`} ad={row.ad} />
-                ) : (
-                  <article
-                    key={row.item.id}
-                    className={styles.card}
-                    data-kind={row.item.kind}
-                  >
-                    <p className={styles.kind}>{row.item.kind}</p>
-                    <h2>{row.item.title}</h2>
-                    <p>{row.item.body}</p>
-                  </article>
-                ),
-              )}
-              <p className={styles.note}>{data.note}</p>
-            </section>
-          ) : null}
+            {data?.installed && tab === "headlines" ? (
+              <section
+                className={
+                  headlinesBlocked
+                    ? `${styles.feed} ${styles.feedBlocked}`
+                    : styles.feed
+                }
+                aria-label="Headlines"
+                inert={headlinesBlocked ? true : undefined}
+              >
+                {topBanner ? <FakeBanner ad={topBanner} /> : null}
+                {feedRows.map((row, i) =>
+                  row.type === "ad" ? (
+                    <FakeBanner key={`ad-${row.ad.id}-${i}`} ad={row.ad} />
+                  ) : (
+                    <article
+                      key={row.item.id}
+                      className={styles.card}
+                      data-kind={row.item.kind}
+                    >
+                      <p className={styles.kind}>{row.item.kind}</p>
+                      <h2>{row.item.title}</h2>
+                      <p>{row.item.body}</p>
+                    </article>
+                  ),
+                )}
+                <p className={styles.note}>{data.note}</p>
+              </section>
+            ) : null}
 
-          {data?.installed && tab === "nations" ? (
-            <GlobalNews23Nations nations={data.nations} note={data.note} />
-          ) : null}
-        </main>
+            {data?.installed && tab === "nations" ? (
+              <GlobalNews23Nations nations={data.nations} note={data.note} />
+            ) : null}
+          </main>
+        </div>
 
         {showModal && activePopup ? (
           <FakePopupModal ad={activePopup} onClose={advanceModalChain} />

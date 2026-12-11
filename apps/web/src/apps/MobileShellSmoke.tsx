@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { playerAvatarUrl, type AuthUserPublic } from "@h4ck/shared";
 import { StatusBar } from "../components/StatusBar";
 import {
@@ -8,6 +9,7 @@ import {
   ActivateForm,
   ActiveAgentStatus,
   AgentWorkingLane,
+  StopConfirmModal,
 } from "./AiAgents";
 import type { AiAgentView, HackJobView } from "@h4ck/shared";
 import styles from "./AiAgents.module.css";
@@ -77,20 +79,37 @@ function activeAgent(): AiAgentView {
 /**
  * DEV-only: `?smoke=mobile-shell`
  * Status bar + AI Agents idle/active cards for mobile layout checks.
+ * Opens the stop-confirm overlay after scroll when `?stopModal=1`.
  */
 export function MobileShellSmoke() {
   const nick = "Turbo";
   const idle = idleAgent();
   const active = activeAgent();
+  const [stopOpen, setStopOpen] = useState(false);
+  const forceStopModal =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("stopModal") === "1";
+
+  useEffect(() => {
+    if (!forceStopModal) return;
+    const id = window.requestAnimationFrame(() => {
+      const shell = document.querySelector<HTMLElement>('[data-app="aiagents"]');
+      if (shell) {
+        shell.scrollTop = Math.max(240, shell.scrollHeight - shell.clientHeight);
+      }
+      setStopOpen(true);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [forceStopModal]);
 
   return (
     <div
       style={{
-        minHeight: "100dvh",
+        height: "100dvh",
         display: "flex",
         flexDirection: "column",
         background: "#0b1220",
-        overflowX: "hidden",
+        overflow: "hidden",
       }}
       data-smoke="mobile-shell"
     >
@@ -128,7 +147,16 @@ export function MobileShellSmoke() {
         }
       />
 
-      <div className={styles.shell} style={{ position: "relative", flex: 1 }}>
+      <div
+        className={styles.shell}
+        style={{
+          position: "relative",
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+        }}
+        data-app="aiagents"
+      >
         <header className={styles.header}>
           <button type="button" className={styles.home} aria-label="Home">
             ←
@@ -180,11 +208,37 @@ export function MobileShellSmoke() {
               <ActiveAgentStatus
                 agent={active}
                 busy={false}
-                onRequestStop={() => undefined}
+                onRequestStop={() => setStopOpen(true)}
               />
             </article>
+
+            {Array.from({ length: 8 }, (_, i) => (
+              <article
+                key={`pad-${i}`}
+                className={styles.agentCard}
+                data-state="idle"
+                data-smoke-pad={i + 3}
+              >
+                <div className={styles.agentHead}>
+                  <h3 className={styles.agentName}>Agent #{i + 3}</h3>
+                  <span className={styles.badge}>idle</span>
+                </div>
+                <p className={styles.meta}>
+                  Scroll marker {i + 3}: shell must be scrolled for this card.
+                </p>
+              </article>
+            ))}
           </section>
         </div>
+
+        {stopOpen ? (
+          <StopConfirmModal
+            agent={active}
+            busy={false}
+            onCancel={() => setStopOpen(false)}
+            onConfirm={() => setStopOpen(false)}
+          />
+        ) : null}
       </div>
     </div>
   );
