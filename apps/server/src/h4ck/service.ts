@@ -4,6 +4,7 @@ export { getH4ckStatus } from "./status.js";
 export { listH4ckHistory } from "./history.js";
 export {
   startHack,
+  cancelHack,
   completeDueJobsForAttacker,
   completeAllDueHackJobs,
   forceCompleteJob,

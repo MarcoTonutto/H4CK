@@ -14,10 +14,12 @@ import {
   hackStartMoneyCost,
   isIndustrySectorId,
   nationIdFromStateTargetId,
+  type CancelHackResponse,
   type DisinfoDirection,
   type HackJobView,
   type HackType,
   type IndustrySectorId,
+  type LedgerKind,
   type TargetKind,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
@@ -985,6 +987,150 @@ export async function completeAllDueHackJobs(): Promise<number> {
     n += await completeDueJobsForAttacker(row.attacker_id);
   }
   return n;
+}
+
+/** Ledger kind used when refunding a paid start cost on player cancel. */
+function cancelRefundLedgerKind(hackType: HackType): LedgerKind | null {
+  if (hackType === "hidden_port") return "hidden_port";
+  if (hackType === "sabotage") return "sabotage";
+  if (hackType === "block_services") return "block_services";
+  if (hackType === "electoral_interference") {
+    return "electoral_interference";
+  }
+  return null;
+}
+
+/**
+ * Cancel a running manual hack owned by `accountId`.
+ * Full refund of `money_cost`, release reserved packets, no heat / target
+ * effects. Idempotent when already `cancelled`. Refuses settled outcomes and
+ * races due completion (completes first, then 409).
+ */
+export async function cancelHack(
+  accountId: string,
+  jobId: string,
+): Promise<CancelHackResponse> {
+  await requireH4ckInstalled(accountId);
+
+  const client = await pool.connect();
+  let dueOutcome: FinishJobOutcome | null = null;
+  let response: CancelHackResponse | null = null;
+  try {
+    await client.query("BEGIN");
+
+    const { rows } = await client.query<HackJobRow>(
+      `SELECT * FROM hack_jobs
+       WHERE id = $1 AND attacker_id = $2 AND agent_id IS NULL
+       FOR UPDATE`,
+      [jobId, accountId],
+    );
+    const job = rows[0];
+    if (!job) {
+      throw Object.assign(new Error("Hack not found"), {
+        statusCode: 404,
+        code: "HACK_NOT_FOUND",
+      });
+    }
+
+    if (job.status === "cancelled") {
+      response = {
+        ok: true,
+        job: jobToView(job),
+        alreadyCancelled: true,
+        refundedMoney: 0,
+        packetsReleased: 0,
+      };
+      await client.query("COMMIT");
+      return response;
+    }
+
+    if (job.status !== "running") {
+      throw Object.assign(
+        new Error("This hack already finished and cannot be cancelled"),
+        { statusCode: 409, code: "HACK_ALREADY_FINISHED" },
+      );
+    }
+
+    // Race with due completion: settle first, then refuse cancel.
+    if (new Date(job.ends_at).getTime() <= Date.now()) {
+      dueOutcome = await finishJob(client, job);
+      await client.query("COMMIT");
+    } else {
+      await lockPlayer(client, accountId);
+
+      const refundMoney = Math.max(0, Math.floor(job.money_cost ?? 0));
+      if (refundMoney > 0) {
+        const kind = cancelRefundLedgerKind(job.hack_type);
+        if (!kind) {
+          throw Object.assign(
+            new Error("Cannot refund unknown paid hack type"),
+            { statusCode: 500 },
+          );
+        }
+        await applyMoneyDelta(
+          client,
+          accountId,
+          refundMoney,
+          kind,
+          `Cancel refund: ${job.hack_type} vs ${job.target_label}`,
+        );
+      }
+
+      const packetsReleased = await releasePacketsForJob(client, job.id);
+
+      const result = {
+        ok: false,
+        reason: "cancelled",
+        refundedMoney: refundMoney,
+        packetsReleased,
+      };
+
+      const { rows: updated } = await client.query<HackJobRow>(
+        `UPDATE hack_jobs
+         SET status = 'cancelled',
+             completed_at = now(),
+             result_json = $2::jsonb
+         WHERE id = $1 AND status = 'running'
+         RETURNING *`,
+        [job.id, JSON.stringify(result)],
+      );
+      const cancelled = updated[0];
+      if (!cancelled) {
+        // Concurrent settle flipped status; ROLLBACK undoes any refund.
+        throw Object.assign(
+          new Error("This hack already finished and cannot be cancelled"),
+          { statusCode: 409, code: "HACK_ALREADY_FINISHED" },
+        );
+      }
+
+      response = {
+        ok: true,
+        job: jobToView(cancelled),
+        alreadyCancelled: false,
+        refundedMoney: refundMoney,
+        packetsReleased,
+      };
+      await client.query("COMMIT");
+    }
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  if (dueOutcome) {
+    await pushHackIdleEvents(accountId, dueOutcome);
+    throw Object.assign(
+      new Error("This hack already finished and cannot be cancelled"),
+      { statusCode: 409, code: "HACK_ALREADY_FINISHED" },
+    );
+  }
+
+  if (!response) {
+    throw Object.assign(new Error("Cancel failed"), { statusCode: 500 });
+  }
+  return response;
 }
 
 /**

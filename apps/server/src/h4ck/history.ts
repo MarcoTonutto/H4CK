@@ -20,6 +20,7 @@ const SETTLED: HackJobStatus[] = [
   "succeeded",
   "failed",
   "cancelled_by_police",
+  "cancelled",
 ];
 
 function toHistoryEntry(row: HackJobRow): H4ckHistoryEntry {

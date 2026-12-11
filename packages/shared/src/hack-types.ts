@@ -25,7 +25,9 @@ export type HackJobStatus =
   | "running"
   | "succeeded"
   | "failed"
-  | "cancelled_by_police";
+  | "cancelled_by_police"
+  /** Player cancelled before completion (full start-cost refund, no heat). */
+  | "cancelled";
 
 /** UI / search category for H4CK target picker (maps onto TargetKind). */
 export type HackTargetCategory = "person" | "company" | "nation";

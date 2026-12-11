@@ -20,6 +20,7 @@ import type {
   FoundCompanyRequest,
   GlobalClock,
   GlobalNews23StatusResponse,
+  CancelHackResponse,
   H4ckHistoryResponse,
   H4ckStatusResponse,
   H4ckTargetSearchResponse,
@@ -359,6 +360,13 @@ export function startHack(
   return request("/api/h4ck/start", {
     method: "POST",
     body: JSON.stringify(body),
+  });
+}
+
+export function cancelHack(jobId: string): Promise<CancelHackResponse> {
+  return request("/api/h4ck/cancel", {
+    method: "POST",
+    body: JSON.stringify({ jobId }),
   });
 }
 

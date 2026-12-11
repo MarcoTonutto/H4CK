@@ -319,6 +319,9 @@ export async function notifyHackComplete(
   } else if (opts.status === "cancelled_by_police") {
     title = `${verb} cancelled`;
     body = `Police cancelled the job on ${opts.targetLabel}`;
+  } else if (opts.status === "cancelled") {
+    title = `${verb} cancelled`;
+    body = `You cancelled the job on ${opts.targetLabel}. Start costs were refunded.`;
   }
 
   return createNotification(accountId, {

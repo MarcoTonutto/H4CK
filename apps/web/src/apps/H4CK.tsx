@@ -5,6 +5,7 @@ import type {
   H4ckHistoryEntry,
   H4ckHistoryOrigin,
   H4ckStatusResponse,
+  HackJobView,
   HackTarget,
   HackTargetCategory,
   HackType,
@@ -42,6 +43,7 @@ import {
 } from "@h4ck/shared";
 import {
   buyParallelThreads,
+  cancelHack,
   fetchAiAgents,
   fetchH4ck,
   fetchH4ckHistory,
@@ -50,6 +52,7 @@ import {
   startHack,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
+import { ModalOverlay } from "../components/ModalOverlay";
 import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { formatMoney } from "../lib/formatMoney";
@@ -96,7 +99,75 @@ function outcomeLabel(status: string): string {
   if (status === "succeeded") return "Succeeded";
   if (status === "failed") return "Failed";
   if (status === "cancelled_by_police") return "Cancelled by police";
+  if (status === "cancelled") return "Cancelled";
   return status;
+}
+
+/** Exported for DEV smoke (`?smoke=mobile-shell`) if needed later. */
+export function CancelHackConfirmModal({
+  job,
+  busy,
+  onKeep,
+  onConfirm,
+}: {
+  job: HackJobView;
+  busy: boolean;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const money = Math.max(0, Math.floor(job.moneyCost ?? 0));
+  const reserved = Math.max(0, Math.floor(job.reservedPacketQty ?? 0));
+  return (
+    <ModalOverlay
+      onBackdropClick={busy ? undefined : onKeep}
+      backdropClassName={styles.modalTint}
+    >
+      <div
+        className={styles.modal}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="h4ck-cancel-title"
+        aria-describedby="h4ck-cancel-desc"
+      >
+        <h2 id="h4ck-cancel-title" className={styles.modalTitle}>
+          Cancel this hack?
+        </h2>
+        <p id="h4ck-cancel-desc" className={styles.modalCopy}>
+          Cancelling refunds everything paid to start it
+          {money > 0
+            ? ` (${formatMoney(money)} money)`
+            : ""}
+          {reserved > 0
+            ? `${money > 0 ? " and" : ""} releases ${reserved} reserved data`
+            : ""}
+          . The target is untouched and you gain no heat, as if the hack never
+          started.
+        </p>
+        <div className={styles.modalActions}>
+          <button
+            type="button"
+            className={`${styles.modalBtn} ${styles.modalBtnGhost}`}
+            disabled={busy}
+            onClick={onKeep}
+          >
+            Keep running
+          </button>
+          <button
+            type="button"
+            className={`${styles.modalBtn} ${styles.modalBtnDanger}`}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            <BusyLabel
+              busy={busy}
+              idle="Cancel and refund"
+              pending="Cancelling…"
+            />
+          </button>
+        </div>
+      </div>
+    </ModalOverlay>
+  );
 }
 
 function formatHistoryWhen(iso: string | null): string {
@@ -125,6 +196,15 @@ function formatHistoryDuration(ms: number | null): string {
 function formatHistoryResult(entry: H4ckHistoryEntry): string {
   const result = entry.result;
   if (entry.status === "cancelled_by_police") return "Cancelled by police";
+  if (entry.status === "cancelled") {
+    const refunded =
+      result && typeof result.refundedMoney === "number"
+        ? result.refundedMoney
+        : entry.moneyCost;
+    return refunded > 0
+      ? `Cancelled · refunded ${new Intl.NumberFormat("en-US").format(refunded)}`
+      : "Cancelled · full refund";
+  }
   if (entry.status === "failed") {
     if (result && typeof result.reason === "string" && result.reason.trim()) {
       return result.reason;
@@ -310,8 +390,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     "all",
   );
   const [historyStatusFilter, setHistoryStatusFilter] = useState<
-    "all" | "succeeded" | "failed" | "cancelled_by_police"
+    "all" | "succeeded" | "failed" | "cancelled_by_police" | "cancelled"
   >("all");
+  const [cancelJob, setCancelJob] = useState<HackJobView | null>(null);
   const [historyOriginFilter, setHistoryOriginFilter] = useState<
     "all" | H4ckHistoryOrigin
   >("all");
@@ -716,6 +797,29 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     }
   }
 
+  async function onConfirmCancelHack() {
+    if (!cancelJob || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await cancelHack(cancelJob.id);
+      setCancelJob(null);
+      await reload();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not cancel hack",
+      );
+      setCancelJob(null);
+      try {
+        await reload();
+      } catch {
+        /* ignore */
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const phase = resolveLoadPhase({
     loading,
     error,
@@ -895,7 +999,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       : (v as
                           | "succeeded"
                           | "failed"
-                          | "cancelled_by_police"),
+                          | "cancelled_by_police"
+                          | "cancelled"),
                   );
                 }}
               >
@@ -905,6 +1010,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                 <option value="cancelled_by_police">
                   Cancelled by police
                 </option>
+                <option value="cancelled">Cancelled</option>
               </select>
               <label
                 className={styles.fieldLabel}
@@ -1116,6 +1222,17 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       {`\n> remaining ${formatRemaining(job.endsAt)}`}
                       {`\n> progress ${pct}%`}
                     </p>
+                    <div className={styles.activeJobActions}>
+                      <button
+                        type="button"
+                        className={styles.cancelBtn}
+                        disabled={busy}
+                        aria-busy={busy && cancelJob?.id === job.id}
+                        onClick={() => setCancelJob(job)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
                     {data?.devCheats ? (
                       <div
                         className={styles.devRow}
@@ -1750,6 +1867,19 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
 
       </main>
+
+      {cancelJob ? (
+        <CancelHackConfirmModal
+          job={cancelJob}
+          busy={busy}
+          onKeep={() => {
+            if (!busy) setCancelJob(null);
+          }}
+          onConfirm={() => {
+            void onConfirmCancelHack();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

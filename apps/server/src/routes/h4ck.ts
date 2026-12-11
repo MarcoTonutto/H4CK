@@ -5,6 +5,7 @@ import { assertDevCheatsEnabled } from "../economy/devCheats.js";
 import { attemptStartAi } from "../economy/hooks.js";
 import {
   buyParallelThreads,
+  cancelHack,
   forceCompleteJob,
   getH4ckStatus,
   listH4ckHistory,
@@ -81,10 +82,14 @@ const historySchema = z.object({
     ])
     .optional(),
   status: z
-    .enum(["succeeded", "failed", "cancelled_by_police"])
+    .enum(["succeeded", "failed", "cancelled_by_police", "cancelled"])
     .optional(),
   origin: z.enum(["manual", "ai_agents"]).optional(),
   agentId: z.string().uuid().optional(),
+});
+
+const cancelSchema = z.object({
+  jobId: z.string().uuid(),
 });
 
 export async function h4ckRoutes(app: FastifyInstance) {
@@ -165,6 +170,29 @@ export async function h4ckRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not start hack"));
+    }
+  });
+
+  /**
+   * Cancel a running manual hack owned by the caller.
+   * Full refund of start money + release reserved data; no heat / target
+   * effects. Idempotent when already cancelled.
+   */
+  app.post("/api/h4ck/cancel", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = cancelSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid cancel body" });
+    }
+
+    try {
+      return await cancelHack(user.id, parsed.data.jobId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not cancel hack"));
     }
   });
 
