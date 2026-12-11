@@ -13,6 +13,7 @@ import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import {
   buyAmarketListing,
+  buyAmarketStoreOffer,
   createAmarketBounty,
   createAmarketListing,
   fillAmarketBounty,
@@ -59,10 +60,24 @@ async function main() {
   await markAttendanceAndPay(a);
   const afterLogin = await getAmarketStatus(a);
   assert.equal(afterLogin.loginCardGrantedToday, true);
+  assert.ok(afterLogin.storeOffers.length >= 2);
+  assert.ok(afterLogin.storeOffers.length <= 3);
+  assert.ok(afterLogin.storeRotation.nextChangeOnUtc);
+
+  const offer = afterLogin.storeOffers[0]!;
+  await pool.query(
+    `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
+    [a, offer.price],
+  );
+  const afterStore = await buyAmarketStoreOffer(a, offer.cardId);
+  assert.ok(
+    afterStore.storeOffers.find((o) => o.cardId === offer.cardId)
+      ?.purchasedByViewer,
+  );
 
   const pack = await openAmarketPack(a, "standard");
   assert.equal(pack.cards.length, AMARKET_STANDARD_PACK_CARDS);
-  assert.ok(pack.status.money <= 100_000 - AMARKET_PRICE - AMARKET_STANDARD_PACK_PRICE);
+  assert.ok(pack.status.money <= 100_000 - AMARKET_PRICE - AMARKET_STANDARD_PACK_PRICE + offer.price);
 
   const sellable = pack.status.series
     .flatMap((s) => s.cards)
@@ -90,7 +105,7 @@ async function main() {
   assert.ok(audit.some((r) => r.kind === "login_grant"));
   assert.ok(audit.some((r) => r.kind === "pack_open"));
 
-  console.log("SMOKE OK: amarket login+pack+list+buy+bounty");
+  console.log("SMOKE OK: amarket login+store+pack+list+buy+bounty");
   await pool.end();
 }
 

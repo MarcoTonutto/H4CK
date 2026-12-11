@@ -87,7 +87,8 @@ function migrationFile(name: string): string {
  * 056 reserves data packets for running Scam/Sabotage jobs.
  * 057–058 F.I.G.A. score numeric / linear reconvert.
  * 059 adds Amarket collectible cards.
- * 061 B.I.T.C.H. prepaid continuous delete + permanent upgrades (060 reserved).
+ * 060 Amarket official Store featured purchases (per cycle).
+ * 061 B.I.T.C.H. prepaid continuous delete + permanent upgrades.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -367,6 +368,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "059_amarket",
     resolveSql: () => migrationFile("059_amarket.sql"),
+  },
+  {
+    id: "060_amarket_store_offers",
+    resolveSql: () => migrationFile("060_amarket_store_offers.sql"),
   },
   {
     id: "061_bitch_continuous_delete_prepaid",

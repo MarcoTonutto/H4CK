@@ -224,6 +224,139 @@ export function amarketSeriesIdsForRarity(
   return AMARKET_SERIES.filter((s) => s.rarity === rarity).map((s) => s.id);
 }
 
+/** Official Store featured-card rotation (same offers for every player) */
+export const AMARKET_STORE_ROTATION_DAYS = 3;
+export const AMARKET_STORE_OFFER_COUNT_MIN = 2;
+export const AMARKET_STORE_OFFER_COUNT_MAX = 3;
+export const AMARKET_STORE_PRICE_COMMON = 10_000;
+export const AMARKET_STORE_PRICE_UNCOMMON = 20_000;
+export const AMARKET_STORE_PRICE_RARE = 50_000;
+export const AMARKET_STORE_RARITY_WEIGHTS = {
+  common: 70,
+  uncommon: 25,
+  rare: 5,
+} as const;
+
+export function amarketStoreOfferPrice(rarity: AmarketSeriesRarity): number {
+  if (rarity === "common") return AMARKET_STORE_PRICE_COMMON;
+  if (rarity === "uncommon") return AMARKET_STORE_PRICE_UNCOMMON;
+  return AMARKET_STORE_PRICE_RARE;
+}
+
+/** UTC calendar day number since Unix epoch for YYYY-MM-DD */
+export function amarketUtcDayNumber(gameDayUtc: string): number {
+  const [ys, ms, ds] = gameDayUtc.split("-");
+  const y = Number(ys);
+  const m = Number(ms);
+  const d = Number(ds);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    return 0;
+  }
+  return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+export function amarketStoreCycleIndex(gameDayUtc: string): number {
+  return Math.floor(
+    amarketUtcDayNumber(gameDayUtc) / AMARKET_STORE_ROTATION_DAYS,
+  );
+}
+
+export function amarketStoreCycleDayRange(cycleIndex: number): {
+  startDayNumber: number;
+  endDayNumberExclusive: number;
+  startsOnUtc: string;
+  endsOnUtc: string;
+} {
+  const startDayNumber = cycleIndex * AMARKET_STORE_ROTATION_DAYS;
+  const endDayNumberExclusive = startDayNumber + AMARKET_STORE_ROTATION_DAYS;
+  return {
+    startDayNumber,
+    endDayNumberExclusive,
+    startsOnUtc: utcDayIso(startDayNumber),
+    endsOnUtc: utcDayIso(endDayNumberExclusive),
+  };
+}
+
+function utcDayIso(dayNumber: number): string {
+  const ms = dayNumber * 86_400_000;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Deterministic mulberry32 PRNG (shared client/server) */
+export function amarketMulberry32(seed: number): () => number {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pickWeightedRaritySeeded(
+  rng: () => number,
+  weights: Readonly<Record<AmarketSeriesRarity, number>>,
+): AmarketSeriesRarity {
+  const total = weights.common + weights.uncommon + weights.rare;
+  let roll = Math.floor(rng() * total);
+  if (roll < weights.common) return "common";
+  roll -= weights.common;
+  if (roll < weights.uncommon) return "uncommon";
+  return "rare";
+}
+
+function cardsForRarity(rarity: AmarketSeriesRarity): AmarketCardDef[] {
+  return AMARKET_SERIES.filter((s) => s.rarity === rarity).flatMap(
+    (s) => s.cards,
+  );
+}
+
+export interface AmarketStoreOfferDef {
+  cardId: string;
+  rarity: AmarketSeriesRarity;
+  price: number;
+}
+
+/**
+ * Featured Store offers for a UTC cycle. Same for every player.
+ * Seed is the cycle index only (no per-player entropy).
+ */
+export function amarketStoreOffersForCycle(
+  cycleIndex: number,
+): AmarketStoreOfferDef[] {
+  const rng = amarketMulberry32(cycleIndex >>> 0);
+  const span =
+    AMARKET_STORE_OFFER_COUNT_MAX - AMARKET_STORE_OFFER_COUNT_MIN + 1;
+  const count =
+    AMARKET_STORE_OFFER_COUNT_MIN + Math.floor(rng() * span);
+  const used = new Set<string>();
+  const out: AmarketStoreOfferDef[] = [];
+  const rarities: AmarketSeriesRarity[] = ["common", "uncommon", "rare"];
+
+  for (let i = 0; i < count; i++) {
+    let rarity = pickWeightedRaritySeeded(rng, AMARKET_STORE_RARITY_WEIGHTS);
+    let pool = cardsForRarity(rarity).filter((c) => !used.has(c.id));
+    if (pool.length === 0) {
+      for (const fallback of rarities) {
+        pool = cardsForRarity(fallback).filter((c) => !used.has(c.id));
+        if (pool.length > 0) {
+          rarity = fallback;
+          break;
+        }
+      }
+    }
+    if (pool.length === 0) break;
+    const card = pool[Math.floor(rng() * pool.length)]!;
+    used.add(card.id);
+    out.push({
+      cardId: card.id,
+      rarity,
+      price: amarketStoreOfferPrice(rarity),
+    });
+  }
+  return out;
+}
+
 export type AmarketAuditKind =
   | "login_grant"
   | "steal_drop"
@@ -237,7 +370,8 @@ export type AmarketAuditKind =
   | "bounty_create"
   | "bounty_fill"
   | "bounty_cancel"
-  | "bounty_expire";
+  | "bounty_expire"
+  | "store_buy";
 
 export type AmarketListingStatus =
   | "active"
@@ -333,15 +467,41 @@ export interface AmarketPackInfo {
   remainingToday: number;
 }
 
+export interface AmarketStoreOfferView {
+  cardId: string;
+  cardName: string;
+  seriesId: string;
+  rarity: AmarketSeriesRarity;
+  imagePath: string;
+  price: number;
+  purchasedByViewer: boolean;
+}
+
+export interface AmarketStoreRotationView {
+  cycleIndex: number;
+  startsOnUtc: string;
+  /** First UTC game day of the next cycle (offers change at 00:00 UTC that day) */
+  nextChangeOnUtc: string;
+  /** Milliseconds until nextChangeOnUtc 00:00 UTC from server now */
+  msUntilChange: number;
+  offerCount: number;
+}
+
 export interface AmarketStatusResponse {
   gameDayUtc: string;
   loginCardGrantedToday: boolean;
   series: AmarketSeriesProgressView[];
   packs: AmarketPackInfo[];
+  storeOffers: AmarketStoreOfferView[];
+  storeRotation: AmarketStoreRotationView;
   listings: AmarketListingView[];
   bounties: AmarketBountyView[];
   suggestedPrices: AmarketSuggestedPrice[];
   money: number;
+}
+
+export interface AmarketBuyStoreOfferRequest {
+  cardId: string;
 }
 
 export interface AmarketOpenPackRequest {

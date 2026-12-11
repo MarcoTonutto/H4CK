@@ -5,9 +5,11 @@ import {
   type AmarketOpenPackResponse,
   type AmarketPackKind,
   type AmarketStatusResponse,
+  type AmarketStoreOfferView,
 } from "@h4ck/shared";
 import {
   buyAmarketListing,
+  buyAmarketStoreOffer,
   cancelAmarketBounty,
   cancelAmarketListing,
   createAmarketBounty,
@@ -19,16 +21,18 @@ import {
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
 import { resolveLoadPhase } from "../lib/loadState";
+import { AmarketCard3D } from "./AmarketCard3D";
 import styles from "./Amarket.module.css";
 
 interface Props {
   onClose: () => void;
 }
 
-type Tab = "album" | "packs" | "trade";
+type Tab = "store" | "collection" | "sell" | "requests";
 
 type DetailTarget =
   | { kind: "listing"; listing: AmarketListingView }
+  | { kind: "storeOffer"; offer: AmarketStoreOfferView }
   | {
       kind: "albumCard";
       cardId: string;
@@ -47,13 +51,24 @@ function formatMoney(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+function formatCountdown(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
 export function AmarketApp({ onClose }: Props) {
   const [status, setStatus] = useState<AmarketStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
-  const [tab, setTab] = useState<Tab>("album");
+  const [tab, setTab] = useState<Tab>("store");
   const [detail, setDetail] = useState<DetailTarget>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const [reveal, setReveal] = useState<AmarketOpenPackResponse["cards"] | null>(
     null,
   );
@@ -63,6 +78,7 @@ export function AmarketApp({ onClose }: Props) {
   const [bountyCardId, setBountyCardId] = useState("");
   const [bountyQty, setBountyQty] = useState("1");
   const [bountyPrice, setBountyPrice] = useState("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const reload = useCallback(async () => {
     setLoadError(false);
@@ -78,6 +94,11 @@ export function AmarketApp({ onClose }: Props) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const suggestedMap = useMemo(() => {
     const m = new Map<string, { suggested: number; source: string }>();
@@ -103,6 +124,15 @@ export function AmarketApp({ onClose }: Props) {
     return out;
   }, [status]);
 
+  const myListings = useMemo(
+    () => (status?.listings ?? []).filter((l) => l.mine),
+    [status],
+  );
+  const marketListings = useMemo(
+    () => (status?.listings ?? []).filter((l) => !l.mine),
+    [status],
+  );
+
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -119,6 +149,7 @@ export function AmarketApp({ onClose }: Props) {
   function switchTab(next: Tab) {
     setTab(next);
     setDetail(null);
+    setFullscreen(false);
     setError(null);
   }
 
@@ -132,6 +163,43 @@ export function AmarketApp({ onClose }: Props) {
   const liveListing =
     detail?.kind === "listing"
       ? (status?.listings.find((l) => l.id === detail.listing.id) ?? null)
+      : null;
+
+  const liveOffer =
+    detail?.kind === "storeOffer"
+      ? (status?.storeOffers.find((o) => o.cardId === detail.offer.cardId) ??
+        null)
+      : null;
+
+  const msUntilChange = status
+    ? Math.max(
+        0,
+        Date.parse(`${status.storeRotation.nextChangeOnUtc}T00:00:00.000Z`) -
+          nowMs,
+      )
+    : 0;
+
+  const fullscreenCard =
+    fullscreen && detail
+      ? detail.kind === "albumCard" && detail.owned
+        ? {
+            name: detail.name,
+            imagePath: detail.imagePath,
+            rarity: detail.rarity,
+          }
+        : detail.kind === "listing"
+          ? {
+              name: detail.listing.cardName,
+              imagePath: detail.listing.imagePath,
+              rarity: detail.listing.rarity,
+            }
+          : detail.kind === "storeOffer"
+            ? {
+                name: detail.offer.cardName,
+                imagePath: detail.offer.imagePath,
+                rarity: detail.offer.rarity,
+              }
+            : null
       : null;
 
   return (
@@ -156,9 +224,10 @@ export function AmarketApp({ onClose }: Props) {
       <nav className={styles.nav} aria-label="Amarket sections">
         {(
           [
-            ["album", "Album"],
-            ["packs", "Packs"],
-            ["trade", "Trade"],
+            ["store", "Store"],
+            ["collection", "Collection"],
+            ["sell", "Sell"],
+            ["requests", "Requests"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -191,76 +260,197 @@ export function AmarketApp({ onClose }: Props) {
             </div>
             {error && <p className={styles.error}>{error}</p>}
 
-            {detail?.kind === "listing" && (
+            {detail && (
               <div className={styles.detail}>
                 <div className={styles.backRow}>
                   <button
                     type="button"
                     className={`${styles.btn} ${styles.btnSecondary}`}
-                    onClick={() => setDetail(null)}
+                    onClick={() => {
+                      setDetail(null);
+                      setFullscreen(false);
+                    }}
                   >
-                    Back to Trade
+                    Back
                   </button>
                 </div>
                 <div className={styles.detailHero}>
-                  <img
-                    src={detail.listing.imagePath}
-                    alt={detail.listing.cardName}
-                  />
+                  {detail.kind === "albumCard" && !detail.owned ? (
+                    <div className={styles.productImgWrap}>
+                      <img
+                        className={`${styles.productImg} ${styles.silhouette}`}
+                        src={detail.imagePath}
+                        alt=""
+                      />
+                      <div className={styles.silhouetteVeil} />
+                    </div>
+                  ) : (
+                    <img
+                      src={
+                        detail.kind === "listing"
+                          ? detail.listing.imagePath
+                          : detail.kind === "storeOffer"
+                            ? detail.offer.imagePath
+                            : detail.imagePath
+                      }
+                      alt={
+                        detail.kind === "listing"
+                          ? detail.listing.cardName
+                          : detail.kind === "storeOffer"
+                            ? detail.offer.cardName
+                            : detail.name
+                      }
+                    />
+                  )}
                   <div className={styles.detailInfo}>
-                    <h2 className={styles.detailTitle}>
-                      {detail.listing.cardName}
-                    </h2>
-                    <span className={styles.badge}>
-                      {detail.listing.rarity} · ×{detail.listing.qty}
-                    </span>
-                    <p className={styles.detailPrice}>
-                      {formatMoney(detail.listing.price)}
-                    </p>
-                    <p className={styles.meta}>
-                      Buyer pays{" "}
-                      {formatMoney(amarketCardBuyerTotal(detail.listing.price))}{" "}
-                      (includes fee)
-                    </p>
-                    <p className={styles.sellerLine}>
-                      Sold by <PlayerName nick={detail.listing.sellerNick} />
-                    </p>
-                    {!liveListing && (
-                      <p className={styles.meta}>
-                        This listing is no longer available.
-                      </p>
+                    {detail.kind === "albumCard" && !detail.owned ? (
+                      <>
+                        <h2 className={styles.detailTitle}>Unknown card</h2>
+                        <span className={styles.badge}>Missing</span>
+                        <p className={styles.meta}>
+                          Collect this card to reveal it.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <h2 className={styles.detailTitle}>
+                          {detail.kind === "listing"
+                            ? detail.listing.cardName
+                            : detail.kind === "storeOffer"
+                              ? detail.offer.cardName
+                              : detail.name}
+                        </h2>
+                        <span className={styles.badge}>
+                          {detail.kind === "listing"
+                            ? `${detail.listing.rarity} · ×${detail.listing.qty}`
+                            : detail.kind === "storeOffer"
+                              ? detail.offer.rarity
+                              : `${detail.rarity}${detail.owned ? " · owned" : ""}`}
+                        </span>
+                        {detail.kind === "listing" && (
+                          <>
+                            <p className={styles.detailPrice}>
+                              {formatMoney(detail.listing.price)}
+                            </p>
+                            <p className={styles.meta}>
+                              Buyer pays{" "}
+                              {formatMoney(
+                                amarketCardBuyerTotal(detail.listing.price),
+                              )}{" "}
+                              (includes fee)
+                            </p>
+                            <p className={styles.sellerLine}>
+                              Sold by{" "}
+                              <PlayerName nick={detail.listing.sellerNick} />
+                            </p>
+                          </>
+                        )}
+                        {detail.kind === "storeOffer" && (
+                          <>
+                            <p className={styles.detailPrice}>
+                              {formatMoney(detail.offer.price)}
+                            </p>
+                            <p className={styles.meta}>
+                              Official Store offer · money sink
+                            </p>
+                            {(liveOffer?.purchasedByViewer ||
+                              detail.offer.purchasedByViewer) && (
+                              <span
+                                className={`${styles.badge} ${styles.badgeSold}`}
+                              >
+                                Already bought this cycle
+                              </span>
+                            )}
+                          </>
+                        )}
+                        {detail.kind === "albumCard" && (
+                          <p className={styles.meta}>
+                            {detail.seriesName} · qty {detail.qty}
+                            {detail.listedQty > 0
+                              ? ` · listed ${detail.listedQty}`
+                              : ""}
+                          </p>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
                 <div className={styles.detailCtaBar}>
-                  {detail.listing.mine || liveListing?.mine ? (
-                    <button
-                      type="button"
-                      className={`${styles.btn} ${styles.btnDanger}`}
-                      disabled={busy || !liveListing}
-                      onClick={() =>
-                        void run(async () => {
-                          await cancelAmarketListing(detail.listing.id);
-                          setDetail(null);
-                          await reload();
-                        })
-                      }
-                    >
-                      <BusyLabel
-                        busy={busy}
-                        idle="Cancel listing"
-                        pending="Cancelling…"
-                      />
-                    </button>
-                  ) : (
+                  {detail.kind === "albumCard" && detail.owned && (
                     <button
                       type="button"
                       className={styles.btn}
-                      disabled={busy || !liveListing}
+                      onClick={() => setFullscreen(true)}
+                    >
+                      View full screen
+                    </button>
+                  )}
+                  {(detail.kind === "listing" ||
+                    detail.kind === "storeOffer") && (
+                    <button
+                      type="button"
+                      className={`${styles.btn} ${styles.btnSecondary}`}
+                      onClick={() => setFullscreen(true)}
+                    >
+                      View full screen
+                    </button>
+                  )}
+                  {detail.kind === "listing" &&
+                    (detail.listing.mine || liveListing?.mine ? (
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnDanger}`}
+                        disabled={busy || !liveListing}
+                        onClick={() =>
+                          void run(async () => {
+                            await cancelAmarketListing(detail.listing.id);
+                            setDetail(null);
+                            await reload();
+                          })
+                        }
+                      >
+                        <BusyLabel
+                          busy={busy}
+                          idle="Cancel listing"
+                          pending="Cancelling…"
+                        />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.btn}
+                        disabled={busy || !liveListing}
+                        onClick={() =>
+                          void run(async () => {
+                            const next = await buyAmarketListing(
+                              detail.listing.id,
+                            );
+                            setStatus(next);
+                            setDetail(null);
+                          })
+                        }
+                      >
+                        <BusyLabel
+                          busy={busy}
+                          idle="Buy now"
+                          pending="Buying…"
+                        />
+                      </button>
+                    ))}
+                  {detail.kind === "storeOffer" && (
+                    <button
+                      type="button"
+                      className={styles.btn}
+                      disabled={
+                        busy ||
+                        !liveOffer ||
+                        liveOffer.purchasedByViewer ||
+                        detail.offer.purchasedByViewer
+                      }
                       onClick={() =>
                         void run(async () => {
-                          const next = await buyAmarketListing(
-                            detail.listing.id,
+                          const next = await buyAmarketStoreOffer(
+                            detail.offer.cardId,
                           );
                           setStatus(next);
                           setDetail(null);
@@ -278,119 +468,50 @@ export function AmarketApp({ onClose }: Props) {
               </div>
             )}
 
-            {detail?.kind === "albumCard" && (
-              <div className={styles.detail}>
-                <div className={styles.backRow}>
-                  <button
-                    type="button"
-                    className={`${styles.btn} ${styles.btnSecondary}`}
-                    onClick={() => setDetail(null)}
-                  >
-                    Back to Album
-                  </button>
-                </div>
-                <div className={styles.detailHero}>
-                  <img src={detail.imagePath} alt={detail.name} />
-                  <div className={styles.detailInfo}>
-                    <h2 className={styles.detailTitle}>{detail.name}</h2>
-                    <span
-                      className={`${styles.badge} ${detail.owned ? styles.badgeOwned : ""}`}
-                    >
-                      {detail.owned ? "Owned" : "Missing"} · {detail.rarity}
-                    </span>
-                    <p className={styles.meta}>{detail.seriesName}</p>
-                    <p className={styles.meta}>
-                      Qty {detail.qty}
-                      {detail.listedQty > 0
-                        ? ` · listed ${detail.listedQty}`
-                        : ""}
-                      {detail.availableQty > 0
-                        ? ` · available ${detail.availableQty}`
-                        : ""}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {!detail && tab === "album" && (
-              <div>
-                <h2 className={styles.sectionTitle}>My Cards</h2>
-                <p className={styles.meta}>
-                  Complete each series to claim its one time prize.
-                </p>
-                {status.series.map((series) => (
-                  <section key={series.seriesId} className={styles.seriesBlock}>
-                    <div className={styles.seriesHead}>
-                      <h2>
-                        {series.name}{" "}
-                        <span className={styles.meta}>
-                          ({series.rarity}) {series.ownedUnique}/
-                          {series.totalCards}
-                        </span>
-                      </h2>
-                      <span className={styles.meta}>
-                        Prize {formatMoney(series.prize)}
-                        {series.prizeClaimed
-                          ? " · claimed"
-                          : series.complete
-                            ? " · ready"
-                            : ""}
-                      </span>
-                    </div>
-                    <div className={styles.productGrid}>
-                      {series.cards.map((card) => (
-                        <button
-                          key={card.cardId}
-                          type="button"
-                          className={`${styles.productCard} ${card.owned ? "" : styles.productCardMissing}`}
-                          onClick={() =>
-                            setDetail({
-                              kind: "albumCard",
-                              cardId: card.cardId,
-                              name: card.name,
-                              imagePath: card.imagePath,
-                              rarity: series.rarity,
-                              seriesName: series.name,
-                              qty: card.qty,
-                              listedQty: card.listedQty,
-                              availableQty: card.availableQty,
-                              owned: card.owned,
-                            })
-                          }
-                        >
-                          <img
-                            className={styles.productImg}
-                            src={card.imagePath}
-                            alt={card.name}
-                            loading="lazy"
-                          />
-                          <div className={styles.productBody}>
-                            <span className={styles.productName}>
-                              {card.name}
-                            </span>
-                            <span className={styles.productMeta}>
-                              {card.owned
-                                ? card.qty > 1
-                                  ? `×${card.qty}`
-                                  : "Owned"
-                                : "Missing"}
-                              {card.listedQty > 0
-                                ? ` · listed ${card.listedQty}`
-                                : ""}
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            )}
-
-            {!detail && tab === "packs" && (
+            {!detail && tab === "store" && (
               <section>
-                <h2 className={styles.sectionTitle}>Packs</h2>
+                <h2 className={styles.sectionTitle}>Store</h2>
+                <p className={styles.meta}>
+                  Featured cards rotate every 3 UTC days. Next change in{" "}
+                  {formatCountdown(msUntilChange)}.
+                </p>
+                <h3 className={styles.subTitle}>Featured cards</h3>
+                {status.storeOffers.length === 0 && (
+                  <p className={styles.meta}>No featured cards this cycle.</p>
+                )}
+                <div className={styles.offerGrid}>
+                  {status.storeOffers.map((offer) => (
+                    <button
+                      key={offer.cardId}
+                      type="button"
+                      className={styles.productCard}
+                      onClick={() => setDetail({ kind: "storeOffer", offer })}
+                    >
+                      <div className={styles.productImgWrap}>
+                        <img
+                          className={styles.productImg}
+                          src={offer.imagePath}
+                          alt={offer.cardName}
+                          loading="lazy"
+                        />
+                      </div>
+                      <div className={styles.productBody}>
+                        <span className={styles.productName}>
+                          {offer.cardName}
+                        </span>
+                        <span className={styles.productPrice}>
+                          {formatMoney(offer.price)}
+                        </span>
+                        <span className={styles.productMeta}>
+                          {offer.rarity}
+                          {offer.purchasedByViewer ? " · bought" : ""}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <h3 className={styles.subTitle}>Packs</h3>
                 <p className={styles.meta}>
                   Daily limits reset on the UTC game day.
                 </p>
@@ -433,12 +554,17 @@ export function AmarketApp({ onClose }: Props) {
                     <h3 className={styles.subTitle}>Cards from your pack</h3>
                     <div className={styles.reveal}>
                       {reveal.map((card, i) => (
-                        <div key={`${card.cardId}-${i}`} className={styles.productCard}>
-                          <img
-                            className={styles.productImg}
-                            src={card.imagePath}
-                            alt={card.name}
-                          />
+                        <div
+                          key={`${card.cardId}-${i}`}
+                          className={styles.productCard}
+                        >
+                          <div className={styles.productImgWrap}>
+                            <img
+                              className={styles.productImg}
+                              src={card.imagePath}
+                              alt={card.name}
+                            />
+                          </div>
                           <div className={styles.productBody}>
                             <span className={styles.productName}>
                               {card.name}
@@ -452,10 +578,125 @@ export function AmarketApp({ onClose }: Props) {
                     </div>
                   </div>
                 )}
+
+                <h3 className={styles.subTitle}>Player listings</h3>
+                {marketListings.length === 0 && (
+                  <p className={styles.meta}>No player listings right now.</p>
+                )}
+                <div className={styles.listStack}>
+                  {marketListings.map((listing) => (
+                    <button
+                      key={listing.id}
+                      type="button"
+                      className={styles.listCard}
+                      onClick={() => setDetail({ kind: "listing", listing })}
+                    >
+                      <img src={listing.imagePath} alt={listing.cardName} />
+                      <div className={styles.listBody}>
+                        <strong className={styles.productName}>
+                          {listing.cardName}
+                        </strong>
+                        <span className={styles.productPrice}>
+                          {formatMoney(listing.price)}
+                        </span>
+                        <span className={styles.productMeta}>
+                          ×{listing.qty} · buyer pays{" "}
+                          {formatMoney(amarketCardBuyerTotal(listing.price))}
+                        </span>
+                        <span className={styles.productMeta}>
+                          Seller: {listing.sellerNick}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </section>
             )}
 
-            {!detail && tab === "trade" && (
+            {!detail && tab === "collection" && (
+              <div>
+                <h2 className={styles.sectionTitle}>Collection</h2>
+                <p className={styles.meta}>
+                  Complete each series to claim its one time prize. Missing
+                  cards stay hidden.
+                </p>
+                {status.series.map((series) => (
+                  <section key={series.seriesId} className={styles.seriesBlock}>
+                    <div className={styles.seriesHead}>
+                      <h2>
+                        {series.name}{" "}
+                        <span className={styles.meta}>
+                          ({series.rarity}) {series.ownedUnique}/
+                          {series.totalCards}
+                        </span>
+                      </h2>
+                      <span className={styles.meta}>
+                        Prize {formatMoney(series.prize)}
+                        {series.prizeClaimed
+                          ? " · claimed"
+                          : series.complete
+                            ? " · ready"
+                            : ""}
+                      </span>
+                    </div>
+                    <div className={styles.collectionGrid}>
+                      {series.cards.map((card) => (
+                        <button
+                          key={card.cardId}
+                          type="button"
+                          className={styles.productCard}
+                          onClick={() =>
+                            setDetail({
+                              kind: "albumCard",
+                              cardId: card.cardId,
+                              name: card.name,
+                              imagePath: card.imagePath,
+                              rarity: series.rarity,
+                              seriesName: series.name,
+                              qty: card.qty,
+                              listedQty: card.listedQty,
+                              availableQty: card.availableQty,
+                              owned: card.owned,
+                            })
+                          }
+                        >
+                          <div className={styles.productImgWrap}>
+                            <img
+                              className={`${styles.productImg} ${card.owned ? "" : styles.silhouette}`}
+                              src={card.imagePath}
+                              alt={card.owned ? card.name : ""}
+                              loading="lazy"
+                            />
+                            {!card.owned && (
+                              <div className={styles.silhouetteVeil} />
+                            )}
+                          </div>
+                          <div className={styles.productBody}>
+                            {card.owned ? (
+                              <>
+                                <span className={styles.productName}>
+                                  {card.name}
+                                </span>
+                                <span className={styles.productMeta}>
+                                  {card.qty > 1 ? `×${card.qty}` : "Owned"}
+                                  {card.listedQty > 0
+                                    ? ` · listed ${card.listedQty}`
+                                    : ""}
+                                </span>
+                              </>
+                            ) : (
+                              <span className={styles.productMeta}>???</span>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+
+            {!detail && tab === "sell" && (
               <>
                 <section className={styles.panel}>
                   <h2 className={styles.sectionTitle}>Sell a card</h2>
@@ -523,19 +764,17 @@ export function AmarketApp({ onClose }: Props) {
                 </section>
 
                 <section>
-                  <h2 className={styles.sectionTitle}>Listings</h2>
-                  {status.listings.length === 0 && (
-                    <p className={styles.meta}>No active listings.</p>
+                  <h2 className={styles.sectionTitle}>Your listings</h2>
+                  {myListings.length === 0 && (
+                    <p className={styles.meta}>You have no active listings.</p>
                   )}
                   <div className={styles.listStack}>
-                    {status.listings.map((listing) => (
+                    {myListings.map((listing) => (
                       <button
                         key={listing.id}
                         type="button"
                         className={styles.listCard}
-                        onClick={() =>
-                          setDetail({ kind: "listing", listing })
-                        }
+                        onClick={() => setDetail({ kind: "listing", listing })}
                       >
                         <img src={listing.imagePath} alt={listing.cardName} />
                         <div className={styles.listBody}>
@@ -546,20 +785,19 @@ export function AmarketApp({ onClose }: Props) {
                             {formatMoney(listing.price)}
                           </span>
                           <span className={styles.productMeta}>
-                            ×{listing.qty} · buyer pays{" "}
-                            {formatMoney(amarketCardBuyerTotal(listing.price))}
-                          </span>
-                          <span className={styles.productMeta}>
-                            Seller: {listing.sellerNick}
-                            {listing.mine ? " (you)" : ""}
+                            ×{listing.qty}
                           </span>
                         </div>
                       </button>
                     ))}
                   </div>
                 </section>
+              </>
+            )}
 
-                <section className={styles.panel} style={{ marginTop: "0.85rem" }}>
+            {!detail && tab === "requests" && (
+              <>
+                <section className={styles.panel}>
                   <h2 className={styles.sectionTitle}>Post a bounty</h2>
                   <div className={styles.row}>
                     <select
@@ -681,6 +919,15 @@ export function AmarketApp({ onClose }: Props) {
           </>
         )}
       </div>
+
+      {fullscreenCard && (
+        <AmarketCard3D
+          name={fullscreenCard.name}
+          imagePath={fullscreenCard.imagePath}
+          rarity={fullscreenCard.rarity}
+          onClose={() => setFullscreen(false)}
+        />
+      )}
     </div>
   );
 }
