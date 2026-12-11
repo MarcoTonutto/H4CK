@@ -1,0 +1,296 @@
+/**
+ * Wiki drift guard: every required shared constant must stay wired into
+ * buildGameWiki with a matching live value.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  AI_AGENTS_PRICE,
+  AI_AGENT_BASE_COST,
+  AI_AGENT_MAX_OWNED,
+  AI_AGENT_RUN_COST_DAY1,
+  AMARKET_PRICE,
+  AMARKET_PREMIUM_PACK_PRICE,
+  AMARKET_STANDARD_PACK_PRICE,
+  AMARKET_STEAL_DROP_CHANCE,
+  AMARKET_STORE_ROTATION_DAYS,
+  ACCOUNTANT_PURCHASE_DISCOUNT,
+  AXIS_UPGRADE_BASE_COST,
+  AXIS_UPGRADE_COST_MULT,
+  BIG_BLACK_MARKET_FEE_RATE,
+  BIG_BLACK_MARKET_PRICE,
+  BITCH_CONTINUOUS_DELETE_HOURLY_FEE,
+  BITCH_DELETE_UPGRADE_BASE_COST,
+  BITCH_PRICE,
+  COMPANY_FOUNDING_COST,
+  COMPANY_SECURITY_BANDS,
+  DISINFO_DATA_SOFT_CAP,
+  DISINFO_TIME_MULT,
+  DUNA_THE_DOG_NPC_SEC,
+  ENTREPENIOUR_PRICE,
+  FIGA_CHAMPION_PRIZE,
+  FIGA_GUARD_BREAK_HITS,
+  FIGA_LEADERBOARD_TOP,
+  FIGA_LEVEL_BASE_POINTS_PER_LEVEL,
+  FIGA_MAX_LEVEL,
+  FIGA_PRICE,
+  FIRST_SERVER_COST,
+  GAMBERO_FINAL_MISSION_REWARD,
+  GLOBALNEWS23_PRICE,
+  HACK_SUCCESS_EXPONENT,
+  HACK_SUCCESS_SEC_DIVISOR,
+  HARDENED_RACK_NPC_SEC,
+  H4CK_PRICE,
+  HQ_NATION_MULT,
+  JOB_LIST,
+  MARKET_LISTING_TTL_DAYS,
+  MAX_EMPLOYEE_DAILY_SALARY,
+  MEMORY_CAP_FIRST_SERVER,
+  MIN_EMPLOYEE_DAILY_SALARY,
+  NATION_DAILY_FROM_COMPANY_PROD_FRAC,
+  INTERCEPTION_FAIL_COMPANY,
+  INTERCEPTION_FAIL_NATION,
+  INTERCEPTION_FAIL_PERSON,
+  NEWBIE_DATA_THRESHOLD,
+  NEWBIE_PROTECTION_DAYS,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
+  NPC_SECURITY_BANDS,
+  PARALLEL_THREADS_BASE_COST,
+  PARALLEL_THREADS_COST_MULTIPLIER,
+  POLICE_LOCK_BASE_MS,
+  SALARY_PARTIAL_RATE,
+  SCAM_PACKETS_FOR_CAP,
+  SCAM_PCT_CAP,
+  SCAM_PCT_MIN,
+  SEAT_OPEN_BASE_COST,
+  SEAT_OPEN_COST_MULTIPLIER,
+  SERVERHUB_PRICE,
+  SPEED_UPGRADE_COST_MULT,
+  STEAL_QTY_MAX,
+  STEAL_QTY_MIN,
+  STEAL_TIME_MULT,
+  STOCK_AND_TONIC_FEE_RATE,
+  STOCK_AND_TONIC_PRICE,
+  STOCK_IPO_MIN_CASH,
+  STOCK_IPO_TOTAL_SHARES,
+  TRACKING_DECAY_MS,
+  WORKWORKWORK_PRICE,
+  WORLD_NATION_LIST,
+  WORLD_NPC_COMPANY_LIST,
+  WIKI_REQUIRED_SOURCES,
+  WIKI_SECTION_IDS,
+  buildGameWiki,
+  flattenWikiEntries,
+  wikiSourceSet,
+} from "@h4ck/shared";
+
+const LIVE_BY_SOURCE: Record<string, readonly (number | string | boolean)[]> = {
+  WORKWORKWORK_PRICE: [WORKWORKWORK_PRICE],
+  H4CK_PRICE: [H4CK_PRICE],
+  SERVERHUB_PRICE: [SERVERHUB_PRICE],
+  GLOBALNEWS23_PRICE: [GLOBALNEWS23_PRICE],
+  FIGA_PRICE: [FIGA_PRICE],
+  BIG_BLACK_MARKET_PRICE: [BIG_BLACK_MARKET_PRICE],
+  AI_AGENTS_PRICE: [AI_AGENTS_PRICE],
+  STOCK_AND_TONIC_PRICE: [STOCK_AND_TONIC_PRICE],
+  BITCH_PRICE: [BITCH_PRICE],
+  ENTREPENIOUR_PRICE: [ENTREPENIOUR_PRICE],
+  AMARKET_PRICE: [AMARKET_PRICE],
+  ACCOUNTANT_PURCHASE_DISCOUNT: [ACCOUNTANT_PURCHASE_DISCOUNT],
+  STEAL_QTY_MIN: [STEAL_QTY_MIN],
+  STEAL_QTY_MAX: [STEAL_QTY_MAX],
+  NPC_DATA_SALE_PRICE_PER_UNIT: [NPC_DATA_SALE_PRICE_PER_UNIT],
+  SCAM_PCT_MIN: [SCAM_PCT_MIN],
+  SCAM_PCT_CAP: [SCAM_PCT_CAP],
+  SCAM_PACKETS_FOR_CAP: [SCAM_PACKETS_FOR_CAP],
+  HACK_SUCCESS_SEC_DIVISOR: [HACK_SUCCESS_SEC_DIVISOR],
+  HACK_SUCCESS_EXPONENT: [HACK_SUCCESS_EXPONENT],
+  STEAL_TIME_MULT: [STEAL_TIME_MULT],
+  DISINFO_TIME_MULT: [DISINFO_TIME_MULT],
+  PARALLEL_THREADS_BASE_COST: [PARALLEL_THREADS_BASE_COST],
+  PARALLEL_THREADS_COST_MULTIPLIER: [PARALLEL_THREADS_COST_MULTIPLIER],
+  NPC_SECURITY_BANDS: [
+    NPC_SECURITY_BANDS.soft.minSec,
+    NPC_SECURITY_BANDS.elite.minSec,
+  ],
+  COMPANY_SECURITY_BANDS: [
+    COMPANY_SECURITY_BANDS.soft.minSec,
+    COMPANY_SECURITY_BANDS.elite.minSec,
+  ],
+  BIG_BLACK_MARKET_FEE_RATE: [BIG_BLACK_MARKET_FEE_RATE],
+  MARKET_LISTING_TTL_DAYS: [MARKET_LISTING_TTL_DAYS],
+  BITCH_CONTINUOUS_DELETE_HOURLY_FEE: [BITCH_CONTINUOUS_DELETE_HOURLY_FEE],
+  BITCH_DELETE_UPGRADE_BASE_COST: [BITCH_DELETE_UPGRADE_BASE_COST],
+  AI_AGENT_MAX_OWNED: [AI_AGENT_MAX_OWNED],
+  AI_AGENT_BASE_COST: [AI_AGENT_BASE_COST],
+  AI_AGENT_RUN_COST_DAY1: [AI_AGENT_RUN_COST_DAY1],
+  STOCK_IPO_MIN_CASH: [STOCK_IPO_MIN_CASH],
+  STOCK_AND_TONIC_FEE_RATE: [STOCK_AND_TONIC_FEE_RATE],
+  STOCK_IPO_TOTAL_SHARES: [STOCK_IPO_TOTAL_SHARES],
+  COMPANY_FOUNDING_COST: [COMPANY_FOUNDING_COST],
+  SEAT_OPEN_BASE_COST: [SEAT_OPEN_BASE_COST],
+  SEAT_OPEN_COST_MULTIPLIER: [SEAT_OPEN_COST_MULTIPLIER],
+  MAX_EMPLOYEE_DAILY_SALARY: [MAX_EMPLOYEE_DAILY_SALARY],
+  MIN_EMPLOYEE_DAILY_SALARY: [MIN_EMPLOYEE_DAILY_SALARY],
+  FIGA_CHAMPION_PRIZE: [FIGA_CHAMPION_PRIZE],
+  FIGA_LEVEL_BASE_POINTS_PER_LEVEL: [FIGA_LEVEL_BASE_POINTS_PER_LEVEL],
+  FIGA_MAX_LEVEL: [FIGA_MAX_LEVEL],
+  FIGA_GUARD_BREAK_HITS: [FIGA_GUARD_BREAK_HITS],
+  AMARKET_STANDARD_PACK_PRICE: [AMARKET_STANDARD_PACK_PRICE],
+  AMARKET_PREMIUM_PACK_PRICE: [AMARKET_PREMIUM_PACK_PRICE],
+  AMARKET_STORE_ROTATION_DAYS: [AMARKET_STORE_ROTATION_DAYS],
+  AMARKET_STEAL_DROP_CHANCE: [AMARKET_STEAL_DROP_CHANCE],
+  JOB_LIST: JOB_LIST.map((job) => job.dailySalary),
+  SALARY_PARTIAL_RATE: [SALARY_PARTIAL_RATE],
+  WORLD_NATION_LIST: [WORLD_NATION_LIST.length],
+  WORLD_NPC_COMPANY_LIST: [WORLD_NPC_COMPANY_LIST.length],
+  FIRST_SERVER_COST: [FIRST_SERVER_COST],
+  AXIS_UPGRADE_BASE_COST: [AXIS_UPGRADE_BASE_COST],
+  AXIS_UPGRADE_COST_MULT: [AXIS_UPGRADE_COST_MULT],
+  SPEED_UPGRADE_COST_MULT: [SPEED_UPGRADE_COST_MULT],
+  MEMORY_CAP_FIRST_SERVER: [MEMORY_CAP_FIRST_SERVER],
+  NEWBIE_DATA_THRESHOLD: [NEWBIE_DATA_THRESHOLD],
+  NEWBIE_PROTECTION_DAYS: [NEWBIE_PROTECTION_DAYS],
+  POLICE_LOCK_BASE_MS: [POLICE_LOCK_BASE_MS],
+  TRACKING_DECAY_MS: [TRACKING_DECAY_MS],
+  INTERCEPTION_FAIL_PERSON: [INTERCEPTION_FAIL_PERSON],
+  INTERCEPTION_FAIL_COMPANY: [INTERCEPTION_FAIL_COMPANY],
+  INTERCEPTION_FAIL_NATION: [INTERCEPTION_FAIL_NATION],
+  GAMBERO_FINAL_MISSION_REWARD: [GAMBERO_FINAL_MISSION_REWARD],
+  HQ_NATION_MULT: [HQ_NATION_MULT],
+  NATION_DAILY_FROM_COMPANY_PROD_FRAC: [NATION_DAILY_FROM_COMPANY_PROD_FRAC],
+  DISINFO_DATA_SOFT_CAP: [DISINFO_DATA_SOFT_CAP],
+  HARDENED_RACK_NPC_SEC: [HARDENED_RACK_NPC_SEC],
+  DUNA_THE_DOG_NPC_SEC: [DUNA_THE_DOG_NPC_SEC],
+  FIGA_LEADERBOARD_TOP: [FIGA_LEADERBOARD_TOP],
+};
+
+describe("Game Wiki catalog", () => {
+  it("exposes every expected section id", () => {
+    const sections = buildGameWiki();
+    const ids = sections.map((section) => section.id);
+    assert.deepEqual(ids, [...WIKI_SECTION_IDS]);
+  });
+
+  it("keeps every required constant source wired", () => {
+    const sources = wikiSourceSet();
+    for (const name of WIKI_REQUIRED_SOURCES) {
+      assert.equal(
+        sources.has(name),
+        true,
+        `Wiki lost constant source ${name}`,
+      );
+    }
+  });
+
+  it("keeps live shared values on rows that reference them", () => {
+    const entries = flattenWikiEntries();
+    for (const [source, expectedValues] of Object.entries(LIVE_BY_SOURCE)) {
+      const hits = entries.filter((row) => row.sources.includes(source));
+      assert.ok(hits.length > 0, `No Wiki row references ${source}`);
+      for (const expected of expectedValues) {
+        const found = hits.some((row) => row.rawValues.includes(expected));
+        assert.equal(
+          found,
+          true,
+          `Wiki row for ${source} missing live value ${String(expected)}`,
+        );
+      }
+    }
+  });
+
+  it("lists all 23 nations and 23 NPC companies", () => {
+    assert.equal(WORLD_NATION_LIST.length, 23);
+    assert.equal(WORLD_NPC_COMPANY_LIST.length, 23);
+    const entries = flattenWikiEntries();
+    for (const nation of WORLD_NATION_LIST) {
+      assert.ok(
+        entries.some((row) => row.id === `world-nation-${nation.id}`),
+        `Missing nation ${nation.id}`,
+      );
+    }
+    for (const company of WORLD_NPC_COMPANY_LIST) {
+      assert.ok(
+        entries.some((row) => row.id === `world-company-${company.companyId}`),
+        `Missing company ${company.companyId}`,
+      );
+    }
+  });
+
+  it("does not expose sensitive admin or auth symbols", () => {
+    const blob = flattenWikiEntries()
+      .flatMap((row) => [row.label, row.value, row.note ?? "", ...row.sources])
+      .join(" ")
+      .toLowerCase();
+    for (const banned of [
+      "session_secret",
+      "bcrypt",
+      "is_admin",
+      "admin:grant",
+      "rate_limit",
+      "figa_submit_min_interval",
+      "stock_max_trade_qty",
+      "password_hash",
+    ]) {
+      assert.equal(
+        blob.includes(banned),
+        false,
+        `Wiki must not mention ${banned}`,
+      );
+    }
+  });
+
+  it("describes fixed Interception bumps, not level-ratio bands", () => {
+    const progression = buildGameWiki().find(
+      (section) => section.id === "progression",
+    );
+    assert.ok(progression);
+    const blob = progression.entries
+      .flatMap((row) => [row.label, row.value, row.note ?? "", ...row.sources])
+      .join(" ")
+      .toLowerCase();
+    assert.equal(blob.includes("heat_player_min"), false);
+    assert.equal(blob.includes("heat_much_stronger_ratio"), false);
+    assert.equal(blob.includes("much stronger"), false);
+    assert.equal(blob.includes("/ equal "), false);
+    assert.ok(
+      progression.entries.some((row) =>
+        row.sources.includes("INTERCEPTION_FAIL_PERSON"),
+      ),
+    );
+    assert.ok(
+      progression.entries.some((row) =>
+        row.sources.includes("INTERCEPTION_FAIL_COMPANY"),
+      ),
+    );
+    assert.ok(
+      progression.entries.some((row) =>
+        row.sources.includes("INTERCEPTION_FAIL_NATION"),
+      ),
+    );
+  });
+
+  it("uses no long dash characters in player-facing copy", () => {
+    const sections = buildGameWiki();
+    for (const section of sections) {
+      for (const text of [section.title, section.summary]) {
+        assert.equal(text.includes("—"), false, `em dash in ${section.id}`);
+        assert.equal(text.includes("–"), false, `en dash in ${section.id}`);
+      }
+      for (const row of section.entries) {
+        for (const text of [row.label, row.value, row.note ?? ""]) {
+          assert.equal(
+            text.includes("—"),
+            false,
+            `em dash in ${row.id}`,
+          );
+          assert.equal(
+            text.includes("–"),
+            false,
+            `en dash in ${row.id}`,
+          );
+        }
+      }
+    }
+  });
+});

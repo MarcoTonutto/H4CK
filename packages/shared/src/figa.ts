@@ -16,6 +16,9 @@ export const FIGA_APP_ID = "figa" as const;
  */
 export const FIGA_CHAMPION_PRIZE = 10_000;
 
+/** How many top scores the public F.I.G.A. leaderboard returns. */
+export const FIGA_LEADERBOARD_TOP = 20;
+
 /**
  * Base points for fight level n (1-based): 100 × n (Marco 2026-12-10).
  * Level 1 = 100, level 2 = 200, …

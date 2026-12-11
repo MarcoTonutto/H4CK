@@ -540,6 +540,52 @@ export const NPC_COMPANY_BY_NATION: Record<WorldNationId, string> = {
   porran: "company-frontier-korr",
 };
 
+/**
+ * Display names for the 23 seeded NPC companies (1:1 with nations).
+ * Kept in shared so the in-game Wiki and client copy stay aligned with seed ids.
+ */
+export const NPC_COMPANY_LABELS: Readonly<Record<string, string>> = {
+  "company-karnavex-arms": "Karnavex Arms Group",
+  "company-veldrik-security": "Veldrik Security Works",
+  "company-civicnet-domo": "CivicNet Domo",
+  "company-goroenergo": "GoroEnergo Export",
+  "company-tuscar-foundries": "Tuscar Heavy Foundries",
+  "company-nordforge-steel": "Nordforge Steel Concern",
+  "company-sunveil-hospitality": "Sunveil Hospitality Group",
+  "company-heliora-ethica": "Heliora Ethica Labs",
+  "company-verdant-ledger": "Verdant Ledger Partners",
+  "company-sanctara-harvest": "Sanctara Harvest Co-op",
+  "company-maison-mallare": "Maison Mallaré",
+  "company-paraten-greenways": "Paraten Greenways",
+  "company-aetherion-systems": "Aetherion Systems",
+  "company-tidegate-maritime": "Tidegate Maritime",
+  "company-unidas-retail": "Unidas Retail Standards",
+  "company-deepvein-commodities": "Deepvein Commodities",
+  "company-clearspan-bank": "Clearspan Trade Bank",
+  "company-pipehold-energy": "Pipehold Energy",
+  "company-coralreach": "Coralreach Fisheries",
+  "company-peoples-ore": "People's Ore Collective",
+  "company-signalweave": "Signalweave Studio",
+  "company-hillcroft-foods": "Hillcroft Niche Foods",
+  "company-frontier-korr": "Frontier Korr Security",
+};
+
+/** One row per nation ↔ NPC company seating (23). */
+export const WORLD_NPC_COMPANY_LIST: readonly {
+  nationId: WorldNationId;
+  nationName: string;
+  companyId: string;
+  companyLabel: string;
+}[] = WORLD_NATION_IDS.map((nationId) => {
+  const companyId = NPC_COMPANY_BY_NATION[nationId];
+  return {
+    nationId,
+    nationName: WORLD_NATIONS[nationId].name,
+    companyId,
+    companyLabel: NPC_COMPANY_LABELS[companyId] ?? companyId,
+  };
+});
+
 function allyIdsFor(nationId: WorldNationId): WorldNationId[] {
   for (const clique of WORLD_ALLY_CLIQUES) {
     if (clique.includes(nationId)) {
