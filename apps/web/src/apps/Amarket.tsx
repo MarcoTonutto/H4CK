@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   amarketCardBuyerTotal,
   type AmarketListingView,
-  type AmarketOpenPackResponse,
   type AmarketPackKind,
   type AmarketStatusResponse,
   type AmarketStoreOfferView,
@@ -22,6 +21,10 @@ import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
 import { resolveLoadPhase } from "../lib/loadState";
 import { AmarketCard3D } from "./AmarketCard3D";
+import {
+  AmarketPackOpening,
+  type PackRevealCard,
+} from "./AmarketPackOpening";
 import styles from "./Amarket.module.css";
 
 interface Props {
@@ -69,9 +72,10 @@ export function AmarketApp({ onClose }: Props) {
   const [tab, setTab] = useState<Tab>("store");
   const [detail, setDetail] = useState<DetailTarget>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [reveal, setReveal] = useState<AmarketOpenPackResponse["cards"] | null>(
-    null,
-  );
+  const [packOpening, setPackOpening] = useState<{
+    kind: AmarketPackKind;
+    cards: PackRevealCard[];
+  } | null>(null);
   const [listCardId, setListCardId] = useState("");
   const [listQty, setListQty] = useState("1");
   const [listPrice, setListPrice] = useState("");
@@ -533,51 +537,36 @@ export function AmarketApp({ onClose }: Props) {
                       disabled={busy || pack.remainingToday <= 0}
                       onClick={() =>
                         void run(async () => {
+                          const ownedBefore = new Set<string>();
+                          if (status) {
+                            for (const series of status.series) {
+                              for (const card of series.cards) {
+                                if (card.qty > 0) ownedBefore.add(card.cardId);
+                              }
+                            }
+                          }
                           const res = await openAmarketPack(
                             pack.kind as AmarketPackKind,
                           );
-                          setReveal(res.cards);
                           setStatus(res.status);
+                          setPackOpening({
+                            kind: pack.kind as AmarketPackKind,
+                            cards: res.cards.map((card) => ({
+                              ...card,
+                              isNew: !ownedBefore.has(card.cardId),
+                            })),
+                          });
                         })
                       }
                     >
                       <BusyLabel
                         busy={busy}
                         idle="Buy now"
-                        pending="Opening…"
+                        pending="Opening..."
                       />
                     </button>
                   </div>
                 ))}
-                {reveal && (
-                  <div className={styles.panel}>
-                    <h3 className={styles.subTitle}>Cards from your pack</h3>
-                    <div className={styles.reveal}>
-                      {reveal.map((card, i) => (
-                        <div
-                          key={`${card.cardId}-${i}`}
-                          className={styles.productCard}
-                        >
-                          <div className={styles.productImgWrap}>
-                            <img
-                              className={styles.productImg}
-                              src={card.imagePath}
-                              alt={card.name}
-                            />
-                          </div>
-                          <div className={styles.productBody}>
-                            <span className={styles.productName}>
-                              {card.name}
-                            </span>
-                            <span className={styles.productMeta}>
-                              {card.rarity}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
 
                 <h3 className={styles.subTitle}>Player listings</h3>
                 {marketListings.length === 0 && (
@@ -926,6 +915,19 @@ export function AmarketApp({ onClose }: Props) {
           imagePath={fullscreenCard.imagePath}
           rarity={fullscreenCard.rarity}
           onClose={() => setFullscreen(false)}
+        />
+      )}
+
+      {packOpening && (
+        <AmarketPackOpening
+          kind={packOpening.kind}
+          cards={packOpening.cards}
+          onClose={() => setPackOpening(null)}
+          onOpenAnother={() => {
+            setPackOpening(null);
+            setTab("store");
+            setDetail(null);
+          }}
         />
       )}
     </div>
