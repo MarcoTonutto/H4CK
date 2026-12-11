@@ -195,6 +195,7 @@
   color: color-mix(in srgb, var(--os-muted) 80%, transparent);
 }
 
+.menuWiki,
 .menuLogout {
   width: 100%;
   border: 1px solid var(--os-chrome-line);
@@ -208,6 +209,11 @@
   min-height: 36px;
 }
 
+.menuWiki {
+  margin-bottom: 8px;
+}
+
+.menuWiki:hover,
 .menuLogout:hover {
   background: rgb(255 255 255 / 6%);
 }

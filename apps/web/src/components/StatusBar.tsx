@@ -11,6 +11,7 @@ interface StatusBarProps {
   user?: AuthUserPublic | null;
   onLogout?: () => void;
   logoutBusy?: boolean;
+  onOpenWiki?: () => void;
   trailingStart?: ReactNode;
   /** Optional override (DEV smoke / tests); skips UserFaces fetch when set. */
   profileNick?: string | null;
@@ -113,6 +114,7 @@ export function StatusBar({
   user = null,
   onLogout,
   logoutBusy = false,
+  onOpenWiki,
   trailingStart = null,
   profileNick: profileNickProp,
   profileAvatarUrl: profileAvatarUrlProp,
@@ -224,6 +226,17 @@ export function StatusBar({
           <p className={styles.menuVersion} aria-label="App version">
             v{APP_VERSION}
           </p>
+          <button
+            type="button"
+            className={styles.menuWiki}
+            role="menuitem"
+            onClick={() => {
+              setMenuOpen(false);
+              onOpenWiki?.();
+            }}
+          >
+            Wiki
+          </button>
           <button
             type="button"
             className={styles.menuLogout}

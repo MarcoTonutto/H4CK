@@ -37,6 +37,7 @@ import { FigaApp } from "./apps/Figa";
 import { StockAndTonicApp } from "./apps/StockAndTonic";
 import { AmarketApp } from "./apps/Amarket";
 import { AdminApp } from "./apps/Admin";
+import { WikiApp } from "./apps/Wiki";
 import { UserFacesProfileOpener } from "./lib/userFacesNavigation";
 import styles from "./App.module.css";
 
@@ -53,6 +54,7 @@ export function App() {
   const [user, setUser] = useState<AuthUserPublic | null>(null);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [wikiOpen, setWikiOpen] = useState(false);
   const [openApp, setOpenApp] = useState<OsAppId | null>(null);
   const [homeItems, setHomeItems] = useState<HomeLayoutItem[]>(DEFAULT_HOME);
   const [homeMoney, setHomeMoney] = useState<number | null>(null);
@@ -229,6 +231,9 @@ export function App() {
   }
 
   function renderOpenApp() {
+    if (wikiOpen) {
+      return <WikiApp onClose={() => setWikiOpen(false)} />;
+    }
     if (!openApp) return null;
     if (openApp === "store") {
       return (
@@ -333,6 +338,12 @@ export function App() {
         user={user}
         onLogout={() => void handleLogout()}
         logoutBusy={logoutBusy}
+        onOpenWiki={() => {
+          setOpenApp(null);
+          setUfDeepLink(null);
+          setH4ckDeepLink(null);
+          setWikiOpen(true);
+        }}
         trailingStart={
           user ? (
             <>
@@ -384,7 +395,7 @@ export function App() {
           <AuthPanel onAuthed={(u) => void handleAuthed(u)} />
         ) : (
           <>
-            {openApp ? (
+            {wikiOpen || openApp ? (
               renderOpenApp()
             ) : (
               <HomeGrid

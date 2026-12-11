@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import {
   FIGA_CHAMPION_PRIZE,
+  FIGA_LEADERBOARD_TOP,
   FIGA_MAX_LEVEL,
   FIGA_RUN_TTL_MS,
   FIGA_SUBMIT_MIN_INTERVAL_MS,
@@ -24,7 +25,6 @@ import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { isAppInstalled } from "./store.js";
 
-const LEADERBOARD_TOP = 20;
 const lastSubmitAt = new Map<string, number>();
 
 export function clearFigaRateLimitsForTests(): void {
@@ -89,7 +89,7 @@ async function loadLeaderboard(
      WHERE p.best_score > 0
      ORDER BY p.best_score DESC, p.updated_at ASC, p.account_id ASC
      LIMIT $1`,
-    [LEADERBOARD_TOP],
+    [FIGA_LEADERBOARD_TOP],
   );
 
   const { rows: metaRows } = await pool.query<{
