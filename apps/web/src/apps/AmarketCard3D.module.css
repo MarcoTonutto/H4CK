@@ -1,0 +1,108 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: rgb(10 12 16 / 92%);
+  padding: max(0.5rem, env(safe-area-inset-top)) 0.75rem
+    max(0.75rem, env(safe-area-inset-bottom));
+  color: #fff;
+  font-family: "Source Sans 3", "Lato", "Manrope", sans-serif;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.close {
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid #5a6573;
+  border-radius: 8px;
+  background: #232f3e;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 900px;
+  touch-action: none;
+  user-select: none;
+}
+
+.card {
+  position: relative;
+  width: min(78vw, 280px);
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  transform-style: preserve-3d;
+  will-change: transform;
+  box-shadow:
+    0 18px 40px rgb(0 0 0 / 55%),
+    0 0 0 1px rgb(255 255 255 / 12%);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cardDragging {
+  transition: none;
+}
+
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 14px;
+  background: #1a1a1a;
+}
+
+.shine {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  mix-blend-mode: soft-light;
+  opacity: 0.55;
+}
+
+.holo {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  mix-blend-mode: color-dodge;
+  opacity: 0;
+}
+
+.holoStrong {
+  opacity: 0.55;
+}
+
+.hint {
+  flex-shrink: 0;
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #aab4c0;
+}

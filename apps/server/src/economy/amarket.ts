@@ -22,6 +22,9 @@ import {
   amarketCardSellerPayout,
   amarketMedian,
   amarketSeriesPrize,
+  amarketStoreCycleDayRange,
+  amarketStoreCycleIndex,
+  amarketStoreOffersForCycle,
   amarketSuggestedFloor,
   type AmarketAuditKind,
   type AmarketBountyView,
@@ -30,6 +33,8 @@ import {
   type AmarketPackKind,
   type AmarketSeriesProgressView,
   type AmarketStatusResponse,
+  type AmarketStoreOfferView,
+  type AmarketStoreRotationView,
   type AmarketSuggestedPrice,
 } from "@h4ck/shared";
 import { randomInt } from "node:crypto";
@@ -506,12 +511,20 @@ export async function getAmarketStatus(
       [accountId],
     );
 
+    const { storeOffers, storeRotation } = await loadStoreOffers(
+      client,
+      accountId,
+      clock.gameDayUtc,
+    );
+
     return {
       gameDayUtc: clock.gameDayUtc,
       loginCardGrantedToday:
         loginRows[0]?.amarket_last_login_card_day === clock.gameDayUtc,
       series,
       packs,
+      storeOffers,
+      storeRotation,
       listings,
       bounties,
       suggestedPrices,
@@ -520,6 +533,131 @@ export async function getAmarketStatus(
   } finally {
     client.release();
   }
+}
+
+async function loadStoreOffers(
+  client: PoolClient,
+  accountId: string,
+  gameDayUtc: string,
+): Promise<{
+  storeOffers: AmarketStoreOfferView[];
+  storeRotation: AmarketStoreRotationView;
+}> {
+  const cycleIndex = amarketStoreCycleIndex(gameDayUtc);
+  const range = amarketStoreCycleDayRange(cycleIndex);
+  const defs = amarketStoreOffersForCycle(cycleIndex);
+  const { rows: bought } = await client.query<{ card_id: string }>(
+    `SELECT card_id FROM amarket_store_purchases
+     WHERE account_id = $1 AND cycle_index = $2`,
+    [accountId, cycleIndex],
+  );
+  const purchased = new Set(bought.map((r) => r.card_id));
+  const nextChangeMs = Date.parse(`${range.endsOnUtc}T00:00:00.000Z`);
+  const msUntilChange = Math.max(0, nextChangeMs - Date.now());
+
+  const storeOffers: AmarketStoreOfferView[] = defs.map((o) => {
+    const def = AMARKET_CARDS_BY_ID.get(o.cardId)!;
+    return {
+      cardId: o.cardId,
+      cardName: def.name,
+      seriesId: def.seriesId,
+      rarity: o.rarity,
+      imagePath: def.imagePath,
+      price: o.price,
+      purchasedByViewer: purchased.has(o.cardId),
+    };
+  });
+
+  return {
+    storeOffers,
+    storeRotation: {
+      cycleIndex,
+      startsOnUtc: range.startsOnUtc,
+      nextChangeOnUtc: range.endsOnUtc,
+      msUntilChange,
+      offerCount: storeOffers.length,
+    },
+  };
+}
+
+/**
+ * Buy one official Store featured card for the current UTC cycle.
+ * Money is a sink (no seller payout). One purchase per account per cycle per card.
+ */
+export async function buyAmarketStoreOffer(
+  accountId: string,
+  cardId: string,
+): Promise<AmarketStatusResponse> {
+  await requireAmarket(accountId);
+  await assertAccountNotPoliceLocked(accountId);
+
+  const clock = getGlobalClock();
+  const cycleIndex = amarketStoreCycleIndex(clock.gameDayUtc);
+  const offers = amarketStoreOffersForCycle(cycleIndex);
+  const offer = offers.find((o) => o.cardId === cardId);
+  if (!offer) {
+    throw Object.assign(new Error("Card is not in the current Store offers"), {
+      statusCode: 400,
+      code: "STORE_OFFER_MISSING",
+    });
+  }
+  const def = AMARKET_CARDS_BY_ID.get(cardId);
+  if (!def) {
+    throw Object.assign(new Error("Unknown card"), { statusCode: 400 });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: moneyRows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    const money = Number(moneyRows[0]?.money ?? 0);
+    if (money < offer.price) {
+      throw Object.assign(new Error("Not enough money"), {
+        statusCode: 400,
+        code: "INSUFFICIENT_FUNDS",
+      });
+    }
+
+    const inserted = await client.query<{ card_id: string }>(
+      `INSERT INTO amarket_store_purchases (account_id, cycle_index, card_id, price)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (account_id, cycle_index, card_id) DO NOTHING
+       RETURNING card_id`,
+      [accountId, cycleIndex, cardId, offer.price],
+    );
+    if (inserted.rows.length === 0) {
+      throw Object.assign(
+        new Error("You already bought this Store card this cycle"),
+        { statusCode: 400, code: "STORE_ALREADY_BOUGHT" },
+      );
+    }
+
+    await applyMoneyDelta(
+      client,
+      accountId,
+      -offer.price,
+      "amarket_store_buy",
+      `Amarket Store · ${def.name}`,
+    );
+    await addHolding(client, accountId, cardId, 1);
+    await writeAudit(client, accountId, "store_buy", {
+      cycleIndex,
+      cardId,
+      price: offer.price,
+      rarity: offer.rarity,
+    });
+    await claimNewSeriesPrizes(client, accountId);
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return getAmarketStatus(accountId);
 }
 
 /**

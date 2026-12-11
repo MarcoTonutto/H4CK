@@ -75,6 +75,8 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "Amarket bounty filled";
     case "amarket_bounty_refund":
       return trimmed || "Amarket bounty refund";
+    case "amarket_store_buy":
+      return trimmed || "Amarket Store card";
     case "company_found":
       return trimmed || "Company founding";
     case "company_invest":

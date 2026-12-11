@@ -1006,6 +1006,15 @@ export function openAmarketPack(
   });
 }
 
+export function buyAmarketStoreOffer(
+  cardId: string,
+): Promise<AmarketStatusResponse> {
+  return request<AmarketStatusResponse>("/api/amarket/store/buy", {
+    method: "POST",
+    body: JSON.stringify({ cardId }),
+  });
+}
+
 export function createAmarketListing(body: {
   cardId: string;
   qty: number;

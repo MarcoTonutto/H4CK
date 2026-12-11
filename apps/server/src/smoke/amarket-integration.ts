@@ -15,11 +15,13 @@ import {
   amarketCardBuyerTotal,
   amarketCardSellerPayout,
   amarketSeriesPrize,
+  amarketStoreOffersForCycle,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import {
   buyAmarketListing,
+  buyAmarketStoreOffer,
   cancelAmarketListing,
   createAmarketBounty,
   createAmarketListing,
@@ -28,7 +30,6 @@ import {
   maybeGrantAmarketLoginCard,
   openAmarketPack,
 } from "../economy/amarket.js";
-import { applyMoneyDelta } from "../economy/ledger.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
 
@@ -274,8 +275,87 @@ async function main() {
   );
   assert.equal(sold[0]!.status, "sold");
 
+  // --- Store featured rotation: same offers, one buy each, funds, race ---
+  const stStore = await getAmarketStatus(seller);
+  assert.ok(stStore.storeOffers.length >= 2 && stStore.storeOffers.length <= 3);
+  const sharedOffers = amarketStoreOffersForCycle(
+    stStore.storeRotation.cycleIndex,
+  );
+  assert.deepEqual(
+    stStore.storeOffers.map((o) => o.cardId),
+    sharedOffers.map((o) => o.cardId),
+  );
+  const stBuyerOffers = await getAmarketStatus(buyer);
+  assert.deepEqual(
+    stBuyerOffers.storeOffers.map((o) => o.cardId),
+    stStore.storeOffers.map((o) => o.cardId),
+  );
+
+  const featured = stStore.storeOffers[0]!;
+  const broke = await makeAccount("broke", featured.price - 1);
+  await installStoreApp(broke, "amarket");
+  let fundsFail = false;
+  try {
+    await buyAmarketStoreOffer(broke, featured.cardId);
+  } catch (err) {
+    fundsFail =
+      err instanceof Error &&
+      ((err as { code?: string }).code === "INSUFFICIENT_FUNDS" ||
+        /not enough money/i.test(err.message));
+  }
+  assert.ok(fundsFail, "insufficient funds must reject Store buy");
+
+  const moneyBefore = await moneyOf(buyer);
+  await buyAmarketStoreOffer(buyer, featured.cardId);
+  const moneyAfter = await moneyOf(buyer);
+  assert.equal(moneyBefore - moneyAfter, featured.price);
+  const afterBuy = await getAmarketStatus(buyer);
+  assert.equal(
+    afterBuy.storeOffers.find((o) => o.cardId === featured.cardId)
+      ?.purchasedByViewer,
+    true,
+  );
+  let secondFail = false;
+  try {
+    await buyAmarketStoreOffer(buyer, featured.cardId);
+  } catch (err) {
+    secondFail =
+      err instanceof Error &&
+      ((err as { code?: string }).code === "STORE_ALREADY_BOUGHT" ||
+        /already bought/i.test(err.message));
+  }
+  assert.ok(secondFail, "second Store buy same cycle must fail");
+
+  const featured2 = stStore.storeOffers[1]!;
+  const raceA = await makeAccount("sra", featured2.price + 50_000);
+  const raceB = await makeAccount("srb", featured2.price + 50_000);
+  await installStoreApp(raceA, "amarket");
+  await installStoreApp(raceB, "amarket");
+  // Concurrent double-buy of the same Store offer by one account
+  await pool.query(
+    `UPDATE player_state SET money = $2 WHERE account_id = $1`,
+    [raceA, featured2.price],
+  );
+  const storeRace = await Promise.allSettled([
+    buyAmarketStoreOffer(raceA, featured2.cardId),
+    buyAmarketStoreOffer(raceA, featured2.cardId),
+  ]);
+  const storeWins = storeRace.filter((r) => r.status === "fulfilled").length;
+  const storeFails = storeRace.filter((r) => r.status === "rejected").length;
+  assert.equal(storeWins, 1, "exactly one Store race buy wins");
+  assert.equal(storeFails, 1, "exactly one Store race buy fails");
+
+  // Other player can still buy the same offer once
+  await buyAmarketStoreOffer(raceB, featured2.cardId);
+  const raceBStatus = await getAmarketStatus(raceB);
+  assert.equal(
+    raceBStatus.storeOffers.find((o) => o.cardId === featured2.cardId)
+      ?.purchasedByViewer,
+    true,
+  );
+
   console.log(
-    "INTEGRATION OK: login-once, pack-limits, series-prize-once, list/cancel/buy-fees, bounty, double-buy-race",
+    "INTEGRATION OK: login-once, pack-limits, series-prize-once, list/cancel/buy-fees, bounty, double-buy-race, store-rotation",
   );
   await pool.end();
 }

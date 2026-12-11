@@ -48,6 +48,7 @@ export type LedgerKind =
   | "amarket_bounty_escrow"
   | "amarket_bounty_payout"
   | "amarket_bounty_refund"
+  | "amarket_store_buy"
   | "dev_cheat"
   | "admin_adjust";
 

@@ -12,6 +12,12 @@ import {
   AMARKET_STANDARD_PACK_CARDS,
   AMARKET_STANDARD_PACK_DAILY_LIMIT,
   AMARKET_STANDARD_PACK_PRICE,
+  AMARKET_STORE_OFFER_COUNT_MAX,
+  AMARKET_STORE_OFFER_COUNT_MIN,
+  AMARKET_STORE_PRICE_COMMON,
+  AMARKET_STORE_PRICE_RARE,
+  AMARKET_STORE_PRICE_UNCOMMON,
+  AMARKET_STORE_ROTATION_DAYS,
   AMARKET_SUGGESTED_FLOOR_COMMON,
   AMARKET_SUGGESTED_FLOOR_RARE,
   AMARKET_SUGGESTED_FLOOR_UNCOMMON,
@@ -20,6 +26,9 @@ import {
   amarketCardSellerPayout,
   amarketMedian,
   amarketSeriesPrize,
+  amarketStoreCycleIndex,
+  amarketStoreOfferPrice,
+  amarketStoreOffersForCycle,
 } from "../../packages/shared/src/amarket.ts";
 import { AMARKET_PRICE } from "../../packages/shared/src/store.ts";
 
@@ -69,5 +78,36 @@ describe("amarket shared", () => {
     assert.equal(AMARKET_SUGGESTED_FLOOR_COMMON, 400);
     assert.equal(AMARKET_SUGGESTED_FLOOR_UNCOMMON, 2_000);
     assert.equal(AMARKET_SUGGESTED_FLOOR_RARE, 8_000);
+  });
+
+  it("Store featured rotation is deterministic per cycle", () => {
+    assert.equal(AMARKET_STORE_ROTATION_DAYS, 3);
+    assert.equal(AMARKET_STORE_OFFER_COUNT_MIN, 2);
+    assert.equal(AMARKET_STORE_OFFER_COUNT_MAX, 3);
+    assert.equal(amarketStoreOfferPrice("common"), AMARKET_STORE_PRICE_COMMON);
+    assert.equal(
+      amarketStoreOfferPrice("uncommon"),
+      AMARKET_STORE_PRICE_UNCOMMON,
+    );
+    assert.equal(amarketStoreOfferPrice("rare"), AMARKET_STORE_PRICE_RARE);
+    assert.equal(AMARKET_STORE_PRICE_COMMON, 10_000);
+    assert.equal(AMARKET_STORE_PRICE_UNCOMMON, 20_000);
+    assert.equal(AMARKET_STORE_PRICE_RARE, 50_000);
+
+    const a = amarketStoreOffersForCycle(42);
+    const b = amarketStoreOffersForCycle(42);
+    const c = amarketStoreOffersForCycle(43);
+    assert.deepEqual(a, b);
+    assert.notDeepEqual(a, c);
+    assert.ok(a.length >= 2 && a.length <= 3);
+    const ids = new Set(a.map((o) => o.cardId));
+    assert.equal(ids.size, a.length);
+    for (const o of a) {
+      assert.ok(AMARKET_CARDS_BY_ID.has(o.cardId));
+      assert.equal(o.price, amarketStoreOfferPrice(o.rarity));
+    }
+    assert.equal(amarketStoreCycleIndex("1970-01-01"), 0);
+    assert.equal(amarketStoreCycleIndex("1970-01-03"), 0);
+    assert.equal(amarketStoreCycleIndex("1970-01-04"), 1);
   });
 });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/session.js";
 import {
   buyAmarketListing,
+  buyAmarketStoreOffer,
   cancelAmarketBounty,
   cancelAmarketListing,
   createAmarketBounty,
@@ -58,6 +59,24 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Pack open failed"));
+    }
+  });
+
+  app.post("/api/amarket/store/buy", async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return;
+    const body = z
+      .object({ cardId: z.string().min(1) })
+      .safeParse(req.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Invalid Store buy" });
+    }
+    try {
+      return await buyAmarketStoreOffer(user.id, body.data.cardId);
+    } catch (err) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Store buy failed"));
     }
   });
 
