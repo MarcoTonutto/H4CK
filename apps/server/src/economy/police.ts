@@ -1,7 +1,7 @@
 import {
   TRACKING_AFTER_POLICE,
   TRACKING_DECAY_MS,
-  TRACKING_FAIL_BUMP,
+  INTERCEPTION_FAIL_PERSON,
   decayTracking,
   policeLockDurationMs,
   type OsStatusResponse,
@@ -249,16 +249,16 @@ export async function applyPoliceRaid(
 }
 
 /**
- * Bump heat after a Steal/Scam fail. May trigger a police raid at full bar.
+ * Bump Interception after a Steal/Scam fail. May trigger a police raid at full bar.
  * Caller must hold player_state FOR UPDATE.
- * `heatBump` is a continuous fraction from {@link heatFailBumpForTarget}.
+ * `heatBump` is a fixed fraction from {@link heatFailBumpForTarget}.
  */
 export async function bumpTrackingOnFail(
   client: PoolClient,
   accountId: string,
   currentTracking: number,
   trackingUpdatedAt: Date,
-  heatBump: number = TRACKING_FAIL_BUMP,
+  heatBump: number = INTERCEPTION_FAIL_PERSON,
   nowMs: number = Date.now(),
 ): Promise<
   | { raided: false; trackingAfter: number; heatBump: number }

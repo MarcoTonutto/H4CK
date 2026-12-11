@@ -1332,7 +1332,7 @@ export function AiAgentsApp({ onClose }: Props) {
               <details className={styles.panelDetails}>
                 <summary>Details</summary>
                 <p className={styles.panelCopy}>
-                  {`First bot is free with the app. Later bots cost more (×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}). A run lasts ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. Failed agent jobs fill the police bar faster (×${data.constants.heatScale}).`}
+                  {`First bot is free with the app. Later bots cost more (×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}). A run lasts ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. Failed agent jobs raise Interception the same as manual hacks (×${data.constants.heatScale}).`}
                 </p>
               </details>
               <div className={styles.row}>

@@ -1,26 +1,19 @@
 /**
- * Police / heat: fail bump gradient, decay helpers, confiscation, lock formula, Backup protect.
+ * Police / Interception: fixed fail bumps, decay helpers, confiscation, lock, Backup.
  */
 import "dotenv/config";
 import {
-  HEAT_COMPANY_MAX,
-  HEAT_COMPANY_MIN,
-  HEAT_PLAYER_EQUAL,
-  HEAT_PLAYER_MAX,
-  HEAT_PLAYER_MIN,
-  HEAT_STATE_MAX,
-  HEAT_STATE_MIN,
+  INTERCEPTION_FAIL_COMPANY,
+  INTERCEPTION_FAIL_NATION,
+  INTERCEPTION_FAIL_PERSON,
   POLICE_LOCK_BASE_MS,
   POLICE_LOCK_CAP_MS,
   TRACKING_AFTER_POLICE,
   TRACKING_DECAY_MS,
-  TRACKING_FAIL_BUMP,
   companyLevelFromDataStock,
   decayTracking,
   heatFailBumpForTarget,
-  heatFailBumpFromRelative,
   policeLockDurationMs,
-  relativeLevelRatio,
   stateTempPower,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -74,56 +67,26 @@ async function main() {
   );
   assert(
     Math.abs(decayTracking(1, 0, TRACKING_DECAY_MS / 2) - 0.5) < 0.0001,
-    "half week → half heat",
+    "half week → half Interception",
   );
-  assert(TRACKING_FAIL_BUMP === 0.1, "NPC / equal-peer baseline 10%");
+  assert(INTERCEPTION_FAIL_PERSON === 0.1, "people fail bump 10%");
+  assert(INTERCEPTION_FAIL_COMPANY === 0.2, "company fail bump 20%");
+  assert(INTERCEPTION_FAIL_NATION === 0.5, "nation fail bump 50%");
   assert(
-    Math.abs(heatFailBumpForTarget("player", 100, 0) - HEAT_PLAYER_MIN) <
-      0.0001,
-    "player much weaker (ratio 0) → ~5%",
-  );
-  assert(
-    Math.abs(heatFailBumpForTarget("player", 100, 50) - 0.075) < 0.0001,
-    "player half-level continuous mid (~7.5%)",
+    heatFailBumpForTarget("player") === INTERCEPTION_FAIL_PERSON,
+    "player → person bump",
   );
   assert(
-    Math.abs(heatFailBumpForTarget("player", 100, 100) - HEAT_PLAYER_EQUAL) <
-      0.0001,
-    "player equal → ~10%",
+    heatFailBumpForTarget("npc") === INTERCEPTION_FAIL_PERSON,
+    "NPC → person bump",
   );
   assert(
-    Math.abs(heatFailBumpForTarget("player", 100, 400) - HEAT_PLAYER_MAX) <
-      0.0001,
-    "player much stronger → 30%",
-  );
-  const midPlayer = heatFailBumpFromRelative(100, 200, {
-    min: HEAT_PLAYER_MIN,
-    equal: HEAT_PLAYER_EQUAL,
-    max: HEAT_PLAYER_MAX,
-  });
-  assert(
-    midPlayer > HEAT_PLAYER_EQUAL && midPlayer < HEAT_PLAYER_MAX,
-    "player mid-gradient continuous (not tiered)",
+    heatFailBumpForTarget("company") === INTERCEPTION_FAIL_COMPANY,
+    "company → company bump",
   );
   assert(
-    heatFailBumpForTarget("company", 100, 20) >= HEAT_COMPANY_MIN - 0.0001,
-    "company floor ≥20%",
-  );
-  assert(
-    heatFailBumpForTarget("company", 10, 400) <= HEAT_COMPANY_MAX + 0.0001,
-    "company cap 50%",
-  );
-  assert(
-    heatFailBumpForTarget("state", 100, 20) >= HEAT_STATE_MIN - 0.0001,
-    "state floor ≥50%",
-  );
-  assert(
-    heatFailBumpForTarget("state", 10, 400) <= HEAT_STATE_MAX + 0.0001,
-    "state cap 100%",
-  );
-  assert(
-    heatFailBumpForTarget("npc", 1, 999) === TRACKING_FAIL_BUMP,
-    "NPC flat baseline",
+    heatFailBumpForTarget("state") === INTERCEPTION_FAIL_NATION,
+    "state → nation bump",
   );
   assert(
     stateTempPower({ allies: 2, friendlyStates: 3, companiesInTerritory: 1 }) ===
@@ -132,9 +95,8 @@ async function main() {
   );
   assert(
     companyLevelFromDataStock(4) === 20,
-    "company level proxy from data_stock",
+    "company level proxy from data_stock (Sec)",
   );
-  assert(relativeLevelRatio(0, 10) === 10, "attacker level floors at 1");
 
   const stamp = Date.now();
   const accountId = await makeAccount(`smoke-police-${stamp}@example.com`);
@@ -284,7 +246,7 @@ async function main() {
     "notification includes confiscated qty",
   );
 
-  // Fail bump without raid — NPC baseline +10%
+  // Fail bump without raid — people (NPC) +10%
   await pool.query(
     `UPDATE player_state
      SET tracking = 0.2,
@@ -302,20 +264,23 @@ async function main() {
   assert(npcFail.status === "failed", "npc fail");
   assert(
     typeof npcFail.result?.heatBump === "number" &&
-      Math.abs(Number(npcFail.result.heatBump) - TRACKING_FAIL_BUMP) < 0.001,
-    "npc fail heatBump ~0.1",
+      Math.abs(Number(npcFail.result.heatBump) - INTERCEPTION_FAIL_PERSON) <
+        0.001,
+    "npc fail heatBump 0.1",
   );
   const bumped = await getH4ckStatus(accountId);
   assert(
-    Math.abs(bumped.tracking - (0.2 + TRACKING_FAIL_BUMP)) < 0.001,
-    "NPC fail bumps heat by 0.1",
+    Math.abs(bumped.tracking - (0.2 + INTERCEPTION_FAIL_PERSON)) < 0.001,
+    "NPC fail bumps Interception by 0.1",
   );
   assert(
-    bumped.constants.heatFailRanges.player.max === HEAT_PLAYER_MAX,
-    "status exposes heat ranges",
+    bumped.constants.interceptionFailPerson === INTERCEPTION_FAIL_PERSON &&
+      bumped.constants.interceptionFailCompany === INTERCEPTION_FAIL_COMPANY &&
+      bumped.constants.interceptionFailNation === INTERCEPTION_FAIL_NATION,
+    "status exposes fixed Interception fail bumps",
   );
 
-  // Company gradient endpoint (CivicNet soft target)
+  // Company fixed +20%
   await pool.query(
     `UPDATE player_state
      SET tracking = 0.05,
@@ -333,16 +298,11 @@ async function main() {
   const companyFail = await forceCompleteJob(accountId, "failed");
   const companyBump = Number(companyFail.result?.heatBump ?? 0);
   assert(
-    companyBump >= HEAT_COMPANY_MIN - 0.0001 &&
-      companyBump <= HEAT_COMPANY_MAX + 0.0001,
-    `company fail heat in 20–50% (got ${companyBump})`,
-  );
-  assert(
-    companyFail.result?.targetLevelSource === "company_data_stock_proxy",
-    "company uses data_stock proxy until employees exist",
+    Math.abs(companyBump - INTERCEPTION_FAIL_COMPANY) < 0.0001,
+    `company fail heat 20% (got ${companyBump})`,
   );
 
-  // State gradient endpoint
+  // Nation fixed +50%
   await pool.query(
     `UPDATE player_state
      SET tracking = 0.05,
@@ -359,11 +319,11 @@ async function main() {
   const stateFail = await forceCompleteJob(accountId, "failed");
   const stateBump = Number(stateFail.result?.heatBump ?? 0);
   assert(
-    stateBump >= HEAT_STATE_MIN - 0.0001 && stateBump <= HEAT_STATE_MAX + 0.0001,
-    `state fail heat in 50–100% (got ${stateBump})`,
+    Math.abs(stateBump - INTERCEPTION_FAIL_NATION) < 0.0001,
+    `state fail heat 50% (got ${stateBump})`,
   );
 
-  // Player vs player gradient (weaker victim → ~5%)
+  // Player vs player: fixed person bump 10%
   const victimId = await makeAccount(`smoke-police-victim-${stamp}@example.com`);
   await pool.query(
     `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
@@ -379,7 +339,6 @@ async function main() {
     `UPDATE accounts SET created_at = now() - interval '40 days' WHERE id = $1`,
     [victimId],
   );
-  // Keep attacker under memory cap (no server → 100) while still stronger
   await pool.query(
     `UPDATE player_state
      SET tracking = 0.05,
@@ -389,10 +348,6 @@ async function main() {
      WHERE account_id = $1`,
     [accountId],
   );
-  await pool.query(
-    `UPDATE player_state SET memory_used = 16 WHERE account_id = $1`,
-    [victimId],
-  );
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: victimId,
@@ -401,15 +356,11 @@ async function main() {
   const pvpFail = await forceCompleteJob(accountId, "failed");
   const pvpBump = Number(pvpFail.result?.heatBump ?? 0);
   assert(
-    pvpBump >= HEAT_PLAYER_MIN - 0.001 && pvpBump <= HEAT_PLAYER_EQUAL + 0.001,
-    `weaker player fail heat near 5–10% (got ${pvpBump})`,
-  );
-  assert(
-    pvpFail.result?.targetLevelSource === "player_memory",
-    "player level from memory_used",
+    Math.abs(pvpBump - INTERCEPTION_FAIL_PERSON) < 0.001,
+    `player fail heat 10% (got ${pvpBump})`,
   );
 
-  console.log("SMOKE OK: police / heat");
+  console.log("SMOKE OK: police / Interception");
   console.log(
     JSON.stringify(
       {
@@ -422,11 +373,11 @@ async function main() {
         lockMs: expectedLockMs,
         osGate: true,
         notification: true,
-        heatGradient: {
-          npc: TRACKING_FAIL_BUMP,
+        interceptionFail: {
+          person: INTERCEPTION_FAIL_PERSON,
           company: companyBump,
-          state: stateBump,
-          playerWeaker: pvpBump,
+          nation: stateBump,
+          player: pvpBump,
         },
       },
       null,

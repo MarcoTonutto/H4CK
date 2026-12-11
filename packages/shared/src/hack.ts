@@ -518,15 +518,14 @@ export interface H4ckStatusResponse {
     newbieProtectionDays: number;
     /** ServerHub CPU (`power_level`) that ends the newbie shield early. */
     newbiePowerLevelExit: number;
-    /** @deprecated Equal-peer / NPC baseline; prefer heatFailRanges */
+    /** Failed-hack Interception bump for people (players + NPCs) */
+    interceptionFailPerson: number;
+    /** Failed-hack Interception bump for companies */
+    interceptionFailCompany: number;
+    /** Failed-hack Interception bump for nations */
+    interceptionFailNation: number;
+    /** @deprecated Prefer interceptionFailPerson */
     trackingFailBump: number;
-    /** Continuous fail-heat ranges by target kind (fraction of bar) */
-    heatFailRanges: {
-      player: { min: number; equal: number; max: number };
-      company: { min: number; equal: number; max: number };
-      state: { min: number; equal: number; max: number };
-      npc: number;
-    };
     trackingDecayMs: number;
     policeLockBaseMs: number;
     policeLockCapMs: number;
