@@ -2190,7 +2190,7 @@ export function buildGameWiki(): WikiSection[] {
           msToDays(TRACKING_DECAY_MS),
           ["TRACKING_DECAY_MS"],
           [TRACKING_DECAY_MS],
-          "Quick Cool shortens this window. Each level keeps 10 percent less of the base duration.",
+          "Lay Low shortens this window. Each level keeps 10 percent less of the base duration.",
         ),
         entry(
           "prog-tracking-after-police",
@@ -2198,7 +2198,7 @@ export function buildGameWiki(): WikiSection[] {
           pct(TRACKING_AFTER_POLICE),
           ["TRACKING_AFTER_POLICE"],
           [TRACKING_AFTER_POLICE],
-          "Soft Restart multiplies this starting value. Each level keeps 10 percent less.",
+          "Burner Identity multiplies this starting value. Each level keeps 10 percent less.",
         ),
         entry(
           "prog-dead-drop-price",

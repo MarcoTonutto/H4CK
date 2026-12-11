@@ -81,7 +81,7 @@ export async function markPacketsBackedUp(
 
 /**
  * Lazy decay: persist when the value moved (avoids write storms at 0).
- * Quick Cool shortens the decay window.
+ * Lay Low shortens the decay window.
  */
 export async function applyTrackingDecay(
   client: PoolClient,
@@ -168,7 +168,7 @@ export async function getOsStatus(accountId: string): Promise<OsStatusResponse> 
 }
 
 /**
- * Confiscate unprotected data, cancel other running hacks, set lock + Soft Restart heat.
+ * Confiscate unprotected data, cancel other running hacks, set lock + Burner Identity heat.
  * Caller must hold player_state FOR UPDATE in the same transaction.
  */
 export async function applyPoliceRaid(

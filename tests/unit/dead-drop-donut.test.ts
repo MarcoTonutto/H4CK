@@ -8,6 +8,7 @@ import {
   DEAD_DROP_DONUT_MAX_LEVEL,
   DEAD_DROP_DONUT_PRICE,
   DEAD_DROP_DONUT_REDUCTION_PER_LEVEL,
+  DEAD_DROP_DONUT_UPGRADE_NAMES,
   DEAD_DROP_DONUT_ZERO_LEVELS,
   INTERCEPTION_FAIL_COMPANY_MAX,
   INTERCEPTION_FAIL_COMPANY_MIN,
@@ -39,6 +40,13 @@ describe("Dead Drop Donut store and upgrade curve", () => {
     assert.equal(deadDropDonutNextCost(0), 20_000);
     assert.equal(deadDropDonutNextCost(4), 12_500_000);
     assert.equal(deadDropDonutNextCost(5), null);
+  });
+
+  it("exposes Marco-approved English display names", () => {
+    assert.equal(DEAD_DROP_DONUT_UPGRADE_NAMES.quiet_keys, "Log Wipe");
+    assert.equal(DEAD_DROP_DONUT_UPGRADE_NAMES.bot_blanket, "Zombie Proxies");
+    assert.equal(DEAD_DROP_DONUT_UPGRADE_NAMES.quick_cool, "Lay Low");
+    assert.equal(DEAD_DROP_DONUT_UPGRADE_NAMES.soft_restart, "Burner Identity");
   });
 
   it("keeps a linear factor that never reaches zero", () => {
@@ -113,7 +121,7 @@ describe("dynamic Interception fail bump", () => {
     assert.ok(Math.abs(got - expected) < 1e-12);
   });
 
-  it("applies Quiet Keys to manual and Bot Blanket to agents separately", () => {
+  it("applies Log Wipe to manual and Zombie Proxies to agents separately", () => {
     const raw = interceptionFailBump({
       kind: "npc",
       power: 10,
@@ -134,7 +142,10 @@ describe("dynamic Interception fail bump", () => {
       levels: { ...DEAD_DROP_DONUT_ZERO_LEVELS, quietKeys: 5, botBlanket: 0 },
     });
     assert.ok(Math.abs(manual - raw * 0.5) < 1e-12);
-    assert.ok(Math.abs(agent - raw) < 1e-12, "Bot Blanket 0 leaves agent raw");
+    assert.ok(
+      Math.abs(agent - raw) < 1e-12,
+      "Zombie Proxies 0 leaves agent raw",
+    );
   });
 
   it("keeps AI heat scale at 1 before upgrades (same as manual raw)", () => {
@@ -156,7 +167,7 @@ describe("dynamic Interception fail bump", () => {
   });
 });
 
-describe("Quick Cool and Soft Restart", () => {
+describe("Lay Low and Burner Identity", () => {
   it("shortens decay and lowers post-raid start", () => {
     assert.equal(trackingDecayWindowMs(0), TRACKING_DECAY_MS);
     assert.equal(trackingDecayWindowMs(5), TRACKING_DECAY_MS * 0.5);

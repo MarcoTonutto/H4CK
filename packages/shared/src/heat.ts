@@ -51,9 +51,9 @@ export const INTERCEPTION_FAIL_NATION = INTERCEPTION_FAIL_NATION_MIN;
 /** @deprecated Prefer {@link INTERCEPTION_FAIL_PERSON_MIN} */
 export const TRACKING_FAIL_BUMP = INTERCEPTION_FAIL_PERSON_MIN;
 
-/** Full → empty Interception decay window (global clock), no Quick Cool. */
+/** Full → empty Interception decay window (global clock), no Lay Low. */
 export const TRACKING_DECAY_MS = 7 * 24 * 60 * 60 * 1000;
-/** Interception after a police raid with Soft Restart level 0. */
+/** Interception after a police raid with Burner Identity level 0. */
 export const TRACKING_AFTER_POLICE = 0.5;
 
 /**
@@ -96,12 +96,12 @@ export function decayTracking(
   return Math.min(1, Math.max(0, next));
 }
 
-/** Decay window after Quick Cool upgrades (never below 50% of base). */
+/** Decay window after Lay Low upgrades (never below 50% of base). */
 export function trackingDecayWindowMs(quickCoolLevel: number): number {
   return TRACKING_DECAY_MS * deadDropDonutKeepFactor(quickCoolLevel);
 }
 
-/** Interception after a police raid after Soft Restart upgrades. */
+/** Interception after a police raid after Burner Identity upgrades. */
 export function trackingAfterPolice(softRestartLevel: number): number {
   return TRACKING_AFTER_POLICE * deadDropDonutKeepFactor(softRestartLevel);
 }
@@ -151,8 +151,8 @@ export function interceptionFailBump(opts: {
 }
 
 /**
- * Full Interception bump after Dead Drop Donut Quiet Keys / Bot Blanket.
- * `fromAgent` selects Bot Blanket; manual uses Quiet Keys.
+ * Full Interception bump after Dead Drop Donut Log Wipe / Zombie Proxies.
+ * `fromAgent` selects Zombie Proxies; manual uses Log Wipe.
  * Counter-hack callers must not call this (stay at zero).
  */
 export function interceptionFailBumpForAttacker(opts: {
