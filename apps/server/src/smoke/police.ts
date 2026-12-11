@@ -1,18 +1,24 @@
 /**
- * Police / Interception: fixed fail bumps, decay helpers, confiscation, lock, Backup.
+ * Police / Interception: dynamic fail bumps, decay helpers, confiscation, lock, Backup.
  */
 import "dotenv/config";
 import {
-  INTERCEPTION_FAIL_COMPANY,
-  INTERCEPTION_FAIL_NATION,
-  INTERCEPTION_FAIL_PERSON,
+  INTERCEPTION_FAIL_COMPANY_MAX,
+  INTERCEPTION_FAIL_COMPANY_MIN,
+  INTERCEPTION_FAIL_NATION_MAX,
+  INTERCEPTION_FAIL_NATION_MIN,
+  INTERCEPTION_FAIL_PERSON_MAX,
+  INTERCEPTION_FAIL_PERSON_MIN,
   POLICE_LOCK_BASE_MS,
   POLICE_LOCK_CAP_MS,
   TRACKING_AFTER_POLICE,
   TRACKING_DECAY_MS,
+  axisStat,
   companyLevelFromDataStock,
   decayTracking,
-  heatFailBumpForTarget,
+  interceptionFailBump,
+  interceptionFailBumpForAttacker,
+  interceptionFailBumpRange,
   policeLockDurationMs,
   stateTempPower,
 } from "@h4ck/shared";
@@ -26,6 +32,7 @@ import {
   getH4ckStatus,
   startHack,
 } from "../h4ck/service.js";
+import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { listNotifications } from "../notifications/service.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -50,6 +57,35 @@ async function makeAccount(email: string): Promise<string> {
   return id;
 }
 
+async function attackerPower(accountId: string): Promise<number> {
+  const { rows } = await pool.query<{
+    has_server: boolean;
+    power_level: number;
+  }>(
+    `SELECT has_server, power_level FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  return axisStat(Boolean(rows[0]?.has_server), Number(rows[0]?.power_level ?? 0));
+}
+
+async function expectedBump(
+  accountId: string,
+  kind: "npc" | "company" | "state" | "player",
+  targetId: string,
+): Promise<number> {
+  const power = await attackerPower(accountId);
+  const secTarget = await resolveTargetSecurity({
+    targetKind: kind,
+    targetId,
+  });
+  return interceptionFailBumpForAttacker({
+    kind,
+    power,
+    secTarget,
+    fromAgent: false,
+  });
+}
+
 async function main() {
   // --- Pure helpers ---
   assert(policeLockDurationMs(0) === POLICE_LOCK_BASE_MS, "base lock 30m");
@@ -69,24 +105,27 @@ async function main() {
     Math.abs(decayTracking(1, 0, TRACKING_DECAY_MS / 2) - 0.5) < 0.0001,
     "half week → half Interception",
   );
-  assert(INTERCEPTION_FAIL_PERSON === 0.1, "people fail bump 10%");
-  assert(INTERCEPTION_FAIL_COMPANY === 0.2, "company fail bump 20%");
-  assert(INTERCEPTION_FAIL_NATION === 0.5, "nation fail bump 50%");
+  assert(INTERCEPTION_FAIL_PERSON_MIN === 0.05, "people min 5%");
+  assert(INTERCEPTION_FAIL_PERSON_MAX === 0.2, "people max 20%");
+  assert(INTERCEPTION_FAIL_COMPANY_MIN === 0.15, "company min 15%");
+  assert(INTERCEPTION_FAIL_COMPANY_MAX === 0.5, "company max 50%");
+  assert(INTERCEPTION_FAIL_NATION_MIN === 0.5, "nation min 50%");
+  assert(INTERCEPTION_FAIL_NATION_MAX === 0.8, "nation max 80%");
   assert(
-    heatFailBumpForTarget("player") === INTERCEPTION_FAIL_PERSON,
-    "player → person bump",
+    interceptionFailBumpRange("player").min === INTERCEPTION_FAIL_PERSON_MIN,
+    "player → person band",
   );
   assert(
-    heatFailBumpForTarget("npc") === INTERCEPTION_FAIL_PERSON,
-    "NPC → person bump",
+    interceptionFailBumpRange("npc").min === INTERCEPTION_FAIL_PERSON_MIN,
+    "NPC → person band",
   );
   assert(
-    heatFailBumpForTarget("company") === INTERCEPTION_FAIL_COMPANY,
-    "company → company bump",
+    interceptionFailBumpRange("company").min === INTERCEPTION_FAIL_COMPANY_MIN,
+    "company band",
   );
   assert(
-    heatFailBumpForTarget("state") === INTERCEPTION_FAIL_NATION,
-    "state → nation bump",
+    interceptionFailBumpRange("state").min === INTERCEPTION_FAIL_NATION_MIN,
+    "state band",
   );
   assert(
     stateTempPower({ allies: 2, friendlyStates: 3, companiesInTerritory: 1 }) ===
@@ -96,6 +135,16 @@ async function main() {
   assert(
     companyLevelFromDataStock(4) === 20,
     "company level proxy from data_stock (Sec)",
+  );
+  const easyPerson = interceptionFailBump({
+    kind: "npc",
+    power: 100,
+    secTarget: 1,
+  });
+  assert(
+    easyPerson >= INTERCEPTION_FAIL_PERSON_MIN &&
+      easyPerson < INTERCEPTION_FAIL_PERSON_MIN + 0.02,
+    "easy person near min",
   );
 
   const stamp = Date.now();
@@ -188,7 +237,7 @@ async function main() {
   assert(lockRows[0]?.police_lock_until, "police lock set");
   assert(
     Number(lockRows[0]!.tracking) === TRACKING_AFTER_POLICE,
-    "heat set to half after raid",
+    "heat set to half after raid (Soft Restart 0)",
   );
 
   const expectedLockMs = policeLockDurationMs(riskQty);
@@ -246,7 +295,7 @@ async function main() {
     "notification includes confiscated qty",
   );
 
-  // Fail bump without raid — people (NPC) +10%
+  // Dynamic fail bump — people (NPC)
   await pool.query(
     `UPDATE player_state
      SET tracking = 0.2,
@@ -255,6 +304,7 @@ async function main() {
      WHERE account_id = $1`,
     [accountId],
   );
+  const npcExpected = await expectedBump(accountId, "npc", "npc-cafe-wifi");
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: "npc-cafe-wifi",
@@ -264,23 +314,25 @@ async function main() {
   assert(npcFail.status === "failed", "npc fail");
   assert(
     typeof npcFail.result?.heatBump === "number" &&
-      Math.abs(Number(npcFail.result.heatBump) - INTERCEPTION_FAIL_PERSON) <
-        0.001,
-    "npc fail heatBump 0.1",
+      Math.abs(Number(npcFail.result.heatBump) - npcExpected) < 0.001,
+    `npc fail heatBump ~${npcExpected}`,
   );
   const bumped = await getH4ckStatus(accountId);
   assert(
-    Math.abs(bumped.tracking - (0.2 + INTERCEPTION_FAIL_PERSON)) < 0.001,
-    "NPC fail bumps Interception by 0.1",
+    Math.abs(bumped.tracking - (0.2 + npcExpected)) < 0.001,
+    "NPC fail bumps Interception by dynamic amount",
   );
   assert(
-    bumped.constants.interceptionFailPerson === INTERCEPTION_FAIL_PERSON &&
-      bumped.constants.interceptionFailCompany === INTERCEPTION_FAIL_COMPANY &&
-      bumped.constants.interceptionFailNation === INTERCEPTION_FAIL_NATION,
-    "status exposes fixed Interception fail bumps",
+    bumped.constants.interceptionFailPersonMin === INTERCEPTION_FAIL_PERSON_MIN &&
+      bumped.constants.interceptionFailPersonMax ===
+        INTERCEPTION_FAIL_PERSON_MAX &&
+      bumped.constants.interceptionFailCompanyMin ===
+        INTERCEPTION_FAIL_COMPANY_MIN &&
+      bumped.constants.interceptionFailNationMax === INTERCEPTION_FAIL_NATION_MAX,
+    "status exposes Interception fail bands",
   );
 
-  // Company fixed +20%
+  // Company dynamic band
   await pool.query(
     `UPDATE player_state
      SET tracking = 0.05,
@@ -290,6 +342,11 @@ async function main() {
      WHERE account_id = $1`,
     [accountId],
   );
+  const companyExpected = await expectedBump(
+    accountId,
+    "company",
+    "company-civicnet-domo",
+  );
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: "company-civicnet-domo",
@@ -298,11 +355,16 @@ async function main() {
   const companyFail = await forceCompleteJob(accountId, "failed");
   const companyBump = Number(companyFail.result?.heatBump ?? 0);
   assert(
-    Math.abs(companyBump - INTERCEPTION_FAIL_COMPANY) < 0.0001,
-    `company fail heat 20% (got ${companyBump})`,
+    Math.abs(companyBump - companyExpected) < 0.0001,
+    `company fail heat dynamic (got ${companyBump}, expected ${companyExpected})`,
+  );
+  assert(
+    companyBump >= INTERCEPTION_FAIL_COMPANY_MIN &&
+      companyBump <= INTERCEPTION_FAIL_COMPANY_MAX,
+    "company bump inside band",
   );
 
-  // Nation fixed +50%
+  // Nation dynamic band
   await pool.query(
     `UPDATE player_state
      SET tracking = 0.05,
@@ -311,6 +373,7 @@ async function main() {
      WHERE account_id = $1`,
     [accountId],
   );
+  const stateExpected = await expectedBump(accountId, "state", "state-jota");
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: "state-jota",
@@ -319,11 +382,16 @@ async function main() {
   const stateFail = await forceCompleteJob(accountId, "failed");
   const stateBump = Number(stateFail.result?.heatBump ?? 0);
   assert(
-    Math.abs(stateBump - INTERCEPTION_FAIL_NATION) < 0.0001,
-    `state fail heat 50% (got ${stateBump})`,
+    Math.abs(stateBump - stateExpected) < 0.0001,
+    `state fail heat dynamic (got ${stateBump})`,
+  );
+  assert(
+    stateBump >= INTERCEPTION_FAIL_NATION_MIN &&
+      stateBump <= INTERCEPTION_FAIL_NATION_MAX,
+    "nation bump inside band",
   );
 
-  // Player vs player: fixed person bump 10%
+  // Player vs player: person band
   const victimId = await makeAccount(`smoke-police-victim-${stamp}@example.com`);
   await pool.query(
     `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
@@ -334,7 +402,6 @@ async function main() {
     `UPDATE player_state SET memory_used = 20, tracking = 0 WHERE account_id = $1`,
     [victimId],
   );
-  // Age victim past newbie shield
   await pool.query(
     `UPDATE accounts SET created_at = now() - interval '40 days' WHERE id = $1`,
     [victimId],
@@ -348,6 +415,7 @@ async function main() {
      WHERE account_id = $1`,
     [accountId],
   );
+  const pvpExpected = await expectedBump(accountId, "player", victimId);
   await startHack(accountId, {
     hackType: "steal_data",
     targetId: victimId,
@@ -356,8 +424,15 @@ async function main() {
   const pvpFail = await forceCompleteJob(accountId, "failed");
   const pvpBump = Number(pvpFail.result?.heatBump ?? 0);
   assert(
-    Math.abs(pvpBump - INTERCEPTION_FAIL_PERSON) < 0.001,
-    `player fail heat 10% (got ${pvpBump})`,
+    Math.abs(pvpBump - pvpExpected) < 0.001,
+    `player fail heat dynamic (got ${pvpBump})`,
+  );
+
+  // Counter-hack still adds zero Interception (covered elsewhere; sanity via formula range)
+  assert(
+    interceptionFailBump({ kind: "npc", power: 1, secTarget: 1 }) >=
+      INTERCEPTION_FAIL_PERSON_MIN,
+    "formula still returns a positive person bump",
   );
 
   console.log("SMOKE OK: police / Interception");
@@ -374,7 +449,7 @@ async function main() {
         osGate: true,
         notification: true,
         interceptionFail: {
-          person: INTERCEPTION_FAIL_PERSON,
+          person: npcExpected,
           company: companyBump,
           nation: stateBump,
           player: pvpBump,

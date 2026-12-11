@@ -36,6 +36,7 @@ import { BitchApp } from "./apps/Bitch";
 import { FigaApp } from "./apps/Figa";
 import { StockAndTonicApp } from "./apps/StockAndTonic";
 import { AmarketApp } from "./apps/Amarket";
+import { DeadDropDonutApp } from "./apps/DeadDropDonut";
 import { AdminApp } from "./apps/Admin";
 import { WikiApp } from "./apps/Wiki";
 import { UserFacesProfileOpener } from "./lib/userFacesNavigation";
@@ -321,6 +322,9 @@ export function App() {
     }
     if (openApp === "amarket") {
       return <AmarketApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "deaddropdonut") {
+      return <DeadDropDonutApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "admin") {
       return <AdminApp onClose={() => setOpenApp(null)} />;

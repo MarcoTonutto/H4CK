@@ -48,9 +48,16 @@ import {
   MEMORY_CAP_FIRST_SERVER,
   MIN_EMPLOYEE_DAILY_SALARY,
   NATION_DAILY_FROM_COMPANY_PROD_FRAC,
-  INTERCEPTION_FAIL_COMPANY,
-  INTERCEPTION_FAIL_NATION,
-  INTERCEPTION_FAIL_PERSON,
+  DEAD_DROP_DONUT_LEVEL_COSTS,
+  DEAD_DROP_DONUT_MAX_LEVEL,
+  DEAD_DROP_DONUT_PRICE,
+  DEAD_DROP_DONUT_REDUCTION_PER_LEVEL,
+  INTERCEPTION_FAIL_COMPANY_MAX,
+  INTERCEPTION_FAIL_COMPANY_MIN,
+  INTERCEPTION_FAIL_NATION_MAX,
+  INTERCEPTION_FAIL_NATION_MIN,
+  INTERCEPTION_FAIL_PERSON_MAX,
+  INTERCEPTION_FAIL_PERSON_MIN,
   NEWBIE_DATA_THRESHOLD,
   NEWBIE_PROTECTION_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
@@ -153,9 +160,16 @@ const LIVE_BY_SOURCE: Record<string, readonly (number | string | boolean)[]> = {
   NEWBIE_PROTECTION_DAYS: [NEWBIE_PROTECTION_DAYS],
   POLICE_LOCK_BASE_MS: [POLICE_LOCK_BASE_MS],
   TRACKING_DECAY_MS: [TRACKING_DECAY_MS],
-  INTERCEPTION_FAIL_PERSON: [INTERCEPTION_FAIL_PERSON],
-  INTERCEPTION_FAIL_COMPANY: [INTERCEPTION_FAIL_COMPANY],
-  INTERCEPTION_FAIL_NATION: [INTERCEPTION_FAIL_NATION],
+  INTERCEPTION_FAIL_PERSON_MIN: [INTERCEPTION_FAIL_PERSON_MIN],
+  INTERCEPTION_FAIL_PERSON_MAX: [INTERCEPTION_FAIL_PERSON_MAX],
+  INTERCEPTION_FAIL_COMPANY_MIN: [INTERCEPTION_FAIL_COMPANY_MIN],
+  INTERCEPTION_FAIL_COMPANY_MAX: [INTERCEPTION_FAIL_COMPANY_MAX],
+  INTERCEPTION_FAIL_NATION_MIN: [INTERCEPTION_FAIL_NATION_MIN],
+  INTERCEPTION_FAIL_NATION_MAX: [INTERCEPTION_FAIL_NATION_MAX],
+  DEAD_DROP_DONUT_PRICE: [DEAD_DROP_DONUT_PRICE],
+  DEAD_DROP_DONUT_MAX_LEVEL: [DEAD_DROP_DONUT_MAX_LEVEL],
+  DEAD_DROP_DONUT_REDUCTION_PER_LEVEL: [DEAD_DROP_DONUT_REDUCTION_PER_LEVEL],
+  DEAD_DROP_DONUT_LEVEL_COSTS: [...DEAD_DROP_DONUT_LEVEL_COSTS],
   GAMBERO_FINAL_MISSION_REWARD: [GAMBERO_FINAL_MISSION_REWARD],
   HQ_NATION_MULT: [HQ_NATION_MULT],
   NATION_DAILY_FROM_COMPANY_PROD_FRAC: [NATION_DAILY_FROM_COMPANY_PROD_FRAC],
@@ -240,7 +254,7 @@ describe("Game Wiki catalog", () => {
     }
   });
 
-  it("describes fixed Interception bumps, not level-ratio bands", () => {
+  it("describes dynamic Interception bands and Dead Drop Donut", () => {
     const progression = buildGameWiki().find(
       (section) => section.id === "progression",
     );
@@ -251,21 +265,24 @@ describe("Game Wiki catalog", () => {
       .toLowerCase();
     assert.equal(blob.includes("heat_player_min"), false);
     assert.equal(blob.includes("heat_much_stronger_ratio"), false);
-    assert.equal(blob.includes("much stronger"), false);
-    assert.equal(blob.includes("/ equal "), false);
     assert.ok(
       progression.entries.some((row) =>
-        row.sources.includes("INTERCEPTION_FAIL_PERSON"),
+        row.sources.includes("INTERCEPTION_FAIL_PERSON_MIN"),
       ),
     );
     assert.ok(
       progression.entries.some((row) =>
-        row.sources.includes("INTERCEPTION_FAIL_COMPANY"),
+        row.sources.includes("INTERCEPTION_FAIL_COMPANY_MAX"),
       ),
     );
     assert.ok(
       progression.entries.some((row) =>
-        row.sources.includes("INTERCEPTION_FAIL_NATION"),
+        row.sources.includes("INTERCEPTION_FAIL_NATION_MAX"),
+      ),
+    );
+    assert.ok(
+      progression.entries.some((row) =>
+        row.sources.includes("DEAD_DROP_DONUT_PRICE"),
       ),
     );
   });

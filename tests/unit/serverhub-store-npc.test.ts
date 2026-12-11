@@ -207,5 +207,8 @@ describe("costi di sblocco app", () => {
     assert.equal(STORE_CATALOG.bitch.price, 50_000);
     assert.equal(STORE_CATALOG.bigblackmarket.price, 800);
     assert.equal(STORE_CATALOG.entrepeniour.price, 100_000);
+    assert.equal(STORE_CATALOG.deaddropdonut.price, 80_000);
+    assert.equal(STORE_CATALOG.deaddropdonut.free, false);
+    assert.equal(OS_APPS.deaddropdonut.preinstalled, false);
   });
 });

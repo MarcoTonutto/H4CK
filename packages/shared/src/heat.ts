@@ -1,27 +1,59 @@
 /**
  * Interception (API / DB field: tracking): fail bumps, police lock, decay.
  * Nation power helpers used by H4CK / GlobalNews23 also live here.
+ *
+ * Fail bump is dynamic: blend min..max by raw hack fail chance
+ * (same formula as {@link hackSuccessChance}, no job perks).
  */
 
 import type { TargetKind } from "./hack-types.js";
+import { hackSuccessChance } from "./hack.js";
+import {
+  applyDeadDropDonutBumpReduction,
+  deadDropDonutKeepFactor,
+  type DeadDropDonutLevels,
+  DEAD_DROP_DONUT_ZERO_LEVELS,
+} from "./dead-drop-donut.js";
 import {
   statePowerPartsFromSeed,
   type WorldNationId,
 } from "./world.js";
 
-/** Failed hack Interception bump: people (players + NPCs) */
-export const INTERCEPTION_FAIL_PERSON = 0.1;
-/** Failed hack Interception bump: companies */
-export const INTERCEPTION_FAIL_COMPANY = 0.2;
-/** Failed hack Interception bump: nations */
-export const INTERCEPTION_FAIL_NATION = 0.5;
+/** Failed hack Interception bump floor: people (players + NPCs) */
+export const INTERCEPTION_FAIL_PERSON_MIN = 0.05;
+/** Failed hack Interception bump ceiling: people (players + NPCs) */
+export const INTERCEPTION_FAIL_PERSON_MAX = 0.2;
+/** Failed hack Interception bump floor: companies */
+export const INTERCEPTION_FAIL_COMPANY_MIN = 0.15;
+/** Failed hack Interception bump ceiling: companies */
+export const INTERCEPTION_FAIL_COMPANY_MAX = 0.5;
+/** Failed hack Interception bump floor: nations */
+export const INTERCEPTION_FAIL_NATION_MIN = 0.5;
+/** Failed hack Interception bump ceiling: nations */
+export const INTERCEPTION_FAIL_NATION_MAX = 0.8;
 
-/** @deprecated Prefer {@link INTERCEPTION_FAIL_PERSON} */
-export const TRACKING_FAIL_BUMP = INTERCEPTION_FAIL_PERSON;
+/**
+ * @deprecated Fixed mid-band placeholder. Prefer
+ * {@link interceptionFailBump} / {@link INTERCEPTION_FAIL_PERSON_MIN}.
+ */
+export const INTERCEPTION_FAIL_PERSON = INTERCEPTION_FAIL_PERSON_MIN;
+/**
+ * @deprecated Prefer {@link interceptionFailBump} /
+ * {@link INTERCEPTION_FAIL_COMPANY_MIN}.
+ */
+export const INTERCEPTION_FAIL_COMPANY = INTERCEPTION_FAIL_COMPANY_MIN;
+/**
+ * @deprecated Prefer {@link interceptionFailBump} /
+ * {@link INTERCEPTION_FAIL_NATION_MIN}.
+ */
+export const INTERCEPTION_FAIL_NATION = INTERCEPTION_FAIL_NATION_MIN;
 
-/** Full → empty Interception decay window (global clock) */
+/** @deprecated Prefer {@link INTERCEPTION_FAIL_PERSON_MIN} */
+export const TRACKING_FAIL_BUMP = INTERCEPTION_FAIL_PERSON_MIN;
+
+/** Full → empty Interception decay window (global clock), no Quick Cool. */
 export const TRACKING_DECAY_MS = 7 * 24 * 60 * 60 * 1000;
-/** Interception after a police raid (then continues decaying) */
+/** Interception after a police raid with Soft Restart level 0. */
 export const TRACKING_AFTER_POLICE = 0.5;
 
 /**
@@ -49,7 +81,7 @@ export function policeLockDurationMs(confiscatedQty: number): number {
 
 /**
  * Apply linear Interception decay from a stored value + timestamp.
- * Full bar cools to 0 across TRACKING_DECAY_MS with no new fails.
+ * Full bar cools to 0 across `decayWindowMs` with no new fails.
  */
 export function decayTracking(
   tracking: number,
@@ -62,6 +94,90 @@ export function decayTracking(
   const elapsed = Math.max(0, nowMs - updatedAtMs);
   const next = tracking - elapsed / decayWindowMs;
   return Math.min(1, Math.max(0, next));
+}
+
+/** Decay window after Quick Cool upgrades (never below 50% of base). */
+export function trackingDecayWindowMs(quickCoolLevel: number): number {
+  return TRACKING_DECAY_MS * deadDropDonutKeepFactor(quickCoolLevel);
+}
+
+/** Interception after a police raid after Soft Restart upgrades. */
+export function trackingAfterPolice(softRestartLevel: number): number {
+  return TRACKING_AFTER_POLICE * deadDropDonutKeepFactor(softRestartLevel);
+}
+
+/**
+ * Min/max Interception bump band for a target kind.
+ */
+export function interceptionFailBumpRange(kind: TargetKind): {
+  min: number;
+  max: number;
+} {
+  switch (kind) {
+    case "player":
+    case "npc":
+      return {
+        min: INTERCEPTION_FAIL_PERSON_MIN,
+        max: INTERCEPTION_FAIL_PERSON_MAX,
+      };
+    case "company":
+      return {
+        min: INTERCEPTION_FAIL_COMPANY_MIN,
+        max: INTERCEPTION_FAIL_COMPANY_MAX,
+      };
+    case "state":
+      return {
+        min: INTERCEPTION_FAIL_NATION_MIN,
+        max: INTERCEPTION_FAIL_NATION_MAX,
+      };
+  }
+}
+
+/**
+ * Raw Interception bump on fail (no Dead Drop Donut reduction).
+ * Uses simple success chance: security vs power only
+ * ({@link hackSuccessChance}), then
+ * `min + (max − min) × (1 − p)`.
+ */
+export function interceptionFailBump(opts: {
+  kind: TargetKind;
+  power: number;
+  secTarget: number;
+}): number {
+  const { min, max } = interceptionFailBumpRange(opts.kind);
+  const p = hackSuccessChance(opts.power, opts.secTarget);
+  const fail = 1 - p;
+  return min + (max - min) * fail;
+}
+
+/**
+ * Full Interception bump after Dead Drop Donut Quiet Keys / Bot Blanket.
+ * `fromAgent` selects Bot Blanket; manual uses Quiet Keys.
+ * Counter-hack callers must not call this (stay at zero).
+ */
+export function interceptionFailBumpForAttacker(opts: {
+  kind: TargetKind;
+  power: number;
+  secTarget: number;
+  fromAgent?: boolean;
+  levels?: DeadDropDonutLevels;
+  /** Legacy multiplier (AI Agents stay at 1 before upgrades). */
+  heatScale?: number;
+}): number {
+  const raw = interceptionFailBump(opts);
+  const levels = opts.levels ?? DEAD_DROP_DONUT_ZERO_LEVELS;
+  const lineLevel = opts.fromAgent ? levels.botBlanket : levels.quietKeys;
+  const reduced = applyDeadDropDonutBumpReduction(raw, lineLevel);
+  const scale = opts.heatScale ?? 1;
+  return Math.min(1, Math.max(0, reduced * scale));
+}
+
+/**
+ * @deprecated Prefer {@link interceptionFailBump}. Without power/security
+ * this returns the band minimum (weak-target floor).
+ */
+export function heatFailBumpForTarget(kind: TargetKind): number {
+  return interceptionFailBumpRange(kind).min;
 }
 
 /**
@@ -100,21 +216,4 @@ export function companyLevelFromDataStock(
   perStock: number = COMPANY_LEVEL_PER_DATA_STOCK,
 ): number {
   return Math.max(1, Math.floor(Math.max(0, dataStock) * perStock));
-}
-
-/**
- * Fixed fail Interception bump by target kind.
- * People (player + NPC) 10%, companies 20%, nations 50%.
- * Server security level is not blended into Interception yet (future).
- */
-export function heatFailBumpForTarget(kind: TargetKind): number {
-  switch (kind) {
-    case "player":
-    case "npc":
-      return INTERCEPTION_FAIL_PERSON;
-    case "company":
-      return INTERCEPTION_FAIL_COMPANY;
-    case "state":
-      return INTERCEPTION_FAIL_NATION;
-  }
 }

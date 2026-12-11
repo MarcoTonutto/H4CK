@@ -2,6 +2,7 @@
  * Store catalog ids, unlock prices, listings, and store status API types.
  */
 
+import { DEAD_DROP_DONUT_PRICE } from "./dead-drop-donut.js";
 import type { HomeActiveHackView, HomeLayoutItem } from "./home-layout.js";
 import type { OsAppId } from "./os-apps.js";
 import type { MemoryStatus } from "./serverhub.js";
@@ -21,6 +22,7 @@ export const STORE_CATALOG_IDS = [
   "figa",
   "stockandtonic",
   "amarket",
+  "deaddropdonut",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -79,7 +81,6 @@ export const FIGA_PRICE = 0;
 export const ENTREPENIOUR_PRICE = 100_000;
 /** Store unlock — Amarket (collectible cards album, packs, card trade) */
 export const AMARKET_PRICE = 5_000;
-
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
     id: "moneybank",
@@ -164,6 +165,14 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "Amarket",
     blurb: "Collect grotesque cards, open packs, and trade with players.",
     price: AMARKET_PRICE,
+    free: false,
+  },
+  deaddropdonut: {
+    id: "deaddropdonut",
+    name: "Dead Drop Donut",
+    blurb:
+      "Quiet your failed hacks: permanent upgrades that cut Interception noise.",
+    price: DEAD_DROP_DONUT_PRICE,
     free: false,
   },
 };

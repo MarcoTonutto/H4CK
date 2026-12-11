@@ -19,12 +19,13 @@ import {
   type HackJobView,
   type HackType,
   type IndustrySectorId,
-  heatFailBumpForTarget,
+  interceptionFailBumpForAttacker,
   type LedgerKind,
   type TargetKind,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool, query } from "../db/pool.js";
+import { levelsFromRow } from "../economy/deadDropDonut.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { assertMemoryNotFull } from "../economy/memory.js";
 import { moneyLessThan } from "../economy/moneySafe.js";
@@ -32,6 +33,7 @@ import {
   bumpTrackingOnFail,
   type PoliceRaidResult,
 } from "../economy/police.js";
+import { resolveTargetSecurity } from "./targetSecurity.js";
 import {
   notifyCompanySabotage,
   notifyCounterHackActive,
@@ -667,8 +669,32 @@ async function finishJob(
     // Service failure: no heat, no police.
     result = { ok: false, reason: "Counter-hack activation failed" };
   } else {
-    const scaledBump =
-      heatFailBumpForTarget(job.target_kind) * (job.heat_scale ?? 1);
+    const power = axisStat(player.has_server, player.power_level);
+    const secTarget = await resolveTargetSecurity({
+      targetKind: job.target_kind,
+      targetId: job.target_id,
+      client,
+    });
+    const { rows: dropRows } = await client.query<{
+      dead_drop_quiet_keys_level: number;
+      dead_drop_bot_blanket_level: number;
+      dead_drop_quick_cool_level: number;
+      dead_drop_soft_restart_level: number;
+    }>(
+      `SELECT dead_drop_quiet_keys_level, dead_drop_bot_blanket_level,
+              dead_drop_quick_cool_level, dead_drop_soft_restart_level
+       FROM player_state
+       WHERE account_id = $1`,
+      [job.attacker_id],
+    );
+    const scaledBump = interceptionFailBumpForAttacker({
+      kind: job.target_kind,
+      power,
+      secTarget,
+      fromAgent: Boolean(job.agent_id),
+      levels: levelsFromRow(dropRows[0] ?? {}),
+      heatScale: job.heat_scale ?? 1,
+    });
     const bump = await bumpTrackingOnFail(
       client,
       job.attacker_id,

@@ -1,9 +1,10 @@
 import {
   TRACKING_AFTER_POLICE,
   TRACKING_DECAY_MS,
-  INTERCEPTION_FAIL_PERSON,
   decayTracking,
   policeLockDurationMs,
+  trackingAfterPolice,
+  trackingDecayWindowMs,
   type OsStatusResponse,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
@@ -22,6 +23,8 @@ interface TrackingRow {
   tracking: number;
   tracking_updated_at: Date;
   police_lock_until: Date | null;
+  dead_drop_quick_cool_level: number;
+  dead_drop_soft_restart_level: number;
 }
 
 function policeLockError(): Error {
@@ -78,6 +81,7 @@ export async function markPacketsBackedUp(
 
 /**
  * Lazy decay: persist when the value moved (avoids write storms at 0).
+ * Quick Cool shortens the decay window.
  */
 export async function applyTrackingDecay(
   client: PoolClient,
@@ -85,7 +89,8 @@ export async function applyTrackingDecay(
   nowMs: number = Date.now(),
 ): Promise<number> {
   const { rows } = await client.query<TrackingRow>(
-    `SELECT tracking, tracking_updated_at, police_lock_until
+    `SELECT tracking, tracking_updated_at, police_lock_until,
+            dead_drop_quick_cool_level, dead_drop_soft_restart_level
      FROM player_state
      WHERE account_id = $1
      FOR UPDATE`,
@@ -96,11 +101,14 @@ export async function applyTrackingDecay(
     throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
   }
 
+  const decayWindowMs = trackingDecayWindowMs(
+    row.dead_drop_quick_cool_level ?? 0,
+  );
   const next = decayTracking(
     Number(row.tracking),
     row.tracking_updated_at.getTime(),
     nowMs,
-    TRACKING_DECAY_MS,
+    decayWindowMs,
   );
 
   if (Math.abs(next - Number(row.tracking)) >= 0.0001) {
@@ -160,7 +168,7 @@ export async function getOsStatus(accountId: string): Promise<OsStatusResponse> 
 }
 
 /**
- * Confiscate unprotected data, cancel other running hacks, set lock + heat half.
+ * Confiscate unprotected data, cancel other running hacks, set lock + Soft Restart heat.
  * Caller must hold player_state FOR UPDATE in the same transaction.
  */
 export async function applyPoliceRaid(
@@ -228,6 +236,16 @@ export async function applyPoliceRaid(
   const lockUntilDate = new Date(nowMs + lockMs);
   const lockUntil = lockUntilDate.toISOString();
 
+  const { rows: levelRows } = await client.query<{
+    dead_drop_soft_restart_level: number;
+  }>(
+    `SELECT dead_drop_soft_restart_level FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const after = trackingAfterPolice(
+    levelRows[0]?.dead_drop_soft_restart_level ?? 0,
+  );
+
   const nowIso = new Date(nowMs).toISOString();
   await client.query(
     `UPDATE player_state
@@ -236,7 +254,7 @@ export async function applyPoliceRaid(
          police_lock_until = $4::timestamptz,
          updated_at = now()
      WHERE account_id = $1`,
-    [accountId, TRACKING_AFTER_POLICE, nowIso, lockUntil],
+    [accountId, after, nowIso, lockUntil],
   );
 
   return {
@@ -244,32 +262,39 @@ export async function applyPoliceRaid(
     confiscatedPackets,
     lockUntil,
     lockMs,
-    trackingAfter: TRACKING_AFTER_POLICE,
+    trackingAfter: after,
   };
 }
 
 /**
  * Bump Interception after a Steal/Scam fail. May trigger a police raid at full bar.
  * Caller must hold player_state FOR UPDATE.
- * `heatBump` is a fixed fraction from {@link heatFailBumpForTarget}.
+ * `heatBump` comes from {@link interceptionFailBumpForAttacker} (dynamic + upgrades).
  */
 export async function bumpTrackingOnFail(
   client: PoolClient,
   accountId: string,
   currentTracking: number,
   trackingUpdatedAt: Date,
-  heatBump: number = INTERCEPTION_FAIL_PERSON,
+  heatBump: number,
   nowMs: number = Date.now(),
 ): Promise<
   | { raided: false; trackingAfter: number; heatBump: number }
   | ({ raided: true; heatBump: number } & PoliceRaidResult)
 > {
   const bump = Math.min(1, Math.max(0, heatBump));
+  const { rows } = await client.query<{ dead_drop_quick_cool_level: number }>(
+    `SELECT dead_drop_quick_cool_level FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const decayWindowMs = trackingDecayWindowMs(
+    rows[0]?.dead_drop_quick_cool_level ?? 0,
+  );
   const decayed = decayTracking(
     currentTracking,
     trackingUpdatedAt.getTime(),
     nowMs,
-    TRACKING_DECAY_MS,
+    decayWindowMs,
   );
   const nextTracking = Math.min(1, decayed + bump);
 
@@ -289,3 +314,6 @@ export async function bumpTrackingOnFail(
 
   return { raided: false, trackingAfter: nextTracking, heatBump: bump };
 }
+
+/** Re-export base constants for callers that still need the level-0 windows. */
+export { TRACKING_AFTER_POLICE, TRACKING_DECAY_MS };

@@ -1,6 +1,6 @@
 /**
  * Resolve absolute target Sec for hack duration + success formulas.
- * Interception fail bumps are fixed by kind in shared (not level-based).
+ * Interception fail bumps blend min/max by raw success chance vs this Sec.
  */
 import {
   companyLevelFromDataStock,

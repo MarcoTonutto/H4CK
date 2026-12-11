@@ -60,6 +60,7 @@ export const DEFAULT_HOME_APP_ORDER: OsAppId[] = [
   "figa",
   "stockandtonic",
   "amarket",
+  "deaddropdonut",
   "admin",
 ];
 
