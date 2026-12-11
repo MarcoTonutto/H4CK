@@ -35,14 +35,16 @@
   border: 1px solid #c5d2e0;
   border-radius: 10px;
   padding: 10px 8px 6px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .svg {
   display: block;
   width: 100%;
-  min-width: 240px;
+  max-width: 100%;
+  min-width: 0;
   height: 148px;
 }
 
