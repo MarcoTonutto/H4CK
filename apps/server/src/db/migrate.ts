@@ -85,6 +85,9 @@ function migrationFile(name: string): string {
  * 054 adds H4CK operation history log.
  * 055 adds ServerHub axis levels on profile_intel_unlocks Spy snapshots.
  * 056 reserves data packets for running Scam/Sabotage jobs.
+ * 057–058 F.I.G.A. score numeric / linear reconvert.
+ * 059 adds Amarket collectible cards.
+ * 061 B.I.T.C.H. prepaid continuous delete + permanent upgrades (060 reserved).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -364,6 +367,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "059_amarket",
     resolveSql: () => migrationFile("059_amarket.sql"),
+  },
+  {
+    id: "061_bitch_continuous_delete_prepaid",
+    resolveSql: () => migrationFile("061_bitch_continuous_delete_prepaid.sql"),
   },
 ];
 

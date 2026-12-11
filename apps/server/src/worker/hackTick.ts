@@ -47,7 +47,7 @@ export function startHackTick(log: {
         }
         try {
           const bitch = await tickBitch();
-          if (bitch.deleted > 0 || bitch.billed > 0) {
+          if (bitch.deleted > 0 || bitch.expired > 0) {
             log.info(bitch, "B.I.T.C.H. tick");
           }
         } catch (err) {

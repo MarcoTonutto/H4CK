@@ -28,6 +28,7 @@ export type LedgerKind =
   | "ai_agent_run"
   | "server_upkeep"
   | "bitch_continuous_delete"
+  | "bitch_continuous_delete_upgrade"
   | "bitch_change_all"
   | "hidden_port"
   | "sabotage"

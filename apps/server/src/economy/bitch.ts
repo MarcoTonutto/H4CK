@@ -1,14 +1,18 @@
 /**
  * B.I.T.C.H. — Ban Invasive Trackers & Clear History.
- * Store unlock; continuous scan; continuous delete (fee); change-all invalidate.
+ * Store unlock; continuous scan; prepaid continuous delete + permanent upgrades.
  * Alpha: people holders only (companies/nations stay 0 until beta).
  */
 import {
-  BITCH_CHANGE_ALL_COST,
-  BITCH_CONTINUOUS_DELETE_FEE,
-  BITCH_DELETE_PER_HOUR_MAX,
-  BITCH_DELETE_PER_HOUR_MIN,
+  BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS,
+  BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS,
+  BITCH_DELETE_UPGRADE_BASE_COST,
+  BITCH_DELETE_UPGRADE_COST_MULT,
   BITCH_PRICE,
+  bitchContinuousDeleteHourlyFee,
+  bitchContinuousDeletePrepaidCost,
+  bitchDeleteNextUpgradeCost,
+  bitchDeletePerHourRange,
   type BitchHolderCounts,
   type BitchHolderEntry,
   type BitchHolderSnapshot,
@@ -24,13 +28,17 @@ import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
 
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
 
 interface SettingsRow {
   account_id: string;
   scan_enabled: boolean;
   continuous_delete_enabled: boolean;
   continuous_delete_on_at: Date | null;
+  continuous_delete_ends_at: Date | null;
+  continuous_delete_duration_hours: number | null;
+  continuous_delete_prepaid_cost: string | null;
+  continuous_delete_upgrade_level: number;
+  continuous_delete_session_upgrade_level: number | null;
   last_billed_at: Date | null;
   last_delete_tick_at: Date | null;
   last_digest_at: Date | null;
@@ -62,6 +70,17 @@ async function ensureSettings(
     [accountId],
   );
   return rows[0]!;
+}
+
+function clearContinuousDeleteSql(): string {
+  return `continuous_delete_enabled = FALSE,
+             continuous_delete_on_at = NULL,
+             continuous_delete_ends_at = NULL,
+             continuous_delete_duration_hours = NULL,
+             continuous_delete_prepaid_cost = NULL,
+             continuous_delete_session_upgrade_level = NULL,
+             last_billed_at = NULL,
+             last_delete_tick_at = NULL`;
 }
 
 /**
@@ -242,11 +261,33 @@ async function deleteForeignCopies(
   return rows.length;
 }
 
-function randomDeleteCount(): number {
-  const span = BITCH_DELETE_PER_HOUR_MAX - BITCH_DELETE_PER_HOUR_MIN + 1;
-  return (
-    BITCH_DELETE_PER_HOUR_MIN + Math.floor(Math.random() * span)
-  );
+function randomDeleteCount(min: number, max: number): number {
+  const lo = Math.max(0, Math.floor(min));
+  const hi = Math.max(lo, Math.floor(max));
+  const span = hi - lo + 1;
+  return lo + Math.floor(Math.random() * span);
+}
+
+function buildConstants(
+  upgradeLevel: number,
+  sessionLevel: number | null,
+): BitchStatusResponse["constants"] {
+  const permanent = bitchDeletePerHourRange(upgradeLevel);
+  const sessionLv = sessionLevel ?? upgradeLevel;
+  const session = bitchDeletePerHourRange(sessionLv);
+  return {
+    unlockPrice: BITCH_PRICE,
+    hourlyFee: bitchContinuousDeleteHourlyFee(upgradeLevel),
+    nextUpgradeCost: bitchDeleteNextUpgradeCost(upgradeLevel),
+    deletePerHourMin: permanent.min,
+    deletePerHourMax: permanent.max,
+    sessionDeletePerHourMin: session.min,
+    sessionDeletePerHourMax: session.max,
+    durationMinHours: BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS,
+    durationMaxHours: BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS,
+    upgradeBaseCost: BITCH_DELETE_UPGRADE_BASE_COST,
+    upgradeCostMultiplier: BITCH_DELETE_UPGRADE_COST_MULT,
+  };
 }
 
 export async function getBitchStatus(
@@ -265,14 +306,6 @@ export async function getBitchStatus(
   const lockUntil = moneyRows[0]?.police_lock_until ?? null;
   const policeLocked = Boolean(lockUntil && lockUntil.getTime() > Date.now());
 
-  const constants = {
-    unlockPrice: BITCH_PRICE,
-    continuousDeleteFee: BITCH_CONTINUOUS_DELETE_FEE,
-    changeAllCost: BITCH_CHANGE_ALL_COST,
-    deletePerHourMin: BITCH_DELETE_PER_HOUR_MIN,
-    deletePerHourMax: BITCH_DELETE_PER_HOUR_MAX,
-  };
-
   if (!installed) {
     return {
       installed: false,
@@ -280,12 +313,16 @@ export async function getBitchStatus(
       scanEnabled: false,
       continuousDeleteEnabled: false,
       continuousDeleteOnAt: null,
-      lastBilledAt: null,
+      continuousDeleteEndsAt: null,
+      continuousDeleteDurationHours: null,
+      continuousDeletePrepaidCost: null,
+      continuousDeleteSessionUpgradeLevel: null,
+      deleteUpgradeLevel: 0,
       holders: { people: 0, companies: 0, nations: 0 },
       holderList: [],
       holderTotalQty: 0,
       history: [],
-      constants,
+      constants: buildConstants(0, null),
       gameDayUtc: clock.gameDayUtc,
       policeLocked,
     };
@@ -296,6 +333,10 @@ export async function getBitchStatus(
   const holderDetail = await listForeignHolders(accountId);
   await upsertDailySnapshot(accountId, clock.gameDayUtc, holders);
   const history = await listHistory(accountId);
+  const upgradeLevel = settings.continuous_delete_upgrade_level ?? 0;
+  const sessionLevel = settings.continuous_delete_enabled
+    ? (settings.continuous_delete_session_upgrade_level ?? upgradeLevel)
+    : null;
 
   return {
     installed: true,
@@ -305,14 +346,21 @@ export async function getBitchStatus(
     continuousDeleteOnAt: settings.continuous_delete_on_at
       ? settings.continuous_delete_on_at.toISOString()
       : null,
-    lastBilledAt: settings.last_billed_at
-      ? settings.last_billed_at.toISOString()
+    continuousDeleteEndsAt: settings.continuous_delete_ends_at
+      ? settings.continuous_delete_ends_at.toISOString()
       : null,
+    continuousDeleteDurationHours: settings.continuous_delete_duration_hours,
+    continuousDeletePrepaidCost:
+      settings.continuous_delete_prepaid_cost != null
+        ? Number(settings.continuous_delete_prepaid_cost)
+        : null,
+    continuousDeleteSessionUpgradeLevel: sessionLevel,
+    deleteUpgradeLevel: upgradeLevel,
     holders,
     holderList: holderDetail.holders,
     holderTotalQty: holderDetail.totalQty,
     history,
-    constants,
+    constants: buildConstants(upgradeLevel, sessionLevel),
     gameDayUtc: clock.gameDayUtc,
     policeLocked,
   };
@@ -343,9 +391,13 @@ export async function setBitchScanEnabled(
   return getBitchStatus(accountId);
 }
 
+/**
+ * Turn continuous delete on (prepaid for durationHours) or off (no refund).
+ */
 export async function setBitchContinuousDelete(
   accountId: string,
   enabled: boolean,
+  durationHours?: number,
 ): Promise<BitchStatusResponse> {
   await requireBitchInstalled(accountId);
   await assertAccountNotPoliceLocked(accountId);
@@ -361,12 +413,10 @@ export async function setBitchContinuousDelete(
     const settings = rows[0]!;
 
     if (!enabled) {
+      // Manual stop: prepaid time is spent (same as AI Agents). No refund.
       await client.query(
         `UPDATE bitch_settings
-         SET continuous_delete_enabled = FALSE,
-             continuous_delete_on_at = NULL,
-             last_billed_at = NULL,
-             last_delete_tick_at = NULL,
+         SET ${clearContinuousDeleteSql()},
              updated_at = now()
          WHERE account_id = $1`,
         [accountId],
@@ -380,24 +430,45 @@ export async function setBitchContinuousDelete(
       return getBitchStatus(accountId);
     }
 
-    // Charge first fee on ON
+    const hours = Math.floor(Number(durationHours));
+    if (
+      !Number.isFinite(hours) ||
+      hours < BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS ||
+      hours > BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS
+    ) {
+      throw Object.assign(
+        new Error(
+          `Choose a duration from ${BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS} to ${BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS} hours`,
+        ),
+        { statusCode: 400, code: "INVALID_DURATION" },
+      );
+    }
+
+    const upgradeLevel = settings.continuous_delete_upgrade_level ?? 0;
+    const prepaid = bitchContinuousDeletePrepaidCost(hours, upgradeLevel);
     await applyMoneyDelta(
       client,
       accountId,
-      -BITCH_CONTINUOUS_DELETE_FEE,
+      -prepaid,
       "bitch_continuous_delete",
-      "B.I.T.C.H. continuous delete: started",
+      `B.I.T.C.H. continuous delete: prepaid ${hours}h`,
     );
+
     const now = new Date();
+    const endsAt = new Date(now.getTime() + hours * HOUR_MS);
     await client.query(
       `UPDATE bitch_settings
        SET continuous_delete_enabled = TRUE,
            continuous_delete_on_at = $2,
+           continuous_delete_ends_at = $3,
+           continuous_delete_duration_hours = $4,
+           continuous_delete_prepaid_cost = $5,
+           continuous_delete_session_upgrade_level = $6,
            last_billed_at = $2,
            last_delete_tick_at = $2,
            updated_at = now()
        WHERE account_id = $1`,
-      [accountId, now],
+      [accountId, now, endsAt, hours, prepaid, upgradeLevel],
     );
     await client.query("COMMIT");
   } catch (err) {
@@ -411,48 +482,57 @@ export async function setBitchContinuousDelete(
 }
 
 /**
- * One-shot invalidate: foreign copies of your data become unusable for
- * Scam/sale (including backed-up). Your inventory of others' data is untouched.
+ * Permanent continuous-delete upgrade. Mid-session purchases raise the account
+ * level now; the active session keeps its snapshotted delete range and prepaid
+ * rate until it ends.
  */
-export async function bitchChangeAll(
+export async function upgradeBitchContinuousDelete(
   accountId: string,
-): Promise<{ invalidated: number; balanceAfter: number; status: BitchStatusResponse }> {
+): Promise<BitchStatusResponse> {
   await requireBitchInstalled(accountId);
   await assertAccountNotPoliceLocked(accountId);
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const paid = await applyMoneyDelta(
+    await ensureSettings(client, accountId);
+    const { rows } = await client.query<SettingsRow>(
+      `SELECT * FROM bitch_settings WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    const settings = rows[0]!;
+    const current = settings.continuous_delete_upgrade_level ?? 0;
+    const cost = bitchDeleteNextUpgradeCost(current);
+    if (cost == null) {
+      throw Object.assign(
+        new Error("No further continuous delete upgrades available"),
+        { statusCode: 409, code: "UPGRADE_CAP" },
+      );
+    }
+
+    await applyMoneyDelta(
       client,
       accountId,
-      -BITCH_CHANGE_ALL_COST,
-      "bitch_change_all",
-      "B.I.T.C.H. change-all: invalidate foreign copies",
+      -cost,
+      "bitch_continuous_delete_upgrade",
+      `B.I.T.C.H. continuous delete upgrade to level ${current + 1}`,
     );
-    const { rows } = await client.query<{ id: string }>(
-      `UPDATE data_packets
-       SET usable_for_scam_sale = FALSE
-       WHERE subject_kind = 'player'
-         AND subject_id = $1
-         AND owner_account_id <> $1::uuid
-         AND usable_for_scam_sale = TRUE
-       RETURNING id`,
+    await client.query(
+      `UPDATE bitch_settings
+       SET continuous_delete_upgrade_level = continuous_delete_upgrade_level + 1,
+           updated_at = now()
+       WHERE account_id = $1`,
       [accountId],
     );
     await client.query("COMMIT");
-    const status = await getBitchStatus(accountId);
-    return {
-      invalidated: rows.length,
-      balanceAfter: paid.balanceAfter,
-      status,
-    };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
   } finally {
     client.release();
   }
+
+  return getBitchStatus(accountId);
 }
 
 async function maybeDigest(
@@ -512,15 +592,15 @@ async function tickOneAccount(
   settings: SettingsRow,
   now: Date,
   dayUtc: string,
-): Promise<{ deleted: number; billed: boolean }> {
+): Promise<{ deleted: number; expired: boolean }> {
   let deleted = 0;
-  let billed = false;
+  let expired = false;
   const holders = await countForeignHolders(accountId);
   await upsertDailySnapshot(accountId, dayUtc, holders);
   await maybeDigest(accountId, settings, holders.people, now);
 
   if (!settings.continuous_delete_enabled || !settings.continuous_delete_on_at) {
-    return { deleted, billed };
+    return { deleted, expired };
   }
 
   const client = await pool.connect();
@@ -533,75 +613,53 @@ async function tickOneAccount(
     const row = locked[0];
     if (!row?.continuous_delete_enabled || !row.continuous_delete_on_at) {
       await client.query("COMMIT");
-      return { deleted, billed };
+      return { deleted, expired };
     }
 
-    // Bill every 24h from ON timestamp
-    const onAt = row.continuous_delete_on_at.getTime();
-    const lastBilled = row.last_billed_at?.getTime() ?? onAt;
-    const periodsDue = Math.floor((now.getTime() - onAt) / DAY_MS);
-    const periodsBilled = Math.floor((lastBilled - onAt) / DAY_MS);
-    if (periodsDue > periodsBilled) {
-      const fees = periodsDue - periodsBilled;
-      for (let i = 0; i < fees; i += 1) {
-        try {
-          await applyMoneyDelta(
-            client,
-            accountId,
-            -BITCH_CONTINUOUS_DELETE_FEE,
-            "bitch_continuous_delete",
-            "B.I.T.C.H. continuous delete: daily fee",
-          );
-          billed = true;
-        } catch (err) {
-          // Insufficient funds → turn OFF
-          await client.query(
-            `UPDATE bitch_settings
-             SET continuous_delete_enabled = FALSE,
-                 continuous_delete_on_at = NULL,
-                 last_billed_at = NULL,
-                 last_delete_tick_at = NULL,
-                 updated_at = now()
-             WHERE account_id = $1`,
-            [accountId],
-          );
-          await client.query("COMMIT");
-          await createNotification(accountId, {
-            kind: "system",
-            title: "B.I.T.C.H. continuous delete off",
-            body: "Not enough money for the daily fee. Continuous delete stopped.",
-            href: { app: "bitch" },
-          });
-          return { deleted, billed };
-        }
-      }
+    const endsAt = row.continuous_delete_ends_at?.getTime() ?? null;
+    if (endsAt != null && now.getTime() >= endsAt) {
       await client.query(
         `UPDATE bitch_settings
-         SET last_billed_at = $2,
+         SET ${clearContinuousDeleteSql()},
              updated_at = now()
          WHERE account_id = $1`,
-        [accountId, new Date(onAt + periodsDue * DAY_MS)],
+        [accountId],
       );
+      await client.query("COMMIT");
+      await createNotification(accountId, {
+        kind: "system",
+        title: "B.I.T.C.H. continuous delete off",
+        body: "Your prepaid continuous delete time ended.",
+        href: { app: "bitch" },
+      });
+      return { deleted, expired: true };
     }
 
-    const lastTick = row.last_delete_tick_at?.getTime() ?? onAt;
+    const lastTick = row.last_delete_tick_at?.getTime() ?? row.continuous_delete_on_at.getTime();
     if (now.getTime() - lastTick >= HOUR_MS) {
-      const want = randomDeleteCount();
-      const { rows: candidates } = await client.query<{ id: string }>(
-        `SELECT id FROM data_packets
-         WHERE subject_kind = 'player'
-           AND subject_id = $1
-           AND owner_account_id <> $1::uuid
-         ORDER BY random()
-         LIMIT $2
-         FOR UPDATE SKIP LOCKED`,
-        [accountId, want],
-      );
-      deleted = await deleteForeignCopies(
-        client,
-        accountId,
-        candidates.map((c) => c.id),
-      );
+      const sessionLevel =
+        row.continuous_delete_session_upgrade_level ??
+        row.continuous_delete_upgrade_level ??
+        0;
+      const range = bitchDeletePerHourRange(sessionLevel);
+      const want = randomDeleteCount(range.min, range.max);
+      if (want > 0) {
+        const { rows: candidates } = await client.query<{ id: string }>(
+          `SELECT id FROM data_packets
+           WHERE subject_kind = 'player'
+             AND subject_id = $1
+             AND owner_account_id <> $1::uuid
+           ORDER BY random()
+           LIMIT $2
+           FOR UPDATE SKIP LOCKED`,
+          [accountId, want],
+        );
+        deleted = await deleteForeignCopies(
+          client,
+          accountId,
+          candidates.map((c) => c.id),
+        );
+      }
       await client.query(
         `UPDATE bitch_settings
          SET last_delete_tick_at = $2,
@@ -619,16 +677,16 @@ async function tickOneAccount(
     client.release();
   }
 
-  return { deleted, billed };
+  return { deleted, expired };
 }
 
 /**
- * Periodic tick: snapshots + hourly digests + continuous delete billing/wipes.
+ * Periodic tick: snapshots + hourly digests + continuous delete wipes / expiry.
  */
 export async function tickBitch(): Promise<{
   accounts: number;
   deleted: number;
-  billed: number;
+  expired: number;
 }> {
   const clock = getGlobalClock();
   const now = new Date(clock.epochMs);
@@ -638,7 +696,7 @@ export async function tickBitch(): Promise<{
         OR continuous_delete_enabled = TRUE`,
   );
   let deleted = 0;
-  let billed = 0;
+  let expired = 0;
   for (const row of rows) {
     try {
       const result = await tickOneAccount(
@@ -648,10 +706,10 @@ export async function tickBitch(): Promise<{
         clock.gameDayUtc,
       );
       deleted += result.deleted;
-      if (result.billed) billed += 1;
+      if (result.expired) expired += 1;
     } catch {
       // Keep ticking other accounts
     }
   }
-  return { accounts: rows.length, deleted, billed };
+  return { accounts: rows.length, deleted, expired };
 }

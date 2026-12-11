@@ -1,16 +1,21 @@
 /**
- * Local smoke for B.I.T.C.H.: unlock, scan holders, continuous delete, change-all.
+ * Local smoke for B.I.T.C.H.: unlock, scan holders, prepaid continuous delete,
+ * upgrades, early stop without refund, insufficient funds, expiry.
  */
 import "dotenv/config";
 import {
-  BITCH_CHANGE_ALL_COST,
-  BITCH_CONTINUOUS_DELETE_FEE,
+  BITCH_CONTINUOUS_DELETE_HOURLY_FEE,
+  BITCH_DELETE_UPGRADE_BASE_COST,
   BITCH_PRICE,
+  bitchContinuousDeleteHourlyFee,
+  bitchContinuousDeletePrepaidCost,
+  bitchDeleteNextUpgradeCost,
+  bitchDeletePerHourRange,
+  bitchDeleteUpgradeCost,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import {
-  bitchChangeAll,
   countForeignHolders,
   getBitchHolders,
   getBitchStatus,
@@ -18,6 +23,7 @@ import {
   setBitchContinuousDelete,
   setBitchScanEnabled,
   tickBitch,
+  upgradeBitchContinuousDelete,
 } from "../economy/bitch.js";
 import { installStoreApp } from "../economy/store.js";
 
@@ -90,10 +96,32 @@ async function plantForeignCopy(
   return rows[0]!.id;
 }
 
+async function moneyOf(accountId: string): Promise<number> {
+  const { rows } = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  return Number(rows[0]!.money);
+}
+
 async function main() {
   assert(BITCH_PRICE === 50_000, "unlock 50k");
-  assert(BITCH_CONTINUOUS_DELETE_FEE === 1_000, "continuous fee 1k");
-  assert(BITCH_CHANGE_ALL_COST === 100_000_000, "change-all 100M");
+  assert(BITCH_CONTINUOUS_DELETE_HOURLY_FEE === 1_000, "hourly fee 1k");
+  assert(BITCH_DELETE_UPGRADE_BASE_COST === 100_000, "first upgrade 100k");
+  assert(bitchDeleteUpgradeCost(1) === 100_000, "upgrade 1 cost");
+  assert(bitchDeleteUpgradeCost(2) === 500_000, "upgrade 2 cost x5");
+  assert(bitchDeleteUpgradeCost(3) === 2_500_000, "upgrade 3 cost x5");
+  assert(bitchContinuousDeleteHourlyFee(0) === 1_000, "fee level 0");
+  assert(bitchContinuousDeleteHourlyFee(1) === 2_000, "fee level 1 doubles");
+  assert(bitchContinuousDeleteHourlyFee(2) === 4_000, "fee level 2 doubles");
+  assert(bitchDeletePerHourRange(0).min === 0, "range0 min");
+  assert(bitchDeletePerHourRange(0).max === 5, "range0 max");
+  assert(bitchDeletePerHourRange(1).min === 5, "range1 min");
+  assert(bitchDeletePerHourRange(1).max === 20, "range1 max");
+  assert(bitchDeletePerHourRange(2).min === 10, "range2 min");
+  assert(bitchDeletePerHourRange(2).max === 35, "range2 max");
+  assert(bitchContinuousDeletePrepaidCost(3, 0) === 3_000, "prepaid 3h");
+  assert(bitchContinuousDeletePrepaidCost(24, 1) === 48_000, "prepaid upgraded");
 
   const victim = await makeAccount("victim", `Vic${stampNick()}`);
   const nickA = `ThiefA${stampNick()}`;
@@ -130,6 +158,16 @@ async function main() {
   assert(status.holderList.length === 2, "status holder list");
   assert(status.holderTotalQty === 6, `status total ${status.holderTotalQty}`);
   assert(status.history.length >= 1, "snapshot written");
+  assert(status.deleteUpgradeLevel === 0, "upgrade level 0");
+  assert(status.constants.hourlyFee === 1_000, "status hourly 1k");
+  assert(status.constants.deletePerHourMin === 0, "status min 0");
+  assert(status.constants.deletePerHourMax === 5, "status max 5");
+  assert(status.constants.durationMaxHours === 168, "max 168h");
+  assert(
+    status.constants.nextUpgradeCost === BITCH_DELETE_UPGRADE_BASE_COST,
+    "next upgrade 100k",
+  );
+  assert(!("changeAllCost" in status.constants), "no change-all constant");
 
   const viaRoute = await getBitchHolders(victim);
   assert(viaRoute.totalQty === 6, "holders endpoint total");
@@ -160,12 +198,29 @@ async function main() {
   status = await setBitchScanEnabled(victim, true);
   assert(status.scanEnabled === true, "scan on again");
 
-  await fund(victim, 50_000);
-  status = await setBitchContinuousDelete(victim, true);
-  assert(status.continuousDeleteEnabled, "delete on");
-  assert(status.money === 49_000, `money after fee ${status.money}`);
+  // Insufficient funds: cannot turn on
+  await fund(victim, 500);
+  let blocked = false;
+  try {
+    await setBitchContinuousDelete(victim, true, 2);
+  } catch {
+    blocked = true;
+  }
+  assert(blocked, "insufficient funds blocks turn on");
+  status = await getBitchStatus(victim);
+  assert(!status.continuousDeleteEnabled, "still off after failed turn on");
 
-  // Force hourly delete window
+  // Prepaid turn on: 3 hours × 1000 = 3000
+  await fund(victim, 50_000);
+  status = await setBitchContinuousDelete(victim, true, 3);
+  assert(status.continuousDeleteEnabled, "delete on");
+  assert(status.continuousDeleteDurationHours === 3, "duration 3");
+  assert(status.continuousDeletePrepaidCost === 3_000, "prepaid 3k");
+  assert(status.continuousDeleteSessionUpgradeLevel === 0, "session level 0");
+  assert(status.money === 47_000, `money after prepaid ${status.money}`);
+  assert(status.continuousDeleteEndsAt, "ends at set");
+
+  // Force hourly delete window (range 0..5 so deleted can be 0)
   await pool.query(
     `UPDATE bitch_settings
      SET last_delete_tick_at = now() - interval '2 hours'
@@ -173,7 +228,7 @@ async function main() {
     [victim],
   );
   const tick = await tickBitch();
-  assert(tick.deleted >= 1 && tick.deleted <= 10, `deleted ${tick.deleted}`);
+  assert(tick.deleted >= 0 && tick.deleted <= 5, `deleted ${tick.deleted}`);
 
   holders = await countForeignHolders(victim);
   assert(holders.people <= 2, "holders not increased");
@@ -188,33 +243,78 @@ async function main() {
   );
   assert(Number(ownPacks[0]!.n) === 1, "own inventory intact after delete tick");
 
+  // Early stop: no refund
+  const moneyBeforeStop = await moneyOf(victim);
   status = await setBitchContinuousDelete(victim, false);
   assert(!status.continuousDeleteEnabled, "delete off");
+  assert(
+    (await moneyOf(victim)) === moneyBeforeStop,
+    "early stop does not refund",
+  );
 
-  // Replant and change-all
-  await plantForeignCopy(thiefA, victim, 3);
-  await fund(victim, BITCH_CHANGE_ALL_COST);
-  const changed = await bitchChangeAll(victim);
-  assert(changed.invalidated >= 1, `invalidated ${changed.invalidated}`);
-  const { rows: usable } = await pool.query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM data_packets
-     WHERE subject_kind = 'player'
-       AND subject_id = $1
-       AND owner_account_id <> $1::uuid
-       AND usable_for_scam_sale = TRUE`,
+  // Upgrade ×5 costs + hourly/range after upgrade
+  await fund(victim, 600_000);
+  status = await upgradeBitchContinuousDelete(victim);
+  assert(status.deleteUpgradeLevel === 1, "upgrade level 1");
+  assert(status.constants.hourlyFee === 2_000, "hourly doubled");
+  assert(status.constants.deletePerHourMin === 5, "min 5 after upgrade");
+  assert(status.constants.deletePerHourMax === 20, "max 20 after upgrade");
+  assert(status.constants.nextUpgradeCost === 500_000, "next upgrade 500k");
+  assert((await moneyOf(victim)) === 500_000, "paid 100k for first upgrade");
+
+  status = await upgradeBitchContinuousDelete(victim);
+  assert(status.deleteUpgradeLevel === 2, "upgrade level 2");
+  assert(status.constants.hourlyFee === 4_000, "hourly 4k");
+  assert(status.constants.deletePerHourMin === 10, "min 10");
+  assert(status.constants.deletePerHourMax === 35, "max 35");
+  assert(bitchDeleteNextUpgradeCost(2) === 2_500_000, "third upgrade 2.5M");
+  assert((await moneyOf(victim)) === 0, "paid 500k for second upgrade");
+
+  // Mid-session upgrade locks session range; permanent level rises
+  await fund(victim, 20_000);
+  status = await setBitchContinuousDelete(victim, true, 2);
+  assert(status.continuousDeletePrepaidCost === 8_000, "prepaid at level 2");
+  assert(status.continuousDeleteSessionUpgradeLevel === 2, "session snap 2");
+  assert(status.constants.sessionDeletePerHourMin === 10, "session min locked");
+  assert(status.constants.sessionDeletePerHourMax === 35, "session max locked");
+
+  await fund(victim, 2_500_000);
+  status = await upgradeBitchContinuousDelete(victim);
+  assert(status.deleteUpgradeLevel === 3, "permanent level 3 mid-run");
+  assert(status.constants.hourlyFee === 8_000, "preview fee uses permanent");
+  assert(
+    status.continuousDeleteSessionUpgradeLevel === 2,
+    "session level still 2",
+  );
+  assert(
+    status.constants.sessionDeletePerHourMin === 10,
+    "session range unchanged mid-run",
+  );
+  assert(
+    status.constants.sessionDeletePerHourMax === 35,
+    "session max unchanged mid-run",
+  );
+
+  // Expiry auto-off
+  await pool.query(
+    `UPDATE bitch_settings
+     SET continuous_delete_ends_at = now() - interval '1 minute'
+     WHERE account_id = $1`,
     [victim],
   );
-  assert(Number(usable[0]!.n) === 0, "no usable foreign copies left");
+  const expireTick = await tickBitch();
+  assert(expireTick.expired >= 1, "session expired");
+  status = await getBitchStatus(victim);
+  assert(!status.continuousDeleteEnabled, "off after expiry");
 
-  // Own inventory of thief still usable
-  const { rows: ownUsable } = await pool.query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM data_packets
-     WHERE owner_account_id = $1
-       AND subject_id = $2
-       AND usable_for_scam_sale = TRUE`,
-    [victim, thiefA],
-  );
-  assert(Number(ownUsable[0]!.n) === 1, "own packs still usable");
+  // Next turn-on uses new permanent level for prepaid + session lock
+  await fund(victim, 20_000);
+  status = await setBitchContinuousDelete(victim, true, 1);
+  assert(status.continuousDeletePrepaidCost === 8_000, "next on uses level 3");
+  assert(status.continuousDeleteSessionUpgradeLevel === 3, "session now 3");
+  assert(status.constants.sessionDeletePerHourMin === 15, "session min 15");
+  assert(status.constants.sessionDeletePerHourMax === 50, "session max 50");
+  await setBitchContinuousDelete(victim, false);
 
   console.log("SMOKE OK: bitch");
   await pool.end();

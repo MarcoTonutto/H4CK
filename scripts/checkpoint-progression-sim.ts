@@ -269,7 +269,7 @@ function main(): void {
       "Server daily upkeep",
       "Backup 10000",
       "AI Agents purchase ladder + run 1000/day",
-      "B.I.T.C.H. continuous 1000/day + change-all 100000000",
+      "B.I.T.C.H. continuous delete prepaid 1000/hour base (doubles per upgrade), upgrades 100k then ×5",
       "Hidden Port / Sabotage / Block Services / Electoral Interference costs",
       "BigBlackMarket listing fees 2%+2%",
       "Entrepeniour seat open 10000000 then ×3",

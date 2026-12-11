@@ -402,6 +402,139 @@
   cursor: not-allowed;
 }
 
+.durationBlock {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.durationLabel {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--b-text);
+  line-height: 1.35;
+}
+
+.durationSlider {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--b-chrome);
+  cursor: pointer;
+}
+
+.durationSlider:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sessionBox {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--b-inset);
+  border: 1px solid #c4ccd8;
+  border-radius: 2px;
+}
+
+.sessionLine {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--b-muted);
+  line-height: 1.35;
+}
+
+.primaryBtn {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  border-radius: 3px;
+  border: 1px solid #16458a;
+  background: linear-gradient(180deg, #6aa8ef, #2f6fb3);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 25%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 28%),
+    0 1px 1px rgb(0 0 0 / 12%);
+}
+
+.primaryBtn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #7bb4f4, #3a7fd4);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 3px;
+  border: 1px solid #8e98a8;
+  background: linear-gradient(180deg, #f2f4f7, #c9d0db);
+  color: var(--b-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.secondaryBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.modalBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: end center;
+  padding: 12px;
+  background: rgb(30 36 48 / 45%);
+}
+
+.modal {
+  width: min(100%, 360px);
+  margin-bottom: env(safe-area-inset-bottom, 8px);
+  padding: 14px 12px;
+  border-radius: 4px;
+  border: 1px solid #8e98a8;
+  background: linear-gradient(180deg, #f7f9fc, #e7ebf1);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.modalCopy {
+  margin: 8px 0 0;
+  font-size: 0.84rem;
+  color: var(--b-muted);
+  line-height: 1.4;
+}
+
+.modalCopy strong {
+  color: var(--b-danger);
+}
+
+.modalActions {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .dangerBtn {
   width: 100%;
   min-height: 44px;

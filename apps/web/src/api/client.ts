@@ -501,19 +501,20 @@ export function setBitchScan(
 
 export function setBitchContinuousDelete(
   enabled: boolean,
+  durationHours?: number,
 ): Promise<BitchStatusResponse> {
   return request<BitchStatusResponse>("/api/bitch/continuous-delete", {
     method: "POST",
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify(
+      enabled ? { enabled, durationHours } : { enabled: false },
+    ),
   });
 }
 
-export function runBitchChangeAll(): Promise<{
-  invalidated: number;
-  balanceAfter: number;
-  status: BitchStatusResponse;
-}> {
-  return request("/api/bitch/change-all", { method: "POST" });
+export function upgradeBitchContinuousDelete(): Promise<BitchStatusResponse> {
+  return request<BitchStatusResponse>("/api/bitch/continuous-delete/upgrade", {
+    method: "POST",
+  });
 }
 
 export function quoteAiAgentRun(

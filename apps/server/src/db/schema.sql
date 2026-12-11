@@ -582,12 +582,33 @@ CREATE INDEX IF NOT EXISTS market_bounties_subject_idx
   ON market_bounties (subject_kind, subject_id)
   WHERE status = 'active';
 
--- B.I.T.C.H.: scan / continuous delete settings + daily holder snapshots
+-- B.I.T.C.H.: scan / prepaid continuous delete settings + daily holder snapshots
 CREATE TABLE IF NOT EXISTS bitch_settings (
   account_id                    UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   scan_enabled                  BOOLEAN NOT NULL DEFAULT TRUE,
   continuous_delete_enabled     BOOLEAN NOT NULL DEFAULT FALSE,
   continuous_delete_on_at       TIMESTAMPTZ,
+  continuous_delete_ends_at     TIMESTAMPTZ,
+  continuous_delete_duration_hours INT
+    CHECK (
+      continuous_delete_duration_hours IS NULL
+      OR (
+        continuous_delete_duration_hours >= 1
+        AND continuous_delete_duration_hours <= 168
+      )
+    ),
+  continuous_delete_prepaid_cost BIGINT
+    CHECK (
+      continuous_delete_prepaid_cost IS NULL
+      OR continuous_delete_prepaid_cost >= 0
+    ),
+  continuous_delete_upgrade_level INT NOT NULL DEFAULT 0
+    CHECK (continuous_delete_upgrade_level >= 0),
+  continuous_delete_session_upgrade_level INT
+    CHECK (
+      continuous_delete_session_upgrade_level IS NULL
+      OR continuous_delete_session_upgrade_level >= 0
+    ),
   last_billed_at                TIMESTAMPTZ,
   last_delete_tick_at           TIMESTAMPTZ,
   last_digest_at                TIMESTAMPTZ,
@@ -599,6 +620,10 @@ CREATE TABLE IF NOT EXISTS bitch_settings (
 
 CREATE INDEX IF NOT EXISTS bitch_settings_delete_on_idx
   ON bitch_settings (continuous_delete_enabled, continuous_delete_on_at)
+  WHERE continuous_delete_enabled = TRUE;
+
+CREATE INDEX IF NOT EXISTS bitch_settings_delete_ends_idx
+  ON bitch_settings (continuous_delete_enabled, continuous_delete_ends_at)
   WHERE continuous_delete_enabled = TRUE;
 
 CREATE INDEX IF NOT EXISTS bitch_settings_scan_on_idx
