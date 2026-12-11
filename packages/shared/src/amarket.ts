@@ -7,6 +7,9 @@ import { MARKET_LISTING_TTL_DAYS, bigBlackMarketFee } from "./market.js";
 
 export const AMARKET_APP_ID = "amarket" as const;
 
+/** Shared card-back art (pack reveal, album gaps, 3D flip) */
+export const AMARKET_CARD_BACK_PATH = "/amarket/cards/back.webp";
+
 /** Series completion prizes (once per account per series) */
 export const AMARKET_SERIES_PRIZE_COMMON = 10_000;
 export const AMARKET_SERIES_PRIZE_UNCOMMON = 50_000;

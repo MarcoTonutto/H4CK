@@ -4,7 +4,11 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { AmarketOpenPackResponse, AmarketPackKind } from "@h4ck/shared";
+import {
+  AMARKET_CARD_BACK_PATH,
+  type AmarketOpenPackResponse,
+  type AmarketPackKind,
+} from "@h4ck/shared";
 import { AmarketCardTilt } from "./AmarketCard3D";
 import styles from "./AmarketPackOpening.module.css";
 
@@ -352,9 +356,17 @@ export function AmarketPackOpening({
             >
               {!flipped[revealIndex] ? (
                 <div
-                  className={`${styles.face} ${styles.faceBack} ${styles.faceSingle}`}
+                  className={`${styles.face} ${styles.faceFront} ${styles.faceSingle}`}
+                  data-testid="amarket-pack-card-back"
                 >
-                  <div className={styles.faceBackMark} />
+                  <AmarketCardTilt
+                    name="Mystery card"
+                    imagePath={AMARKET_CARD_BACK_PATH}
+                    rarity="common"
+                    fill
+                    className={styles.tiltFill}
+                    tiltOnly
+                  />
                 </div>
               ) : (
                 <div

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AMARKET_CARD_BACK_PATH,
   amarketCardBuyerTotal,
   type AmarketListingView,
   type AmarketPackKind,
@@ -288,11 +289,10 @@ export function AmarketApp({ onClose }: Props) {
                   {detail.kind === "albumCard" && !detail.owned ? (
                     <div className={styles.productImgWrap}>
                       <img
-                        className={`${styles.productImg} ${styles.silhouette}`}
-                        src={detail.imagePath}
-                        alt=""
+                        className={styles.productImg}
+                        src={AMARKET_CARD_BACK_PATH}
+                        alt="Card back"
                       />
-                      <div className={styles.silhouetteVeil} />
                     </div>
                   ) : (
                     <img
@@ -676,14 +676,15 @@ export function AmarketApp({ onClose }: Props) {
                         >
                           <div className={styles.productImgWrap}>
                             <img
-                              className={`${styles.productImg} ${card.owned ? "" : styles.silhouette}`}
-                              src={card.imagePath}
-                              alt={card.owned ? card.name : ""}
+                              className={styles.productImg}
+                              src={
+                                card.owned
+                                  ? card.imagePath
+                                  : AMARKET_CARD_BACK_PATH
+                              }
+                              alt={card.owned ? card.name : "Hidden card"}
                               loading="lazy"
                             />
-                            {!card.owned && (
-                              <div className={styles.silhouetteVeil} />
-                            )}
                           </div>
                           <div className={styles.productBody}>
                             {card.owned ? (

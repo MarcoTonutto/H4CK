@@ -5,7 +5,10 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { AmarketSeriesRarity } from "@h4ck/shared";
+import {
+  AMARKET_CARD_BACK_PATH,
+  type AmarketSeriesRarity,
+} from "@h4ck/shared";
 import styles from "./AmarketCard3D.module.css";
 
 const MAX_TILT = 16;
@@ -163,26 +166,55 @@ interface Props {
   imagePath: string;
   rarity: AmarketSeriesRarity | string;
   onClose: () => void;
+  /** Start on the shared card back (harness / deep links). */
+  initialFace?: "front" | "back";
 }
 
-export function AmarketCard3D({ name, imagePath, rarity, onClose }: Props) {
+export function AmarketCard3D({
+  name,
+  imagePath,
+  rarity,
+  onClose,
+  initialFace = "front",
+}: Props) {
+  const [showBack, setShowBack] = useState(initialFace === "back");
+  const faceName = showBack ? "Card back" : name;
+  const facePath = showBack ? AMARKET_CARD_BACK_PATH : imagePath;
+  const faceRarity = showBack ? "common" : rarity;
+
   return (
     <div
       className={styles.overlay}
       role="dialog"
       aria-modal="true"
       aria-label={name}
+      data-face={showBack ? "back" : "front"}
     >
       <div className={styles.top}>
         <button type="button" className={styles.close} onClick={onClose}>
           Close
         </button>
-        <h2 className={styles.title}>{name}</h2>
+        <h2 className={styles.title}>{faceName}</h2>
+        <button
+          type="button"
+          className={styles.close}
+          data-testid="amarket-card-3d-flip"
+          onClick={() => setShowBack((v) => !v)}
+        >
+          {showBack ? "Front" : "Back"}
+        </button>
       </div>
       <div className={styles.stage}>
-        <AmarketCardTilt name={name} imagePath={imagePath} rarity={rarity} />
+        <AmarketCardTilt
+          key={facePath}
+          name={faceName}
+          imagePath={facePath}
+          rarity={faceRarity}
+        />
       </div>
-      <p className={styles.hint}>Drag to tilt. Close when done.</p>
+      <p className={styles.hint}>
+        Drag to tilt. Tap Back to see the reverse. Close when done.
+      </p>
     </div>
   );
 }

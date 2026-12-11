@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  AMARKET_CARD_BACK_PATH,
   AMARKET_CARDS_BY_ID,
   AMARKET_PREMIUM_PACK_CARDS,
   AMARKET_PREMIUM_PACK_DAILY_LIMIT,
@@ -48,6 +49,10 @@ describe("amarket shared", () => {
       2,
     );
     assert.equal(AMARKET_SERIES.filter((s) => s.rarity === "rare").length, 1);
+  });
+
+  it("exposes shared card-back art path", () => {
+    assert.equal(AMARKET_CARD_BACK_PATH, "/amarket/cards/back.webp");
   });
 
   it("uses approved store and pack prices", () => {
