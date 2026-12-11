@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { AmarketSeriesRarity } from "@h4ck/shared";
 import styles from "./AmarketCard3D.module.css";
-
-interface Props {
-  name: string;
-  imagePath: string;
-  rarity: AmarketSeriesRarity | string;
-  onClose: () => void;
-}
 
 const MAX_TILT = 16;
 
@@ -15,7 +14,28 @@ function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
 }
 
-export function AmarketCard3D({ name, imagePath, rarity, onClose }: Props) {
+export interface AmarketCardTiltProps {
+  name: string;
+  imagePath: string;
+  rarity: AmarketSeriesRarity | string;
+  className?: string;
+  style?: CSSProperties;
+  /** Stretch card to fill the parent box (pack reveal). */
+  fill?: boolean;
+  /** Extra overlay (rare burst, new badge, etc.) */
+  children?: ReactNode;
+}
+
+/** Interactive tilt card face reused by fullscreen viewer and pack opening. */
+export function AmarketCardTilt({
+  name,
+  imagePath,
+  rarity,
+  className,
+  style,
+  fill = false,
+  children,
+}: AmarketCardTiltProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -57,54 +77,83 @@ export function AmarketCard3D({ name, imagePath, rarity, onClose }: Props) {
   const shineY = 50 - tilt.x * 2.2;
 
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-label={name}>
+    <div
+      ref={stageRef}
+      className={`${styles.stageInline} ${className ?? ""}`}
+      style={style}
+      onPointerDown={(e) => {
+        pointerId.current = e.pointerId;
+        setDragging(true);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        applyFromClient(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (pointerId.current !== e.pointerId) return;
+        applyFromClient(e.clientX, e.clientY);
+      }}
+      onPointerUp={rest}
+      onPointerCancel={rest}
+    >
+      <div
+        className={`${styles.card} ${fill ? styles.cardFill : ""} ${dragging ? styles.cardDragging : ""}`}
+        style={{
+          transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+        }}
+      >
+        <img
+          className={styles.art}
+          src={imagePath}
+          alt={name}
+          draggable={false}
+        />
+        <div
+          className={styles.shine}
+          style={{
+            background: `radial-gradient(circle at ${shineX}% ${shineY}%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.15) 28%, transparent 55%)`,
+          }}
+        />
+        {holo && (
+          <div
+            className={`${styles.holo} ${holoStrong ? styles.holoStrong : ""}`}
+            style={{
+              background: `linear-gradient(${105 + tilt.y * 3}deg, transparent 20%, rgba(255,120,200,0.35) 35%, rgba(120,220,255,0.4) 50%, rgba(255,220,120,0.35) 65%, transparent 80%)`,
+              opacity: holoStrong
+                ? 0.55 + Math.abs(tilt.x + tilt.y) / 80
+                : 0.28,
+            }}
+          />
+        )}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface Props {
+  name: string;
+  imagePath: string;
+  rarity: AmarketSeriesRarity | string;
+  onClose: () => void;
+}
+
+export function AmarketCard3D({ name, imagePath, rarity, onClose }: Props) {
+  return (
+    <div
+      className={styles.overlay}
+      role="dialog"
+      aria-modal="true"
+      aria-label={name}
+    >
       <div className={styles.top}>
         <h2 className={styles.title}>{name}</h2>
         <button type="button" className={styles.close} onClick={onClose}>
           Close
         </button>
       </div>
-      <div
-        ref={stageRef}
-        className={styles.stage}
-        onPointerDown={(e) => {
-          pointerId.current = e.pointerId;
-          setDragging(true);
-          e.currentTarget.setPointerCapture(e.pointerId);
-          applyFromClient(e.clientX, e.clientY);
-        }}
-        onPointerMove={(e) => {
-          if (pointerId.current !== e.pointerId) return;
-          applyFromClient(e.clientX, e.clientY);
-        }}
-        onPointerUp={rest}
-        onPointerCancel={rest}
-      >
-        <div
-          className={`${styles.card} ${dragging ? styles.cardDragging : ""}`}
-          style={{
-            transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
-          }}
-        >
-          <img className={styles.art} src={imagePath} alt={name} draggable={false} />
-          <div
-            className={styles.shine}
-            style={{
-              background: `radial-gradient(circle at ${shineX}% ${shineY}%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.15) 28%, transparent 55%)`,
-            }}
-          />
-          {holo && (
-            <div
-              className={`${styles.holo} ${holoStrong ? styles.holoStrong : ""}`}
-              style={{
-                background: `linear-gradient(${105 + tilt.y * 3}deg, transparent 20%, rgba(255,120,200,0.35) 35%, rgba(120,220,255,0.4) 50%, rgba(255,220,120,0.35) 65%, transparent 80%)`,
-                opacity: holoStrong ? 0.55 + Math.abs(tilt.x + tilt.y) / 80 : 0.28,
-              }}
-            />
-          )}
-        </div>
+      <div className={styles.stage}>
+        <AmarketCardTilt name={name} imagePath={imagePath} rarity={rarity} />
       </div>
-      <p className={styles.hint}>Drag to tilt · Close when done</p>
+      <p className={styles.hint}>Drag to tilt. Close when done.</p>
     </div>
   );
 }

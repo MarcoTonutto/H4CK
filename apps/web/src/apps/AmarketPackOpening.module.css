@@ -1,0 +1,561 @@
+/* Pack opening: transform and opacity only. Grotesque 90s cartoon pack. */
+
+.overlay {
+  --pack-ink: #1a1020;
+  --pack-cream: #fff59d;
+  --pack-pink: #ff6b9d;
+  --pack-purple: #7b2cbf;
+  --pack-cyan: #5ce1e6;
+  --pack-touch: 44px;
+
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(
+    ellipse at 50% 20%,
+    #3a1a4a 0%,
+    #120818 55%,
+    #07040a 100%
+  );
+  color: #fff;
+  font-family: "Source Sans 3", "Lato", "Manrope", sans-serif;
+  padding: max(0.5rem, env(safe-area-inset-top)) 0.75rem
+    max(0.75rem, env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--pack-touch);
+  flex-shrink: 0;
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-family: "Sora", "Manrope", sans-serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.skip {
+  min-height: var(--pack-touch);
+  min-width: var(--pack-touch);
+  padding: 0.4rem 0.85rem;
+  border: 2px solid #fff59d;
+  border-radius: 10px;
+  background: rgb(255 245 157 / 12%);
+  color: #fff59d;
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.hint {
+  margin: 0.75rem 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #d7c6e8;
+  max-width: 22rem;
+  line-height: 1.35;
+}
+
+/* Sealed pack */
+.packStage {
+  position: relative;
+  width: min(72vw, 260px);
+  aspect-ratio: 3 / 4.2;
+  perspective: 800px;
+  touch-action: none;
+}
+
+.pack {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px 18px 22px 22px;
+  border: 4px solid var(--pack-ink);
+  box-shadow:
+    6px 8px 0 var(--pack-ink),
+    0 18px 36px rgb(0 0 0 / 45%);
+  overflow: hidden;
+  background: linear-gradient(
+    165deg,
+    var(--pack-pink) 0%,
+    #ff8fab 35%,
+    var(--pack-purple) 100%
+  );
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+
+.packPremium {
+  background: linear-gradient(
+    165deg,
+    #ffe066 0%,
+    #ff9900 40%,
+    #7b2cbf 100%
+  );
+}
+
+.packLabel {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 28%;
+  padding: 0.65rem 0.4rem;
+  background: var(--pack-cream);
+  border: 3px solid var(--pack-ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--pack-ink);
+  text-align: center;
+  color: var(--pack-ink);
+  transform: rotate(-3deg);
+}
+
+.packBrand {
+  display: block;
+  font-family: "Sora", sans-serif;
+  font-weight: 800;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.packKind {
+  display: block;
+  font-family: "Sora", sans-serif;
+  font-weight: 800;
+  font-size: 1.35rem;
+  line-height: 1.1;
+  margin-top: 0.15rem;
+}
+
+.packArt {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: 10%;
+  height: 34%;
+  border: 3px solid var(--pack-ink);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 30% 30%, var(--pack-cyan), transparent 55%),
+    radial-gradient(circle at 70% 60%, #fff59d, transparent 50%),
+    #2a1538;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 20%);
+}
+
+.packArtFace {
+  position: absolute;
+  width: 42%;
+  aspect-ratio: 1;
+  left: 28%;
+  top: 18%;
+  border-radius: 50%;
+  background: #ff8fab;
+  border: 3px solid var(--pack-ink);
+  box-shadow: 2px 2px 0 var(--pack-ink);
+}
+
+.packArtFace::before,
+.packArtFace::after {
+  content: "";
+  position: absolute;
+  width: 10%;
+  height: 10%;
+  border-radius: 50%;
+  background: var(--pack-ink);
+  top: 38%;
+}
+
+.packArtFace::before {
+  left: 28%;
+}
+
+.packArtFace::after {
+  right: 28%;
+}
+
+.packStars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 18% 18%, #fff 0 2px, transparent 3px),
+    radial-gradient(circle at 82% 22%, #fff59d 0 2px, transparent 3px),
+    radial-gradient(circle at 70% 78%, #5ce1e6 0 2px, transparent 3px);
+  opacity: 0.85;
+}
+
+/* Tear strip / cut zone */
+.cutZone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--pack-touch);
+  z-index: 3;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.cutLine {
+  position: absolute;
+  left: 0;
+  top: 18px;
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    #fff 0 6px,
+    transparent 6px 10px
+  );
+  box-shadow: 0 0 8px rgb(255 255 255 / 70%);
+  transform-origin: left center;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.tearStrip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 28px;
+  background: linear-gradient(180deg, #fff59d, #ffb4c8);
+  border-bottom: 3px solid var(--pack-ink);
+  transform-origin: left top;
+  will-change: transform, opacity;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.tearStripGone {
+  opacity: 0;
+  transform: translateY(-24px) rotate(-8deg);
+  transition:
+    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms ease;
+}
+
+.openFallback {
+  margin-top: 1rem;
+  min-height: var(--pack-touch);
+  min-width: var(--pack-touch);
+  padding: 0.55rem 1.1rem;
+  border: 3px solid var(--pack-ink);
+  border-radius: 12px;
+  background: var(--pack-cream);
+  color: var(--pack-ink);
+  font-weight: 800;
+  font-size: 0.95rem;
+  box-shadow: 3px 3px 0 var(--pack-ink);
+  cursor: pointer;
+}
+
+/* Opening flash */
+.flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgb(255 255 255 / 90%) 0%,
+    rgb(255 245 157 / 35%) 35%,
+    transparent 70%
+  );
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.flashOn {
+  animation: flashPulse 520ms ease-out forwards;
+}
+
+@keyframes flashPulse {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.packOpenAway {
+  transform: translateY(18%) scale(1.05);
+  opacity: 0;
+  transition:
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms ease;
+}
+
+/* Reveal stack */
+.revealStage {
+  position: relative;
+  width: min(78vw, 280px);
+  aspect-ratio: 3 / 4;
+  perspective: 1000px;
+  touch-action: none;
+}
+
+.flipCard {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flipCardFaceDown {
+  transform: rotateY(0deg);
+}
+
+.flipCardFaceUp {
+  transform: rotateY(180deg);
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 3px solid #1a1020;
+  box-shadow: 0 16px 32px rgb(0 0 0 / 45%);
+}
+
+.faceBack {
+  background:
+    radial-gradient(circle at 30% 25%, #ff8fab, transparent 45%),
+    radial-gradient(circle at 70% 70%, #5ce1e6, transparent 50%),
+    linear-gradient(160deg, #7b2cbf, #1a1020);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.faceBackMark {
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 4px solid #fff59d;
+  background: rgb(255 245 157 / 18%);
+  box-shadow: 0 0 0 3px #1a1020 inset;
+}
+
+.faceFront {
+  transform: rotateY(180deg);
+  background: #111;
+}
+
+.tiltFill {
+  width: 100%;
+  height: 100%;
+}
+
+.rareBurst {
+  pointer-events: none;
+  position: absolute;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(255 220 120 / 55%) 0%,
+    rgb(255 120 200 / 25%) 40%,
+    transparent 70%
+  );
+  opacity: 0;
+  will-change: opacity, transform;
+  animation: rarePop 900ms ease-out forwards;
+  z-index: 0;
+}
+
+@keyframes rarePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+}
+
+.badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 4;
+  min-height: 28px;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  border: 2px solid #1a1020;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: #fff59d;
+  color: #1a1020;
+  box-shadow: 2px 2px 0 #1a1020;
+}
+
+.badgeOwned {
+  background: #d7c6e8;
+}
+
+.metaLine {
+  margin-top: 0.85rem;
+  text-align: center;
+  font-weight: 700;
+}
+
+.metaSub {
+  margin: 0.25rem 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #d7c6e8;
+}
+
+.tapHint {
+  margin-top: 0.75rem;
+  min-height: var(--pack-touch);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.75rem;
+  font-size: 0.85rem;
+  color: #fff59d;
+  font-weight: 700;
+}
+
+/* Summary */
+.summary {
+  width: min(100%, 360px);
+  max-height: 100%;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.summaryTitle {
+  margin: 0 0 0.65rem;
+  text-align: center;
+  font-family: "Sora", sans-serif;
+  font-weight: 800;
+  font-size: 1.15rem;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.summaryCard {
+  position: relative;
+  background: #1a1020;
+  border: 2px solid #fff59d;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.summaryCard img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+
+.summaryCardRare {
+  box-shadow: 0 0 0 2px #ff8fab, 0 0 16px rgb(255 120 200 / 45%);
+}
+
+.summaryMeta {
+  padding: 0.3rem 0.35rem 0.4rem;
+}
+
+.summaryName {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.summaryTag {
+  display: block;
+  font-size: 0.6rem;
+  color: #d7c6e8;
+  margin-top: 0.1rem;
+}
+
+.summaryActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+.summaryActions button {
+  flex: 1;
+  min-height: var(--pack-touch);
+  min-width: var(--pack-touch);
+  border-radius: 12px;
+  border: 3px solid #1a1020;
+  font-weight: 800;
+  font-size: 0.9rem;
+  box-shadow: 3px 3px 0 #1a1020;
+  cursor: pointer;
+}
+
+.btnPrimary {
+  background: #ff9900;
+  color: #1a1020;
+}
+
+.btnSecondary {
+  background: #fff59d;
+  color: #1a1020;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .flashOn,
+  .rareBurst,
+  .packOpenAway,
+  .tearStripGone,
+  .flipCard {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .flipCardFaceUp {
+    transform: none;
+  }
+
+  .faceFront {
+    transform: none;
+  }
+
+  .faceBack {
+    display: none;
+  }
+}
