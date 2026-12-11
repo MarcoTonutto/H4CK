@@ -209,6 +209,15 @@ export function AmarketApp({ onClose }: Props) {
   return (
     <div className={styles.shell} data-app="amarket">
       <header className={styles.topBar}>
+        <button
+          type="button"
+          className={styles.close}
+          onClick={onClose}
+          aria-label="Home"
+          title="Home"
+        >
+          Close
+        </button>
         <h1 className={styles.logo}>
           A<span className={styles.logoMark}>market</span>
         </h1>
@@ -220,9 +229,6 @@ export function AmarketApp({ onClose }: Props) {
             </span>
           </div>
         )}
-        <button type="button" className={styles.close} onClick={onClose}>
-          Close
-        </button>
       </header>
 
       <nav className={styles.nav} aria-label="Amarket sections">

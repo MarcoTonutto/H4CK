@@ -174,10 +174,10 @@ export function AmarketCard3D({ name, imagePath, rarity, onClose }: Props) {
       aria-label={name}
     >
       <div className={styles.top}>
-        <h2 className={styles.title}>{name}</h2>
         <button type="button" className={styles.close} onClick={onClose}>
           Close
         </button>
+        <h2 className={styles.title}>{name}</h2>
       </div>
       <div className={styles.stage}>
         <AmarketCardTilt name={name} imagePath={imagePath} rarity={rarity} />
