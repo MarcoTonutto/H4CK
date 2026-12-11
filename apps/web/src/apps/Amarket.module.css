@@ -220,18 +220,6 @@
   background: #f3f3f3;
 }
 
-.silhouette {
-  filter: brightness(0) contrast(1.1);
-  opacity: 0.85;
-}
-
-.silhouetteVeil {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 45%);
-  pointer-events: none;
-}
-
 .productBody {
   display: flex;
   flex-direction: column;
