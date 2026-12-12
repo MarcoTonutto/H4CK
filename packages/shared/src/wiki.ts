@@ -2297,6 +2297,7 @@ export function buildGameWiki(): WikiSection[] {
             SYNDICATE_CHAT_HISTORY_BASE,
             SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
           ],
+          "Cipher also opens from the OS header icon while you are in a syndicate. Unread stays on that icon, not the Messages tray.",
         ),
       ],
     },

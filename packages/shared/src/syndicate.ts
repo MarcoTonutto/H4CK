@@ -482,6 +482,8 @@ export interface SyndicateStatusResponse {
   installed: boolean;
   money: number;
   inSyndicate: boolean;
+  /** Unread Cipher messages (0 when not in a syndicate). */
+  chatUnreadCount: number;
   cooldownUntil: string | null;
   pendingInvite: {
     id: string;

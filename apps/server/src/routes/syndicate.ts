@@ -31,6 +31,7 @@ import {
 import { buySyndicateUpgrade } from "../economy/syndicateUpgrades.js";
 import {
   listSyndicateChat,
+  markSyndicateChatRead,
   muteSyndicateChatMember,
   notifySyndicateChatRecipients,
   reportSyndicateChatMessage,
@@ -496,6 +497,19 @@ export async function syndicateRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not load syndicate chat"));
+    }
+  });
+
+  app.post("/api/syndicate/chat/read", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      await markSyndicateChatRead(user.id);
+      return { ok: true };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not mark syndicate chat read"));
     }
   });
 

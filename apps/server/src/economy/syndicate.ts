@@ -71,6 +71,7 @@ interface MemberRow {
   role: SyndicateRole;
   joined_at: Date;
   last_seen_at: Date;
+  chat_last_read_at: Date | null;
   nick: string | null;
 }
 
@@ -92,7 +93,7 @@ async function membershipOf(
 ): Promise<MemberRow | null> {
   const { rows } = await client.query<MemberRow>(
     `SELECT m.syndicate_id, m.account_id, m.role, m.joined_at, m.last_seen_at,
-            p.nick
+            m.chat_last_read_at, p.nick
      FROM syndicate_members m
      JOIN syndicates s ON s.id = m.syndicate_id AND s.status = 'active'
      LEFT JOIN userfaces_profiles p ON p.account_id = m.account_id
@@ -665,12 +666,27 @@ export async function getSyndicateStatus(
 
     await client.query("COMMIT");
 
+    let chatUnreadCount = 0;
+    if (membership && syndicate) {
+      const cursor = membership.chat_last_read_at ?? membership.joined_at;
+      const { rows: unreadRows } = await pool.query<{ n: string }>(
+        `SELECT COUNT(*)::text AS n
+         FROM syndicate_chat_messages
+         WHERE syndicate_id = $1
+           AND sender_id <> $2
+           AND created_at > $3`,
+        [membership.syndicate_id, accountId, cursor],
+      );
+      chatUnreadCount = Number(unreadRows[0]?.n ?? 0);
+    }
+
     const pending = pendingInviteRows[0];
     const pendingJoin = pendingJoinRows[0];
     return {
       installed,
       money,
       inSyndicate: syndicate !== null,
+      chatUnreadCount,
       cooldownUntil: cool ? cool.toISOString() : null,
       pendingInvite: pending
         ? {

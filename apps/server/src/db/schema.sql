@@ -1060,6 +1060,7 @@ CREATE TABLE IF NOT EXISTS syndicate_members (
   role           TEXT NOT NULL CHECK (role IN ('leader', 'vice', 'member')),
   joined_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_seen_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  chat_last_read_at TIMESTAMPTZ,
   PRIMARY KEY (syndicate_id, account_id)
 );
 

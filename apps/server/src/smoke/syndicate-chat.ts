@@ -24,13 +24,20 @@ import {
 import { buySyndicateUpgrade } from "../economy/syndicateUpgrades.js";
 import {
   clearSyndicateChatRateLimitsForTests,
+  countSyndicateChatUnread,
   listSyndicateChat,
+  markSyndicateChatRead,
   muteSyndicateChatMember,
   reportSyndicateChatMessage,
   sendSyndicateChatMessage,
   unmuteSyndicateChatMember,
 } from "../economy/syndicateChat.js";
+import { getSyndicateStatus } from "../economy/syndicate.js";
 import { upsertMyProfile } from "../social/profile.js";
+import {
+  isMessageNotificationKind,
+  isShellExcludedNotificationKind,
+} from "@h4ck/shared";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -97,9 +104,31 @@ async function main() {
   ).rows[0]!.id;
   await acceptSyndicateInvite(member, inviteId);
 
+  assert(
+    !isMessageNotificationKind("syndicate_chat_message"),
+    "cipher not in Messages tray",
+  );
+  assert(
+    isShellExcludedNotificationKind("syndicate_chat_message"),
+    "cipher excluded from shell trays",
+  );
+
   const sent = await sendSyndicateChatMessage(leader, "hello syndicate");
   assert(sent.message.body === "hello syndicate", "body stored");
   assert(sent.recipientIds.includes(member), "member is recipient");
+  assert(
+    (await countSyndicateChatUnread(member)) === 1,
+    "member has 1 unread after leader send",
+  );
+  assert(
+    (await getSyndicateStatus(member)).chatUnreadCount === 1,
+    "status chatUnreadCount",
+  );
+  await markSyndicateChatRead(member);
+  assert(
+    (await countSyndicateChatUnread(member)) === 0,
+    "unread cleared after mark read",
+  );
 
   clearSyndicateChatRateLimitsForTests();
   await sendSyndicateChatMessage(member, "hi leader");
@@ -107,6 +136,10 @@ async function main() {
   assert(history.messages.length === 2, "two messages");
   assert(history.historyLimit === SYNDICATE_CHAT_HISTORY_BASE, "default limit");
   assert(history.myMutedUntil === null, "not muted");
+  assert(
+    (await countSyndicateChatUnread(member)) === 0,
+    "list chat marks read",
+  );
 
   await muteSyndicateChatMember(leader, member);
   const mutedView = await listSyndicateChat(member);

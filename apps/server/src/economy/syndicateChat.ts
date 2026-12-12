@@ -13,7 +13,6 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
-import { createNotification } from "../notifications/service.js";
 import { getProfileByAccountId } from "../social/profile.js";
 import { syndicateInternal } from "./syndicate.js";
 
@@ -149,6 +148,13 @@ export async function listSyndicateChat(
       params,
     );
 
+    await client.query(
+      `UPDATE syndicate_members
+       SET chat_last_read_at = now()
+       WHERE syndicate_id = $1 AND account_id = $2`,
+      [me.syndicate_id, accountId],
+    );
+
     return {
       messages: rows.map(toMessage).reverse(),
       historyLimit,
@@ -217,6 +223,12 @@ export async function sendSyndicateChatMessage(
     );
     const message = toMessage(rows[0]!);
     await pruneHistory(client, me.syndicate_id, historyLimit);
+    await client.query(
+      `UPDATE syndicate_members
+       SET chat_last_read_at = now()
+       WHERE syndicate_id = $1 AND account_id = $2`,
+      [me.syndicate_id, accountId],
+    );
 
     const recipients = (await listMemberAccountIds(client, me.syndicate_id)).filter(
       (id) => id !== accountId,
@@ -355,30 +367,58 @@ export async function reportSyndicateChatMessage(
   }
 }
 
-/** Fan-out helper after a successful send (WS or REST). */
+/**
+ * Legacy hook after send. Cipher unread is tracked via chat_last_read_at +
+ * WebSocket; do not push OS Messages/Alerts notifications.
+ */
 export async function notifySyndicateChatRecipients(
-  recipientIds: string[],
-  message: SyndicateChatMessage,
+  _recipientIds: string[],
+  _message: SyndicateChatMessage,
 ): Promise<void> {
-  const preview =
-    message.body.length > 120
-      ? `${message.body.slice(0, 117)}…`
-      : message.body;
-  await Promise.all(
-    recipientIds.map((id) =>
-      createNotification(id, {
-        kind: "syndicate_chat_message",
-        title: `Syndicate: @${message.senderNick}`,
-        body: preview,
-        href: { app: "syndicatecoordinator" },
-        meta: {
-          messageId: message.id,
-          syndicateId: message.syndicateId,
-          senderNick: message.senderNick,
-        },
-      }),
-    ),
-  );
+  // Intentionally empty: header Cipher icon owns unread state.
+}
+
+/** Count Cipher messages after the member's read cursor (excludes own sends). */
+export async function countSyndicateChatUnread(
+  accountId: string,
+): Promise<number> {
+  const client = await pool.connect();
+  try {
+    const me = await membershipOf(client, accountId);
+    if (!me) return 0;
+    const cursor = me.chat_last_read_at ?? me.joined_at;
+    const { rows } = await client.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n
+       FROM syndicate_chat_messages
+       WHERE syndicate_id = $1
+         AND sender_id <> $2
+         AND created_at > $3`,
+      [me.syndicate_id, accountId, cursor],
+    );
+    return Number(rows[0]?.n ?? 0);
+  } finally {
+    client.release();
+  }
+}
+
+/** Mark Cipher as read up to now for the member. */
+export async function markSyndicateChatRead(accountId: string): Promise<void> {
+  await requireInstalled(accountId);
+  const client = await pool.connect();
+  try {
+    const me = await membershipOf(client, accountId);
+    if (!me) {
+      fail("Join a syndicate to use group chat", 403, "SYNDICATE_NOT_MEMBER");
+    }
+    await client.query(
+      `UPDATE syndicate_members
+       SET chat_last_read_at = now()
+       WHERE syndicate_id = $1 AND account_id = $2`,
+      [me.syndicate_id, accountId],
+    );
+  } finally {
+    client.release();
+  }
 }
 
 /** Test helper — clear in-memory rate map */

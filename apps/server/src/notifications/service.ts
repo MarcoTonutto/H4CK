@@ -6,7 +6,9 @@ import type {
 } from "@h4ck/shared";
 import {
   OS_MESSAGE_NOTIFICATION_KINDS,
+  OS_SHELL_EXCLUDED_NOTIFICATION_KINDS,
   isMessageNotificationKind,
+  isShellExcludedNotificationKind,
 } from "@h4ck/shared";
 import { query } from "../db/pool.js";
 import { sendToAccount } from "../realtime/hub.js";
@@ -39,10 +41,19 @@ const MESSAGE_KIND_SQL = OS_MESSAGE_NOTIFICATION_KINDS.map(
   (k) => `'${k}'`,
 ).join(", ");
 
+const EXCLUDED_KIND_SQL = OS_SHELL_EXCLUDED_NOTIFICATION_KINDS.map(
+  (k) => `'${k}'`,
+).join(", ");
+
+const SHELL_TRAY_KIND_SQL =
+  EXCLUDED_KIND_SQL.length > 0
+    ? `${MESSAGE_KIND_SQL}, ${EXCLUDED_KIND_SQL}`
+    : MESSAGE_KIND_SQL;
+
 function channelKindSql(channel: OsNotificationChannel): string | null {
   if (channel === "all") return null;
   if (channel === "messages") return `kind IN (${MESSAGE_KIND_SQL})`;
-  return `kind NOT IN (${MESSAGE_KIND_SQL})`;
+  return `kind NOT IN (${SHELL_TRAY_KIND_SQL})`;
 }
 
 export async function unreadCounts(
@@ -50,7 +61,7 @@ export async function unreadCounts(
 ): Promise<{ unreadAlerts: number; unreadMessages: number; unreadCount: number }> {
   const { rows } = await query<{ alerts: string; messages: string }>(
     `SELECT
-       count(*) FILTER (WHERE kind NOT IN (${MESSAGE_KIND_SQL}))::text AS alerts,
+       count(*) FILTER (WHERE kind NOT IN (${SHELL_TRAY_KIND_SQL}))::text AS alerts,
        count(*) FILTER (WHERE kind IN (${MESSAGE_KIND_SQL}))::text AS messages
      FROM os_notifications
      WHERE account_id = $1 AND read_at IS NULL`,
@@ -631,6 +642,7 @@ export function notificationBelongsToChannel(
   channel: OsNotificationChannel,
 ): boolean {
   if (channel === "all") return true;
+  if (isShellExcludedNotificationKind(kind)) return false;
   const isMessage = isMessageNotificationKind(kind);
   return channel === "messages" ? isMessage : !isMessage;
 }

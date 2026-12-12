@@ -38,18 +38,29 @@ export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];
 export const OS_NOTIFICATION_CHANNELS = ["alerts", "messages", "all"] as const;
 export type OsNotificationChannel = (typeof OS_NOTIFICATION_CHANNELS)[number];
 
-/** Kinds that belong in the Messages tray (not the alerts bell). */
-export const OS_MESSAGE_NOTIFICATION_KINDS = [
-  "chat_message",
-  "syndicate_chat_message",
-] as const;
+/** Kinds that belong in the Messages tray (UserFaces DM only). */
+export const OS_MESSAGE_NOTIFICATION_KINDS = ["chat_message"] as const;
 export type OsMessageNotificationKind =
   (typeof OS_MESSAGE_NOTIFICATION_KINDS)[number];
+
+/**
+ * Kinds kept out of both Messages and Alerts trays.
+ * Syndicate Cipher unread lives on the dedicated header icon.
+ */
+export const OS_SHELL_EXCLUDED_NOTIFICATION_KINDS = [
+  "syndicate_chat_message",
+] as const;
 
 export function isMessageNotificationKind(
   kind: string,
 ): kind is OsMessageNotificationKind {
   return (OS_MESSAGE_NOTIFICATION_KINDS as readonly string[]).includes(kind);
+}
+
+export function isShellExcludedNotificationKind(kind: string): boolean {
+  return (OS_SHELL_EXCLUDED_NOTIFICATION_KINDS as readonly string[]).includes(
+    kind,
+  );
 }
 
 /** Deep-link payload — chat opens UserFaces on a conversation */
