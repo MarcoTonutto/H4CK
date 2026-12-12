@@ -2,7 +2,7 @@
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
-Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Dead Drop Donut, Admin.
+Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Amarket, Dead Drop Donut, Admin.
 
 ## Mappa del monorepo
 
@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`056`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`064`) |
 
 ### Dove vivono le cose di gioco
 
