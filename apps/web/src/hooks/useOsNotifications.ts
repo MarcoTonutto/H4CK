@@ -10,6 +10,7 @@ import {
   markNotificationRead,
   wsUrl,
 } from "../api/client";
+import { rememberAvatarUrl } from "../lib/userFacesAvatarCache";
 
 /** Cap catch-up toasts so a long offline stretch does not flood the shell. */
 const MAX_CATCHUP_BANNERS = 3;
@@ -242,6 +243,10 @@ export function useOsNotifications(enabled: boolean) {
             payload.unreadAlerts,
             payload.unreadMessages,
           );
+        }
+
+        if (payload.type === "userfaces.profile") {
+          rememberAvatarUrl(payload.nick, payload.avatarUrl);
         }
       };
 

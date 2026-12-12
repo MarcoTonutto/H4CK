@@ -15,6 +15,11 @@ import {
   type AvatarGalleryResponse,
 } from "@h4ck/shared";
 import {
+  rememberAvatarUrl,
+  rememberAvatarUrls,
+  useLiveAvatarUrl,
+} from "../lib/userFacesAvatarCache";
+import {
   addUserFacesFriend,
   addUserFacesTarget,
   blockNick,
@@ -227,7 +232,7 @@ function ProfileAvatar({
   avatarUrl?: string | null;
   className?: string;
 }) {
-  const src = avatarUrl || playerAvatarUrl(nick);
+  const src = useLiveAvatarUrl(nick, avatarUrl);
   return (
     <span className={className} aria-hidden="true">
       <img
@@ -309,6 +314,9 @@ export function UserFacesApp({
       setNickDraft(status.profile.nick);
       setBioDraft(status.profile.bio);
       setAvatarDraft(status.profile.avatarId ?? null);
+      if (status.profile.avatarUrl) {
+        rememberAvatarUrl(status.profile.nick, status.profile.avatarUrl);
+      }
     }
     return status;
   }, []);
@@ -331,6 +339,12 @@ export function UserFacesApp({
   const reloadConversations = useCallback(async () => {
     const res = await fetchConversations();
     setConversations(res.conversations);
+    rememberAvatarUrls(
+      res.conversations.map((c) => ({
+        nick: c.peerNick,
+        avatarUrl: c.peerAvatarUrl,
+      })),
+    );
     setInboxSettled(true);
     return res.conversations;
   }, []);
@@ -344,6 +358,9 @@ export function UserFacesApp({
     try {
       const { profile } = await fetchUserFacesProfile(nick);
       setViewedProfile(profile);
+      if (profile.kind === "player" && profile.avatarUrl) {
+        rememberAvatarUrl(profile.nick, profile.avatarUrl);
+      }
       setScreen("viewProfile");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open profile");
@@ -466,6 +483,73 @@ export function UserFacesApp({
         });
         void reloadConversations();
       }
+      if (payload.type === "userfaces.profile") {
+        rememberAvatarUrl(payload.nick, payload.avatarUrl);
+        setMe((prev) => {
+          if (!prev?.profile) return prev;
+          if (
+            prev.profile.nick.toLowerCase() !== payload.nick.toLowerCase()
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              nick: payload.nick,
+              avatarId: payload.avatarId,
+              avatarUrl: payload.avatarUrl,
+            },
+          };
+        });
+        setViewedProfile((prev) => {
+          if (!prev || prev.kind !== "player") return prev;
+          if (prev.nick.toLowerCase() !== payload.nick.toLowerCase()) {
+            return prev;
+          }
+          return { ...prev, nick: payload.nick, avatarUrl: payload.avatarUrl };
+        });
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.peerNick.toLowerCase() === payload.nick.toLowerCase()
+              ? { ...c, peerNick: payload.nick, peerAvatarUrl: payload.avatarUrl }
+              : c,
+          ),
+        );
+        setActive((prev) =>
+          prev && prev.peerNick.toLowerCase() === payload.nick.toLowerCase()
+            ? {
+                ...prev,
+                peerNick: payload.nick,
+                peerAvatarUrl: payload.avatarUrl,
+              }
+            : prev,
+        );
+        setSearchResults((prev) =>
+          prev.map((r) =>
+            r.kind === "player" &&
+            r.nick.toLowerCase() === payload.nick.toLowerCase()
+              ? { ...r, nick: payload.nick, avatarUrl: payload.avatarUrl }
+              : r,
+          ),
+        );
+        setFriends((prev) =>
+          prev.map((r) =>
+            r.kind === "player" &&
+            r.nick.toLowerCase() === payload.nick.toLowerCase()
+              ? { ...r, nick: payload.nick, avatarUrl: payload.avatarUrl }
+              : r,
+          ),
+        );
+        setTargets((prev) =>
+          prev.map((r) =>
+            r.kind === "player" &&
+            r.nick.toLowerCase() === payload.nick.toLowerCase()
+              ? { ...r, nick: payload.nick, avatarUrl: payload.avatarUrl }
+              : r,
+          ),
+        );
+      }
       if (payload.type === "error") {
         setError(payload.error);
       }
@@ -539,10 +623,22 @@ export function UserFacesApp({
     setBusy(true);
     setError(null);
     try {
-      await upsertUserFacesProfile({
+      const { profile } = await upsertUserFacesProfile({
         nick: nickDraft,
         bio: bioDraft,
         avatarId: avatarDraft,
+      });
+      if (profile.avatarUrl) {
+        rememberAvatarUrl(profile.nick, profile.avatarUrl);
+      }
+      setViewedProfile((prev) => {
+        if (!prev || prev.kind !== "player" || !prev.isSelf) return prev;
+        return {
+          ...prev,
+          nick: profile.nick,
+          bio: profile.bio,
+          avatarUrl: profile.avatarUrl ?? prev.avatarUrl,
+        };
       });
       await reloadMe();
       setFlash(firstClaim ? "Nick claimed" : "Profile saved");
@@ -616,6 +712,7 @@ export function UserFacesApp({
     try {
       const res = await fetchUserFacesFriends();
       setFriends(res.results);
+      rememberAvatarUrls(res.results);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load friends");
     } finally {
@@ -628,6 +725,7 @@ export function UserFacesApp({
     try {
       const res = await fetchUserFacesTargets();
       setTargets(res.results);
+      rememberAvatarUrls(res.results);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load targets");
     } finally {
@@ -772,6 +870,7 @@ export function UserFacesApp({
         .then((res) => {
           if (cancelled) return;
           setSearchResults(res.results);
+          rememberAvatarUrls(res.results);
           setSearchSettled(true);
         })
         .catch((err) => {

@@ -1,6 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { playerAvatarUrl, type AuthUserPublic } from "@h4ck/shared";
 import { fetchUserFacesMe } from "../api/client";
+import {
+  rememberAvatarUrl,
+  useLiveAvatarUrl,
+} from "../lib/userFacesAvatarCache";
 import { APP_VERSION } from "../version";
 import { BusyLabel } from "./Loading";
 import styles from "./StatusBar.module.css";
@@ -128,9 +132,13 @@ export function StatusBar({
   const batteryLevel = useMemo(() => randomFillLevel(), []);
   const profileOverride = profileNickProp !== undefined;
   const profileNick = profileOverride ? profileNickProp : fetchedNick;
-  const profileAvatarUrl = profileOverride
-    ? (profileAvatarUrlProp ?? null)
-    : fetchedAvatarUrl;
+  const liveAvatarUrl = useLiveAvatarUrl(
+    profileNick ?? "",
+    profileOverride
+      ? (profileAvatarUrlProp ?? null)
+      : fetchedAvatarUrl,
+  );
+  const profileAvatarUrl = profileNick ? liveAvatarUrl : null;
 
   useEffect(() => {
     if (profileOverride || !user) {
@@ -145,8 +153,10 @@ export function StatusBar({
       .then((me) => {
         if (cancelled) return;
         const nick = me.profile?.nick?.trim() || null;
+        const avatarUrl = me.profile?.avatarUrl ?? null;
         setFetchedNick(nick);
-        setFetchedAvatarUrl(me.profile?.avatarUrl ?? null);
+        setFetchedAvatarUrl(avatarUrl);
+        if (nick && avatarUrl) rememberAvatarUrl(nick, avatarUrl);
       })
       .catch(() => {
         if (cancelled) return;
@@ -201,7 +211,7 @@ export function StatusBar({
             alt=""
             width={28}
             height={28}
-            loading="lazy"
+            loading="eager"
             onError={(e) => {
               e.currentTarget.style.display = "none";
               const parent = e.currentTarget.parentElement;

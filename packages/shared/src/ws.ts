@@ -36,4 +36,11 @@ export type WsServerMessage =
       unreadAlerts: number;
       unreadMessages: number;
       unreadCount: number;
+    }
+  /** Own (or multi-tab) UserFaces profile nick/avatar changed. */
+  | {
+      type: "userfaces.profile";
+      nick: string;
+      avatarUrl: string;
+      avatarId: string | null;
     };
