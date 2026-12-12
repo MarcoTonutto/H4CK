@@ -120,6 +120,12 @@ export async function userFacesRoutes(app: FastifyInstance) {
         parsed.data.bio,
         parsed.data.avatarId,
       );
+      sendToAccount(user.id, {
+        type: "userfaces.profile",
+        nick: profile.nick,
+        avatarUrl: profile.avatarUrl ?? "",
+        avatarId: profile.avatarId ?? null,
+      });
       // Await first ping so UserFaces can show Gambero immediately
       try {
         await onPlayerNickReady(user.id);

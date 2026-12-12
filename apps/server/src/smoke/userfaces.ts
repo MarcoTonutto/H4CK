@@ -169,6 +169,53 @@ async function main() {
   }
   assert(badAvatar, "rejects unknown avatar id");
 
+  // Live avatar push via hub (same envelope PUT /api/userfaces/me emits)
+  {
+    const avatarHttp = createServer();
+    await new Promise<void>((resolve) => avatarHttp.listen(0, resolve));
+    const avatarPort = (avatarHttp.address() as { port: number }).port;
+    const { WebSocketServer } = await import("ws");
+    const avatarWss = new WebSocketServer({ server: avatarHttp });
+    const aliceSocketPromise = new Promise<WebSocket>((resolve) => {
+      avatarWss.on("connection", (socket: WebSocket) => {
+        registerSocket(aliceId, socket);
+        socket.on("close", () => unregisterSocket(aliceId, socket));
+        resolve(socket);
+      });
+    });
+    const aliceClient = new WebSocket(`ws://127.0.0.1:${avatarPort}`);
+    await new Promise<void>((resolve, reject) => {
+      aliceClient.once("open", () => resolve());
+      aliceClient.once("error", reject);
+    });
+    await aliceSocketPromise;
+    const waitProfile = waitForMessage(
+      aliceClient,
+      (m) => m.type === "userfaces.profile",
+    );
+    sendToAccount(aliceId, {
+      type: "userfaces.profile",
+      nick: withPick.nick,
+      avatarUrl: withPick.avatarUrl ?? "",
+      avatarId: withPick.avatarId ?? null,
+    });
+    const profilePush = (await waitProfile) as {
+      type: "userfaces.profile";
+      nick: string;
+      avatarUrl: string;
+      avatarId: string | null;
+    };
+    assert(profilePush.nick === aliceNick, "profile push nick");
+    assert(
+      profilePush.avatarUrl === resolvePlayerAvatarUrl(aliceNick, "hacker-03"),
+      "profile push avatar url",
+    );
+    assert(profilePush.avatarId === "hacker-03", "profile push avatar id");
+    aliceClient.close();
+    avatarWss.close();
+    await new Promise<void>((resolve) => avatarHttp.close(() => resolve()));
+  }
+
   // Public profile privacy: peer cannot see hidden intel without unlock
   await pool.query(
     `UPDATE player_state
