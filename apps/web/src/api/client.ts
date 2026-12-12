@@ -71,6 +71,15 @@ import type {
   AmarketPackKind,
   DeadDropDonutStatusResponse,
   DeadDropDonutUpgradeId,
+  SyndicateStatusResponse,
+  SyndicateChatHistoryResponse,
+  SyndicateChatMessage,
+  SyndicateGroupAttackView,
+  SyndicateGroupAttackHackType,
+  SyndicateGroupAttackTargetKind,
+  SyndicateUpgradeId,
+  SyndicateVaultLootShare,
+  ReportReason,
 } from "@h4ck/shared";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -1089,5 +1098,219 @@ export function fillAmarketBounty(
   return request<AmarketStatusResponse>("/api/amarket/bounty/fill", {
     method: "POST",
     body: JSON.stringify({ bountyId }),
+  });
+}
+
+export function fetchSyndicate(): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate");
+}
+
+export function createSyndicate(
+  name: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/create", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function inviteToSyndicate(
+  nick: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/invite", {
+    method: "POST",
+    body: JSON.stringify({ nick }),
+  });
+}
+
+export function acceptSyndicateInvite(
+  inviteId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/invite/accept", {
+    method: "POST",
+    body: JSON.stringify({ inviteId }),
+  });
+}
+
+export function declineSyndicateInvite(
+  inviteId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/invite/decline", {
+    method: "POST",
+    body: JSON.stringify({ inviteId }),
+  });
+}
+
+export function leaveSyndicate(): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/leave", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function kickSyndicateMember(
+  accountId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/kick", {
+    method: "POST",
+    body: JSON.stringify({ accountId }),
+  });
+}
+
+export function setSyndicateVice(
+  accountId: string | null,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/vice", {
+    method: "POST",
+    body: JSON.stringify({ accountId }),
+  });
+}
+
+export function transferSyndicateLeadership(
+  accountId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/transfer", {
+    method: "POST",
+    body: JSON.stringify({ accountId }),
+  });
+}
+
+export function dissolveSyndicate(): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/dissolve", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function depositToSyndicateVault(
+  amount: number,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/deposit", {
+    method: "POST",
+    body: JSON.stringify({ amount }),
+  });
+}
+
+export function setSyndicateVaultLootShare(
+  vaultLootSharePct: SyndicateVaultLootShare,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/loot-share", {
+    method: "POST",
+    body: JSON.stringify({ vaultLootSharePct }),
+  });
+}
+
+export function fetchSyndicateAttacks(): Promise<{
+  attacks: SyndicateGroupAttackView[];
+}> {
+  return request("/api/syndicate/attacks");
+}
+
+export function createSyndicateAttack(body: {
+  targetKind: SyndicateGroupAttackTargetKind;
+  targetId: string;
+  hackType: SyndicateGroupAttackHackType;
+}): Promise<SyndicateGroupAttackView> {
+  return request("/api/syndicate/attacks", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function joinSyndicateAttack(
+  attackId: string,
+): Promise<SyndicateGroupAttackView> {
+  return request("/api/syndicate/attacks/join", {
+    method: "POST",
+    body: JSON.stringify({ attackId }),
+  });
+}
+
+export function leaveSyndicateAttack(
+  attackId: string,
+): Promise<SyndicateGroupAttackView> {
+  return request("/api/syndicate/attacks/leave", {
+    method: "POST",
+    body: JSON.stringify({ attackId }),
+  });
+}
+
+export function cancelSyndicateAttack(
+  attackId: string,
+): Promise<SyndicateGroupAttackView> {
+  return request("/api/syndicate/attacks/cancel", {
+    method: "POST",
+    body: JSON.stringify({ attackId }),
+  });
+}
+
+export function buySyndicateUpgrade(
+  upgradeId: SyndicateUpgradeId | string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/upgrade", {
+    method: "POST",
+    body: JSON.stringify({ upgradeId }),
+  });
+}
+
+export function sellSyndicateInventory(body: {
+  subjectKind: "npc" | "player" | "company" | "state";
+  subjectId: string;
+  qty: number;
+}): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/inventory/sell", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchSyndicateChat(opts?: {
+  before?: string;
+  limit?: number;
+}): Promise<SyndicateChatHistoryResponse> {
+  const params = new URLSearchParams();
+  if (opts?.before) params.set("before", opts.before);
+  if (opts?.limit != null) params.set("limit", String(opts.limit));
+  const q = params.toString();
+  return request<SyndicateChatHistoryResponse>(
+    `/api/syndicate/chat${q ? `?${q}` : ""}`,
+  );
+}
+
+export function sendSyndicateChat(
+  body: string,
+): Promise<{ message: SyndicateChatMessage }> {
+  return request("/api/syndicate/chat", {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function muteSyndicateChatMember(
+  accountId: string,
+): Promise<SyndicateChatHistoryResponse> {
+  return request("/api/syndicate/chat/mute", {
+    method: "POST",
+    body: JSON.stringify({ accountId }),
+  });
+}
+
+export function unmuteSyndicateChatMember(
+  accountId: string,
+): Promise<SyndicateChatHistoryResponse> {
+  return request("/api/syndicate/chat/unmute", {
+    method: "POST",
+    body: JSON.stringify({ accountId }),
+  });
+}
+
+export function reportSyndicateChatMessage(body: {
+  messageId: string;
+  reason: ReportReason;
+  note?: string;
+}): Promise<{ id: string }> {
+  return request("/api/syndicate/chat/report", {
+    method: "POST",
+    body: JSON.stringify(body),
   });
 }

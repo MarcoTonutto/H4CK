@@ -1,0 +1,1403 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  REPORT_REASONS,
+  SYNDICATE_CHAT_MESSAGE_MAX,
+  SYNDICATE_VAULT_LOOT_SHARE_OPTIONS,
+  syndicateGroupAttackHackTypesForTarget,
+  type ReportReason,
+  type SyndicateChatMessage,
+  type SyndicateGroupAttackHackType,
+  type SyndicateGroupAttackTargetKind,
+  type SyndicateGroupAttackView,
+  type SyndicateStatusResponse,
+  type SyndicateUpgradeId,
+  type SyndicateVaultLootShare,
+} from "@h4ck/shared";
+import {
+  acceptSyndicateInvite,
+  buySyndicateUpgrade,
+  cancelSyndicateAttack,
+  createSyndicate,
+  createSyndicateAttack,
+  declineSyndicateInvite,
+  depositToSyndicateVault,
+  dissolveSyndicate,
+  fetchSyndicate,
+  fetchSyndicateAttacks,
+  fetchSyndicateChat,
+  inviteToSyndicate,
+  joinSyndicateAttack,
+  kickSyndicateMember,
+  leaveSyndicate,
+  leaveSyndicateAttack,
+  muteSyndicateChatMember,
+  reportSyndicateChatMessage,
+  searchH4ckTargets,
+  sellSyndicateInventory,
+  sendSyndicateChat,
+  setSyndicateVaultLootShare,
+  setSyndicateVice,
+  transferSyndicateLeadership,
+  unmuteSyndicateChatMember,
+} from "../api/client";
+import { BusyLabel, LoadingBlock } from "../components/Loading";
+import { PlayerName } from "../components/PlayerName";
+import { resolveLoadPhase } from "../lib/loadState";
+import styles from "./SyndicateCoordinator.module.css";
+
+interface Props {
+  onClose: () => void;
+}
+
+type TabId = "roster" | "attacks" | "vault" | "upgrades" | "chat";
+
+const RAIL: { id: TabId; label: string; code: string }[] = [
+  { id: "roster", label: "Seal", code: "01" },
+  { id: "attacks", label: "Ops", code: "02" },
+  { id: "vault", label: "Vault", code: "03" },
+  { id: "upgrades", label: "Board", code: "04" },
+  { id: "chat", label: "Cipher", code: "05" },
+];
+
+function formatMoney(value: number): string {
+  return new Intl.NumberFormat("en-US").format(value);
+}
+
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return iso;
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatChatTime(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  return d.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function roleClass(role: string): string {
+  if (role === "leader") return styles.roleLeader;
+  if (role === "vice") return styles.roleVice;
+  return styles.roleMember;
+}
+
+function roleLabel(role: string): string {
+  if (role === "leader") return "Leader";
+  if (role === "vice") return "Vice";
+  return "Member";
+}
+
+function CrestMark() {
+  return (
+    <img
+      className={styles.crest}
+      src="/icons/apps/syndicatecoordinator.png"
+      width={52}
+      height={52}
+      alt=""
+    />
+  );
+}
+
+export function SyndicateCoordinatorApp({ onClose }: Props) {
+  const [data, setData] = useState<SyndicateStatusResponse | null>(null);
+  const [attacks, setAttacks] = useState<SyndicateGroupAttackView[]>([]);
+  const [chat, setChat] = useState<SyndicateChatMessage[]>([]);
+  const [chatMutedUntil, setChatMutedUntil] = useState<string | null>(null);
+  const [chatHistoryLimit, setChatHistoryLimit] = useState(200);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<TabId>("roster");
+
+  const [createName, setCreateName] = useState("");
+  const [inviteNick, setInviteNick] = useState("");
+  const [depositAmount, setDepositAmount] = useState("");
+  const [chatDraft, setChatDraft] = useState("");
+
+  const [attackKind, setAttackKind] =
+    useState<SyndicateGroupAttackTargetKind>("company");
+  const [attackHack, setAttackHack] =
+    useState<SyndicateGroupAttackHackType>("steal_data");
+  const [targetQuery, setTargetQuery] = useState("");
+  const [targetHits, setTargetHits] = useState<
+    Array<{ id: string; label: string }>
+  >([]);
+  const [selectedTarget, setSelectedTarget] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+
+  const hackOptions = useMemo(
+    () => syndicateGroupAttackHackTypesForTarget(attackKind),
+    [attackKind],
+  );
+
+  const reload = useCallback(async () => {
+    const status = await fetchSyndicate();
+    setData(status);
+    if (status.inSyndicate) {
+      const attackRes = await fetchSyndicateAttacks();
+      setAttacks(attackRes.attacks);
+      try {
+        const chatRes = await fetchSyndicateChat();
+        setChat(chatRes.messages);
+        setChatMutedUntil(chatRes.myMutedUntil);
+        setChatHistoryLimit(chatRes.historyLimit);
+      } catch {
+        setChat([]);
+      }
+    } else {
+      setAttacks([]);
+      setChat([]);
+      setChatMutedUntil(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    reload()
+      .catch((err) => {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load Syndicate Coordinator",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reload]);
+
+  useEffect(() => {
+    if (!hackOptions.includes(attackHack)) {
+      setAttackHack(hackOptions[0]!);
+    }
+  }, [hackOptions, attackHack]);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSearchTargets() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await searchH4ckTargets({
+        kind: attackKind === "company" ? "company" : "nation",
+        q: targetQuery.trim() || undefined,
+        usableOnly: true,
+        limit: 12,
+      });
+      setTargetHits(res.results.map((t) => ({ id: t.id, label: t.label })));
+      setSelectedTarget(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Target search failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const phase = resolveLoadPhase({
+    loading,
+    error,
+    settled: data != null,
+    isEmpty: false,
+  });
+
+  const syn = data?.syndicate ?? null;
+  const isLeader = syn?.myRole === "leader";
+  const canManage = syn?.myRole === "leader" || syn?.myRole === "vice";
+
+  return (
+    <section
+      className={styles.shell}
+      data-app="syndicatecoordinator"
+      aria-label="Syndicate Coordinator"
+    >
+      <header className={styles.masthead}>
+        <button
+          type="button"
+          className={styles.exit}
+          onClick={onClose}
+          aria-label="Close Syndicate Coordinator"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M3.2 2.1 8 6.9l4.8-4.8 1.1 1.1L9.1 8l4.8 4.8-1.1 1.1L8 9.1l-4.8 4.8-1.1-1.1L6.9 8 2.1 3.2l1.1-1.1Z"
+            />
+          </svg>
+        </button>
+        <div className={styles.crestBlock}>
+          <CrestMark />
+          <div className={styles.titles}>
+            <h1 className={styles.brand}>Syndicate Coordinator</h1>
+            <p className={styles.sigilLine}>
+              {syn
+                ? `${syn.name} · node ${syn.memberCount}/${data?.constants.maxMembers ?? 20}`
+                : "Three hoods · one node"}
+            </p>
+          </div>
+        </div>
+        {data ? (
+          <div className={styles.walletChip}>
+            <span className={styles.walletLabel}>Wallet</span>
+            <span className={styles.walletValue}>
+              {formatMoney(data.money)}
+            </span>
+          </div>
+        ) : null}
+      </header>
+
+      {data?.inSyndicate ? (
+        <nav className={styles.rail} aria-label="Syndicate chambers">
+          {RAIL.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={styles.railBtn}
+              data-active={tab === t.id}
+              aria-current={tab === t.id ? "page" : undefined}
+              onClick={() => setTab(t.id)}
+            >
+              {t.code} {t.label}
+            </button>
+          ))}
+        </nav>
+      ) : null}
+
+      <div className={styles.chamber}>
+        {phase === "loading" ? (
+          <LoadingBlock label="Linking crest…" />
+        ) : null}
+
+        {error ? (
+          <p className={styles.alert} role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        {data && !data.installed ? (
+          <div className={styles.voidBox}>
+            Buy Syndicate Coordinator in the Store (
+            {formatMoney(data.constants.price)} money) to open the chamber.
+          </div>
+        ) : null}
+
+        {data?.installed && !data.inSyndicate ? (
+          <GatePanel
+            data={data}
+            busy={busy}
+            createName={createName}
+            setCreateName={setCreateName}
+            onCreate={() =>
+              void run(async () => {
+                await createSyndicate(createName.trim());
+                setCreateName("");
+              })
+            }
+            onAccept={(id) =>
+              void run(async () => {
+                await acceptSyndicateInvite(id);
+              })
+            }
+            onDecline={(id) =>
+              void run(async () => {
+                await declineSyndicateInvite(id);
+              })
+            }
+          />
+        ) : null}
+
+        {data?.installed && syn ? (
+          <>
+            {tab === "roster" ? (
+              <SealChamber
+                data={data}
+                busy={busy}
+                inviteNick={inviteNick}
+                setInviteNick={setInviteNick}
+                canManage={Boolean(canManage)}
+                isLeader={Boolean(isLeader)}
+                onInvite={() =>
+                  void run(async () => {
+                    await inviteToSyndicate(inviteNick.trim());
+                    setInviteNick("");
+                  })
+                }
+                onKick={(id) =>
+                  void run(async () => {
+                    await kickSyndicateMember(id);
+                  })
+                }
+                onSetVice={(id) =>
+                  void run(async () => {
+                    await setSyndicateVice(id);
+                  })
+                }
+                onClearVice={() =>
+                  void run(async () => {
+                    await setSyndicateVice(null);
+                  })
+                }
+                onTransfer={(id) =>
+                  void run(async () => {
+                    await transferSyndicateLeadership(id);
+                  })
+                }
+                onLeave={() =>
+                  void run(async () => {
+                    await leaveSyndicate();
+                  })
+                }
+                onDissolve={() =>
+                  void run(async () => {
+                    await dissolveSyndicate();
+                  })
+                }
+                onMute={(id) =>
+                  void run(async () => {
+                    await muteSyndicateChatMember(id);
+                  })
+                }
+                onUnmute={(id) =>
+                  void run(async () => {
+                    await unmuteSyndicateChatMember(id);
+                  })
+                }
+              />
+            ) : null}
+
+            {tab === "attacks" ? (
+              <OpsChamber
+                attacks={attacks}
+                busy={busy}
+                canManage={Boolean(canManage)}
+                attackKind={attackKind}
+                setAttackKind={setAttackKind}
+                attackHack={attackHack}
+                setAttackHack={setAttackHack}
+                hackOptions={hackOptions}
+                targetQuery={targetQuery}
+                setTargetQuery={setTargetQuery}
+                targetHits={targetHits}
+                selectedTarget={selectedTarget}
+                setSelectedTarget={setSelectedTarget}
+                onSearchTargets={() => void onSearchTargets()}
+                onCreate={() => {
+                  if (!selectedTarget) {
+                    setError("Select a target on the ops table");
+                    return;
+                  }
+                  void run(async () => {
+                    await createSyndicateAttack({
+                      targetKind: attackKind,
+                      targetId: selectedTarget.id,
+                      hackType: attackHack,
+                    });
+                    setSelectedTarget(null);
+                    setTargetHits([]);
+                    setTargetQuery("");
+                  });
+                }}
+                onJoin={(id) =>
+                  void run(async () => {
+                    await joinSyndicateAttack(id);
+                  })
+                }
+                onLeave={(id) =>
+                  void run(async () => {
+                    await leaveSyndicateAttack(id);
+                  })
+                }
+                onCancel={(id) =>
+                  void run(async () => {
+                    await cancelSyndicateAttack(id);
+                  })
+                }
+              />
+            ) : null}
+
+            {tab === "vault" ? (
+              <VaultChamber
+                data={data}
+                busy={busy}
+                isLeader={Boolean(isLeader)}
+                depositAmount={depositAmount}
+                setDepositAmount={setDepositAmount}
+                onDeposit={() => {
+                  const amount = Number(depositAmount);
+                  if (!Number.isInteger(amount) || amount < 1) {
+                    setError("Enter a whole money amount");
+                    return;
+                  }
+                  void run(async () => {
+                    await depositToSyndicateVault(amount);
+                    setDepositAmount("");
+                  });
+                }}
+                onLootShare={(pct) =>
+                  void run(async () => {
+                    await setSyndicateVaultLootShare(pct);
+                  })
+                }
+                onSell={(subjectKind, subjectId, qty) =>
+                  void run(async () => {
+                    await sellSyndicateInventory({
+                      subjectKind,
+                      subjectId,
+                      qty,
+                    });
+                  })
+                }
+              />
+            ) : null}
+
+            {tab === "upgrades" ? (
+              <BoardChamber
+                data={data}
+                busy={busy}
+                isLeader={Boolean(isLeader)}
+                onBuy={(id) =>
+                  void run(async () => {
+                    await buySyndicateUpgrade(id);
+                  })
+                }
+              />
+            ) : null}
+
+            {tab === "chat" ? (
+              <CipherChamber
+                messages={chat}
+                historyLimit={chatHistoryLimit}
+                mutedUntil={chatMutedUntil}
+                draft={chatDraft}
+                setDraft={setChatDraft}
+                busy={busy}
+                onSend={() => {
+                  const body = chatDraft.trim();
+                  if (!body) return;
+                  void run(async () => {
+                    await sendSyndicateChat(body);
+                    setChatDraft("");
+                  });
+                }}
+                onReport={(messageId, reason) =>
+                  void run(async () => {
+                    await reportSyndicateChatMessage({ messageId, reason });
+                  })
+                }
+              />
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function GatePanel({
+  data,
+  busy,
+  createName,
+  setCreateName,
+  onCreate,
+  onAccept,
+  onDecline,
+}: {
+  data: SyndicateStatusResponse;
+  busy: boolean;
+  createName: string;
+  setCreateName: (v: string) => void;
+  onCreate: () => void;
+  onAccept: (id: string) => void;
+  onDecline: (id: string) => void;
+}) {
+  return (
+    <>
+      <div className={styles.sectionMark}>
+        <h2>Gate</h2>
+        <span>NO ACTIVE SEAL</span>
+      </div>
+      <p className={styles.lead}>
+        Found a syndicate as leader, or accept a pending invite. After leaving,
+        rejoin is locked for{" "}
+        {Math.round(data.constants.leaveCooldownMs / 3_600_000)} hours.
+      </p>
+
+      {data.cooldownUntil ? (
+        <p className={styles.notice}>
+          Cooldown until {formatWhen(data.cooldownUntil)}.
+        </p>
+      ) : null}
+
+      {data.pendingInvite ? (
+        <div className={styles.opsRow}>
+          <div className={styles.opsHead}>
+            <h3 className={styles.opsTitle}>
+              {data.pendingInvite.syndicateName}
+            </h3>
+            <span className={styles.opsStatus}>Invite</span>
+          </div>
+          <p className={styles.opsMeta}>
+            From @{data.pendingInvite.invitedByNick} · expires{" "}
+            {formatWhen(data.pendingInvite.expiresAt)}
+          </p>
+          <div className={styles.actionLinks}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy}
+              onClick={() => onAccept(data.pendingInvite!.id)}
+            >
+              <BusyLabel busy={busy} idle="Accept" pending="…" />
+            </button>
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={busy}
+              onClick={() => onDecline(data.pendingInvite!.id)}
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className={styles.sectionMark}>
+        <h2>Forge seal</h2>
+        <span>NEW NODE</span>
+      </div>
+      <div className={styles.formLine}>
+        <input
+          className={styles.field}
+          value={createName}
+          onChange={(e) => setCreateName(e.target.value)}
+          placeholder="Syndicate name"
+          maxLength={32}
+          aria-label="Syndicate name"
+        />
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={
+            busy || createName.trim().length < 3 || Boolean(data.cooldownUntil)
+          }
+          onClick={onCreate}
+        >
+          <BusyLabel busy={busy} idle="Create" pending="Forging…" />
+        </button>
+      </div>
+    </>
+  );
+}
+
+function SealChamber({
+  data,
+  busy,
+  inviteNick,
+  setInviteNick,
+  canManage,
+  isLeader,
+  onInvite,
+  onKick,
+  onSetVice,
+  onClearVice,
+  onTransfer,
+  onLeave,
+  onDissolve,
+  onMute,
+  onUnmute,
+}: {
+  data: SyndicateStatusResponse;
+  busy: boolean;
+  inviteNick: string;
+  setInviteNick: (v: string) => void;
+  canManage: boolean;
+  isLeader: boolean;
+  onInvite: () => void;
+  onKick: (accountId: string) => void;
+  onSetVice: (accountId: string) => void;
+  onClearVice: () => void;
+  onTransfer: (accountId: string) => void;
+  onLeave: () => void;
+  onDissolve: () => void;
+  onMute: (accountId: string) => void;
+  onUnmute: (accountId: string) => void;
+}) {
+  const syn = data.syndicate!;
+  return (
+    <>
+      <div className={styles.sectionMark}>
+        <h2>Seal board</h2>
+        <span>ROSTER LINK</span>
+      </div>
+      <dl className={styles.nodeStrip}>
+        <div className={styles.nodeCell}>
+          <dt>Your role</dt>
+          <dd className={roleClass(syn.myRole)}>{roleLabel(syn.myRole)}</dd>
+        </div>
+        <div className={styles.nodeCell}>
+          <dt>Vault</dt>
+          <dd>{formatMoney(syn.vaultMoney)}</dd>
+        </div>
+        <div className={styles.nodeCell}>
+          <dt>Loot share</dt>
+          <dd>{syn.vaultLootSharePct}%</dd>
+        </div>
+      </dl>
+
+      {canManage ? (
+        <>
+          <div className={styles.sectionMark}>
+            <h2>Invite</h2>
+            <span>BY NICK</span>
+          </div>
+          <div className={styles.formLine}>
+            <input
+              className={styles.field}
+              value={inviteNick}
+              onChange={(e) => setInviteNick(e.target.value)}
+              placeholder="UserFaces nick"
+              aria-label="Invite nick"
+            />
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy || !inviteNick.trim()}
+              onClick={onInvite}
+            >
+              Invite
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      <table className={styles.sealBoard}>
+        <thead>
+          <tr>
+            <th scope="col">Nick</th>
+            <th scope="col">Role</th>
+            <th scope="col">Joined</th>
+            <th scope="col">Link</th>
+          </tr>
+        </thead>
+        <tbody>
+          {syn.members.map((m) => (
+            <tr key={m.accountId}>
+              <td>
+                {m.nick ? (
+                  <PlayerName nick={m.nick} />
+                ) : (
+                  m.accountId.slice(0, 8)
+                )}
+              </td>
+              <td className={roleClass(m.role)}>{roleLabel(m.role)}</td>
+              <td className={styles.mono}>{formatWhen(m.joinedAt)}</td>
+              <td>
+                <div className={styles.actionLinks}>
+                  {canManage && m.role !== "leader" ? (
+                    <button
+                      type="button"
+                      className={styles.linkDanger}
+                      disabled={busy}
+                      onClick={() => onKick(m.accountId)}
+                    >
+                      Kick
+                    </button>
+                  ) : null}
+                  {isLeader && m.role === "member" ? (
+                    <button
+                      type="button"
+                      className={styles.linkish}
+                      disabled={busy}
+                      onClick={() => onSetVice(m.accountId)}
+                    >
+                      Vice
+                    </button>
+                  ) : null}
+                  {isLeader && m.role === "vice" ? (
+                    <button
+                      type="button"
+                      className={styles.linkish}
+                      disabled={busy}
+                      onClick={onClearVice}
+                    >
+                      Clear vice
+                    </button>
+                  ) : null}
+                  {isLeader && m.role !== "leader" ? (
+                    <button
+                      type="button"
+                      className={styles.linkish}
+                      disabled={busy}
+                      onClick={() => onTransfer(m.accountId)}
+                    >
+                      Pass lead
+                    </button>
+                  ) : null}
+                  {isLeader && m.role !== "leader" ? (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.linkish}
+                        disabled={busy}
+                        onClick={() => onMute(m.accountId)}
+                      >
+                        Mute
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.linkish}
+                        disabled={busy}
+                        onClick={() => onUnmute(m.accountId)}
+                      >
+                        Unmute
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {syn.invites.length > 0 ? (
+        <>
+          <div className={styles.sectionMark}>
+            <h2>Open invites</h2>
+            <span>PENDING</span>
+          </div>
+          <table className={styles.sealBoard}>
+            <thead>
+              <tr>
+                <th scope="col">Invitee</th>
+                <th scope="col">By</th>
+                <th scope="col">Expires</th>
+              </tr>
+            </thead>
+            <tbody>
+              {syn.invites.map((inv) => (
+                <tr key={inv.id}>
+                  <td>
+                    <PlayerName nick={inv.inviteeNick} />
+                  </td>
+                  <td>
+                    <PlayerName nick={inv.invitedByNick} />
+                  </td>
+                  <td className={styles.mono}>{formatWhen(inv.expiresAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+
+      <div className={styles.footActions}>
+        <button
+          type="button"
+          className={styles.ghost}
+          disabled={busy}
+          onClick={onLeave}
+        >
+          Leave node
+        </button>
+        {isLeader ? (
+          <button
+            type="button"
+            className={styles.danger}
+            disabled={busy}
+            onClick={onDissolve}
+          >
+            Dissolve seal
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function OpsChamber({
+  attacks,
+  busy,
+  canManage,
+  attackKind,
+  setAttackKind,
+  attackHack,
+  setAttackHack,
+  hackOptions,
+  targetQuery,
+  setTargetQuery,
+  targetHits,
+  selectedTarget,
+  setSelectedTarget,
+  onSearchTargets,
+  onCreate,
+  onJoin,
+  onLeave,
+  onCancel,
+}: {
+  attacks: SyndicateGroupAttackView[];
+  busy: boolean;
+  canManage: boolean;
+  attackKind: SyndicateGroupAttackTargetKind;
+  setAttackKind: (v: SyndicateGroupAttackTargetKind) => void;
+  attackHack: SyndicateGroupAttackHackType;
+  setAttackHack: (v: SyndicateGroupAttackHackType) => void;
+  hackOptions: SyndicateGroupAttackHackType[];
+  targetQuery: string;
+  setTargetQuery: (v: string) => void;
+  targetHits: Array<{ id: string; label: string }>;
+  selectedTarget: { id: string; label: string } | null;
+  setSelectedTarget: (v: { id: string; label: string } | null) => void;
+  onSearchTargets: () => void;
+  onCreate: () => void;
+  onJoin: (id: string) => void;
+  onLeave: (id: string) => void;
+  onCancel: (id: string) => void;
+}) {
+  return (
+    <>
+      <div className={styles.sectionMark}>
+        <h2>Ops table</h2>
+        <span>GROUP ATTACK</span>
+      </div>
+      <p className={styles.lead}>
+        Fill slots, then preparation locks the snapshot for 24 hours. Company
+        or nation only.
+      </p>
+
+      {canManage ? (
+        <>
+          <div className={styles.formLine}>
+            <select
+              className={styles.select}
+              value={attackKind}
+              onChange={(e) =>
+                setAttackKind(e.target.value as SyndicateGroupAttackTargetKind)
+              }
+              aria-label="Target kind"
+            >
+              <option value="company">Company</option>
+              <option value="state">Nation</option>
+            </select>
+            <select
+              className={styles.select}
+              value={attackHack}
+              onChange={(e) =>
+                setAttackHack(e.target.value as SyndicateGroupAttackHackType)
+              }
+              aria-label="Hack type"
+            >
+              {hackOptions.map((h) => (
+                <option key={h} value={h}>
+                  {h.replaceAll("_", " ")}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={styles.formLine}>
+            <input
+              className={styles.field}
+              value={targetQuery}
+              onChange={(e) => setTargetQuery(e.target.value)}
+              placeholder="Search target"
+              aria-label="Search target"
+            />
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={busy}
+              onClick={onSearchTargets}
+            >
+              Scan
+            </button>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy || !selectedTarget}
+              onClick={onCreate}
+            >
+              Open ops
+            </button>
+          </div>
+          {selectedTarget ? (
+            <p className={styles.notice}>
+              Locked target: {selectedTarget.label}
+            </p>
+          ) : null}
+          {targetHits.length > 0 ? (
+            <table className={styles.sealBoard}>
+              <thead>
+                <tr>
+                  <th scope="col">Target</th>
+                  <th scope="col">Pick</th>
+                </tr>
+              </thead>
+              <tbody>
+                {targetHits.map((t) => (
+                  <tr key={t.id}>
+                    <td>{t.label}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={styles.linkish}
+                        onClick={() => setSelectedTarget(t)}
+                      >
+                        {selectedTarget?.id === t.id ? "Selected" : "Select"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </>
+      ) : (
+        <p className={styles.lead}>
+          Leader or Vice opens ops. Join while status is recruiting.
+        </p>
+      )}
+
+      <div className={styles.opsTable}>
+        {attacks.length === 0 ? (
+          <div className={styles.voidBox}>No open ops on the table.</div>
+        ) : (
+          attacks.map((a) => (
+            <article key={a.id} className={styles.opsRow}>
+              <div className={styles.opsHead}>
+                <h3 className={styles.opsTitle}>{a.targetLabel}</h3>
+                <span className={styles.opsStatus}>{a.status}</span>
+              </div>
+              <p className={styles.opsMeta}>
+                {a.hackType.replaceAll("_", " ")} · {a.slotsFilled}/
+                {a.slotCapacity} · {a.targetKind}
+                {a.snapshotSuccessChance != null
+                  ? ` · ${(a.snapshotSuccessChance * 100).toFixed(1)}%`
+                  : ""}
+                {a.prepEndsAt ? ` · prep ${formatWhen(a.prepEndsAt)}` : ""}
+                {a.endsAt ? ` · ends ${formatWhen(a.endsAt)}` : ""}
+              </p>
+              {a.slots.length > 0 ? (
+                <div className={styles.slotGrid}>
+                  {a.slots.map((s) => (
+                    <div key={`${a.id}-${s.accountId}`} className={styles.slot}>
+                      <span className={styles.slotIndex}>
+                        SLOT {s.slotIndex + 1}
+                      </span>
+                      {s.nick ? <PlayerName nick={s.nick} /> : "—"}
+                      <div className={styles.slotStats}>
+                        P{s.power} · S{s.speed}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              <div className={styles.actionLinks}>
+                {a.status === "recruiting" && !a.iAmJoined ? (
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    disabled={busy}
+                    onClick={() => onJoin(a.id)}
+                  >
+                    Join slot
+                  </button>
+                ) : null}
+                {a.status === "recruiting" && a.iAmJoined ? (
+                  <button
+                    type="button"
+                    className={styles.ghost}
+                    disabled={busy}
+                    onClick={() => onLeave(a.id)}
+                  >
+                    Leave slot
+                  </button>
+                ) : null}
+                {canManage &&
+                (a.status === "recruiting" || a.status === "preparing") ? (
+                  <button
+                    type="button"
+                    className={styles.danger}
+                    disabled={busy}
+                    onClick={() => onCancel(a.id)}
+                  >
+                    Cancel
+                  </button>
+                ) : null}
+              </div>
+            </article>
+          ))
+        )}
+      </div>
+    </>
+  );
+}
+
+function VaultChamber({
+  data,
+  busy,
+  isLeader,
+  depositAmount,
+  setDepositAmount,
+  onDeposit,
+  onLootShare,
+  onSell,
+}: {
+  data: SyndicateStatusResponse;
+  busy: boolean;
+  isLeader: boolean;
+  depositAmount: string;
+  setDepositAmount: (v: string) => void;
+  onDeposit: () => void;
+  onLootShare: (pct: SyndicateVaultLootShare) => void;
+  onSell: (
+    subjectKind: "npc" | "player" | "company" | "state",
+    subjectId: string,
+    qty: number,
+  ) => void;
+}) {
+  const syn = data.syndicate!;
+  return (
+    <>
+      <div className={styles.sectionMark}>
+        <h2>Vault ledger</h2>
+        <span>SHARED HOLD</span>
+      </div>
+      <dl className={styles.nodeStrip}>
+        <div className={styles.nodeCell}>
+          <dt>Balance</dt>
+          <dd>{formatMoney(syn.vaultMoney)}</dd>
+        </div>
+        <div className={styles.nodeCell}>
+          <dt>Loot cut</dt>
+          <dd>{syn.vaultLootSharePct}%</dd>
+        </div>
+        <div className={styles.nodeCell}>
+          <dt>Stacks</dt>
+          <dd>{syn.dataInventory.length}</dd>
+        </div>
+      </dl>
+
+      <p className={styles.lead}>
+        Deposits stay with the node. No personal withdrawal.
+      </p>
+      <div className={styles.formLine}>
+        <input
+          className={styles.field}
+          inputMode="numeric"
+          value={depositAmount}
+          onChange={(e) => setDepositAmount(e.target.value)}
+          placeholder="Deposit amount"
+          aria-label="Deposit amount"
+        />
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={busy}
+          onClick={onDeposit}
+        >
+          Deposit
+        </button>
+      </div>
+
+      {isLeader ? (
+        <>
+          <div className={styles.sectionMark}>
+            <h2>Loot share</h2>
+            <span>LEADER SET</span>
+          </div>
+          <div className={styles.lootPicks}>
+            {SYNDICATE_VAULT_LOOT_SHARE_OPTIONS.map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className={styles.ghost}
+                data-on={syn.vaultLootSharePct === pct}
+                disabled={busy}
+                onClick={() => onLootShare(pct)}
+              >
+                {pct}%
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      <div className={styles.sectionMark}>
+        <h2>Data stacks</h2>
+        <span>GROUP LOOT</span>
+      </div>
+      {syn.dataInventory.length === 0 ? (
+        <div className={styles.voidBox}>
+          Empty. Group steal packets land here.
+        </div>
+      ) : (
+        <table className={styles.ledger}>
+          <thead>
+            <tr>
+              <th scope="col">Subject</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Qty</th>
+              <th scope="col">Sell</th>
+            </tr>
+          </thead>
+          <tbody>
+            {syn.dataInventory.map((stack) => (
+              <tr key={`${stack.subjectKind}:${stack.subjectId}`}>
+                <td>{stack.subjectLabel}</td>
+                <td>{stack.subjectKind}</td>
+                <td className={styles.mono}>{stack.qty}</td>
+                <td>
+                  {isLeader ? (
+                    <button
+                      type="button"
+                      className={styles.linkish}
+                      disabled={busy}
+                      onClick={() =>
+                        onSell(
+                          stack.subjectKind as
+                            | "npc"
+                            | "player"
+                            | "company"
+                            | "state",
+                          stack.subjectId,
+                          stack.qty,
+                        )
+                      }
+                    >
+                      Sell NPC
+                    </button>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+const STRIKE_IDS = new Set([
+  "combined_odds",
+  "combined_bandwidth",
+  "shared_firewall",
+  "heat_blanket",
+  "rally_slot",
+  "run_fuel",
+  "thread_pool",
+]);
+
+function BoardChamber({
+  data,
+  busy,
+  isLeader,
+  onBuy,
+}: {
+  data: SyndicateStatusResponse;
+  busy: boolean;
+  isLeader: boolean;
+  onBuy: (id: SyndicateUpgradeId) => void;
+}) {
+  const syn = data.syndicate!;
+  const strike = syn.upgrades.filter(
+    (u) => !u.cosmetic && STRIKE_IDS.has(u.id),
+  );
+  const deals = syn.upgrades.filter(
+    (u) => !u.cosmetic && !STRIKE_IDS.has(u.id),
+  );
+  const soft = syn.upgrades.filter((u) => u.cosmetic);
+
+  function renderBoard(
+    items: typeof syn.upgrades,
+    kind: "strike" | "deal" | "soft",
+  ) {
+    return (
+      <div className={styles.board}>
+        {items.map((u) => (
+          <div key={u.id} className={styles.boardItem}>
+            <span
+              className={styles.boardNode}
+              data-kind={kind === "strike" ? undefined : kind}
+              data-lit={u.level > 0}
+              aria-hidden="true"
+            />
+            <div>
+              <p className={styles.boardName}>{u.name}</p>
+              <p className={styles.boardBlurb}>{u.blurb}</p>
+            </div>
+            <div className={styles.boardSide}>
+              <div>
+                Lv {u.level}/{u.maxLevel}
+                {u.nextCost != null
+                  ? ` · ${formatMoney(u.nextCost)}`
+                  : " · max"}
+              </div>
+              {isLeader && u.nextCost != null ? (
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={busy || syn.vaultMoney < u.nextCost}
+                  onClick={() => onBuy(u.id)}
+                >
+                  Buy
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className={styles.sectionMark}>
+        <h2>Upgrade board</h2>
+        <span>VAULT SPEND</span>
+      </div>
+      <p className={styles.lead}>
+        Leader buys from vault. Discount lines stack with Accountant under{" "}
+        {Math.round(data.constants.discountCap * 100)}%.
+      </p>
+      {!isLeader ? (
+        <p className={styles.notice}>Only the leader can light new nodes.</p>
+      ) : null}
+
+      <div className={styles.sectionMark}>
+        <h2>Strike nodes</h2>
+        <span>HARD</span>
+      </div>
+      {renderBoard(strike, "strike")}
+
+      <div className={styles.sectionMark}>
+        <h2>Deal nodes</h2>
+        <span>CUTS</span>
+      </div>
+      {renderBoard(deals, "deal")}
+
+      <div className={styles.sectionMark}>
+        <h2>Soft nodes</h2>
+        <span>CHANNEL</span>
+      </div>
+      {renderBoard(soft, "soft")}
+    </>
+  );
+}
+
+function CipherChamber({
+  messages,
+  historyLimit,
+  mutedUntil,
+  draft,
+  setDraft,
+  busy,
+  onSend,
+  onReport,
+}: {
+  messages: SyndicateChatMessage[];
+  historyLimit: number;
+  mutedUntil: string | null;
+  draft: string;
+  setDraft: (v: string) => void;
+  busy: boolean;
+  onSend: () => void;
+  onReport: (messageId: string, reason: ReportReason) => void;
+}) {
+  return (
+    <>
+      <div className={styles.sectionMark}>
+        <h2>Cipher channel</h2>
+        <span>KEEP {historyLimit}</span>
+      </div>
+      {mutedUntil ? (
+        <p className={styles.notice}>
+          Muted until {formatWhen(mutedUntil)}.
+        </p>
+      ) : null}
+
+      <div className={styles.cipher} aria-live="polite">
+        {messages.length === 0 ? (
+          <div className={styles.voidBox} style={{ margin: 16 }}>
+            Channel quiet.
+          </div>
+        ) : (
+          messages.map((m) => (
+            <div key={m.id} className={styles.cipherLine}>
+              <span className={styles.cipherTime}>
+                {formatChatTime(m.createdAt)}
+              </span>
+              <span className={styles.cipherNick}>
+                <PlayerName nick={m.senderNick} />
+              </span>
+              <span className={styles.cipherBody}>{m.body}</span>
+              <button
+                type="button"
+                className={styles.linkish}
+                disabled={busy}
+                onClick={() => onReport(m.id, REPORT_REASONS[0]!)}
+              >
+                Report
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className={styles.compose}>
+        <input
+          className={styles.field}
+          value={draft}
+          onChange={(e) =>
+            setDraft(e.target.value.slice(0, SYNDICATE_CHAT_MESSAGE_MAX))
+          }
+          placeholder={mutedUntil ? "Muted" : "Transmit"}
+          disabled={Boolean(mutedUntil)}
+          aria-label="Chat message"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onSend();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className={styles.primary}
+          disabled={busy || Boolean(mutedUntil) || !draft.trim()}
+          onClick={onSend}
+        >
+          Send
+        </button>
+      </div>
+    </>
+  );
+}
