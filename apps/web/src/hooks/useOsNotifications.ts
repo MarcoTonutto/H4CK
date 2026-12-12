@@ -11,6 +11,7 @@ import {
   wsUrl,
 } from "../api/client";
 import { rememberAvatarUrl } from "../lib/userFacesAvatarCache";
+import { publishCompanyChatMessage } from "../lib/companyChatLive";
 import { publishSyndicateChatMessage } from "../lib/syndicateChatLive";
 
 /** Cap catch-up toasts so a long offline stretch does not flood the shell. */
@@ -255,6 +256,12 @@ export function useOsNotifications(enabled: boolean) {
           payload.type === "syndicate.chat.sent"
         ) {
           publishSyndicateChatMessage(payload.message);
+        }
+        if (
+          payload.type === "company.chat.message" ||
+          payload.type === "company.chat.sent"
+        ) {
+          publishCompanyChatMessage(payload.message);
         }
       };
 

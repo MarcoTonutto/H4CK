@@ -181,6 +181,10 @@ import {
   DEAD_DROP_DONUT_UPGRADE_NAMES,
 } from "./dead-drop-donut.js";
 import {
+  COMPANY_CHAT_HISTORY_LIMIT,
+  COMPANY_CHAT_MESSAGE_MAX,
+} from "./company-chat.js";
+import {
   SYNDICATE_CHAT_HISTORY_BASE,
   SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
   SYNDICATE_COORDINATOR_PRICE,
@@ -2297,7 +2301,22 @@ export function buildGameWiki(): WikiSection[] {
             SYNDICATE_CHAT_HISTORY_BASE,
             SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
           ],
-          "Cipher also opens from the OS header icon while you are in a syndicate. Unread stays on that icon, not the Messages tray.",
+          "Cipher also opens from the OS header icon while you are in a syndicate. Unread stays on that icon, not the Messages tray. Each message shows time, sender name under the time, and the sender avatar.",
+        ),
+        entry(
+          "company-chat-history",
+          "Company chat history keep",
+          String(COMPANY_CHAT_HISTORY_LIMIT),
+          ["COMPANY_CHAT_HISTORY_LIMIT", "SYNDICATE_CHAT_HISTORY_BASE"],
+          [COMPANY_CHAT_HISTORY_LIMIT],
+          "Same base keep as Cipher without Quiet Channel. Header icon while employed at a player company; unread stays on that icon, not the Messages tray.",
+        ),
+        entry(
+          "company-chat-max",
+          "Company chat message max length",
+          String(COMPANY_CHAT_MESSAGE_MAX),
+          ["COMPANY_CHAT_MESSAGE_MAX", "CHAT_MESSAGE_MAX"],
+          [COMPANY_CHAT_MESSAGE_MAX],
         ),
       ],
     },

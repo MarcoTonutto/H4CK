@@ -2,6 +2,7 @@
  * WebSocket client/server envelope types for realtime chat and notifications.
  */
 
+import type { CompanyChatMessage } from "./company-chat.js";
 import type { ChatMessage } from "./userfaces.js";
 import type { OsNotification } from "./notifications.js";
 import type { SyndicateChatMessage } from "./syndicate.js";
@@ -10,7 +11,8 @@ import type { SyndicateChatMessage } from "./syndicate.js";
 export type WsClientMessage =
   | { type: "ping" }
   | { type: "chat.send"; conversationId: string; body: string }
-  | { type: "syndicate.chat.send"; body: string };
+  | { type: "syndicate.chat.send"; body: string }
+  | { type: "company.chat.send"; body: string };
 
 /** WebSocket server → client envelopes */
 export type WsServerMessage =
@@ -21,6 +23,8 @@ export type WsServerMessage =
   | { type: "chat.sent"; message: ChatMessage }
   | { type: "syndicate.chat.message"; message: SyndicateChatMessage }
   | { type: "syndicate.chat.sent"; message: SyndicateChatMessage }
+  | { type: "company.chat.message"; message: CompanyChatMessage }
+  | { type: "company.chat.sent"; message: CompanyChatMessage }
   | { type: "notification"; notification: OsNotification }
   | {
       type: "notifications.unread";

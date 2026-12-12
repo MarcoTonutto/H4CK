@@ -1219,9 +1219,12 @@ async function main() {
         [victimId],
       )
     ).rows[0]!.nick;
+    // Use a longer prefix so polluted local DBs (many smoke nicks) still hit
+    // within the search page limit while remaining a true prefix query.
+    const prefixLen = Math.min(8, Math.max(3, victimNick.length));
     const players = await searchTargetsFor(attackerId, {
       category: "person",
-      q: victimNick.slice(0, 3),
+      q: victimNick.slice(0, prefixLen),
     });
     assert(
       players.results.some((t) => t.id === victimId && t.kind === "player"),

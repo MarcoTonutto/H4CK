@@ -74,6 +74,9 @@ import type {
   SyndicateStatusResponse,
   SyndicateChatHistoryResponse,
   SyndicateChatMessage,
+  CompanyChatHistoryResponse,
+  CompanyChatMessage,
+  CompanyChatStatusResponse,
   SyndicateGroupAttackView,
   SyndicateGroupAttackHackType,
   SyndicateGroupAttackTargetKind,
@@ -1417,5 +1420,38 @@ export function reportSyndicateChatMessage(body: {
   return request("/api/syndicate/chat/report", {
     method: "POST",
     body: JSON.stringify(body),
+  });
+}
+
+export function fetchCompanyChatStatus(): Promise<CompanyChatStatusResponse> {
+  return request("/api/company/chat/status");
+}
+
+export function fetchCompanyChat(opts?: {
+  before?: string;
+  limit?: number;
+}): Promise<CompanyChatHistoryResponse> {
+  const params = new URLSearchParams();
+  if (opts?.before) params.set("before", opts.before);
+  if (opts?.limit != null) params.set("limit", String(opts.limit));
+  const q = params.toString();
+  return request<CompanyChatHistoryResponse>(
+    `/api/company/chat${q ? `?${q}` : ""}`,
+  );
+}
+
+export function sendCompanyChat(
+  body: string,
+): Promise<{ message: CompanyChatMessage }> {
+  return request("/api/company/chat", {
+    method: "POST",
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function markCompanyChatRead(): Promise<{ ok: boolean }> {
+  return request("/api/company/chat/read", {
+    method: "POST",
+    body: JSON.stringify({}),
   });
 }

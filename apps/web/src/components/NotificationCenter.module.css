@@ -604,24 +604,40 @@
 .cipherLine {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
   column-gap: 8px;
   row-gap: 2px;
   font-size: 0.78rem;
   line-height: 1.35;
+  align-items: start;
+}
+
+.cipherAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, var(--os-chrome) 70%, #1a2a40);
+  grid-row: 1 / span 3;
+}
+
+.cipherMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
 .cipherTime {
-  grid-row: 1 / span 2;
   color: var(--os-muted, #9bb0c7);
   font-variant-numeric: tabular-nums;
   font-size: 0.68rem;
-  padding-top: 2px;
 }
 
 .cipherNick {
   font-weight: 650;
   color: var(--os-text);
+  font-size: 0.72rem;
 }
 
 .cipherBody {

@@ -10,6 +10,7 @@ import {
   notifySyndicateChatRecipients,
   sendSyndicateChatMessage,
 } from "../economy/syndicateChat.js";
+import { sendCompanyChatMessage } from "../economy/companyChat.js";
 import {
   listUnreadCatchup,
   notifyChatMessage,
@@ -119,6 +120,21 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
             });
           }
           await notifySyndicateChatRecipients(recipientIds, message);
+          return;
+        }
+
+        if (parsed.type === "company.chat.send") {
+          const { message, recipientIds } = await sendCompanyChatMessage(
+            user.id,
+            parsed.body,
+          );
+          socket.send(JSON.stringify({ type: "company.chat.sent", message }));
+          for (const recipientId of recipientIds) {
+            sendToAccount(recipientId, {
+              type: "company.chat.message",
+              message,
+            });
+          }
           return;
         }
 
