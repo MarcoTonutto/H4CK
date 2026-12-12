@@ -1,8 +1,11 @@
 .wrap {
   flex: 1;
+  min-height: 0;
   display: grid;
   place-items: center;
   padding: 24px 16px calc(96px + var(--os-safe-bottom, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .card {

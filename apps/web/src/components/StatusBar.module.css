@@ -3,9 +3,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  height: var(--os-status-h);
+  /* Content row stays --os-status-h; safe-area sits above so trays/banners
+     that use status-h + safe-area stay aligned under the chrome. */
+  height: calc(var(--os-status-h) + env(safe-area-inset-top, 0px));
   padding: 0 12px;
-  padding-top: env(safe-area-inset-top, 0);
+  padding-top: env(safe-area-inset-top, 0px);
   background: color-mix(in srgb, var(--os-chrome) 88%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--os-chrome-line);
@@ -13,9 +15,11 @@
   font-family: var(--os-font);
   font-size: 0.8rem;
   letter-spacing: 0.04em;
-  /* Above tray scrim (55) so re-clicking header bells closes trays cleanly. */
+  /* Stick above home/app scroll; above tray scrim (55) for toggle-close. */
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
   z-index: 70;
-  position: relative;
 }
 
 .leading {
