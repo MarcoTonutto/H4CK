@@ -181,6 +181,23 @@ import {
   DEAD_DROP_DONUT_UPGRADE_NAMES,
 } from "./dead-drop-donut.js";
 import {
+  SYNDICATE_CHAT_HISTORY_BASE,
+  SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
+  SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_DISCOUNT_CAP,
+  SYNDICATE_GROUP_ATTACK_PREP_MS,
+  SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
+  SYNDICATE_GROUP_ATTACK_SLOTS_NATION,
+  SYNDICATE_GROUP_STEAL_QTY_MAX,
+  SYNDICATE_GROUP_STEAL_QTY_MIN,
+  SYNDICATE_LEAVE_COOLDOWN_MS,
+  SYNDICATE_MAX_MEMBERS,
+  SYNDICATE_UPGRADE_COMBAT_BASE_COST,
+  SYNDICATE_UPGRADE_COSMETIC_BASE_COST,
+  SYNDICATE_UPGRADE_COST_MULT,
+  SYNDICATE_UPGRADE_MAX_LEVEL,
+} from "./syndicate.js";
+import {
   COMPANY_LEVEL_PER_DATA_STOCK,
   INTERCEPTION_FAIL_COMPANY_MAX,
   INTERCEPTION_FAIL_COMPANY_MIN,
@@ -425,6 +442,13 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "DEAD_DROP_DONUT_MAX_LEVEL",
   "DEAD_DROP_DONUT_REDUCTION_PER_LEVEL",
   "DEAD_DROP_DONUT_LEVEL_COSTS",
+  "SYNDICATE_COORDINATOR_PRICE",
+  "SYNDICATE_MAX_MEMBERS",
+  "SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY",
+  "SYNDICATE_GROUP_ATTACK_SLOTS_NATION",
+  "SYNDICATE_GROUP_STEAL_QTY_MIN",
+  "SYNDICATE_GROUP_STEAL_QTY_MAX",
+  "SYNDICATE_DISCOUNT_CAP",
   "GAMBERO_FINAL_MISSION_REWARD",
   "HQ_NATION_MULT",
   "NATION_DAILY_FROM_COMPANY_PROD_FRAC",
@@ -450,6 +474,7 @@ export const WIKI_SECTION_IDS = [
   "amarket",
   "workworkwork",
   "world",
+  "syndicate",
   "progression",
 ] as const;
 
@@ -471,6 +496,7 @@ export function buildGameWiki(): WikiSection[] {
     stockandtonic: "STOCK_AND_TONIC_PRICE",
     amarket: "AMARKET_PRICE",
     deaddropdonut: "DEAD_DROP_DONUT_PRICE",
+    syndicatecoordinator: "SYNDICATE_COORDINATOR_PRICE",
   };
   const storeEntries: WikiEntry[] = STORE_CATALOG_LIST.map((listing) =>
     entry(
@@ -2152,6 +2178,116 @@ export function buildGameWiki(): WikiSection[] {
         ),
         ...nationEntries,
         ...companyEntries,
+      ],
+    },
+    {
+      id: "syndicate",
+      title: "Syndicate Coordinator",
+      summary:
+        "Hacker crews: roster cap, leave cooldown, group-attack slots, shared steal rolls, vault discount cap, Quiet Channel history, upgrade costs.",
+      entries: [
+        entry(
+          "syn-unlock",
+          "Store unlock",
+          `${money(SYNDICATE_COORDINATOR_PRICE)} money`,
+          ["SYNDICATE_COORDINATOR_PRICE"],
+          [SYNDICATE_COORDINATOR_PRICE],
+        ),
+        entry(
+          "syn-max-members",
+          "Max members per syndicate",
+          String(SYNDICATE_MAX_MEMBERS),
+          ["SYNDICATE_MAX_MEMBERS"],
+          [SYNDICATE_MAX_MEMBERS],
+        ),
+        entry(
+          "syn-leave-cooldown",
+          "Leave / kick cooldown",
+          msToHours(SYNDICATE_LEAVE_COOLDOWN_MS),
+          ["SYNDICATE_LEAVE_COOLDOWN_MS"],
+          [SYNDICATE_LEAVE_COOLDOWN_MS],
+        ),
+        entry(
+          "syn-slots-company",
+          "Group-attack slots (company)",
+          String(SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY),
+          ["SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY"],
+          [SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY],
+          "Provisional starter (easy to retune).",
+        ),
+        entry(
+          "syn-slots-nation",
+          "Group-attack slots (nation)",
+          String(SYNDICATE_GROUP_ATTACK_SLOTS_NATION),
+          ["SYNDICATE_GROUP_ATTACK_SLOTS_NATION"],
+          [SYNDICATE_GROUP_ATTACK_SLOTS_NATION],
+          "Provisional starter (easy to retune).",
+        ),
+        entry(
+          "syn-prep",
+          "Preparation lock after slots fill",
+          msToHours(SYNDICATE_GROUP_ATTACK_PREP_MS),
+          ["SYNDICATE_GROUP_ATTACK_PREP_MS"],
+          [SYNDICATE_GROUP_ATTACK_PREP_MS],
+        ),
+        entry(
+          "syn-steal-qty",
+          "Group steal packet roll",
+          `${SYNDICATE_GROUP_STEAL_QTY_MIN} to ${SYNDICATE_GROUP_STEAL_QTY_MAX}`,
+          ["SYNDICATE_GROUP_STEAL_QTY_MIN", "SYNDICATE_GROUP_STEAL_QTY_MAX"],
+          [SYNDICATE_GROUP_STEAL_QTY_MIN, SYNDICATE_GROUP_STEAL_QTY_MAX],
+          "Lands in shared syndicate inventory only.",
+        ),
+        entry(
+          "syn-discount-cap",
+          "Purchase discount cap (syndicate + Accountant)",
+          pct(SYNDICATE_DISCOUNT_CAP),
+          ["SYNDICATE_DISCOUNT_CAP"],
+          [SYNDICATE_DISCOUNT_CAP],
+        ),
+        entry(
+          "syn-upgrade-combat",
+          "Combat upgrade first level (vault)",
+          `${money(SYNDICATE_UPGRADE_COMBAT_BASE_COST)} ×${SYNDICATE_UPGRADE_COST_MULT}, max ${SYNDICATE_UPGRADE_MAX_LEVEL}`,
+          [
+            "SYNDICATE_UPGRADE_COMBAT_BASE_COST",
+            "SYNDICATE_UPGRADE_COST_MULT",
+            "SYNDICATE_UPGRADE_MAX_LEVEL",
+          ],
+          [
+            SYNDICATE_UPGRADE_COMBAT_BASE_COST,
+            SYNDICATE_UPGRADE_COST_MULT,
+            SYNDICATE_UPGRADE_MAX_LEVEL,
+          ],
+        ),
+        entry(
+          "syn-upgrade-cosmetic",
+          "Cosmetic upgrade first level (vault)",
+          `${money(SYNDICATE_UPGRADE_COSMETIC_BASE_COST)} ×${SYNDICATE_UPGRADE_COST_MULT}, max ${SYNDICATE_UPGRADE_MAX_LEVEL}`,
+          [
+            "SYNDICATE_UPGRADE_COSMETIC_BASE_COST",
+            "SYNDICATE_UPGRADE_COST_MULT",
+            "SYNDICATE_UPGRADE_MAX_LEVEL",
+          ],
+          [
+            SYNDICATE_UPGRADE_COSMETIC_BASE_COST,
+            SYNDICATE_UPGRADE_COST_MULT,
+            SYNDICATE_UPGRADE_MAX_LEVEL,
+          ],
+        ),
+        entry(
+          "syn-chat-history",
+          "Group chat history keep",
+          `${SYNDICATE_CHAT_HISTORY_BASE} + ${SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL} per Quiet Channel level`,
+          [
+            "SYNDICATE_CHAT_HISTORY_BASE",
+            "SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL",
+          ],
+          [
+            SYNDICATE_CHAT_HISTORY_BASE,
+            SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
+          ],
+        ),
       ],
     },
     {

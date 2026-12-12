@@ -1025,6 +1025,51 @@ export function adminDeletePlayer(
   );
 }
 
+export function adminSyndicateKick(
+  accountId: string,
+): Promise<{ ok: true; syndicateId: string }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/syndicate/kick`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function adminSyndicateDissolve(
+  accountId: string,
+): Promise<{ ok: true; syndicateId: string }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/syndicate/dissolve`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function adminSyndicatePurgeChat(
+  accountId: string,
+): Promise<{ ok: true; deleted: number }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/syndicate/purge-chat`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function adminSyndicateMute(
+  accountId: string,
+): Promise<{ ok: true; mutedUntil: string }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/syndicate/mute`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function adminDeleteSyndicateChatMessage(
+  messageId: string,
+): Promise<{ ok: true }> {
+  return request("/api/admin/syndicate/chat/delete", {
+    method: "POST",
+    body: JSON.stringify({ messageId }),
+  });
+}
+
 export function fetchAmarket(): Promise<AmarketStatusResponse> {
   return request<AmarketStatusResponse>("/api/amarket");
 }

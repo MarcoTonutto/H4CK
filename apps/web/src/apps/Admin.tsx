@@ -15,6 +15,10 @@ import {
   adminFetchPlayer,
   adminFetchPlayers,
   adminFetchStatus,
+  adminSyndicateDissolve,
+  adminSyndicateKick,
+  adminSyndicateMute,
+  adminSyndicatePurgeChat,
   adminUnblockPlayer,
   adminUnlockApp,
 } from "../api/client";
@@ -244,6 +248,64 @@ export function AdminApp({ onClose }: Props) {
     }
   }
 
+  async function onSyndicateKick() {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await adminSyndicateKick(detail.accountId);
+      await reloadDetail(detail.accountId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Syndicate kick failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSyndicateDissolve() {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await adminSyndicateDissolve(detail.accountId);
+      await reloadDetail(detail.accountId);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Syndicate dissolve failed",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSyndicatePurgeChat() {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await adminSyndicatePurgeChat(detail.accountId);
+      await reloadDetail(detail.accountId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Chat purge failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSyndicateMute() {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await adminSyndicateMute(detail.accountId);
+      await reloadDetail(detail.accountId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Chat mute failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const phase = resolveLoadPhase({
     loading,
     error,
@@ -353,6 +415,54 @@ export function AdminApp({ onClose }: Props) {
                 <li key={id}>{OS_APPS[id]?.name ?? id}</li>
               ))}
             </ul>
+
+            <h3 className={styles.subTitle}>Syndicate Coordinator</h3>
+            {detail.syndicate ? (
+              <>
+                <p className={styles.meta}>
+                  {detail.syndicate.name} · {detail.syndicate.role} ·{" "}
+                  {detail.syndicate.memberCount} members · vault{" "}
+                  {formatMoney(detail.syndicate.vaultMoney)} · chat{" "}
+                  {detail.syndicate.chatMessageCount}
+                </p>
+                <div className={styles.row}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={busy || detail.syndicate.role === "leader"}
+                    onClick={() => void onSyndicateKick()}
+                  >
+                    Kick from syndicate
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={busy}
+                    onClick={() => void onSyndicateMute()}
+                  >
+                    Mute chat
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={busy}
+                    onClick={() => void onSyndicatePurgeChat()}
+                  >
+                    Purge chat
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.danger}
+                    disabled={busy}
+                    onClick={() => void onSyndicateDissolve()}
+                  >
+                    Dissolve syndicate
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className={styles.meta}>Not in an active syndicate.</p>
+            )}
 
             <h3 className={styles.subTitle}>Add or remove money</h3>
             <div className={styles.row}>

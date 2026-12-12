@@ -6,6 +6,11 @@ import {
   adminAdjustMoney,
   adminBlockAccount,
   adminDeleteAccount,
+  adminDeleteSyndicateChatMessage,
+  adminDissolveSyndicate,
+  adminKickFromSyndicate,
+  adminMuteSyndicateChat,
+  adminPurgeSyndicateChat,
   adminUnblockAccount,
   adminUnlockApp,
   assertAdminAccount,
@@ -194,6 +199,92 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply
           .status(errorStatus(err))
           .send({ error: errorMessage(err, "Failed to delete account") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/syndicate/kick",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await adminKickFromSyndicate(user.id, request.params.accountId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to kick from syndicate") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/syndicate/dissolve",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await adminDissolveSyndicate(user.id, request.params.accountId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to dissolve syndicate") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/syndicate/purge-chat",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await adminPurgeSyndicateChat(user.id, request.params.accountId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to purge syndicate chat") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/syndicate/mute",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await adminMuteSyndicateChat(user.id, request.params.accountId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to mute syndicate chat") });
+      }
+    },
+  );
+
+  app.post(
+    "/api/admin/syndicate/chat/delete",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = z
+        .object({ messageId: z.string().uuid() })
+        .safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "messageId required" });
+      }
+      try {
+        return await adminDeleteSyndicateChatMessage(
+          user.id,
+          parsed.data.messageId,
+        );
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({
+            error: errorMessage(err, "Failed to delete syndicate message"),
+          });
       }
     },
   );
