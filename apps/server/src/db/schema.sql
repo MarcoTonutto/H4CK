@@ -160,7 +160,8 @@ CREATE TABLE IF NOT EXISTS userfaces_profiles (
   CONSTRAINT userfaces_bio_len CHECK (char_length(bio) <= 160),
   CONSTRAINT userfaces_avatar_id_format CHECK (
     avatar_id IS NULL
-    OR avatar_id ~ '^(collectible|classic|hacker|office|mixed)-[0-9]{2}$'
+    OR avatar_id ~ '^(collectible|classic|hacker|office)-[0-9]{2}$'
+    OR avatar_id ~ '^mixed-(0[1-9]|1[01])$'
   )
 );
 

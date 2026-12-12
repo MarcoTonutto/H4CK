@@ -22,7 +22,7 @@ export const PROFILE_BIO_MAX = 160;
 /** Legacy deterministic pool (nick hash). Kept as fallback when no gallery pick. */
 export const PLAYER_AVATAR_COUNT = 12;
 
-/** Free UserFaces gallery: 5 series x 10 portraits. */
+/** Free UserFaces gallery series ids. */
 export const PLAYER_AVATAR_GALLERY_SERIES = [
   "collectible",
   "classic",
@@ -45,7 +45,19 @@ export const PLAYER_AVATAR_GALLERY_SERIES_LABELS: Record<
   mixed: "Mixed",
 };
 
+/** Default count for fixed-size series (Collectible / Classic / Hacker / Office). */
 export const PLAYER_AVATAR_GALLERY_PER_SERIES = 10;
+
+export const PLAYER_AVATAR_GALLERY_COUNTS: Record<
+  PlayerAvatarGallerySeries,
+  number
+> = {
+  collectible: 10,
+  classic: 10,
+  hacker: 10,
+  office: 10,
+  mixed: 11,
+};
 
 export interface PlayerAvatarGalleryEntry {
   id: string;
@@ -68,7 +80,7 @@ function galleryAvatarUrl(
 /** Full free gallery catalog (stable order: series then index). */
 export const PLAYER_AVATAR_GALLERY: readonly PlayerAvatarGalleryEntry[] =
   PLAYER_AVATAR_GALLERY_SERIES.flatMap((series) =>
-    Array.from({ length: PLAYER_AVATAR_GALLERY_PER_SERIES }, (_, i) => {
+    Array.from({ length: PLAYER_AVATAR_GALLERY_COUNTS[series] }, (_, i) => {
       const index = i + 1;
       const id = `${series}-${String(index).padStart(2, "0")}`;
       return {

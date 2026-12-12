@@ -136,9 +136,11 @@ async function main() {
   assert(Boolean(me.profile?.avatarUrl), "avatar url on me");
   assert(me.profile?.avatarId == null, "default avatar id null");
 
-  assert(PLAYER_AVATAR_GALLERY.length === 50, "gallery has 50");
+  assert(PLAYER_AVATAR_GALLERY.length === 51, "gallery has 51");
   assert(isPlayerAvatarGalleryId("classic-01"), "classic-01 valid");
+  assert(isPlayerAvatarGalleryId("mixed-11"), "mixed-11 valid");
   assert(!isPlayerAvatarGalleryId("classic-99"), "classic-99 invalid");
+  assert(!isPlayerAvatarGalleryId("mixed-12"), "mixed-12 invalid");
   const withPick = await upsertMyProfile(
     aliceId,
     aliceNick,
