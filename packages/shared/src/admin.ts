@@ -22,6 +22,11 @@ export const ADMIN_AUDIT_ACTIONS = [
   "block_account",
   "unblock_account",
   "delete_account",
+  "syndicate_kick",
+  "syndicate_dissolve",
+  "syndicate_purge_chat",
+  "syndicate_delete_chat_message",
+  "syndicate_mute_chat",
 ] as const;
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
@@ -82,6 +87,15 @@ export interface AdminAmarketAuditRow {
   createdAt: string;
 }
 
+export interface AdminSyndicateSummary {
+  syndicateId: string;
+  name: string;
+  role: "leader" | "vice" | "member";
+  vaultMoney: number;
+  memberCount: number;
+  chatMessageCount: number;
+}
+
 export interface AdminPlayerDetail {
   accountId: string;
   nick: string | null;
@@ -96,6 +110,8 @@ export interface AdminPlayerDetail {
   recentActions: AdminRecentAction[];
   /** Amarket card events (login, drop, pack, prize, trade) */
   amarketAudit: AdminAmarketAuditRow[];
+  /** Active syndicate membership, if any. */
+  syndicate: AdminSyndicateSummary | null;
 }
 
 export interface AdminAdjustMoneyRequest {

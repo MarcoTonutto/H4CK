@@ -9,11 +9,13 @@ import {
   OS_APPS,
   STORE_CATALOG_IDS,
   isAdminDeleteConfirmPhrase,
+  syndicateChatMuteMs,
   type AdminGameStats,
   type AdminPlayerDetail,
   type AdminPlayerListItem,
   type AdminRecentAction,
   type AdminAuditAction,
+  type AdminSyndicateSummary,
   type OsAppId,
   type StoreCatalogId,
 } from "@h4ck/shared";
@@ -21,6 +23,7 @@ import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { isStoreCatalogId, listInstalledAppIds } from "./store.js";
+import { syndicateInternal } from "./syndicate.js";
 
 const ADMIN_APP_ID: OsAppId = "admin";
 
@@ -411,6 +414,38 @@ export async function getAdminPlayerDetail(
     amarketAudit = [];
   }
 
+  let syndicate: AdminSyndicateSummary | null = null;
+  const synRes = await pool.query<{
+    syndicate_id: string;
+    name: string;
+    role: "leader" | "vice" | "member";
+    vault_money: string;
+    member_count: string;
+    chat_count: string;
+  }>(
+    `SELECT m.syndicate_id, s.name, m.role, s.vault_money::text AS vault_money,
+            (SELECT COUNT(*)::text FROM syndicate_members sm
+              WHERE sm.syndicate_id = s.id) AS member_count,
+            (SELECT COUNT(*)::text FROM syndicate_chat_messages cm
+              WHERE cm.syndicate_id = s.id) AS chat_count
+     FROM syndicate_members m
+     JOIN syndicates s ON s.id = m.syndicate_id AND s.status = 'active'
+     WHERE m.account_id = $1
+     LIMIT 1`,
+    [targetAccountId],
+  );
+  const syn = synRes.rows[0];
+  if (syn) {
+    syndicate = {
+      syndicateId: syn.syndicate_id,
+      name: syn.name,
+      role: syn.role,
+      vaultMoney: Number(syn.vault_money),
+      memberCount: Number(syn.member_count),
+      chatMessageCount: Number(syn.chat_count),
+    };
+  }
+
   return {
     accountId: row.id,
     nick: row.nick,
@@ -424,6 +459,7 @@ export async function getAdminPlayerDetail(
     unlockableApps,
     recentActions,
     amarketAudit,
+    syndicate,
   };
 }
 
@@ -675,6 +711,243 @@ export async function adminDeleteAccount(
     await destroyAllSessions(client, targetAccountId);
     await client.query(`DELETE FROM accounts WHERE id = $1`, [targetAccountId]);
     await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** Admin kick: bypasses group-attack preparation lock. */
+export async function adminKickFromSyndicate(
+  actorAccountId: string,
+  targetAccountId: string,
+): Promise<{ ok: true; syndicateId: string }> {
+  await assertAdminAccount(actorAccountId);
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const mem = await syndicateInternal.membershipOf(client, targetAccountId);
+    if (!mem) {
+      throw httpError("Player is not in a syndicate", 404);
+    }
+    if (mem.role === "leader") {
+      throw httpError(
+        "Cannot kick the leader; dissolve or transfer first",
+        400,
+      );
+    }
+    const syn = await syndicateInternal.loadSyndicate(client, mem.syndicate_id);
+    if (syn.vice_account_id === targetAccountId) {
+      await client.query(
+        `UPDATE syndicates SET vice_account_id = NULL, updated_at = now()
+         WHERE id = $1`,
+        [mem.syndicate_id],
+      );
+    }
+    await client.query(
+      `DELETE FROM syndicate_group_attack_slots
+       WHERE account_id = $1
+         AND attack_id IN (
+           SELECT id FROM syndicate_group_attacks
+           WHERE syndicate_id = $2 AND status = 'recruiting'
+         )`,
+      [targetAccountId, mem.syndicate_id],
+    );
+    await client.query(
+      `DELETE FROM syndicate_members
+       WHERE syndicate_id = $1 AND account_id = $2`,
+      [mem.syndicate_id, targetAccountId],
+    );
+    await client.query(
+      `UPDATE player_state
+       SET syndicate_leave_cooldown_until = now() + interval '48 hours',
+           updated_at = now()
+       WHERE account_id = $1`,
+      [targetAccountId],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "syndicate_kick",
+      targetAccountId,
+      targetNick: nick,
+      detail: { syndicateId: mem.syndicate_id, syndicateName: syn.name },
+    });
+    await client.query("COMMIT");
+    return { ok: true, syndicateId: mem.syndicate_id };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/** Admin dissolve: burns vault/data even during preparation. */
+export async function adminDissolveSyndicate(
+  actorAccountId: string,
+  targetAccountId: string,
+): Promise<{ ok: true; syndicateId: string }> {
+  await assertAdminAccount(actorAccountId);
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const mem = await syndicateInternal.membershipOf(client, targetAccountId);
+    if (!mem) {
+      throw httpError("Player is not in a syndicate", 404);
+    }
+    await syndicateInternal.dissolveSyndicate(
+      client,
+      mem.syndicate_id,
+      "admin_dissolve",
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "syndicate_dissolve",
+      targetAccountId,
+      targetNick: nick,
+      detail: { syndicateId: mem.syndicate_id },
+    });
+    await client.query("COMMIT");
+    return { ok: true, syndicateId: mem.syndicate_id };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminPurgeSyndicateChat(
+  actorAccountId: string,
+  targetAccountId: string,
+): Promise<{ ok: true; deleted: number }> {
+  await assertAdminAccount(actorAccountId);
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const mem = await syndicateInternal.membershipOf(client, targetAccountId);
+    if (!mem) {
+      throw httpError("Player is not in a syndicate", 404);
+    }
+    const deleted = await client.query(
+      `DELETE FROM syndicate_chat_messages WHERE syndicate_id = $1`,
+      [mem.syndicate_id],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "syndicate_purge_chat",
+      targetAccountId,
+      targetNick: nick,
+      detail: {
+        syndicateId: mem.syndicate_id,
+        deleted: deleted.rowCount ?? 0,
+      },
+    });
+    await client.query("COMMIT");
+    return { ok: true, deleted: deleted.rowCount ?? 0 };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminDeleteSyndicateChatMessage(
+  actorAccountId: string,
+  messageId: string,
+): Promise<{ ok: true }> {
+  await assertAdminAccount(actorAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{
+      id: string;
+      syndicate_id: string;
+      sender_id: string;
+    }>(
+      `SELECT id, syndicate_id, sender_id FROM syndicate_chat_messages
+       WHERE id = $1`,
+      [messageId],
+    );
+    const msg = rows[0];
+    if (!msg) {
+      throw httpError("Chat message not found", 404);
+    }
+    await client.query(`DELETE FROM syndicate_chat_messages WHERE id = $1`, [
+      messageId,
+    ]);
+    const nick = await resolveNick(msg.sender_id);
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "syndicate_delete_chat_message",
+      targetAccountId: msg.sender_id,
+      targetNick: nick,
+      detail: { messageId, syndicateId: msg.syndicate_id },
+    });
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminMuteSyndicateChat(
+  actorAccountId: string,
+  targetAccountId: string,
+): Promise<{ ok: true; mutedUntil: string }> {
+  await assertAdminAccount(actorAccountId);
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const mem = await syndicateInternal.membershipOf(client, targetAccountId);
+    if (!mem) {
+      throw httpError("Player is not in a syndicate", 404);
+    }
+    const quiet = await client.query<{ level: number }>(
+      `SELECT level FROM syndicate_upgrades
+       WHERE syndicate_id = $1 AND upgrade_id = 'quiet_channel'`,
+      [mem.syndicate_id],
+    );
+    const mutedUntil = new Date(
+      Date.now() + syndicateChatMuteMs(quiet.rows[0]?.level ?? 0),
+    );
+    await client.query(
+      `INSERT INTO syndicate_chat_mutes (
+         syndicate_id, muted_account_id, muted_by_account_id, muted_until
+       ) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (syndicate_id, muted_account_id) DO UPDATE
+         SET muted_by_account_id = EXCLUDED.muted_by_account_id,
+             muted_until = EXCLUDED.muted_until,
+             created_at = now()`,
+      [mem.syndicate_id, targetAccountId, actorAccountId, mutedUntil],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "syndicate_mute_chat",
+      targetAccountId,
+      targetNick: nick,
+      detail: {
+        syndicateId: mem.syndicate_id,
+        mutedUntil: mutedUntil.toISOString(),
+      },
+    });
+    await client.query("COMMIT");
+    return { ok: true, mutedUntil: mutedUntil.toISOString() };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
