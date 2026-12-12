@@ -180,38 +180,55 @@ export function EntrepeniourApp({ onClose }: Props) {
     }
   }
 
-  async function onSaveSalary(accountId: string) {
+  async function onSaveAllSalaries() {
     if (busy || !data?.canManage || !data.company) return;
-    const raw = salaryDrafts[accountId];
-    const dailySalary = Number(raw);
-    if (
-      !Number.isInteger(dailySalary) ||
-      dailySalary < MIN_EMPLOYEE_DAILY_SALARY
-    ) {
-      setError(
-        `Salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
-      );
-      return;
+    const employees = data.company.employees;
+    const updates: { accountId: string; dailySalary: number }[] = [];
+    for (const e of employees) {
+      const raw = salaryDrafts[e.accountId] ?? String(e.dailySalary);
+      const dailySalary = Number(raw);
+      if (
+        !Number.isInteger(dailySalary) ||
+        dailySalary < MIN_EMPLOYEE_DAILY_SALARY
+      ) {
+        setError(
+          `Salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
+        );
+        return;
+      }
+      if (dailySalary > MAX_EMPLOYEE_DAILY_SALARY) {
+        setError(
+          `Daily salary exceeds the technical money limit (${MAX_EMPLOYEE_DAILY_SALARY.toLocaleString("en-US")}).`,
+        );
+        return;
+      }
+      if (dailySalary !== e.dailySalary) {
+        updates.push({ accountId: e.accountId, dailySalary });
+      }
     }
-    if (dailySalary > MAX_EMPLOYEE_DAILY_SALARY) {
-      setError(
-        `Daily salary exceeds the technical money limit (${MAX_EMPLOYEE_DAILY_SALARY.toLocaleString("en-US")}).`,
-      );
+    if (updates.length === 0) {
+      setError(null);
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const res = await setCompanyEmployeeSalary({ accountId, dailySalary });
+      let company = data.company;
+      for (const update of updates) {
+        const res = await setCompanyEmployeeSalary(update);
+        company = res.company;
+      }
       setData((prev) =>
-        prev ? { ...prev, company: res.company, money: prev.money } : prev,
+        prev ? { ...prev, company, money: prev.money } : prev,
       );
-      setSalaryDrafts((prev) => ({
-        ...prev,
-        [accountId]: String(dailySalary),
-      }));
+      const drafts: Record<string, string> = {};
+      for (const e of company.employees) {
+        drafts[e.accountId] = String(e.dailySalary);
+      }
+      setSalaryDrafts(drafts);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update salary");
+      await reload();
     } finally {
       setBusy(false);
     }
@@ -452,7 +469,7 @@ export function EntrepeniourApp({ onClose }: Props) {
             onSalaryDraft={(accountId, value) =>
               setSalaryDrafts((prev) => ({ ...prev, [accountId]: value }))
             }
-            onSaveSalary={(accountId) => void onSaveSalary(accountId)}
+            onSaveAllSalaries={() => void onSaveAllSalaries()}
             onInvestAmount={setInvestAmount}
             onInvest={() => void onInvest()}
             onSeatNation={setSeatNationId}
@@ -636,7 +653,7 @@ function CompanyDashboard({
   seatNationId,
   availableSeatNations,
   onSalaryDraft,
-  onSaveSalary,
+  onSaveAllSalaries,
   onInvestAmount,
   onInvest,
   onSeatNation,
@@ -667,7 +684,7 @@ function CompanyDashboard({
   seatNationId: WorldNationId | "";
   availableSeatNations: EntrepeniourStatusResponse["nations"];
   onSalaryDraft: (accountId: string, value: string) => void;
-  onSaveSalary: (accountId: string) => void;
+  onSaveAllSalaries: () => void;
   onInvestAmount: (value: string) => void;
   onInvest: () => void;
   onSeatNation: (id: WorldNationId | "") => void;
@@ -768,7 +785,7 @@ function CompanyDashboard({
                   {formatMoney(company.finance.stockBuybackReserve)}
                   <span className={styles.panelHint}>
                     {" "}
-                    (locked — bank buybacks only)
+                    (locked: bank buybacks only)
                   </span>
                 </dd>
               </div>
@@ -797,7 +814,7 @@ function CompanyDashboard({
                     {formatMod(s.nationMod)}
                   </span>
                   <span className={styles.seatCost}>
-                    +{formatMoney(s.dailyIncome)} · mgmt{" "}
+                    +{formatMoney(s.dailyIncome)} · management{" "}
                     {formatMoney(s.dailyManagementCost)}/day
                   </span>
                 </li>
@@ -810,13 +827,16 @@ function CompanyDashboard({
             <ul>
               {company.employees.map((e) => (
                 <li key={e.accountId}>
-                  <span>
+                  <span className={styles.employeeSnapName}>
                     {e.nick ? <PlayerName nick={e.nick} /> : "You"}
+                    {e.isFounder ? (
+                      <span className={styles.badge}>founder</span>
+                    ) : null}
                   </span>
-                  {e.isFounder ? (
-                    <span className={styles.badge}>founder</span>
-                  ) : null}
-                  <span className={styles.prod}>output {e.productivity}</span>
+                  <span className={styles.prod}>
+                    productivity {e.productivity} · absence {e.absenceDays}d ·{" "}
+                    {formatMoney(e.dailySalary)}/day
+                  </span>
                 </li>
               ))}
             </ul>
@@ -851,24 +871,26 @@ function CompanyDashboard({
                           "Unknown"
                         )}
                       </span>
-                      <button
-                        type="button"
-                        className={styles.smallBtn}
-                        disabled={
-                          busy || company.employeeCount >= company.employeeCap
-                        }
-                        onClick={() => onAcceptApplication(app.id)}
-                      >
-                        Accept
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.dangerBtn}
-                        disabled={busy}
-                        onClick={() => onRejectApplication(app.id)}
-                      >
-                        Reject
-                      </button>
+                      <div className={styles.applyActions}>
+                        <button
+                          type="button"
+                          className={styles.smallBtn}
+                          disabled={
+                            busy || company.employeeCount >= company.employeeCap
+                          }
+                          onClick={() => onAcceptApplication(app.id)}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.dangerBtn}
+                          disabled={busy}
+                          onClick={() => onRejectApplication(app.id)}
+                        >
+                          Reject
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -879,84 +901,94 @@ function CompanyDashboard({
           ) : null}
 
           <p className={styles.kicker} style={{ marginTop: 18 }}>
-            Employee salaries
+            Workforce
           </p>
           <p className={styles.panelHint}>
             {canManage ? (
               <>
-                Daily pay from company cash (floor {MIN_EMPLOYEE_DAILY_SALARY}).
-                No per-person design max. At midnight the company pays everyone
-                only if cash covers the full payroll; otherwise nobody is paid
-                that day.
+                Productivity, absence, and pay match the WorkWorkWork employee
+                desk. Edit pay, then tap Save all salaries once. Floor{" "}
+                {MIN_EMPLOYEE_DAILY_SALARY}. Midnight pays the full payroll or
+                nobody.
               </>
             ) : (
-              <>Daily pay set by the owner (read-only).</>
+              <>
+                Productivity, absence, and daily pay (read-only).
+              </>
             )}
           </p>
-          <ul className={styles.salaryList}>
+          <ul className={styles.employeeCards}>
             {company.employees.map((e) => (
-              <li key={e.accountId}>
-                <span className={styles.salaryName}>
-                  {e.nick ? <PlayerName nick={e.nick} /> : "You"}
-                </span>
-                {canManage ? (
-                  <>
-                    <input
-                      className={styles.salaryInput}
-                      inputMode="numeric"
-                      value={
-                        salaryDrafts[e.accountId] ?? String(e.dailySalary)
-                      }
-                      onChange={(ev) =>
-                        onSalaryDraft(e.accountId, ev.target.value)
-                      }
-                      aria-label={`Daily salary for ${e.nick ?? "you"}`}
-                    />
+              <li key={e.accountId} className={styles.employeeCard}>
+                <div className={styles.employeeCardHead}>
+                  <span className={styles.salaryName}>
+                    {e.nick ? <PlayerName nick={e.nick} /> : "You"}
+                  </span>
+                  {e.isFounder ? (
+                    <span className={styles.badge}>founder</span>
+                  ) : null}
+                </div>
+                <dl className={styles.employeeStats}>
+                  <div>
+                    <dt>Productivity</dt>
+                    <dd>{e.productivity}</dd>
+                  </div>
+                  <div>
+                    <dt>Absence</dt>
+                    <dd>{e.absenceDays}d</dd>
+                  </div>
+                  <div>
+                    <dt>Pay / day</dt>
+                    <dd>
+                      {canManage ? (
+                        <input
+                          className={styles.salaryInput}
+                          inputMode="numeric"
+                          value={
+                            salaryDrafts[e.accountId] ?? String(e.dailySalary)
+                          }
+                          onChange={(ev) =>
+                            onSalaryDraft(e.accountId, ev.target.value)
+                          }
+                          aria-label={`Daily salary for ${e.nick ?? "you"}`}
+                        />
+                      ) : (
+                        formatMoney(e.dailySalary)
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+                {canManage && !e.isFounder ? (
+                  <div className={styles.employeeCardActions}>
                     <button
                       type="button"
-                      className={styles.smallBtn}
+                      className={styles.dangerBtn}
                       disabled={busy}
-                      onClick={() => onSaveSalary(e.accountId)}
+                      onClick={() => onFire(e.accountId)}
                     >
-                      Save
+                      Fire
                     </button>
-                    {!e.isFounder ? (
-                      <button
-                        type="button"
-                        className={styles.dangerBtn}
-                        disabled={busy}
-                        onClick={() => onFire(e.accountId)}
-                      >
-                        Fire
-                      </button>
-                    ) : null}
-                  </>
-                ) : (
-                  <span className={styles.roValue}>
-                    {formatMoney(e.dailySalary)}/day
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-
-          <p className={styles.kicker} style={{ marginTop: 18 }}>
-            Employee stats
-          </p>
-          <ul className={styles.statsList}>
-            {company.employees.map((e) => (
-              <li key={e.accountId}>
-                <span className={styles.salaryName}>
-                  {e.nick ? <PlayerName nick={e.nick} /> : "You"}
-                </span>
-                <span>output {e.productivity}</span>
-                <span>absence {e.absenceDays}d</span>
-                {e.isFounder ? (
-                  <span className={styles.badge}>founder</span>
+                  </div>
                 ) : null}
               </li>
             ))}
           </ul>
+          {canManage ? (
+            <div className={styles.saveBar}>
+              <button
+                type="button"
+                className={styles.foundBtn}
+                disabled={busy}
+                onClick={onSaveAllSalaries}
+              >
+                <BusyLabel
+                  busy={busy}
+                  idle="Save all salaries"
+                  pending="Saving…"
+                />
+              </button>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -1096,7 +1128,7 @@ function CompanyDashboard({
                   {formatMod(s.nationMod)}
                 </span>
                 <span className={styles.seatCost}>
-                  +{formatMoney(s.dailyIncome)} · mgmt{" "}
+                  +{formatMoney(s.dailyIncome)} · management{" "}
                   {formatMoney(s.dailyManagementCost)}/day
                 </span>
                 {canManage && !s.isHq ? (
