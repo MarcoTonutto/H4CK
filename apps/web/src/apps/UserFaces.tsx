@@ -8,12 +8,18 @@ import type {
   UserFacesMeResponse,
   WsServerMessage,
 } from "@h4ck/shared";
-import { GAMBERO_NICK, REPORT_REASONS, playerAvatarUrl } from "@h4ck/shared";
+import {
+  GAMBERO_NICK,
+  REPORT_REASONS,
+  playerAvatarUrl,
+  type AvatarGalleryResponse,
+} from "@h4ck/shared";
 import {
   addUserFacesFriend,
   addUserFacesTarget,
   blockNick,
   fetchConversations,
+  fetchUserFacesAvatarGallery,
   fetchUserFacesFriends,
   fetchUserFacesMe,
   fetchUserFacesMessages,
@@ -267,6 +273,9 @@ export function UserFacesApp({
   const [searchSettled, setSearchSettled] = useState(false);
   const [nickDraft, setNickDraft] = useState("");
   const [bioDraft, setBioDraft] = useState("");
+  const [avatarDraft, setAvatarDraft] = useState<string | null>(null);
+  const [avatarGallery, setAvatarGallery] =
+    useState<AvatarGalleryResponse | null>(null);
   const [conversations, setConversations] = useState<ChatConversationSummary[]>(
     [],
   );
@@ -299,9 +308,25 @@ export function UserFacesApp({
     if (status.profile) {
       setNickDraft(status.profile.nick);
       setBioDraft(status.profile.bio);
+      setAvatarDraft(status.profile.avatarId ?? null);
     }
     return status;
   }, []);
+
+  useEffect(() => {
+    if (screen !== "profile") return;
+    let cancelled = false;
+    void fetchUserFacesAvatarGallery()
+      .then((gallery) => {
+        if (!cancelled) setAvatarGallery(gallery);
+      })
+      .catch(() => {
+        if (!cancelled) setAvatarGallery(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [screen]);
 
   const reloadConversations = useCallback(async () => {
     const res = await fetchConversations();
@@ -514,7 +539,11 @@ export function UserFacesApp({
     setBusy(true);
     setError(null);
     try {
-      await upsertUserFacesProfile({ nick: nickDraft, bio: bioDraft });
+      await upsertUserFacesProfile({
+        nick: nickDraft,
+        bio: bioDraft,
+        avatarId: avatarDraft,
+      });
       await reloadMe();
       setFlash(firstClaim ? "Nick claimed" : "Profile saved");
       const list = await reloadConversations().catch(() => [] as ChatConversationSummary[]);
@@ -915,7 +944,7 @@ export function UserFacesApp({
                 active.peerNick.toLowerCase() ===
                 GAMBERO_NICK.toLowerCase()
                   ? "/avatars/npc/gambero.webp"
-                  : playerAvatarUrl(active.peerNick)
+                  : active.peerAvatarUrl || playerAvatarUrl(active.peerNick)
               }
               className={styles.peerAvatar}
             />
@@ -1330,11 +1359,18 @@ export function UserFacesApp({
               <div className={styles.profileHero}>
                 <ProfileAvatar
                   nick={me.profile.nick}
-                  avatarUrl={me.profile.avatarUrl}
+                  avatarUrl={
+                    avatarDraft
+                      ? avatarGallery?.series
+                          .flatMap((s) => s.avatars)
+                          .find((a) => a.id === avatarDraft)?.url ??
+                        me.profile.avatarUrl
+                      : me.profile.avatarUrl
+                  }
                   className={styles.profileAvatar}
                 />
                 <p className={styles.meta}>
-                  Avatar is picked from your nick. No uploads.
+                  Pick a free gallery portrait. No uploads.
                 </p>
               </div>
               <form
@@ -1361,6 +1397,46 @@ export function UserFacesApp({
                     rows={3}
                   />
                 </label>
+                <div className={styles.avatarGallery}>
+                  <h3 className={styles.subhead}>Avatar gallery</h3>
+                  {avatarGallery ? (
+                    avatarGallery.series.map((serie) => (
+                      <div key={serie.id} className={styles.avatarSerie}>
+                        <p className={styles.avatarSerieLabel}>{serie.label}</p>
+                        <div
+                          className={styles.avatarGrid}
+                          role="listbox"
+                          aria-label={`${serie.label} avatars`}
+                        >
+                          {serie.avatars.map((avatar) => {
+                            const selected = avatarDraft === avatar.id;
+                            return (
+                              <button
+                                key={avatar.id}
+                                type="button"
+                                role="option"
+                                aria-selected={selected}
+                                className={styles.avatarPick}
+                                data-selected={selected ? "true" : undefined}
+                                onClick={() => setAvatarDraft(avatar.id)}
+                              >
+                                <img
+                                  src={avatar.url}
+                                  alt=""
+                                  width={56}
+                                  height={56}
+                                  loading="lazy"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className={styles.meta}>Loading gallery…</p>
+                  )}
+                </div>
                 <p className={styles.meta}>Posts coming later</p>
                 <button
                   type="submit"
@@ -1645,7 +1721,7 @@ export function UserFacesApp({
                             avatarUrl={
                               isGambero
                                 ? "/avatars/npc/gambero.webp"
-                                : playerAvatarUrl(c.peerNick)
+                                : c.peerAvatarUrl || playerAvatarUrl(c.peerNick)
                             }
                             className={`${styles.listAvatar}${isGambero ? ` ${styles.listAvatarGambero}` : ""}`}
                           />

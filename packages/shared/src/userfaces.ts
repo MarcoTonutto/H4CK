@@ -25,7 +25,9 @@ export interface UserFacesProfile {
   nick: string;
   bio: string;
   fame: number;
-  /** Deterministic public avatar path from nick. */
+  /** Gallery id when chosen; null means nick-hash fallback. */
+  avatarId?: string | null;
+  /** Public avatar path (gallery or deterministic fallback). */
   avatarUrl?: string;
   createdAt: string;
   updatedAt: string;
@@ -42,6 +44,8 @@ export interface UserFacesMeResponse {
 export interface UpsertProfileRequest {
   nick: string;
   bio?: string;
+  /** Free gallery id, or null to clear back to nick fallback. */
+  avatarId?: string | null;
 }
 
 export interface ChatMessage {
@@ -57,10 +61,19 @@ export interface ChatConversationSummary {
   id: string;
   peerNick: string;
   peerAccountId: string;
+  peerAvatarUrl: string;
   lastMessage: ChatMessage | null;
   muted: boolean;
   blocked: boolean;
   updatedAt: string;
+}
+
+export interface AvatarGalleryResponse {
+  series: Array<{
+    id: string;
+    label: string;
+    avatars: Array<{ id: string; url: string; index: number }>;
+  }>;
 }
 
 export interface ConversationsResponse {

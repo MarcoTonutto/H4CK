@@ -403,6 +403,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "066_syndicate_join_requests",
     resolveSql: () => migrationFile("066_syndicate_join_requests.sql"),
   },
+  {
+    id: "067_userfaces_avatar_gallery",
+    resolveSql: () => migrationFile("067_userfaces_avatar_gallery.sql"),
+  },
 ];
 
 async function migrate() {

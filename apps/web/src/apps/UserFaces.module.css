@@ -757,6 +757,56 @@
   background: linear-gradient(145deg, #1b4f72, #0f8f8a);
 }
 
+.avatarGallery {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 8px 0 4px;
+}
+
+.avatarSerie {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.avatarSerieLabel {
+  margin: 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--uf-muted);
+}
+
+.avatarGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.avatarPick {
+  appearance: none;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  padding: 0;
+  background: #0b1220;
+  cursor: pointer;
+  overflow: hidden;
+  aspect-ratio: 1;
+}
+
+.avatarPick img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatarPick[data-selected="true"] {
+  border-color: #3ecfc9;
+  box-shadow: 0 0 0 1px rgba(62, 207, 201, 0.35);
+}
+
 .profileBio {
   margin: 4px 0 0;
   color: var(--uf-muted);

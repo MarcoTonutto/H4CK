@@ -150,13 +150,18 @@ CREATE TABLE IF NOT EXISTS userfaces_profiles (
   nick         TEXT NOT NULL,
   nick_lower   TEXT NOT NULL,
   bio          TEXT NOT NULL DEFAULT '',
+  avatar_id    TEXT,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT userfaces_nick_format CHECK (
     char_length(nick) BETWEEN 3 AND 24
     AND nick ~ '^[A-Za-z0-9_]+$'
   ),
-  CONSTRAINT userfaces_bio_len CHECK (char_length(bio) <= 160)
+  CONSTRAINT userfaces_bio_len CHECK (char_length(bio) <= 160),
+  CONSTRAINT userfaces_avatar_id_format CHECK (
+    avatar_id IS NULL
+    OR avatar_id ~ '^(collectible|classic|hacker|office|mixed)-[0-9]{2}$'
+  )
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS userfaces_profiles_nick_lower_uidx
