@@ -14,6 +14,12 @@ import {
 /** Store unlock — Syndicate Coordinator */
 export const SYNDICATE_COORDINATOR_PRICE = 25_000;
 
+/**
+ * Player money to found a new syndicate (after Store unlock).
+ * Paid from the founder's wallet, not the vault.
+ */
+export const SYNDICATE_CREATE_COST = 100_000;
+
 /** App / Store id (concatenated, same pattern as other catalog ids). */
 export const SYNDICATE_COORDINATOR_APP_ID = "syndicatecoordinator" as const;
 
@@ -28,7 +34,10 @@ export const SYNDICATE_NAME_PATTERN = /^[A-Za-z0-9 _.-]+$/;
 /** Pending invites per syndicate (implementation detail). */
 export const SYNDICATE_MAX_PENDING_INVITES = 20;
 
-/** Invite TTL in real milliseconds (implementation detail). */
+/** Pending join requests per syndicate (same ceiling as invites). */
+export const SYNDICATE_MAX_PENDING_JOIN_REQUESTS = SYNDICATE_MAX_PENDING_INVITES;
+
+/** Invite / join-request TTL in real milliseconds (implementation detail). */
 export const SYNDICATE_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Leave / kick cooldown before joining another syndicate (game UTC hours). */
@@ -385,7 +394,7 @@ export function validateSyndicateName(raw: string): string {
   if (name.length < SYNDICATE_NAME_MIN || name.length > SYNDICATE_NAME_MAX) {
     throw Object.assign(
       new Error(
-        `Syndicate name must be ${SYNDICATE_NAME_MIN}–${SYNDICATE_NAME_MAX} characters`,
+        `Syndicate name must be ${SYNDICATE_NAME_MIN}-${SYNDICATE_NAME_MAX} characters`,
       ),
       { statusCode: 400, code: "SYNDICATE_NAME_LENGTH" },
     );
@@ -438,6 +447,20 @@ export interface SyndicateInviteView {
   expiresAt: string;
 }
 
+export interface SyndicateJoinRequestView {
+  id: string;
+  applicantNick: string;
+  applicantAccountId: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface SyndicateSearchHit {
+  id: string;
+  name: string;
+  memberCount: number;
+}
+
 export interface SyndicateDataStackView {
   subjectKind: TargetKind;
   subjectId: string;
@@ -467,9 +490,17 @@ export interface SyndicateStatusResponse {
     invitedByNick: string;
     expiresAt: string;
   } | null;
+  /** Outgoing join request when the player has no syndicate. */
+  pendingJoinRequest: {
+    id: string;
+    syndicateId: string;
+    syndicateName: string;
+    expiresAt: string;
+  } | null;
   syndicate: SyndicateView | null;
   constants: {
     price: number;
+    createCost: number;
     maxMembers: number;
     leaveCooldownMs: number;
     vaultLootShareOptions: readonly SyndicateVaultLootShare[];
@@ -493,6 +524,8 @@ export interface SyndicateView {
   myRole: SyndicateRole;
   members: SyndicateMemberView[];
   invites: SyndicateInviteView[];
+  /** Visible to leader and Vice. */
+  joinRequests: SyndicateJoinRequestView[];
   dataInventory: SyndicateDataStackView[];
   upgrades: SyndicateUpgradeView[];
   createdAt: string;

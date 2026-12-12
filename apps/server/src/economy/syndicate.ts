@@ -5,6 +5,7 @@
 import {
   SYNDICATE_COORDINATOR_APP_ID,
   SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_CREATE_COST,
   SYNDICATE_DISCOUNT_CAP,
   SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
   SYNDICATE_GROUP_ATTACK_SLOTS_NATION,
@@ -16,6 +17,7 @@ import {
   SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS,
   SYNDICATE_MAX_MEMBERS,
   SYNDICATE_MAX_PENDING_INVITES,
+  SYNDICATE_MAX_PENDING_JOIN_REQUESTS,
   SYNDICATE_SUCCESSION_ACTIVE_MS,
   SYNDICATE_UPGRADE_IDS,
   SYNDICATE_UPGRADE_BLURBS,
@@ -28,8 +30,10 @@ import {
   syndicateUpgradeNextCost,
   validateSyndicateName,
   type SyndicateInviteView,
+  type SyndicateJoinRequestView,
   type SyndicateMemberView,
   type SyndicateRole,
+  type SyndicateSearchHit,
   type SyndicateStatusResponse,
   type SyndicateUpgradeView,
   type SyndicateVaultLootShare,
@@ -278,6 +282,34 @@ async function buildSyndicateView(
     expiresAt: i.expires_at.toISOString(),
   }));
 
+  let joinRequestViews: SyndicateJoinRequestView[] = [];
+  if (myRole === "leader" || myRole === "vice") {
+    const { rows: joinRows } = await client.query<{
+      id: string;
+      applicant_account_id: string;
+      applicant_nick: string | null;
+      created_at: Date;
+      expires_at: Date;
+    }>(
+      `SELECT r.id, r.applicant_account_id, r.created_at, r.expires_at,
+              p.nick AS applicant_nick
+       FROM syndicate_join_requests r
+       LEFT JOIN userfaces_profiles p ON p.account_id = r.applicant_account_id
+       WHERE r.syndicate_id = $1
+         AND r.status = 'pending'
+         AND r.expires_at > now()
+       ORDER BY r.created_at ASC`,
+      [syndicate.id],
+    );
+    joinRequestViews = joinRows.map((r) => ({
+      id: r.id,
+      applicantNick: r.applicant_nick ?? "unknown",
+      applicantAccountId: r.applicant_account_id,
+      createdAt: r.created_at.toISOString(),
+      expiresAt: r.expires_at.toISOString(),
+    }));
+  }
+
   const { rows: dataRows } = await client.query<{
     subject_kind: string;
     subject_id: string;
@@ -310,6 +342,7 @@ async function buildSyndicateView(
     myRole,
     members: memberViews,
     invites: inviteViews,
+    joinRequests: joinRequestViews,
     dataInventory: dataRows.map((d) => ({
       subjectKind: d.subject_kind as SyndicateView["dataInventory"][number]["subjectKind"],
       subjectId: d.subject_id,
@@ -613,9 +646,27 @@ export async function getSyndicateStatus(
       [accountId],
     );
 
+    const { rows: pendingJoinRows } = await client.query<{
+      id: string;
+      syndicate_id: string;
+      syndicate_name: string;
+      expires_at: Date;
+    }>(
+      `SELECT r.id, r.syndicate_id, s.name AS syndicate_name, r.expires_at
+       FROM syndicate_join_requests r
+       JOIN syndicates s ON s.id = r.syndicate_id AND s.status = 'active'
+       WHERE r.applicant_account_id = $1
+         AND r.status = 'pending'
+         AND r.expires_at > now()
+       ORDER BY r.created_at ASC
+       LIMIT 1`,
+      [accountId],
+    );
+
     await client.query("COMMIT");
 
     const pending = pendingInviteRows[0];
+    const pendingJoin = pendingJoinRows[0];
     return {
       installed,
       money,
@@ -630,9 +681,19 @@ export async function getSyndicateStatus(
             expiresAt: pending.expires_at.toISOString(),
           }
         : null,
+      pendingJoinRequest:
+        !syndicate && pendingJoin
+          ? {
+              id: pendingJoin.id,
+              syndicateId: pendingJoin.syndicate_id,
+              syndicateName: pendingJoin.syndicate_name,
+              expiresAt: pendingJoin.expires_at.toISOString(),
+            }
+          : null,
       syndicate,
       constants: {
         price: SYNDICATE_COORDINATOR_PRICE,
+        createCost: SYNDICATE_CREATE_COST,
         maxMembers: SYNDICATE_MAX_MEMBERS,
         leaveCooldownMs: SYNDICATE_LEAVE_COOLDOWN_MS,
         vaultLootShareOptions: SYNDICATE_VAULT_LOOT_SHARE_OPTIONS,
@@ -683,6 +744,27 @@ export async function createSyndicate(
       fail("Already in a syndicate", 409, "ALREADY_IN_SYNDICATE");
     }
 
+    const { rows: moneyRows } = await client.query<{ money: string }>(
+      `SELECT money::text AS money FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    const wallet = Number(moneyRows[0]?.money ?? 0);
+    if (moneyLessThan(wallet, SYNDICATE_CREATE_COST)) {
+      fail(
+        "Not enough money to found a syndicate",
+        409,
+        "INSUFFICIENT_FUNDS",
+      );
+    }
+
+    await applyMoneyDelta(
+      client,
+      accountId,
+      -SYNDICATE_CREATE_COST,
+      "syndicate_create",
+      "Found syndicate",
+    );
+
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO syndicates (name, name_lower, leader_account_id)
        VALUES ($1, lower($1), $2)
@@ -694,6 +776,18 @@ export async function createSyndicate(
       `INSERT INTO syndicate_members (syndicate_id, account_id, role)
        VALUES ($1, $2, 'leader')`,
       [syndicateId, accountId],
+    );
+    await client.query(
+      `UPDATE syndicate_join_requests
+       SET status = 'revoked', resolved_at = now()
+       WHERE applicant_account_id = $1 AND status = 'pending'`,
+      [accountId],
+    );
+    await client.query(
+      `UPDATE syndicate_invites
+       SET status = 'revoked', resolved_at = now()
+       WHERE invitee_account_id = $1 AND status = 'pending'`,
+      [accountId],
     );
     await client.query("COMMIT");
   } catch (err: unknown) {
@@ -886,6 +980,12 @@ export async function acceptSyndicateInvite(
          AND status = 'pending'
          AND id <> $2`,
       [accountId, invite.id],
+    );
+    await client.query(
+      `UPDATE syndicate_join_requests
+       SET status = 'revoked', resolved_at = now()
+       WHERE applicant_account_id = $1 AND status = 'pending'`,
+      [accountId],
     );
     await client.query("COMMIT");
   } catch (err) {
@@ -1305,6 +1405,321 @@ export async function dissolveSyndicateAsLeader(
     throw err;
   } finally {
     client.release();
+  }
+  return getSyndicateStatus(accountId);
+}
+
+export async function searchActiveSyndicates(
+  accountId: string,
+  queryRaw: string,
+  limit = 12,
+): Promise<SyndicateSearchHit[]> {
+  await requireInstalled(accountId);
+  const q = queryRaw.trim();
+  if (q.length < 1) return [];
+  const max = Math.min(Math.max(limit, 1), 20);
+  const { rows } = await pool.query<{
+    id: string;
+    name: string;
+    member_count: string;
+  }>(
+    `SELECT s.id, s.name, count(m.account_id)::text AS member_count
+     FROM syndicates s
+     LEFT JOIN syndicate_members m ON m.syndicate_id = s.id
+     WHERE s.status = 'active'
+       AND s.name_lower LIKE '%' || lower($1) || '%'
+     GROUP BY s.id, s.name
+     ORDER BY s.name_lower ASC
+     LIMIT $2`,
+    [q, max],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    memberCount: Number(r.member_count),
+  }));
+}
+
+export async function requestSyndicateJoin(
+  accountId: string,
+  syndicateId: string,
+): Promise<SyndicateStatusResponse> {
+  await requireInstalled(accountId);
+  const profile = await getProfileByAccountId(accountId);
+  if (!profile) {
+    fail(
+      "Set a UserFaces nick before requesting to join",
+      400,
+      "NICK_REQUIRED",
+    );
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const cool = await cooldownUntil(client, accountId);
+    if (cool) {
+      fail("Leave cooldown is still active", 409, "SYNDICATE_LEAVE_COOLDOWN");
+    }
+    if (await membershipOf(client, accountId)) {
+      fail("Already in a syndicate", 409, "ALREADY_IN_SYNDICATE");
+    }
+
+    const syn = await loadSyndicate(client, syndicateId);
+    if (!syn || syn.status !== "active") {
+      fail("Syndicate not found", 404, "SYNDICATE_NOT_FOUND");
+    }
+
+    const { rows: countRows } = await client.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM syndicate_members WHERE syndicate_id = $1`,
+      [syndicateId],
+    );
+    if (Number(countRows[0]?.n ?? 0) >= SYNDICATE_MAX_MEMBERS) {
+      fail("Syndicate is full", 409, "SYNDICATE_FULL");
+    }
+
+    const { rows: pendingCount } = await client.query<{ n: string }>(
+      `SELECT count(*)::text AS n
+       FROM syndicate_join_requests
+       WHERE syndicate_id = $1 AND status = 'pending' AND expires_at > now()`,
+      [syndicateId],
+    );
+    if (Number(pendingCount[0]?.n ?? 0) >= SYNDICATE_MAX_PENDING_JOIN_REQUESTS) {
+      fail("Too many pending join requests", 409, "TOO_MANY_JOIN_REQUESTS");
+    }
+
+    const expires = new Date(Date.now() + SYNDICATE_INVITE_TTL_MS);
+    await client.query(
+      `UPDATE syndicate_join_requests
+       SET status = 'revoked', resolved_at = now()
+       WHERE applicant_account_id = $1 AND status = 'pending'`,
+      [accountId],
+    );
+    await client.query(
+      `INSERT INTO syndicate_join_requests
+         (syndicate_id, applicant_account_id, expires_at)
+       VALUES ($1, $2, $3)`,
+      [syndicateId, accountId, expires.toISOString()],
+    );
+
+    const officers = [syn.leader_account_id, syn.vice_account_id].filter(
+      (id): id is string => Boolean(id),
+    );
+    for (const officerId of officers) {
+      await client.query("SAVEPOINT syndicate_join_notify");
+      try {
+        await createNotification(officerId, {
+          kind: "syndicate_join_request",
+          title: "Syndicate join request",
+          body: `@${profile.nick} asked to join ${syn.name}.`,
+          href: { app: SYNDICATE_COORDINATOR_APP_ID },
+          meta: { syndicateId, applicantAccountId: accountId },
+        });
+        await client.query("RELEASE SAVEPOINT syndicate_join_notify");
+      } catch {
+        await client.query("ROLLBACK TO SAVEPOINT syndicate_join_notify");
+      }
+    }
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return getSyndicateStatus(accountId);
+}
+
+export async function cancelSyndicateJoinRequest(
+  accountId: string,
+  requestId: string,
+): Promise<SyndicateStatusResponse> {
+  await requireInstalled(accountId);
+  await pool.query(
+    `UPDATE syndicate_join_requests
+     SET status = 'revoked', resolved_at = now()
+     WHERE id = $1 AND applicant_account_id = $2 AND status = 'pending'`,
+    [requestId, accountId],
+  );
+  return getSyndicateStatus(accountId);
+}
+
+export async function acceptSyndicateJoinRequest(
+  accountId: string,
+  requestId: string,
+): Promise<SyndicateStatusResponse> {
+  await requireInstalled(accountId);
+  const client = await pool.connect();
+  let applicantId: string | null = null;
+  let syndicateName = "";
+  try {
+    await client.query("BEGIN");
+    const me = await membershipOf(client, accountId);
+    if (!me || (me.role !== "leader" && me.role !== "vice")) {
+      fail(
+        "Only the leader or Vice can accept join requests",
+        403,
+        "SYNDICATE_FORBIDDEN",
+      );
+    }
+
+    const { rows } = await client.query<{
+      id: string;
+      syndicate_id: string;
+      applicant_account_id: string;
+    }>(
+      `SELECT id, syndicate_id, applicant_account_id
+       FROM syndicate_join_requests
+       WHERE id = $1
+         AND syndicate_id = $2
+         AND status = 'pending'
+         AND expires_at > now()
+       FOR UPDATE`,
+      [requestId, me.syndicate_id],
+    );
+    const req = rows[0];
+    if (!req) fail("Join request not found", 404, "JOIN_REQUEST_NOT_FOUND");
+
+    const cool = await cooldownUntil(client, req.applicant_account_id);
+    if (cool) {
+      fail(
+        "Applicant is still on leave cooldown",
+        409,
+        "SYNDICATE_LEAVE_COOLDOWN",
+      );
+    }
+    if (await membershipOf(client, req.applicant_account_id)) {
+      fail("Applicant already joined a syndicate", 409, "ALREADY_IN_SYNDICATE");
+    }
+
+    const { rows: countRows } = await client.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM syndicate_members WHERE syndicate_id = $1`,
+      [me.syndicate_id],
+    );
+    if (Number(countRows[0]?.n ?? 0) >= SYNDICATE_MAX_MEMBERS) {
+      fail("Syndicate is full", 409, "SYNDICATE_FULL");
+    }
+
+    const syn = await loadSyndicate(client, me.syndicate_id);
+    syndicateName = syn.name;
+    applicantId = req.applicant_account_id;
+
+    await client.query(
+      `INSERT INTO syndicate_members (syndicate_id, account_id, role)
+       VALUES ($1, $2, 'member')`,
+      [me.syndicate_id, req.applicant_account_id],
+    );
+    await client.query(
+      `UPDATE syndicate_join_requests
+       SET status = 'accepted',
+           resolved_at = now(),
+           resolved_by_account_id = $2
+       WHERE id = $1`,
+      [req.id, accountId],
+    );
+    await client.query(
+      `UPDATE syndicate_join_requests
+       SET status = 'revoked', resolved_at = now()
+       WHERE applicant_account_id = $1
+         AND status = 'pending'
+         AND id <> $2`,
+      [req.applicant_account_id, req.id],
+    );
+    await client.query(
+      `UPDATE syndicate_invites
+       SET status = 'revoked', resolved_at = now()
+       WHERE invitee_account_id = $1 AND status = 'pending'`,
+      [req.applicant_account_id],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  if (applicantId) {
+    try {
+      await createNotification(applicantId, {
+        kind: "syndicate_join_accepted",
+        title: "Join request accepted",
+        body: `You joined ${syndicateName}.`,
+        href: { app: SYNDICATE_COORDINATOR_APP_ID },
+      });
+    } catch {
+      // Non-fatal: membership already committed.
+    }
+  }
+  return getSyndicateStatus(accountId);
+}
+
+export async function declineSyndicateJoinRequest(
+  accountId: string,
+  requestId: string,
+): Promise<SyndicateStatusResponse> {
+  await requireInstalled(accountId);
+  const client = await pool.connect();
+  let applicantId: string | null = null;
+  let syndicateName = "";
+  try {
+    await client.query("BEGIN");
+    const me = await membershipOf(client, accountId);
+    if (!me || (me.role !== "leader" && me.role !== "vice")) {
+      fail(
+        "Only the leader or Vice can decline join requests",
+        403,
+        "SYNDICATE_FORBIDDEN",
+      );
+    }
+
+    const { rows } = await client.query<{
+      id: string;
+      applicant_account_id: string;
+    }>(
+      `SELECT id, applicant_account_id
+       FROM syndicate_join_requests
+       WHERE id = $1
+         AND syndicate_id = $2
+         AND status = 'pending'
+       FOR UPDATE`,
+      [requestId, me.syndicate_id],
+    );
+    const req = rows[0];
+    if (!req) fail("Join request not found", 404, "JOIN_REQUEST_NOT_FOUND");
+
+    const syn = await loadSyndicate(client, me.syndicate_id);
+    syndicateName = syn.name;
+    applicantId = req.applicant_account_id;
+
+    await client.query(
+      `UPDATE syndicate_join_requests
+       SET status = 'declined',
+           resolved_at = now(),
+           resolved_by_account_id = $2
+       WHERE id = $1`,
+      [req.id, accountId],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  if (applicantId) {
+    try {
+      await createNotification(applicantId, {
+        kind: "syndicate_join_rejected",
+        title: "Join request declined",
+        body: `${syndicateName} declined your join request.`,
+        href: { app: SYNDICATE_COORDINATOR_APP_ID },
+      });
+    } catch {
+      // Non-fatal.
+    }
   }
   return getSyndicateStatus(accountId);
 }

@@ -399,6 +399,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "065_syndicate_coordinator",
     resolveSql: () => migrationFile("065_syndicate_coordinator.sql"),
   },
+  {
+    id: "066_syndicate_join_requests",
+    resolveSql: () => migrationFile("066_syndicate_join_requests.sql"),
+  },
 ];
 
 async function migrate() {

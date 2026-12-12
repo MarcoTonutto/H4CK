@@ -203,6 +203,11 @@ async function main() {
     npcHits.some((h) => h.nick === "DunaTheDog"),
     "search finds DunaTheDog NPC",
   );
+  const midNpc = await searchPublicProfiles(bobNick.slice(1, 4));
+  assert(
+    midNpc.some((h) => h.kind === "player" && h.nick === bobNick),
+    "player search matches contains (not only prefix)",
+  );
   const duna = await getPublicProfileForViewer(aliceId, "DunaTheDog");
   assert(duna.kind === "npc", "npc profile");
   assert(duna.intel.unlocked === false, "npc intel locked by default");

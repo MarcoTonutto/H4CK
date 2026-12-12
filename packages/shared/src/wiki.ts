@@ -184,6 +184,7 @@ import {
   SYNDICATE_CHAT_HISTORY_BASE,
   SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
   SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_CREATE_COST,
   SYNDICATE_DISCOUNT_CAP,
   SYNDICATE_GROUP_ATTACK_PREP_MS,
   SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
@@ -443,6 +444,7 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "DEAD_DROP_DONUT_REDUCTION_PER_LEVEL",
   "DEAD_DROP_DONUT_LEVEL_COSTS",
   "SYNDICATE_COORDINATOR_PRICE",
+  "SYNDICATE_CREATE_COST",
   "SYNDICATE_MAX_MEMBERS",
   "SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY",
   "SYNDICATE_GROUP_ATTACK_SLOTS_NATION",
@@ -2184,7 +2186,7 @@ export function buildGameWiki(): WikiSection[] {
       id: "syndicate",
       title: "Syndicate Coordinator",
       summary:
-        "Hacker crews: roster cap, leave cooldown, group-attack slots, shared steal rolls, vault discount cap, Quiet Channel history, upgrade costs.",
+        "Hacker crews: unlock, create cost, join requests, roster cap, leave cooldown, group-attack slots, shared steal rolls, vault discount cap, Quiet Channel history, upgrade costs.",
       entries: [
         entry(
           "syn-unlock",
@@ -2192,6 +2194,13 @@ export function buildGameWiki(): WikiSection[] {
           `${money(SYNDICATE_COORDINATOR_PRICE)} money`,
           ["SYNDICATE_COORDINATOR_PRICE"],
           [SYNDICATE_COORDINATOR_PRICE],
+        ),
+        entry(
+          "syn-create-cost",
+          "Found a syndicate (player wallet)",
+          `${money(SYNDICATE_CREATE_COST)} money`,
+          ["SYNDICATE_CREATE_COST"],
+          [SYNDICATE_CREATE_COST],
         ),
         entry(
           "syn-max-members",
@@ -2206,6 +2215,7 @@ export function buildGameWiki(): WikiSection[] {
           msToHours(SYNDICATE_LEAVE_COOLDOWN_MS),
           ["SYNDICATE_LEAVE_COOLDOWN_MS"],
           [SYNDICATE_LEAVE_COOLDOWN_MS],
+          "Also applies after expulsion. Join requests keep the same gate.",
         ),
         entry(
           "syn-slots-company",

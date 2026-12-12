@@ -1159,6 +1159,53 @@ export function createSyndicate(
   });
 }
 
+export function searchSyndicates(
+  q: string,
+): Promise<{ results: Array<{ id: string; name: string; memberCount: number }> }> {
+  return request(
+    `/api/syndicate/search?q=${encodeURIComponent(q)}`,
+  );
+}
+
+export function requestSyndicateJoin(
+  syndicateId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/join-request", {
+    method: "POST",
+    body: JSON.stringify({ syndicateId }),
+  });
+}
+
+export function cancelSyndicateJoinRequest(
+  requestId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/join-request/cancel", {
+    method: "POST",
+    body: JSON.stringify({ requestId }),
+  });
+}
+
+export function acceptSyndicateJoinRequest(
+  requestId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>("/api/syndicate/join-request/accept", {
+    method: "POST",
+    body: JSON.stringify({ requestId }),
+  });
+}
+
+export function declineSyndicateJoinRequest(
+  requestId: string,
+): Promise<SyndicateStatusResponse> {
+  return request<SyndicateStatusResponse>(
+    "/api/syndicate/join-request/decline",
+    {
+      method: "POST",
+      body: JSON.stringify({ requestId }),
+    },
+  );
+}
+
 export function inviteToSyndicate(
   nick: string,
 ): Promise<SyndicateStatusResponse> {

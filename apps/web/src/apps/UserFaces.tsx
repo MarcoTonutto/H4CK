@@ -724,20 +724,42 @@ export function UserFacesApp({
     }
   }
 
-  async function onSearch(e: React.FormEvent) {
-    e.preventDefault();
-    setSearchBusy(true);
-    setError(null);
-    try {
-      const res = await searchUserFaces(searchQ);
-      setSearchResults(res.results);
-      setSearchSettled(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Search failed");
-    } finally {
+  useEffect(() => {
+    if (screen !== "search") return;
+    let cancelled = false;
+    const q = searchQ.trim();
+    if (q.length < 1) {
+      setSearchResults([]);
+      setSearchSettled(false);
       setSearchBusy(false);
+      return () => {
+        cancelled = true;
+      };
     }
-  }
+    const handle = window.setTimeout(() => {
+      setSearchBusy(true);
+      setError(null);
+      void searchUserFaces(q)
+        .then((res) => {
+          if (cancelled) return;
+          setSearchResults(res.results);
+          setSearchSettled(true);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : "Search failed");
+          setSearchResults([]);
+          setSearchSettled(true);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchBusy(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [screen, searchQ]);
 
   async function onMute() {
     if (!active || actionBusy) return;
@@ -1513,33 +1535,26 @@ export function UserFacesApp({
           {screen === "search" ? (
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Search</h2>
-              <form
-                className={styles.searchRow}
-                onSubmit={(e) => void onSearch(e)}
-              >
+              <div className={styles.searchRow}>
                 <div className={styles.searchField}>
                   <IconSearch className={styles.searchGlyph} />
                   <input
                     className={styles.searchInput}
-                    placeholder="Search"
+                    placeholder="Part of a nick"
                     value={searchQ}
                     onChange={(e) => {
                       setSearchQ(e.target.value);
                       setSearchSettled(false);
                     }}
                     aria-label="Search nick"
-                    disabled={searchBusy}
                   />
                 </div>
-                <button
-                  type="submit"
-                  className={styles.secondary}
-                  disabled={searchBusy || !searchQ.trim()}
-                  aria-busy={searchBusy}
-                >
-                  <BusyLabel busy={searchBusy} idle="Go" pending="Searching" />
-                </button>
-              </form>
+                {searchBusy ? (
+                  <span className={styles.secondary} aria-busy="true">
+                    <BusyLabel busy idle="Go" pending="Searching" />
+                  </span>
+                ) : null}
+              </div>
               {searchPhase === "loading" ? (
                 <Skeleton lines={3} tone="row" />
               ) : null}

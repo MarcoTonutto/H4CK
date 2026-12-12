@@ -2,7 +2,10 @@
  * Admin syndicate tools: kick (non-leader), purge chat, dissolve burns vault.
  */
 import "dotenv/config";
-import { SYNDICATE_COORDINATOR_PRICE } from "@h4ck/shared";
+import {
+  SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_CREATE_COST,
+} from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import { installStoreApp } from "../economy/store.js";
@@ -56,7 +59,10 @@ async function makeAccount(tag: string, money: number): Promise<string> {
 
 async function main() {
   const adminId = await makeAccount("A", SYNDICATE_COORDINATOR_PRICE + 10_000);
-  const leader = await makeAccount("L", SYNDICATE_COORDINATOR_PRICE + 80_000);
+  const leader = await makeAccount(
+    "L",
+    SYNDICATE_COORDINATOR_PRICE + SYNDICATE_CREATE_COST + 80_000,
+  );
   const member = await makeAccount("M", SYNDICATE_COORDINATOR_PRICE + 10_000);
 
   const adminNick = (

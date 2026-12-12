@@ -1016,7 +1016,11 @@ ALTER TABLE os_notifications
     'syndicate_kick',
     'syndicate_dissolve',
     'syndicate_succession',
-    'syndicate_group_attack'
+    'syndicate_group_attack',
+    'syndicate_chat_message',
+    'syndicate_join_request',
+    'syndicate_join_accepted',
+    'syndicate_join_rejected'
   ));
 
 CREATE TABLE IF NOT EXISTS syndicates (
@@ -1077,6 +1081,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS syndicate_invites_pending_uidx
 
 CREATE INDEX IF NOT EXISTS syndicate_invites_invitee_pending_idx
   ON syndicate_invites (invitee_account_id, expires_at)
+  WHERE status = 'pending';
+
+CREATE TABLE IF NOT EXISTS syndicate_join_requests (
+  id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  syndicate_id           UUID NOT NULL REFERENCES syndicates(id) ON DELETE CASCADE,
+  applicant_account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  status                 TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'accepted', 'declined', 'revoked', 'expired')),
+  created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at             TIMESTAMPTZ NOT NULL,
+  resolved_at            TIMESTAMPTZ,
+  resolved_by_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS syndicate_join_requests_pending_pair_uidx
+  ON syndicate_join_requests (syndicate_id, applicant_account_id)
+  WHERE status = 'pending';
+
+CREATE UNIQUE INDEX IF NOT EXISTS syndicate_join_requests_one_pending_applicant_uidx
+  ON syndicate_join_requests (applicant_account_id)
+  WHERE status = 'pending';
+
+CREATE INDEX IF NOT EXISTS syndicate_join_requests_syndicate_pending_idx
+  ON syndicate_join_requests (syndicate_id, created_at ASC)
   WHERE status = 'pending';
 
 CREATE TABLE IF NOT EXISTS syndicate_ledger (
