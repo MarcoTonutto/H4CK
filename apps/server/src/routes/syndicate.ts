@@ -24,6 +24,16 @@ import {
   sellSyndicateInventory,
 } from "../economy/syndicateGroupAttacks.js";
 import { buySyndicateUpgrade } from "../economy/syndicateUpgrades.js";
+import {
+  listSyndicateChat,
+  muteSyndicateChatMember,
+  notifySyndicateChatRecipients,
+  reportSyndicateChatMessage,
+  sendSyndicateChatMessage,
+  unmuteSyndicateChatMember,
+} from "../economy/syndicateChat.js";
+import { sendToAccount } from "../realtime/hub.js";
+import { REPORT_REASONS } from "@h4ck/shared";
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -370,6 +380,120 @@ export async function syndicateRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not sell shared data"));
+    }
+  });
+
+  app.get("/api/syndicate/chat", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const q = request.query as { before?: string; limit?: string };
+    const before =
+      typeof q.before === "string" && q.before.length > 0
+        ? q.before
+        : undefined;
+    const limitRaw = q.limit ? Number(q.limit) : undefined;
+    const limit =
+      limitRaw !== undefined && Number.isFinite(limitRaw)
+        ? Math.floor(limitRaw)
+        : undefined;
+    try {
+      return await listSyndicateChat(user.id, { before, limit });
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not load syndicate chat"));
+    }
+  });
+
+  app.post("/api/syndicate/chat", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ body: z.string().min(1).max(2000) })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "body required" });
+    }
+    try {
+      const { message, recipientIds } = await sendSyndicateChatMessage(
+        user.id,
+        parsed.data.body,
+      );
+      for (const recipientId of recipientIds) {
+        sendToAccount(recipientId, {
+          type: "syndicate.chat.message",
+          message,
+        });
+      }
+      await notifySyndicateChatRecipients(recipientIds, message);
+      return { message };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not send syndicate chat"));
+    }
+  });
+
+  app.post("/api/syndicate/chat/mute", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ accountId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "accountId required" });
+    }
+    try {
+      return await muteSyndicateChatMember(user.id, parsed.data.accountId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not mute member"));
+    }
+  });
+
+  app.post("/api/syndicate/chat/unmute", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ accountId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "accountId required" });
+    }
+    try {
+      return await unmuteSyndicateChatMember(user.id, parsed.data.accountId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not unmute member"));
+    }
+  });
+
+  app.post("/api/syndicate/chat/report", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({
+        messageId: z.string().uuid(),
+        reason: z.enum(REPORT_REASONS),
+        note: z.string().max(500).optional(),
+      })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "invalid report body" });
+    }
+    try {
+      return await reportSyndicateChatMessage(
+        user.id,
+        parsed.data.messageId,
+        parsed.data.reason,
+        parsed.data.note ?? "",
+      );
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not report message"));
     }
   });
 }

@@ -26,6 +26,7 @@ export const OS_NOTIFICATION_KINDS = [
   "syndicate_dissolve",
   "syndicate_succession",
   "syndicate_group_attack",
+  "syndicate_chat_message",
 ] as const;
 
 export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];
@@ -35,7 +36,10 @@ export const OS_NOTIFICATION_CHANNELS = ["alerts", "messages", "all"] as const;
 export type OsNotificationChannel = (typeof OS_NOTIFICATION_CHANNELS)[number];
 
 /** Kinds that belong in the Messages tray (not the alerts bell). */
-export const OS_MESSAGE_NOTIFICATION_KINDS = ["chat_message"] as const;
+export const OS_MESSAGE_NOTIFICATION_KINDS = [
+  "chat_message",
+  "syndicate_chat_message",
+] as const;
 export type OsMessageNotificationKind =
   (typeof OS_MESSAGE_NOTIFICATION_KINDS)[number];
 

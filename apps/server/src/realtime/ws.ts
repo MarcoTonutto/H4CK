@@ -7,6 +7,10 @@ import { getGlobalClock } from "../clock.js";
 import { SocialError } from "../social/errors.js";
 import { sendMessage } from "../social/chat.js";
 import {
+  notifySyndicateChatRecipients,
+  sendSyndicateChatMessage,
+} from "../economy/syndicateChat.js";
+import {
   listUnreadCatchup,
   notifyChatMessage,
 } from "../notifications/service.js";
@@ -97,6 +101,24 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
               messageId: message.id,
             });
           }
+          return;
+        }
+
+        if (parsed.type === "syndicate.chat.send") {
+          const { message, recipientIds } = await sendSyndicateChatMessage(
+            user.id,
+            parsed.body,
+          );
+          socket.send(
+            JSON.stringify({ type: "syndicate.chat.sent", message }),
+          );
+          for (const recipientId of recipientIds) {
+            sendToAccount(recipientId, {
+              type: "syndicate.chat.message",
+              message,
+            });
+          }
+          await notifySyndicateChatRecipients(recipientIds, message);
           return;
         }
 

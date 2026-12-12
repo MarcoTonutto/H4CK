@@ -4,11 +4,13 @@
 
 import type { ChatMessage } from "./userfaces.js";
 import type { OsNotification } from "./notifications.js";
+import type { SyndicateChatMessage } from "./syndicate.js";
 
 /** WebSocket client → server envelopes */
 export type WsClientMessage =
   | { type: "ping" }
-  | { type: "chat.send"; conversationId: string; body: string };
+  | { type: "chat.send"; conversationId: string; body: string }
+  | { type: "syndicate.chat.send"; body: string };
 
 /** WebSocket server → client envelopes */
 export type WsServerMessage =
@@ -17,6 +19,8 @@ export type WsServerMessage =
   | { type: "error"; error: string }
   | { type: "chat.message"; message: ChatMessage }
   | { type: "chat.sent"; message: ChatMessage }
+  | { type: "syndicate.chat.message"; message: SyndicateChatMessage }
+  | { type: "syndicate.chat.sent"; message: SyndicateChatMessage }
   | { type: "notification"; notification: OsNotification }
   | {
       type: "notifications.unread";
