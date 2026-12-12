@@ -7,6 +7,7 @@ import type { HomeActiveHackView, HomeLayoutItem } from "./home-layout.js";
 import type { OsAppId } from "./os-apps.js";
 import type { MemoryStatus } from "./serverhub.js";
 import { STOCK_AND_TONIC_PRICE } from "./stock-and-tonic.js";
+import { SYNDICATE_COORDINATOR_PRICE } from "./syndicate.js";
 
 /** Apps listed in the Store catalog (UserFaces is preinstalled; Store is system) */
 export const STORE_CATALOG_IDS = [
@@ -23,6 +24,7 @@ export const STORE_CATALOG_IDS = [
   "stockandtonic",
   "amarket",
   "deaddropdonut",
+  "syndicatecoordinator",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -173,6 +175,14 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     blurb:
       "Quiet your failed hacks: permanent upgrades that cut Interception noise.",
     price: DEAD_DROP_DONUT_PRICE,
+    free: false,
+  },
+  syndicatecoordinator: {
+    id: "syndicatecoordinator",
+    name: "Syndicate Coordinator",
+    blurb:
+      "Form a hacker syndicate: shared vault, group attacks, and crew upgrades.",
+    price: SYNDICATE_COORDINATOR_PRICE,
     free: false,
   },
 };

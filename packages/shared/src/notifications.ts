@@ -21,6 +21,11 @@ export const OS_NOTIFICATION_KINDS = [
   "company_auto_closed",
   "nation_services_blocked",
   "counter_hack_active",
+  "syndicate_invite",
+  "syndicate_kick",
+  "syndicate_dissolve",
+  "syndicate_succession",
+  "syndicate_group_attack",
 ] as const;
 
 export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];
