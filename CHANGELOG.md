@@ -3,6 +3,20 @@
 All notable changes to H4CK / Future Hackers are documented here.
 Format: version → date (UTC). Alpha builds are pre-releases.
 
+## [0.1.0-alpha.3] — 2026-12-12
+
+Checkpoint alpha: documents and masters realigned to `main`; product version string bumped (was still `0.1.0-alpha.1` in packages / UI while changelog already listed `0.1.0-alpha.2` design lock).
+
+### Docs / Wiki
+
+- Wiki: explicit Interception bump formula entry (`min + (max - min) x (1 - p)`), bands and Dead Drop Donut already live from shared
+- Agent guide: migrations listed through **064**
+- Store / project docs live outside git (project store); see `docs/stato-alpha.md` there
+
+### Notable since 0.1.0-alpha.1 (already on main before this tag)
+
+- Dead Drop Donut + dynamic Interception (migration **064**); Amarket; Stock&Tonic; BigBlackMarket Bounty; Parallel Threads; H4CK History + Cancel; F.I.G.A. linear score / imperfect AI; B.I.T.C.H. continuous delete prepaid; Admin CLI; and related Store price moves
+
 ## Unreleased
 
 ### F.I.G.A. imperfect computer foe (2026-12-08)

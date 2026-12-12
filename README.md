@@ -2,7 +2,7 @@
 
 Alpha for the shared MMO “OS” game (server-authoritative).
 
-**Version:** `0.1.0-alpha.1` (see [CHANGELOG.md](./CHANGELOG.md); StatusBar account menu shows `v` + this string).
+**Version:** `0.1.0-alpha.3` (see [CHANGELOG.md](./CHANGELOG.md); StatusBar account menu shows `v` + this string).
 
 **Stack:** TypeScript monorepo, React + Vite PWA (`apps/web`), Node + Fastify (`apps/server`), PostgreSQL, Redis.
 

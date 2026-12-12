@@ -2161,12 +2161,20 @@ export function buildGameWiki(): WikiSection[] {
         "Dynamic Interception bumps on failed hacks, Dead Drop Donut upgrades, police lock, Gambero final reward, and related progress gates.",
       entries: [
         entry(
+          "prog-intercept-formula",
+          "Failed hack Interception bump formula",
+          "min + (max - min) x (1 - p)",
+          ["interceptionFailBump", "hackSuccessChance"],
+          [],
+          "p is the raw success chance from security versus power only (no job perks, shields, or hidden port). Dead Drop Donut then multiplies the bump. Counter-hack failures add none.",
+        ),
+        entry(
           "prog-intercept-person",
           "Failed hack Interception bump (people)",
           `${pct(INTERCEPTION_FAIL_PERSON_MIN)} to ${pct(INTERCEPTION_FAIL_PERSON_MAX)}`,
           ["INTERCEPTION_FAIL_PERSON_MIN", "INTERCEPTION_FAIL_PERSON_MAX"],
           [INTERCEPTION_FAIL_PERSON_MIN, INTERCEPTION_FAIL_PERSON_MAX],
-          "Blends by raw fail chance from security versus power. Players and person non-player characters.",
+          "Band for players and person non-player characters. Blends by raw fail chance.",
         ),
         entry(
           "prog-intercept-company",
