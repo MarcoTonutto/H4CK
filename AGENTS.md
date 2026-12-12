@@ -31,6 +31,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **Store / ServerHub / polizia / memoria** | `store.ts`, `serverhub.ts`, `heat.ts`, `economy.ts` | `economy/store.ts`, `serverhub.ts`, `police.ts`, `memory.ts` | `installed_apps`, `data_backups`, colonne su `player_state` |
 | **F.I.G.A.** (duello a un tasto + classifica) | `figa.ts` | `economy/figa.ts`, `routes/figa.ts` | `figa_player`, `figa_meta`, `figa_runs` |
 | **Stock&Tonic** (borsa aziende giocatore) | `stock-and-tonic.ts` | `economy/stockAndTonic*.ts`, `routes/stockAndTonic.ts` (+ IPO/dividendi in Entrepeniour) | `stock_listings`, `stock_holdings`, `stock_price_history`, `stock_dividend_history`, `stock_trades` |
+| **Amarket** (collezionabili / buste / Trade) | `amarket.ts` | `economy/amarket*.ts`, `routes/amarket.ts` | `amarket_*` |
 | **Admin** (solo admin; CLI grant/revoke) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
