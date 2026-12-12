@@ -407,6 +407,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "067_userfaces_avatar_gallery",
     resolveSql: () => migrationFile("067_userfaces_avatar_gallery.sql"),
   },
+  {
+    id: "068_userfaces_avatar_mixed_11",
+    resolveSql: () => migrationFile("068_userfaces_avatar_mixed_11.sql"),
+  },
 ];
 
 async function migrate() {
