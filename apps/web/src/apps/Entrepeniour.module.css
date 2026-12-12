@@ -4,7 +4,11 @@
   z-index: 15;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   background:
     radial-gradient(1200px 500px at 10% -10%, #d9e7f4 0%, transparent 55%),
     linear-gradient(165deg, #f7f3ea 0%, #e8eef4 48%, #dfe8f0 100%);
@@ -33,6 +37,10 @@
   background: #17324f;
   color: #f4f7fb;
   border-bottom: 3px solid #c4a35a;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .back {
@@ -59,6 +67,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .brand {
@@ -75,6 +84,7 @@
   margin: 0;
   font-size: 0.78rem;
   opacity: 0.75;
+  overflow-wrap: anywhere;
 }
 
 .main {
@@ -82,6 +92,8 @@
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .kicker {
@@ -99,6 +111,7 @@
   margin: 0 0 14px;
   line-height: 1.45;
   color: #314255;
+  overflow-wrap: anywhere;
 }
 
 .error {
@@ -107,6 +120,8 @@
   background: #fde8e8;
   color: #8a1f1f;
   border-left: 3px solid #c0392b;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 
 .company,
@@ -114,23 +129,29 @@
   background: rgb(255 255 255 / 72%);
   border: 1px solid rgb(23 50 79 / 12%);
   padding: 16px 16px 18px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .companyName {
   margin: 0 0 14px;
   font-size: 1.45rem;
+  overflow-wrap: anywhere;
 }
 
 .dl {
   display: grid;
   gap: 10px;
   margin: 0 0 18px;
+  min-width: 0;
 }
 
 .dl div {
   display: grid;
   grid-template-columns: 110px 1fr;
   gap: 8px;
+  min-width: 0;
 }
 
 .dl dt {
@@ -142,6 +163,8 @@
 .dl dd {
   margin: 0;
   font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .employees ul {
@@ -154,11 +177,23 @@
 
 .employees li {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
   padding: 8px 10px;
   background: #f3f6fa;
   border-left: 3px solid #17324f;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.employeeSnapName {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 600;
 }
 
 .badge {
@@ -168,12 +203,19 @@
   color: #8a6a20;
   border: 1px solid #c4a35a;
   padding: 1px 5px;
+  flex-shrink: 0;
 }
 
 .prod {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+  font-size: 0.82rem;
+  color: #314255;
+  overflow-wrap: anywhere;
+  text-align: right;
+  min-width: 0;
+  flex: 1 1 140px;
 }
 
 .field {
@@ -182,6 +224,7 @@
   margin-bottom: 14px;
   font-size: 0.9rem;
   font-weight: 600;
+  min-width: 0;
 }
 
 .field input,
@@ -193,6 +236,9 @@
   color: #1a2433;
   border-radius: 2px;
   font-size: 16px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .nationField {
@@ -215,6 +261,7 @@
   font-weight: 500;
   color: #5a6a7e;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .nationList {
@@ -225,6 +272,8 @@
   padding: 4px;
   border: 1px solid #9aabbc;
   background: #fff;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .nationList[data-locked="true"] {
@@ -235,7 +284,7 @@
 
 .nationOption {
   display: grid;
-  grid-template-columns: 12px 1fr auto;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   min-height: var(--os-touch-min, 44px);
@@ -247,6 +296,8 @@
   cursor: pointer;
   font: inherit;
   touch-action: manipulation;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .nationOption:hover:not(:disabled),
@@ -277,6 +328,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .nationMeta {
@@ -284,6 +336,7 @@
   color: #5a6a7e;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .foundBtn {
@@ -294,6 +347,7 @@
   color: #1a2433;
   font-weight: 700;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
 .foundBtn:disabled {
@@ -304,10 +358,13 @@
 .dashboard {
   display: grid;
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .companyHeader {
   margin: 0;
+  min-width: 0;
 }
 
 .roBanner {
@@ -318,20 +375,28 @@
   color: #5a4520;
   background: #f7efd8;
   border-left: 3px solid #c4a35a;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 
 .tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0;
   background: rgb(255 255 255 / 55%);
   border: 1px solid rgb(23 50 79 / 12%);
   border-bottom: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .tab {
-  flex: 1 1 auto;
-  min-width: 72px;
+  flex: 0 0 auto;
+  min-width: max-content;
   min-height: var(--os-touch-min, 44px);
   border: none;
   border-bottom: 3px solid transparent;
@@ -342,8 +407,9 @@
   font-size: 0.78rem;
   letter-spacing: 0.02em;
   cursor: pointer;
-  padding: 0 8px;
+  padding: 0 12px;
   touch-action: manipulation;
+  white-space: nowrap;
 }
 
 .tab[data-active="true"] {
@@ -377,10 +443,12 @@
   color: #17324f;
   background: #e8eef4;
   border: 1px solid rgb(23 50 79 / 18%);
+  white-space: nowrap;
 }
 
 .seatsBlock {
   margin: 0 0 16px;
+  min-width: 0;
 }
 
 .seatList {
@@ -399,6 +467,8 @@
   padding: 8px 10px;
   background: #f3f6fa;
   border-left: 3px solid #c4a35a;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .seatCost {
@@ -406,6 +476,10 @@
   font-size: 0.78rem;
   color: #5a6a7e;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex: 1 1 140px;
+  text-align: right;
 }
 
 .seatActions {
@@ -423,12 +497,18 @@
   color: #5a2a22;
   font-size: 0.88rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 
 .panel {
   background: rgb(255 255 255 / 72%);
   border: 1px solid rgb(23 50 79 / 12%);
   padding: 14px 16px 16px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .panelHint {
@@ -436,12 +516,15 @@
   font-size: 0.85rem;
   line-height: 1.4;
   color: #5a6a7e;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .panelDetails {
   margin: -4px 0 12px;
   font-size: 0.82rem;
   color: #5a6a7e;
+  min-width: 0;
 }
 
 .panelDetails summary {
@@ -473,15 +556,20 @@
   gap: 8px;
   padding: 8px 10px;
   background: #f3f6fa;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .salaryName {
   font-weight: 600;
-  min-width: 72px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .salaryInput {
-  width: 100px;
+  width: 100%;
+  max-width: 140px;
+  min-width: 0;
   min-height: var(--os-touch-min, 44px);
   padding: 0 10px;
   border: 1px solid #9aabbc;
@@ -489,6 +577,86 @@
   color: #1a2433;
   font-variant-numeric: tabular-nums;
   font-size: 16px;
+  box-sizing: border-box;
+}
+
+.employeeCards {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.employeeCard {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: #f3f6fa;
+  border-left: 3px solid #17324f;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.employeeCardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.employeeStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.employeeStats div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.employeeStats dt {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5a6a7e;
+  font-weight: 700;
+}
+
+.employeeStats dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.employeeStats .salaryInput {
+  max-width: 100%;
+}
+
+.employeeCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.saveBar {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.applyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .smallBtn {
@@ -501,6 +669,7 @@
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
+  box-sizing: border-box;
 }
 
 .smallBtn:disabled {
@@ -518,6 +687,7 @@
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
+  box-sizing: border-box;
 }
 
 .dangerBtn:disabled {
@@ -541,6 +711,8 @@
   padding: 10px 12px;
   background: #f3f6fa;
   border-left: 3px solid #17324f;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .applyMeta {
@@ -560,24 +732,31 @@
   display: grid;
   gap: 8px;
   margin: 0 0 12px;
+  min-width: 0;
 }
 
 .financeDl div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .financeDl dt {
   margin: 0;
   color: #5a6a7e;
   font-size: 0.85rem;
+  min-width: 0;
 }
 
 .financeDl dd {
   margin: 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+  min-width: 0;
 }
 
 .financeDl dd[data-net="pos"] {
@@ -590,6 +769,9 @@
 
 .chartBlock {
   margin: 4px 0 14px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .chartHint {
@@ -617,32 +799,151 @@
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+  min-width: 0;
+}
+
+.investRow .salaryInput {
+  flex: 1 1 120px;
+  max-width: 100%;
 }
 
 .investRow .foundBtn {
   width: auto;
   min-width: 120px;
   padding: 0 16px;
+  flex: 0 1 auto;
+}
+
+.investRow .smallBtn {
+  flex: 0 1 auto;
 }
 
 .seatSelect {
-  flex: 1;
-  min-width: 160px;
+  flex: 1 1 160px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  height: var(--os-touch-min, 44px);
   min-height: var(--os-touch-min, 44px);
+  max-height: var(--os-touch-min, 44px);
   padding: 0 10px;
   border: 1px solid #9aabbc;
   background: #fff;
   color: #1a2433;
   font-size: 16px;
+  line-height: 1.2;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #5a6a7e 50%),
+    linear-gradient(135deg, #5a6a7e 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) calc(50% - 2px),
+    calc(100% - 11px) calc(50% - 2px);
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
 }
 
 @media (max-width: 520px) {
+  .header {
+    gap: 10px;
+    padding: 12px 12px;
+  }
+
+  .main {
+    padding: 14px 12px 36px;
+  }
+
+  .company,
+  .found,
+  .panel {
+    padding: 12px;
+  }
+
+  .companyName {
+    font-size: 1.25rem;
+  }
+
   .dl div {
     grid-template-columns: 1fr;
     gap: 2px;
   }
 
-  .seatCost {
+  .seatCost,
+  .prod {
     margin-left: 0;
+    text-align: left;
+    flex: 1 1 100%;
+  }
+
+  .employeeStats {
+    grid-template-columns: 1fr;
+  }
+
+  .investRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .investRow .foundBtn,
+  .investRow .smallBtn {
+    width: 100%;
+  }
+
+  .applyActions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .applyActions .smallBtn,
+  .applyActions .dangerBtn {
+    flex: 1 1 auto;
+  }
+
+  .nationOption {
+    grid-template-columns: 12px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  .nationMeta {
+    grid-column: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow-x: visible;
+    overflow-y: visible;
+  }
+
+  .tab {
+    min-width: 0;
+    width: 100%;
+    padding: 0 4px;
+    font-size: 0.72rem;
+    letter-spacing: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  .main {
+    padding: 12px 10px 32px;
+  }
+
+  .header {
+    padding: 10px;
+  }
+
+  .brand {
+    font-size: 1.05rem;
+  }
+
+  .tagline {
+    font-size: 0.72rem;
   }
 }
