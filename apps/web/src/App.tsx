@@ -37,6 +37,7 @@ import { FigaApp } from "./apps/Figa";
 import { StockAndTonicApp } from "./apps/StockAndTonic";
 import { AmarketApp } from "./apps/Amarket";
 import { DeadDropDonutApp } from "./apps/DeadDropDonut";
+import { SyndicateCoordinatorApp } from "./apps/SyndicateCoordinator";
 import { AdminApp } from "./apps/Admin";
 import { WikiApp } from "./apps/Wiki";
 import { UserFacesProfileOpener } from "./lib/userFacesNavigation";
@@ -325,6 +326,9 @@ export function App() {
     }
     if (openApp === "deaddropdonut") {
       return <DeadDropDonutApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "syndicatecoordinator") {
+      return <SyndicateCoordinatorApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "admin") {
       return <AdminApp onClose={() => setOpenApp(null)} />;

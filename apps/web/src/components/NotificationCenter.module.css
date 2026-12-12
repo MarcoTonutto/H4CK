@@ -498,6 +498,19 @@
   --notif-close-hover: rgb(240 180 70 / 12%);
 }
 
+.banner[data-skin="syndicatecoordinator"],
+.row[data-skin="syndicatecoordinator"] {
+  --notif-bg: linear-gradient(165deg, #0c101c 0%, #07090f 100%);
+  --notif-text: #e8eef8;
+  --notif-muted: #7d8aa3;
+  --notif-accent: #22d3ee;
+  --notif-border: #5b3bb0;
+  --notif-radius: 2px;
+  --notif-font: var(--app-font-syndicate);
+  --notif-shadow: 0 12px 28px rgb(7 9 15 / 55%);
+  --notif-close-hover: rgb(34 211 238 / 12%);
+}
+
 /* Solid row fills (gradients stay on banners only — unread mix needs solids) */
 .row[data-skin="h4ck"] {
   --notif-bg: #0a1812;
@@ -521,6 +534,10 @@
 
 .row[data-skin="aiagents"] {
   --notif-bg: #0c1a24;
+}
+
+.row[data-skin="syndicatecoordinator"] {
+  --notif-bg: #0c101c;
 }
 
 .row[data-skin="entrepeniour"] {

@@ -1,0 +1,747 @@
+@import url("https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Share+Tech+Mono&display=swap");
+
+/*
+  Syndicate Coordinator — Hex Chamber identity (from app crest):
+  midnight field, violet hex rim, cyan coordination node, amber eye spark.
+  Layout is crest-led and section-shaped; not a clone of other OS apps.
+*/
+
+.shell {
+  --sc-void: #07090f;
+  --sc-field: #0c101c;
+  --sc-ink: #e8eef8;
+  --sc-mute: #7d8aa3;
+  --sc-faint: #4a556c;
+  --sc-violet: #8b5cf6;
+  --sc-violet-deep: #5b3bb0;
+  --sc-violet-glow: rgb(139 92 246 / 35%);
+  --sc-cyan: #22d3ee;
+  --sc-cyan-dim: #0e7490;
+  --sc-amber: #f59e0b;
+  --sc-danger: #f07178;
+  --sc-ok: #34d399;
+  --sc-panel: rgb(14 18 32 / 88%);
+  --sc-cut: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  overflow: hidden;
+  color: var(--sc-ink);
+  font-family: "Bai Jamjuree", "Trebuchet MS", sans-serif;
+  font-size: 14px;
+  line-height: 1.35;
+  background:
+    radial-gradient(ellipse 55% 40% at 18% 0%, rgb(139 92 246 / 18%), transparent 60%),
+    radial-gradient(ellipse 40% 35% at 92% 88%, rgb(34 211 238 / 10%), transparent 55%),
+    linear-gradient(165deg, var(--sc-field) 0%, var(--sc-void) 72%);
+  animation: chamberIn 260ms ease both;
+  padding-bottom: var(--os-safe-bottom, 0px);
+}
+
+@keyframes chamberIn {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell {
+    animation: none;
+  }
+}
+
+/* —— Crest masthead (brand-first, not a generic sticky bar) —— */
+.masthead {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid rgb(139 92 246 / 35%);
+  background: linear-gradient(180deg, rgb(8 10 18 / 95%), rgb(8 10 18 / 55%));
+}
+
+.exit {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid rgb(139 92 246 / 45%);
+  background: transparent;
+  color: var(--sc-cyan);
+  clip-path: var(--sc-cut);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+
+.exit:hover {
+  box-shadow: 0 0 0 1px var(--sc-cyan), 0 0 18px var(--sc-violet-glow);
+}
+
+.crestBlock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.crest {
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px var(--sc-violet-glow));
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+.titles {
+  min-width: 0;
+}
+
+.brand {
+  margin: 0;
+  font-size: clamp(1rem, 3.6vw, 1.28rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.sigilLine {
+  margin: 4px 0 0;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--sc-cyan);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.walletChip {
+  text-align: right;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  border: 1px solid rgb(34 211 238 / 30%);
+  padding: 6px 10px;
+  clip-path: var(--sc-cut);
+  background: rgb(34 211 238 / 6%);
+}
+
+.walletLabel {
+  display: block;
+  font-size: 0.58rem;
+  color: var(--sc-mute);
+  letter-spacing: 0.12em;
+}
+
+.walletValue {
+  font-size: 0.95rem;
+  color: var(--sc-ink);
+}
+
+/* —— Hex-segment rail (angled, not pill tabs) —— */
+.rail {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 0 8px;
+  background: rgb(0 0 0 / 35%);
+  border-bottom: 1px solid rgb(91 59 176 / 40%);
+  scrollbar-width: thin;
+}
+
+.railBtn {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--sc-mute);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 12px 16px 10px;
+  min-height: 44px;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.railBtn::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
+  transform: skewX(-18deg);
+}
+
+.railBtn[data-active="true"] {
+  color: var(--sc-ink);
+}
+
+.railBtn[data-active="true"]::after {
+  background: linear-gradient(90deg, var(--sc-violet), var(--sc-cyan));
+  box-shadow: 0 0 12px var(--sc-cyan);
+}
+
+.railBtn:hover {
+  color: var(--sc-ink);
+}
+
+/* —— Chamber body —— */
+.chamber {
+  overflow: auto;
+  min-height: 0;
+  padding: 14px 14px 32px;
+}
+
+.sectionMark {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.sectionMark h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.sectionMark span {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--sc-cyan);
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+.lead {
+  margin: 0 0 14px;
+  max-width: 38rem;
+  color: var(--sc-mute);
+  font-size: 0.88rem;
+}
+
+.alert {
+  margin: 0 0 12px;
+  padding: 9px 11px 9px 12px;
+  border-left: 3px solid var(--sc-danger);
+  background: rgb(240 113 120 / 10%);
+  color: #ffc4c8;
+}
+
+.notice {
+  margin: 0 0 12px;
+  padding: 9px 11px 9px 12px;
+  border-left: 3px solid var(--sc-amber);
+  background: rgb(245 158 11 / 10%);
+  color: #fcd34d;
+  font-size: 0.86rem;
+}
+
+.voidBox {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid rgb(139 92 246 / 55%);
+  background: rgb(139 92 246 / 6%);
+  color: var(--sc-mute);
+  font-size: 0.86rem;
+}
+
+/* —— Node stats strip (asymmetric, not a card grid) —— */
+.nodeStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0 0 16px;
+  background: rgb(139 92 246 / 35%);
+  clip-path: var(--sc-cut);
+  overflow: hidden;
+}
+
+.nodeCell {
+  background: var(--sc-panel);
+  padding: 10px 12px;
+}
+
+.nodeCell dt {
+  margin: 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sc-mute);
+}
+
+.nodeCell dd {
+  margin: 4px 0 0;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 1.05rem;
+  color: var(--sc-cyan);
+}
+
+/* —— Seal board (roster) —— */
+.sealBoard {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.sealBoard thead th {
+  text-align: left;
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sc-faint);
+  padding: 6px 8px;
+  border-bottom: 1px solid rgb(139 92 246 / 40%);
+  font-weight: 600;
+}
+
+.sealBoard td {
+  padding: 9px 8px;
+  border-bottom: 1px solid rgb(74 85 108 / 35%);
+  vertical-align: middle;
+}
+
+.sealBoard tbody tr {
+  background: linear-gradient(
+    90deg,
+    rgb(139 92 246 / 0%) 0%,
+    rgb(139 92 246 / 4%) 40%,
+    transparent 100%
+  );
+}
+
+.sealBoard tbody tr:hover {
+  background: rgb(34 211 238 / 5%);
+}
+
+.roleLeader {
+  color: var(--sc-amber);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.roleVice {
+  color: var(--sc-cyan);
+  font-weight: 600;
+}
+
+.roleMember {
+  color: var(--sc-mute);
+}
+
+.mono {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.actionLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.linkish {
+  border: none;
+  background: none;
+  color: var(--sc-cyan);
+  font: inherit;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 2px 0;
+  min-height: 28px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.linkish:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.linkDanger {
+  border: none;
+  background: none;
+  color: var(--sc-danger);
+  font: inherit;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 2px 0;
+  min-height: 28px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* —— Forms —— */
+.formLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  margin: 0 0 14px;
+}
+
+.field,
+.select {
+  flex: 1 1 140px;
+  min-height: 42px;
+  border: 1px solid rgb(139 92 246 / 45%);
+  background: rgb(7 9 15 / 80%);
+  color: var(--sc-ink);
+  font: inherit;
+  padding: 8px 11px;
+  clip-path: var(--sc-cut);
+}
+
+.field:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--sc-cyan);
+  box-shadow: 0 0 0 1px rgb(34 211 238 / 35%);
+}
+
+.primary,
+.ghost,
+.danger {
+  min-height: 42px;
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+  clip-path: var(--sc-cut);
+  white-space: nowrap;
+}
+
+.primary {
+  border: 1px solid var(--sc-cyan);
+  background: linear-gradient(135deg, rgb(34 211 238 / 22%), rgb(139 92 246 / 28%));
+  color: var(--sc-ink);
+}
+
+.primary:hover:not(:disabled) {
+  box-shadow: 0 0 20px rgb(34 211 238 / 25%);
+}
+
+.ghost {
+  border: 1px solid rgb(139 92 246 / 45%);
+  background: transparent;
+  color: var(--sc-ink);
+}
+
+.danger {
+  border: 1px solid rgb(240 113 120 / 55%);
+  background: rgb(240 113 120 / 12%);
+  color: #ffc4c8;
+}
+
+.primary:disabled,
+.ghost:disabled,
+.danger:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.footActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(91 59 176 / 35%);
+}
+
+/* —— Ops table (group attacks) —— */
+.opsTable {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.opsRow {
+  position: relative;
+  padding: 12px 12px 12px 16px;
+  background: var(--sc-panel);
+  border: 1px solid rgb(139 92 246 / 30%);
+  clip-path: var(--sc-cut);
+}
+
+.opsRow::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  background: linear-gradient(180deg, var(--sc-violet), var(--sc-cyan));
+}
+
+.opsHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 0 0 6px;
+}
+
+.opsTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.opsStatus {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sc-cyan);
+}
+
+.opsMeta {
+  margin: 0 0 10px;
+  color: var(--sc-mute);
+  font-size: 0.82rem;
+}
+
+.slotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.slot {
+  border: 1px solid rgb(34 211 238 / 25%);
+  padding: 6px 8px;
+  background: rgb(34 211 238 / 5%);
+  font-size: 0.78rem;
+}
+
+.slotIndex {
+  display: block;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  color: var(--sc-cyan-dim);
+  letter-spacing: 0.08em;
+}
+
+.slotStats {
+  color: var(--sc-mute);
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+}
+
+/* —— Upgrade board —— */
+.board {
+  display: grid;
+  gap: 0;
+  border-left: 2px solid rgb(139 92 246 / 55%);
+  margin: 0 0 18px;
+}
+
+.boardItem {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 10px;
+  padding: 12px 0 12px 4px;
+  border-bottom: 1px solid rgb(74 85 108 / 40%);
+  align-items: start;
+}
+
+.boardNode {
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  background: var(--sc-violet);
+  box-shadow: 0 0 10px var(--sc-violet-glow);
+  transform: rotate(45deg);
+}
+
+.boardNode[data-kind="deal"] {
+  background: var(--sc-amber);
+  box-shadow: 0 0 10px rgb(245 158 11 / 35%);
+  transform: none;
+  border-radius: 1px;
+}
+
+.boardNode[data-kind="soft"] {
+  background: transparent;
+  border: 2px solid var(--sc-cyan);
+  box-shadow: none;
+  transform: none;
+}
+
+.boardNode[data-lit="true"] {
+  background: var(--sc-cyan);
+  box-shadow: 0 0 12px rgb(34 211 238 / 55%);
+  border-color: var(--sc-cyan);
+}
+
+.boardName {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.boardBlurb {
+  margin: 3px 0 0;
+  color: var(--sc-mute);
+  font-size: 0.8rem;
+}
+
+.boardSide {
+  text-align: right;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--sc-mute);
+}
+
+.boardSide .primary {
+  margin-top: 6px;
+  display: inline-block;
+}
+
+/* —— Vault ledger —— */
+.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 12px;
+}
+
+.ledger th,
+.ledger td {
+  padding: 8px 8px;
+  text-align: left;
+  border-bottom: 1px solid rgb(34 211 238 / 18%);
+  font-size: 0.84rem;
+}
+
+.ledger th {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sc-faint);
+}
+
+.lootPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+
+.lootPicks button[data-on="true"] {
+  border-color: var(--sc-cyan);
+  color: var(--sc-cyan);
+  box-shadow: inset 0 0 12px rgb(34 211 238 / 15%);
+}
+
+/* —— Cipher chat —— */
+.cipher {
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+  max-height: min(50vh, 400px);
+  border: 1px solid rgb(139 92 246 / 40%);
+  background:
+    linear-gradient(180deg, rgb(12 16 28 / 90%), rgb(7 9 15 / 95%));
+  margin: 0 0 10px;
+  overflow: auto;
+}
+
+.cipherLine {
+  display: grid;
+  grid-template-columns: 56px 96px 1fr auto;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgb(91 59 176 / 25%);
+  font-size: 0.82rem;
+}
+
+.cipherLine:nth-child(odd) {
+  background: rgb(139 92 246 / 4%);
+}
+
+.cipherTime {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  color: var(--sc-faint);
+  font-size: 0.7rem;
+}
+
+.cipherNick {
+  font-weight: 600;
+  color: var(--sc-violet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cipherBody {
+  overflow-wrap: anywhere;
+}
+
+.compose {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .masthead {
+    grid-template-columns: auto 1fr;
+  }
+
+  .walletChip {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+
+  .nodeStrip {
+    grid-template-columns: 1fr;
+  }
+
+  .cipherLine {
+    grid-template-columns: 48px 1fr;
+  }
+
+  .cipherNick {
+    grid-column: 2;
+  }
+
+  .cipherBody,
+  .actionLinks {
+    grid-column: 1 / -1;
+  }
+
+  .boardItem {
+    grid-template-columns: 14px 1fr;
+  }
+
+  .boardSide {
+    grid-column: 2;
+    text-align: left;
+  }
+}
