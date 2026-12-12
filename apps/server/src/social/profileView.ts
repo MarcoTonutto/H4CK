@@ -406,7 +406,7 @@ export async function searchPublicProfiles(
     `SELECT p.account_id, p.nick, p.bio, COALESCE(ps.fame, 0) AS fame
      FROM userfaces_profiles p
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
-     WHERE p.nick_lower LIKE lower($1) || '%'
+     WHERE p.nick_lower LIKE '%' || lower($1) || '%'
      ORDER BY p.nick_lower
      LIMIT $2`,
     [q, remaining],

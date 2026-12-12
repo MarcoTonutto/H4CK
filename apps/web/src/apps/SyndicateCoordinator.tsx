@@ -15,11 +15,14 @@ import {
 } from "@h4ck/shared";
 import {
   acceptSyndicateInvite,
+  acceptSyndicateJoinRequest,
   buySyndicateUpgrade,
   cancelSyndicateAttack,
+  cancelSyndicateJoinRequest,
   createSyndicate,
   createSyndicateAttack,
   declineSyndicateInvite,
+  declineSyndicateJoinRequest,
   depositToSyndicateVault,
   dissolveSyndicate,
   fetchSyndicate,
@@ -32,7 +35,10 @@ import {
   leaveSyndicateAttack,
   muteSyndicateChatMember,
   reportSyndicateChatMessage,
+  requestSyndicateJoin,
   searchH4ckTargets,
+  searchSyndicates,
+  searchUserFaces,
   sellSyndicateInventory,
   sendSyndicateChat,
   setSyndicateVaultLootShare,
@@ -42,6 +48,10 @@ import {
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
+import {
+  normalizeTargetSearchQuery,
+  shouldFetchTargetSearch,
+} from "../lib/h4ckTargetSearch";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./SyndicateCoordinator.module.css";
 
@@ -120,6 +130,15 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
 
   const [createName, setCreateName] = useState("");
   const [inviteNick, setInviteNick] = useState("");
+  const [inviteHits, setInviteHits] = useState<
+    Array<{ nick: string; id: string }>
+  >([]);
+  const [inviteSearchBusy, setInviteSearchBusy] = useState(false);
+  const [syndicateQuery, setSyndicateQuery] = useState("");
+  const [syndicateHits, setSyndicateHits] = useState<
+    Array<{ id: string; name: string; memberCount: number }>
+  >([]);
+  const [syndicateSearchBusy, setSyndicateSearchBusy] = useState(false);
   const [depositAmount, setDepositAmount] = useState("");
   const [chatDraft, setChatDraft] = useState("");
 
@@ -131,6 +150,7 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
   const [targetHits, setTargetHits] = useState<
     Array<{ id: string; label: string }>
   >([]);
+  const [targetSearchBusy, setTargetSearchBusy] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<{
     id: string;
     label: string;
@@ -202,24 +222,125 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
     }
   }
 
-  async function onSearchTargets() {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await searchH4ckTargets({
-        kind: attackKind === "company" ? "company" : "nation",
-        q: targetQuery.trim() || undefined,
-        usableOnly: true,
-        limit: 12,
-      });
-      setTargetHits(res.results.map((t) => ({ id: t.id, label: t.label })));
-      setSelectedTarget(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Target search failed");
-    } finally {
-      setBusy(false);
+  const syn = data?.syndicate ?? null;
+  const isLeader = syn?.myRole === "leader";
+  const canManage = syn?.myRole === "leader" || syn?.myRole === "vice";
+
+  useEffect(() => {
+    if (!data?.inSyndicate || tab !== "attacks") return;
+    let cancelled = false;
+    const category = attackKind === "company" ? "company" : "nation";
+    const q = normalizeTargetSearchQuery(targetQuery);
+    const shouldFetch = shouldFetchTargetSearch({
+      category,
+      query: targetQuery,
+    });
+    if (!shouldFetch) {
+      setTargetHits([]);
+      setTargetSearchBusy(false);
+      return () => {
+        cancelled = true;
+      };
     }
-  }
+    const debounceMs = category === "company" ? 180 : 0;
+    const handle = window.setTimeout(() => {
+      setTargetSearchBusy(true);
+      void searchH4ckTargets({
+        kind: category,
+        q: q || undefined,
+        limit: 12,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setTargetHits(res.results.map((t) => ({ id: t.id, label: t.label })));
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(
+            err instanceof Error ? err.message : "Target search failed",
+          );
+          setTargetHits([]);
+        })
+        .finally(() => {
+          if (!cancelled) setTargetSearchBusy(false);
+        });
+    }, debounceMs);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [data?.inSyndicate, tab, attackKind, targetQuery]);
+
+  useEffect(() => {
+    if (!data?.installed || data.inSyndicate) return;
+    let cancelled = false;
+    const q = syndicateQuery.trim();
+    if (q.length < 1) {
+      setSyndicateHits([]);
+      setSyndicateSearchBusy(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+    const handle = window.setTimeout(() => {
+      setSyndicateSearchBusy(true);
+      void searchSyndicates(q)
+        .then((res) => {
+          if (cancelled) return;
+          setSyndicateHits(res.results);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(
+            err instanceof Error ? err.message : "Syndicate search failed",
+          );
+          setSyndicateHits([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSyndicateSearchBusy(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [data?.installed, data?.inSyndicate, syndicateQuery]);
+
+  useEffect(() => {
+    if (!data?.inSyndicate || tab !== "roster" || !canManage) return;
+    let cancelled = false;
+    const q = inviteNick.trim();
+    if (q.length < 1) {
+      setInviteHits([]);
+      setInviteSearchBusy(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+    const handle = window.setTimeout(() => {
+      setInviteSearchBusy(true);
+      void searchUserFaces(q)
+        .then((res) => {
+          if (cancelled) return;
+          setInviteHits(
+            res.results
+              .filter((h) => h.kind === "player")
+              .map((h) => ({ nick: h.nick, id: h.id })),
+          );
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setInviteHits([]);
+        })
+        .finally(() => {
+          if (!cancelled) setInviteSearchBusy(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [data?.inSyndicate, tab, inviteNick, canManage]);
 
   const phase = resolveLoadPhase({
     loading,
@@ -227,10 +348,6 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
     settled: data != null,
     isEmpty: false,
   });
-
-  const syn = data?.syndicate ?? null;
-  const isLeader = syn?.myRole === "leader";
-  const canManage = syn?.myRole === "leader" || syn?.myRole === "vice";
 
   return (
     <section
@@ -314,6 +431,10 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
             busy={busy}
             createName={createName}
             setCreateName={setCreateName}
+            syndicateQuery={syndicateQuery}
+            setSyndicateQuery={setSyndicateQuery}
+            syndicateHits={syndicateHits}
+            syndicateSearchBusy={syndicateSearchBusy}
             onCreate={() =>
               void run(async () => {
                 await createSyndicate(createName.trim());
@@ -330,6 +451,18 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
                 await declineSyndicateInvite(id);
               })
             }
+            onRequestJoin={(id) =>
+              void run(async () => {
+                await requestSyndicateJoin(id);
+                setSyndicateQuery("");
+                setSyndicateHits([]);
+              })
+            }
+            onCancelJoinRequest={(id) =>
+              void run(async () => {
+                await cancelSyndicateJoinRequest(id);
+              })
+            }
           />
         ) : null}
 
@@ -341,12 +474,25 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
                 busy={busy}
                 inviteNick={inviteNick}
                 setInviteNick={setInviteNick}
+                inviteHits={inviteHits}
+                inviteSearchBusy={inviteSearchBusy}
                 canManage={Boolean(canManage)}
                 isLeader={Boolean(isLeader)}
-                onInvite={() =>
+                onInvite={(nick) =>
                   void run(async () => {
-                    await inviteToSyndicate(inviteNick.trim());
+                    await inviteToSyndicate(nick.trim());
                     setInviteNick("");
+                    setInviteHits([]);
+                  })
+                }
+                onAcceptJoin={(id) =>
+                  void run(async () => {
+                    await acceptSyndicateJoinRequest(id);
+                  })
+                }
+                onDeclineJoin={(id) =>
+                  void run(async () => {
+                    await declineSyndicateJoinRequest(id);
                   })
                 }
                 onKick={(id) =>
@@ -405,9 +551,9 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
                 targetQuery={targetQuery}
                 setTargetQuery={setTargetQuery}
                 targetHits={targetHits}
+                targetSearchBusy={targetSearchBusy}
                 selectedTarget={selectedTarget}
                 setSelectedTarget={setSelectedTarget}
-                onSearchTargets={() => void onSearchTargets()}
                 onCreate={() => {
                   if (!selectedTarget) {
                     setError("Select a target on the ops table");
@@ -525,18 +671,32 @@ function GatePanel({
   busy,
   createName,
   setCreateName,
+  syndicateQuery,
+  setSyndicateQuery,
+  syndicateHits,
+  syndicateSearchBusy,
   onCreate,
   onAccept,
   onDecline,
+  onRequestJoin,
+  onCancelJoinRequest,
 }: {
   data: SyndicateStatusResponse;
   busy: boolean;
   createName: string;
   setCreateName: (v: string) => void;
+  syndicateQuery: string;
+  setSyndicateQuery: (v: string) => void;
+  syndicateHits: Array<{ id: string; name: string; memberCount: number }>;
+  syndicateSearchBusy: boolean;
   onCreate: () => void;
   onAccept: (id: string) => void;
   onDecline: (id: string) => void;
+  onRequestJoin: (syndicateId: string) => void;
+  onCancelJoinRequest: (requestId: string) => void;
 }) {
+  const createCost = data.constants.createCost;
+  const canAffordCreate = data.money >= createCost;
   return (
     <>
       <div className={styles.sectionMark}>
@@ -544,8 +704,9 @@ function GatePanel({
         <span>NO ACTIVE SEAL</span>
       </div>
       <p className={styles.lead}>
-        Found a syndicate as leader, or accept a pending invite. After leaving,
-        rejoin is locked for{" "}
+        Found a syndicate for {formatMoney(createCost)} money, search active
+        crews to request entry, or accept a pending invite. After leaving or
+        expulsion, rejoin is locked for{" "}
         {Math.round(data.constants.leaveCooldownMs / 3_600_000)} hours.
       </p>
 
@@ -588,10 +749,92 @@ function GatePanel({
         </div>
       ) : null}
 
+      {data.pendingJoinRequest ? (
+        <div className={styles.opsRow}>
+          <div className={styles.opsHead}>
+            <h3 className={styles.opsTitle}>
+              {data.pendingJoinRequest.syndicateName}
+            </h3>
+            <span className={styles.opsStatus}>Pending</span>
+          </div>
+          <p className={styles.opsMeta}>
+            Join request pending · expires{" "}
+            {formatWhen(data.pendingJoinRequest.expiresAt)}
+          </p>
+          <div className={styles.actionLinks}>
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={busy}
+              onClick={() => onCancelJoinRequest(data.pendingJoinRequest!.id)}
+            >
+              Cancel request
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className={styles.sectionMark}>
+        <h2>Find crew</h2>
+        <span>JOIN</span>
+      </div>
+      <div className={styles.formLine}>
+        <input
+          className={styles.field}
+          value={syndicateQuery}
+          onChange={(e) => setSyndicateQuery(e.target.value)}
+          placeholder="Search syndicate name"
+          aria-label="Search syndicate name"
+          disabled={Boolean(data.cooldownUntil)}
+        />
+      </div>
+      {syndicateSearchBusy ? (
+        <p className={styles.notice}>Searching…</p>
+      ) : null}
+      {syndicateHits.length > 0 ? (
+        <table className={styles.sealBoard}>
+          <thead>
+            <tr>
+              <th scope="col">Syndicate</th>
+              <th scope="col">Members</th>
+              <th scope="col">Ask</th>
+            </tr>
+          </thead>
+          <tbody>
+            {syndicateHits.map((hit) => (
+              <tr key={hit.id}>
+                <td>{hit.name}</td>
+                <td>
+                  {hit.memberCount}/{data.constants.maxMembers}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className={styles.linkish}
+                    disabled={
+                      busy ||
+                      Boolean(data.cooldownUntil) ||
+                      hit.memberCount >= data.constants.maxMembers ||
+                      data.pendingJoinRequest?.syndicateId === hit.id
+                    }
+                    onClick={() => onRequestJoin(hit.id)}
+                  >
+                    Request
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
       <div className={styles.sectionMark}>
         <h2>Forge seal</h2>
         <span>NEW NODE</span>
       </div>
+      <p className={styles.opsMeta}>
+        Costs {formatMoney(createCost)} from your wallet.
+      </p>
       <div className={styles.formLine}>
         <input
           className={styles.field}
@@ -605,11 +848,18 @@ function GatePanel({
           type="button"
           className={styles.primary}
           disabled={
-            busy || createName.trim().length < 3 || Boolean(data.cooldownUntil)
+            busy ||
+            createName.trim().length < 3 ||
+            Boolean(data.cooldownUntil) ||
+            !canAffordCreate
           }
           onClick={onCreate}
         >
-          <BusyLabel busy={busy} idle="Create" pending="Forging…" />
+          <BusyLabel
+            busy={busy}
+            idle={`Create (${formatMoney(createCost)})`}
+            pending="Forging…"
+          />
         </button>
       </div>
     </>
@@ -621,9 +871,13 @@ function SealChamber({
   busy,
   inviteNick,
   setInviteNick,
+  inviteHits,
+  inviteSearchBusy,
   canManage,
   isLeader,
   onInvite,
+  onAcceptJoin,
+  onDeclineJoin,
   onKick,
   onSetVice,
   onClearVice,
@@ -637,9 +891,13 @@ function SealChamber({
   busy: boolean;
   inviteNick: string;
   setInviteNick: (v: string) => void;
+  inviteHits: Array<{ nick: string; id: string }>;
+  inviteSearchBusy: boolean;
   canManage: boolean;
   isLeader: boolean;
-  onInvite: () => void;
+  onInvite: (nick: string) => void;
+  onAcceptJoin: (requestId: string) => void;
+  onDeclineJoin: (requestId: string) => void;
   onKick: (accountId: string) => void;
   onSetVice: (accountId: string) => void;
   onClearVice: () => void;
@@ -675,25 +933,57 @@ function SealChamber({
         <>
           <div className={styles.sectionMark}>
             <h2>Invite</h2>
-            <span>BY NICK</span>
+            <span>LIVE SEARCH</span>
           </div>
           <div className={styles.formLine}>
             <input
               className={styles.field}
               value={inviteNick}
               onChange={(e) => setInviteNick(e.target.value)}
-              placeholder="UserFaces nick"
-              aria-label="Invite nick"
+              placeholder="Part of a UserFaces nick"
+              aria-label="Invite nick search"
             />
             <button
               type="button"
               className={styles.primary}
               disabled={busy || !inviteNick.trim()}
-              onClick={onInvite}
+              onClick={() => onInvite(inviteNick)}
             >
               Invite
             </button>
           </div>
+          {inviteSearchBusy ? (
+            <p className={styles.notice}>Searching…</p>
+          ) : null}
+          {inviteHits.length > 0 ? (
+            <table className={styles.sealBoard}>
+              <thead>
+                <tr>
+                  <th scope="col">Player</th>
+                  <th scope="col">Invite</th>
+                </tr>
+              </thead>
+              <tbody>
+                {inviteHits.map((hit) => (
+                  <tr key={hit.id}>
+                    <td>
+                      <PlayerName nick={hit.nick} />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={styles.linkish}
+                        disabled={busy}
+                        onClick={() => onInvite(hit.nick)}
+                      >
+                        Invite
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
         </>
       ) : null}
 
@@ -818,6 +1108,54 @@ function SealChamber({
         </>
       ) : null}
 
+      {canManage && syn.joinRequests.length > 0 ? (
+        <>
+          <div className={styles.sectionMark}>
+            <h2>Join requests</h2>
+            <span>INBOX</span>
+          </div>
+          <table className={styles.sealBoard}>
+            <thead>
+              <tr>
+                <th scope="col">Applicant</th>
+                <th scope="col">Expires</th>
+                <th scope="col">Decide</th>
+              </tr>
+            </thead>
+            <tbody>
+              {syn.joinRequests.map((req) => (
+                <tr key={req.id}>
+                  <td>
+                    <PlayerName nick={req.applicantNick} />
+                  </td>
+                  <td className={styles.mono}>{formatWhen(req.expiresAt)}</td>
+                  <td>
+                    <div className={styles.actionLinks}>
+                      <button
+                        type="button"
+                        className={styles.linkish}
+                        disabled={busy}
+                        onClick={() => onAcceptJoin(req.id)}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.linkDanger}
+                        disabled={busy}
+                        onClick={() => onDeclineJoin(req.id)}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+
       <div className={styles.footActions}>
         <button
           type="button"
@@ -854,9 +1192,9 @@ function OpsChamber({
   targetQuery,
   setTargetQuery,
   targetHits,
+  targetSearchBusy,
   selectedTarget,
   setSelectedTarget,
-  onSearchTargets,
   onCreate,
   onJoin,
   onLeave,
@@ -873,9 +1211,9 @@ function OpsChamber({
   targetQuery: string;
   setTargetQuery: (v: string) => void;
   targetHits: Array<{ id: string; label: string }>;
+  targetSearchBusy: boolean;
   selectedTarget: { id: string; label: string } | null;
   setSelectedTarget: (v: { id: string; label: string } | null) => void;
-  onSearchTargets: () => void;
   onCreate: () => void;
   onJoin: (id: string) => void;
   onLeave: (id: string) => void;
@@ -898,9 +1236,11 @@ function OpsChamber({
             <select
               className={styles.select}
               value={attackKind}
-              onChange={(e) =>
-                setAttackKind(e.target.value as SyndicateGroupAttackTargetKind)
-              }
+              onChange={(e) => {
+                setAttackKind(e.target.value as SyndicateGroupAttackTargetKind);
+                setSelectedTarget(null);
+                setTargetQuery("");
+              }}
               aria-label="Target kind"
             >
               <option value="company">Company</option>
@@ -925,18 +1265,17 @@ function OpsChamber({
             <input
               className={styles.field}
               value={targetQuery}
-              onChange={(e) => setTargetQuery(e.target.value)}
-              placeholder="Search target"
+              onChange={(e) => {
+                setTargetQuery(e.target.value);
+                setSelectedTarget(null);
+              }}
+              placeholder={
+                attackKind === "company"
+                  ? "Type part of a company name"
+                  : "Filter nations (optional)"
+              }
               aria-label="Search target"
             />
-            <button
-              type="button"
-              className={styles.ghost}
-              disabled={busy}
-              onClick={onSearchTargets}
-            >
-              Scan
-            </button>
             <button
               type="button"
               className={styles.primary}
@@ -946,6 +1285,9 @@ function OpsChamber({
               Open ops
             </button>
           </div>
+          {targetSearchBusy ? (
+            <p className={styles.notice}>Searching targets…</p>
+          ) : null}
           {selectedTarget ? (
             <p className={styles.notice}>
               Locked target: {selectedTarget.label}

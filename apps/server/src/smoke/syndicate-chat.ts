@@ -7,6 +7,7 @@ import {
   SYNDICATE_CHAT_HISTORY_BASE,
   SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
   SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_CREATE_COST,
   SYNDICATE_UPGRADE_COSMETIC_BASE_COST,
   syndicateChatHistoryLimit,
   syndicateChatMuteMs,
@@ -55,7 +56,10 @@ async function makeAccount(tag: string): Promise<string> {
   await upsertMyProfile(id, `Sch${tag}${stamp}`.slice(0, 24));
   await pool.query(`UPDATE player_state SET money = $2 WHERE account_id = $1`, [
     id,
-    SYNDICATE_COORDINATOR_PRICE + SYNDICATE_UPGRADE_COSMETIC_BASE_COST + 20_000,
+    SYNDICATE_COORDINATOR_PRICE +
+      SYNDICATE_CREATE_COST +
+      SYNDICATE_UPGRADE_COSMETIC_BASE_COST +
+      20_000,
   ]);
   await installStoreApp(id, "syndicatecoordinator");
   return id;

@@ -6,6 +6,7 @@
 import "dotenv/config";
 import {
   SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_CREATE_COST,
   SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
   SYNDICATE_GROUP_ATTACK_SLOTS_NATION,
   SYNDICATE_GROUP_STEAL_QTY_MAX,
@@ -56,7 +57,7 @@ async function makeAccount(tag: string): Promise<string> {
     `UPDATE player_state
      SET has_server = TRUE, power_level = 5, speed_level = 5, money = $2
      WHERE account_id = $1`,
-    [id, SYNDICATE_COORDINATOR_PRICE + 100_000],
+    [id, SYNDICATE_COORDINATOR_PRICE + SYNDICATE_CREATE_COST + 100_000],
   );
   await installStoreApp(id, "syndicatecoordinator");
   return id;

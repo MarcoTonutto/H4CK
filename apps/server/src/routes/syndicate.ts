@@ -3,14 +3,19 @@ import { z } from "zod";
 import { requireUser } from "../auth/session.js";
 import {
   acceptSyndicateInvite,
+  acceptSyndicateJoinRequest,
+  cancelSyndicateJoinRequest,
   createSyndicate,
   declineSyndicateInvite,
+  declineSyndicateJoinRequest,
   depositToSyndicateVault,
   dissolveSyndicateAsLeader,
   getSyndicateStatus,
   inviteToSyndicate,
   kickSyndicateMember,
   leaveSyndicate,
+  requestSyndicateJoin,
+  searchActiveSyndicates,
   setSyndicateVaultLootShare,
   setSyndicateVice,
   transferSyndicateLeadership,
@@ -99,6 +104,95 @@ export async function syndicateRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not invite"));
+    }
+  });
+
+  app.get("/api/syndicate/search", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const q =
+      typeof (request.query as { q?: unknown }).q === "string"
+        ? (request.query as { q: string }).q
+        : "";
+    try {
+      const results = await searchActiveSyndicates(user.id, q);
+      return { results };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not search syndicates"));
+    }
+  });
+
+  app.post("/api/syndicate/join-request", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ syndicateId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "syndicateId required" });
+    }
+    try {
+      return await requestSyndicateJoin(user.id, parsed.data.syndicateId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not request join"));
+    }
+  });
+
+  app.post("/api/syndicate/join-request/cancel", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ requestId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "requestId required" });
+    }
+    try {
+      return await cancelSyndicateJoinRequest(user.id, parsed.data.requestId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not cancel join request"));
+    }
+  });
+
+  app.post("/api/syndicate/join-request/accept", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ requestId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "requestId required" });
+    }
+    try {
+      return await acceptSyndicateJoinRequest(user.id, parsed.data.requestId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not accept join request"));
+    }
+  });
+
+  app.post("/api/syndicate/join-request/decline", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ requestId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "requestId required" });
+    }
+    try {
+      return await declineSyndicateJoinRequest(user.id, parsed.data.requestId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not decline join request"));
     }
   });
 

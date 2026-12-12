@@ -1,10 +1,11 @@
 /**
- * Syndicate Coordinator foundation: Store unlock, create, invite, deposit,
- * loot share, leave cooldown, succession without Vice, dissolve burns vault.
+ * Syndicate Coordinator foundation: Store unlock, create cost, invite,
+ * join requests, deposit, loot share, leave cooldown, succession, dissolve.
  */
 import "dotenv/config";
 import {
   SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_CREATE_COST,
   SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
   SYNDICATE_GROUP_ATTACK_SLOTS_NATION,
   SYNDICATE_GROUP_STEAL_QTY_MAX,
@@ -17,13 +18,17 @@ import { hashPassword } from "../auth/crypto.js";
 import { installStoreApp } from "../economy/store.js";
 import {
   acceptSyndicateInvite,
+  acceptSyndicateJoinRequest,
   createSyndicate,
+  declineSyndicateJoinRequest,
   depositToSyndicateVault,
   dissolveSyndicateAsLeader,
   getSyndicateStatus,
   inviteToSyndicate,
   leaveSyndicate,
   maybeSucceedOrDissolve,
+  requestSyndicateJoin,
+  searchActiveSyndicates,
   setSyndicateVaultLootShare,
   setSyndicateVice,
 } from "../economy/syndicate.js";
@@ -61,8 +66,23 @@ async function fund(accountId: string, money: number): Promise<void> {
   ]);
 }
 
+async function clearCooldown(accountId: string): Promise<void> {
+  await pool.query(
+    `UPDATE player_state SET syndicate_leave_cooldown_until = NULL WHERE account_id = $1`,
+    [accountId],
+  );
+}
+
+function errCode(err: unknown): string | undefined {
+  if (err && typeof err === "object" && "code" in err) {
+    return (err as { code: string }).code;
+  }
+  return undefined;
+}
+
 async function main() {
   assert(SYNDICATE_COORDINATOR_PRICE === 25_000, "Store unlock 25k");
+  assert(SYNDICATE_CREATE_COST === 100_000, "create cost 100k");
   assert(SYNDICATE_MAX_MEMBERS === 20, "max 20 members");
   assert(SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY === 3, "provisional company slots 3");
   assert(SYNDICATE_GROUP_ATTACK_SLOTS_NATION === 5, "provisional nation slots 5");
@@ -72,6 +92,7 @@ async function main() {
 
   const leaderId = await makeAccount("ldr");
   const memberId = await makeAccount("mem");
+  const seekerId = await makeAccount("skr");
   const stamp = `${Date.now()}`.slice(-6);
   const nameAlpha = `Alpha ${stamp}`;
   const nameBeta = `Beta ${stamp}`;
@@ -81,45 +102,57 @@ async function main() {
   try {
     await createSyndicate(leaderId, nameAlpha);
   } catch (err: unknown) {
-    blocked =
-      err instanceof Error &&
-      typeof err === "object" &&
-      "code" in err &&
-      (err as { code: string }).code === "SYNDICATE_NOT_INSTALLED";
+    blocked = errCode(err) === "SYNDICATE_NOT_INSTALLED";
   }
   assert(blocked, "create requires installed app");
 
-  await fund(leaderId, SYNDICATE_COORDINATOR_PRICE + 50_000);
+  const leaderBudget =
+    SYNDICATE_COORDINATOR_PRICE + SYNDICATE_CREATE_COST * 4 + 50_000;
+  await fund(leaderId, leaderBudget);
   await fund(memberId, SYNDICATE_COORDINATOR_PRICE + 20_000);
+  await fund(seekerId, SYNDICATE_COORDINATOR_PRICE + 5_000);
   await installStoreApp(leaderId, "syndicatecoordinator");
   await installStoreApp(memberId, "syndicatecoordinator");
+  await installStoreApp(seekerId, "syndicatecoordinator");
 
+  let broke = false;
+  try {
+    await fund(leaderId, SYNDICATE_CREATE_COST - 1);
+    await createSyndicate(leaderId, nameAlpha);
+  } catch (err: unknown) {
+    broke = errCode(err) === "INSUFFICIENT_FUNDS";
+  }
+  assert(broke, "create requires 100k");
+  await fund(
+    leaderId,
+    SYNDICATE_CREATE_COST * 4 + 50_000,
+  );
+
+  const beforeCreate = await getSyndicateStatus(leaderId);
   const created = await createSyndicate(leaderId, nameAlpha);
   assert(created.inSyndicate, "leader in syndicate");
   assert(created.syndicate?.name === nameAlpha, "name set");
   assert(created.syndicate?.myRole === "leader", "leader role");
   assert(created.syndicate?.vaultMoney === 0, "vault starts empty");
+  assert(
+    created.money === beforeCreate.money - SYNDICATE_CREATE_COST,
+    "create debit 100k",
+  );
+  assert(created.constants.createCost === SYNDICATE_CREATE_COST, "createCost wire");
 
   const dupName = await (async () => {
     try {
       const other = await makeAccount("dup");
-      await fund(other, SYNDICATE_COORDINATOR_PRICE);
+      await fund(other, SYNDICATE_COORDINATOR_PRICE + SYNDICATE_CREATE_COST);
       await installStoreApp(other, "syndicatecoordinator");
       await createSyndicate(other, nameAlpha);
       return false;
     } catch (err: unknown) {
-      return (
-        err instanceof Error &&
-        typeof err === "object" &&
-        "code" in err &&
-        (err as { code: string }).code === "SYNDICATE_NAME_TAKEN"
-      );
+      return errCode(err) === "SYNDICATE_NAME_TAKEN";
     }
   })();
   assert(dupName, "active name unique");
 
-  const memberNick = (await getSyndicateStatus(memberId)).pendingInvite;
-  void memberNick;
   const memberProfile = await pool.query<{ nick: string }>(
     `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
     [memberId],
@@ -144,6 +177,49 @@ async function main() {
     "vice role on roster",
   );
 
+  // Join request: seeker finds Alpha by partial name and requests entry
+  const hitsByStamp = await searchActiveSyndicates(seekerId, stamp);
+  assert(
+    hitsByStamp.some((h) => h.name === nameAlpha),
+    "partial case-insensitive syndicate search",
+  );
+  const hitsCase = await searchActiveSyndicates(seekerId, "aLpHa");
+  assert(
+    hitsCase.some((h) => h.name === nameAlpha),
+    "syndicate search ignores case",
+  );
+
+  const requested = await requestSyndicateJoin(
+    seekerId,
+    withVice.syndicate!.id,
+  );
+  assert(requested.pendingJoinRequest?.syndicateName === nameAlpha, "pending join");
+
+  const officerView = await getSyndicateStatus(leaderId);
+  assert(
+    officerView.syndicate!.joinRequests.some(
+      (r) => r.applicantAccountId === seekerId,
+    ),
+    "leader sees join request",
+  );
+  const joinId = officerView.syndicate!.joinRequests.find(
+    (r) => r.applicantAccountId === seekerId,
+  )!.id;
+
+  // Vice can decline (then re-request and leader accepts)
+  await declineSyndicateJoinRequest(memberId, joinId);
+  const afterDecline = await getSyndicateStatus(seekerId);
+  assert(!afterDecline.pendingJoinRequest, "join declined");
+
+  await requestSyndicateJoin(seekerId, withVice.syndicate!.id);
+  const joinAgain = (await getSyndicateStatus(leaderId)).syndicate!.joinRequests.find(
+    (r) => r.applicantAccountId === seekerId,
+  )!;
+  await acceptSyndicateJoinRequest(leaderId, joinAgain.id);
+  const seekerIn = await getSyndicateStatus(seekerId);
+  assert(seekerIn.inSyndicate, "seeker joined via request");
+  assert(seekerIn.syndicate?.memberCount === 3, "three members");
+
   await depositToSyndicateVault(memberId, 10_000);
   const afterDeposit = await getSyndicateStatus(leaderId);
   assert(afterDeposit.syndicate?.vaultMoney === 10_000, "vault credited");
@@ -151,13 +227,6 @@ async function main() {
     `SELECT money::text AS money FROM player_state WHERE account_id = $1`,
     [memberId],
   );
-  assert(
-    Number(memberWallet.rows[0]!.money) ===
-      SYNDICATE_COORDINATOR_PRICE + 20_000 - SYNDICATE_COORDINATOR_PRICE - 10_000 ||
-      Number(memberWallet.rows[0]!.money) === 10_000,
-    "member wallet reduced by deposit",
-  );
-  // member funded COORDINATOR_PRICE+20k, paid unlock COORDINATOR_PRICE, deposited 10k → 10k left
   assert(Number(memberWallet.rows[0]!.money) === 10_000, "wallet 10k after deposit");
 
   await setSyndicateVaultLootShare(leaderId, 25);
@@ -168,15 +237,12 @@ async function main() {
   try {
     await setSyndicateVaultLootShare(memberId, 50);
   } catch (err: unknown) {
-    viceCannotShare =
-      err instanceof Error &&
-      typeof err === "object" &&
-      "code" in err &&
-      (err as { code: string }).code === "SYNDICATE_FORBIDDEN";
+    viceCannotShare = errCode(err) === "SYNDICATE_FORBIDDEN";
   }
   assert(viceCannotShare, "vice cannot set loot share");
 
-  // Leave member → cooldown → cannot create
+  // Leave seeker then member → cooldown → cannot create / join
+  await leaveSyndicate(seekerId);
   await leaveSyndicate(memberId);
   const left = await getSyndicateStatus(memberId);
   assert(!left.inSyndicate, "member left");
@@ -186,13 +252,17 @@ async function main() {
   try {
     await createSyndicate(memberId, nameBeta);
   } catch (err: unknown) {
-    cooldownBlocks =
-      err instanceof Error &&
-      typeof err === "object" &&
-      "code" in err &&
-      (err as { code: string }).code === "SYNDICATE_LEAVE_COOLDOWN";
+    cooldownBlocks = errCode(err) === "SYNDICATE_LEAVE_COOLDOWN";
   }
   assert(cooldownBlocks, "cooldown blocks create");
+
+  let cooldownBlocksJoin = false;
+  try {
+    await requestSyndicateJoin(memberId, share.syndicate!.id);
+  } catch (err: unknown) {
+    cooldownBlocksJoin = errCode(err) === "SYNDICATE_LEAVE_COOLDOWN";
+  }
+  assert(cooldownBlocksJoin, "cooldown blocks join request");
 
   // Succession without Vice: age leader last_seen, dissolve when no active heir
   const alone = await getSyndicateStatus(leaderId);
@@ -230,10 +300,8 @@ async function main() {
   assert(vaultRows[0]!.vault_money === "0", "vault burned");
 
   // Fresh dissolve by leader burns vault
-  await pool.query(
-    `UPDATE player_state SET syndicate_leave_cooldown_until = NULL WHERE account_id = $1`,
-    [leaderId],
-  );
+  await clearCooldown(leaderId);
+  await fund(leaderId, SYNDICATE_CREATE_COST * 2 + 20_000);
   await createSyndicate(leaderId, nameGamma);
   await depositToSyndicateVault(leaderId, 5_000);
   assert(
@@ -250,10 +318,8 @@ async function main() {
   assert(gamma[0]!.status === "dissolved", "gamma dissolved");
   assert(gamma[0]!.vault_money === "0", "gamma vault burned");
   // Name freed
-  await pool.query(
-    `UPDATE player_state SET syndicate_leave_cooldown_until = NULL WHERE account_id = $1`,
-    [leaderId],
-  );
+  await clearCooldown(leaderId);
+  await fund(leaderId, SYNDICATE_CREATE_COST + 1_000);
   const reuse = await createSyndicate(leaderId, nameGamma);
   assert(reuse.syndicate?.name === nameGamma, "dissolved name reusable");
 
