@@ -66,10 +66,19 @@ export async function resolveTargetSecurity(opts: {
           opts.targetId,
         ]);
     const row = rows[0];
-    return playerTargetSecurity(
+    const base = playerTargetSecurity(
       Boolean(row?.has_server),
       Number(row?.security_level ?? 0),
     );
+    try {
+      const { syndicateCombatBonuses } = await import(
+        "../economy/syndicateUpgrades.js"
+      );
+      const bonuses = await syndicateCombatBonuses(opts.targetId, opts.client);
+      return base * bonuses.securityMult;
+    } catch {
+      return base;
+    }
   }
 
   const sql = `SELECT kind, difficulty, data_stock, sec_rating

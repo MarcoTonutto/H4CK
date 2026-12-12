@@ -298,6 +298,7 @@ export function rollSyndicateGroupStealQty(rng: () => number = Math.random): num
  * Stack purchase discount with Accountant, never past {@link SYNDICATE_DISCOUNT_CAP}.
  * `syndicateFraction` is already level × per-level (e.g. 0.02 * levels).
  */
+/** @deprecated Prefer {@link purchasePrice} from economy.ts (same cap, floor). */
 export function applySyndicatePurchaseDiscount(
   basePrice: number,
   syndicateFraction: number,
@@ -308,7 +309,8 @@ export function applySyndicatePurchaseDiscount(
   const syn = Math.max(0, syndicateFraction);
   const acc = accountantDiscount ? Math.max(0, accountantFraction) : 0;
   const total = Math.min(SYNDICATE_DISCOUNT_CAP, syn + acc);
-  return Math.max(0, Math.round(basePrice * (1 - total)));
+  if (total <= 0) return Math.floor(basePrice);
+  return Math.floor(basePrice * (1 - total));
 }
 
 export function syndicateSuccessChanceBonus(levels: number): number {

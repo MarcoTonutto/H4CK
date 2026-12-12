@@ -23,6 +23,7 @@ import {
   listSyndicateGroupAttacks,
   sellSyndicateInventory,
 } from "../economy/syndicateGroupAttacks.js";
+import { buySyndicateUpgrade } from "../economy/syndicateUpgrades.js";
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -329,6 +330,24 @@ export async function syndicateRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not cancel group attack"));
+    }
+  });
+
+  app.post("/api/syndicate/upgrade", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ upgradeId: z.string().min(1) })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "upgradeId required" });
+    }
+    try {
+      return await buySyndicateUpgrade(user.id, parsed.data.upgradeId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not buy upgrade"));
     }
   });
 

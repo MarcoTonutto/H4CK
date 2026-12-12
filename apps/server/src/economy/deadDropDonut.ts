@@ -188,13 +188,21 @@ export async function buyDeadDropDonutUpgrade(
           : upgradeId === "quick_cool"
             ? levels.quickCool
             : levels.softRestart;
-    const cost = deadDropDonutNextCost(current);
-    if (cost == null) {
+    const listCost = deadDropDonutNextCost(current);
+    if (listCost == null) {
       throw Object.assign(
         new Error(`${DEAD_DROP_DONUT_UPGRADE_NAMES[upgradeId]} is already maxed`),
         { statusCode: 400, code: "DEAD_DROP_MAX_LEVEL" },
       );
     }
+    const { purchasePrice } = await import("@h4ck/shared");
+    const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
+    const donutSyn = await syndicateDiscountFor(
+      accountId,
+      "donut_rebate",
+      client,
+    );
+    const cost = purchasePrice(listCost, false, donutSyn);
     if (moneyLessThan(row.money, cost)) {
       throw Object.assign(new Error("Not enough money"), {
         statusCode: 400,

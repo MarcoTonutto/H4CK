@@ -14,6 +14,7 @@ import {
   hackStartMoneyCost,
   isIndustrySectorId,
   nationIdFromStateTargetId,
+  purchasePrice,
   type CancelHackResponse,
   type DisinfoDirection,
   type HackJobView,
@@ -86,6 +87,23 @@ import {
   applyScamSuccess,
   applyStealSuccess,
 } from "./outcomes.js";
+
+async function discountedHackStartCost(
+  accountId: string,
+  baseCost: number,
+  client: PoolClient,
+): Promise<number> {
+  if (baseCost <= 0) return 0;
+  try {
+    const { syndicateDiscountFor } = await import(
+      "../economy/syndicateUpgrades.js"
+    );
+    const opSyn = await syndicateDiscountFor(accountId, "op_cashback", client);
+    return purchasePrice(baseCost, false, opSyn);
+  } catch {
+    return baseCost;
+  }
+}
 import { assertTargetAttackable } from "./targets.js";
 import type { FinishJobOutcome, HackJobRow } from "./types.js";
 import { jobToView } from "./types.js";
@@ -272,16 +290,21 @@ export async function startHack(
           { statusCode: 400, code: "HIDDEN_PORT_MANUAL_ONLY" },
         );
       }
-      if (moneyLessThan(player.money, HIDDEN_PORT_COST)) {
+      const portCost = await discountedHackStartCost(
+        accountId,
+        HIDDEN_PORT_COST,
+        client,
+      );
+      if (moneyLessThan(player.money, portCost)) {
         throw Object.assign(
-          new Error(`Need ${HIDDEN_PORT_COST} money to plant a Hidden Port`),
+          new Error(`Need ${portCost} money to plant a Hidden Port`),
           { statusCode: 400, code: "HIDDEN_PORT_NEEDS_MONEY" },
         );
       }
       await applyMoneyDelta(
         client,
         accountId,
-        -HIDDEN_PORT_COST,
+        -portCost,
         "hidden_port",
         `Hidden Port vs ${target.label}`,
       );
@@ -298,9 +321,14 @@ export async function startHack(
           code: "SABOTAGE_COMPANY_ONLY",
         });
       }
-      if (moneyLessThan(player.money, SABOTAGE_COST)) {
+      const sabotageCost = await discountedHackStartCost(
+        accountId,
+        SABOTAGE_COST,
+        client,
+      );
+      if (moneyLessThan(player.money, sabotageCost)) {
         throw Object.assign(
-          new Error(`Need ${SABOTAGE_COST} money to start Sabotage`),
+          new Error(`Need ${sabotageCost} money to start Sabotage`),
           { statusCode: 400, code: "SABOTAGE_NEEDS_MONEY" },
         );
       }
@@ -334,7 +362,7 @@ export async function startHack(
       await applyMoneyDelta(
         client,
         accountId,
-        -SABOTAGE_COST,
+        -sabotageCost,
         "sabotage",
         `Sabotage vs ${target.label}`,
       );
@@ -351,16 +379,21 @@ export async function startHack(
           code: "BLOCK_SERVICES_NATION_ONLY",
         });
       }
-      if (moneyLessThan(player.money, BLOCK_SERVICES_COST)) {
+      const blockCost = await discountedHackStartCost(
+        accountId,
+        BLOCK_SERVICES_COST,
+        client,
+      );
+      if (moneyLessThan(player.money, blockCost)) {
         throw Object.assign(
-          new Error(`Need ${BLOCK_SERVICES_COST} money to Block Services`),
+          new Error(`Need ${blockCost} money to Block Services`),
           { statusCode: 400, code: "BLOCK_SERVICES_NEEDS_MONEY" },
         );
       }
       await applyMoneyDelta(
         client,
         accountId,
-        -BLOCK_SERVICES_COST,
+        -blockCost,
         "block_services",
         `Block Services vs ${target.label}`,
       );
@@ -377,10 +410,15 @@ export async function startHack(
           { statusCode: 400, code: "ELECTORAL_INTERFERENCE_NATION_ONLY" },
         );
       }
-      if (moneyLessThan(player.money, ELECTORAL_INTERFERENCE_COST)) {
+      const electoralCost = await discountedHackStartCost(
+        accountId,
+        ELECTORAL_INTERFERENCE_COST,
+        client,
+      );
+      if (moneyLessThan(player.money, electoralCost)) {
         throw Object.assign(
           new Error(
-            `Need ${ELECTORAL_INTERFERENCE_COST} money for Electoral Interference`,
+            `Need ${electoralCost} money for Electoral Interference`,
           ),
           { statusCode: 400, code: "ELECTORAL_INTERFERENCE_NEEDS_MONEY" },
         );
@@ -388,7 +426,7 @@ export async function startHack(
       await applyMoneyDelta(
         client,
         accountId,
-        -ELECTORAL_INTERFERENCE_COST,
+        -electoralCost,
         "electoral_interference",
         `Electoral Interference vs ${target.label}`,
       );
@@ -448,6 +486,18 @@ export async function startHack(
       durationMs = COUNTER_HACK_JOB_MS;
       chance = COUNTER_HACK_SUCCESS_CHANCE;
     } else {
+      let synSuccess = 0;
+      let synDuration = 1;
+      try {
+        const { syndicateCombatBonuses } = await import(
+          "../economy/syndicateUpgrades.js"
+        );
+        const bonuses = await syndicateCombatBonuses(accountId, client);
+        synSuccess = bonuses.successBonus;
+        synDuration = bonuses.durationMult;
+      } catch {
+        /* no syndicate */
+      }
       const baseDurationMs = hackDurationMs({
         hackType: opts.hackType,
         secTarget: target.secTarget,
@@ -455,6 +505,7 @@ export async function startHack(
         targetKind: opts.targetKind,
         activeJobId: player.active_job_id,
         targetId: target.resolvedId,
+        syndicateDurationMult: synDuration,
       });
       const chanceSec =
         opts.hackType === "disinfo" ||
@@ -466,6 +517,7 @@ export async function startHack(
         chanceSec,
         player.active_job_id,
         opts.hackType,
+        synSuccess,
       );
       const effects = await listActiveTemporaryEffects(
         opts.targetKind,
@@ -503,7 +555,11 @@ export async function startHack(
         missionId,
         agentId,
         heatScale,
-        hackStartMoneyCost(opts.hackType),
+        await discountedHackStartCost(
+          accountId,
+          hackStartMoneyCost(opts.hackType),
+          client,
+        ),
         reservedPacketQty,
         disinfoSectorId,
         disinfoDirection,
@@ -687,7 +743,7 @@ async function finishJob(
        WHERE account_id = $1`,
       [job.attacker_id],
     );
-    const scaledBump = interceptionFailBumpForAttacker({
+    let scaledBump = interceptionFailBumpForAttacker({
       kind: job.target_kind,
       power,
       secTarget,
@@ -695,6 +751,15 @@ async function finishJob(
       levels: levelsFromRow(dropRows[0] ?? {}),
       heatScale: job.heat_scale ?? 1,
     });
+    try {
+      const { syndicateCombatBonuses } = await import(
+        "../economy/syndicateUpgrades.js"
+      );
+      const bonuses = await syndicateCombatBonuses(job.attacker_id, client);
+      scaledBump *= bonuses.heatKeep;
+    } catch {
+      /* no syndicate bonus */
+    }
     const bump = await bumpTrackingOnFail(
       client,
       job.attacker_id,

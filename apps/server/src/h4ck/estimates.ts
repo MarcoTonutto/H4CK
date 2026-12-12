@@ -52,6 +52,8 @@ export function hackDurationMs(opts: {
   activeJobId: string | null;
   /** When set, Steal may use a per-target fixed duration (e.g. DunaTheDog). */
   targetId?: string | null;
+  /** Combined Bandwidth keep-factor (1 = no change). */
+  syndicateDurationMult?: number;
 }): number {
   if (
     opts.hackType === "steal_data" ||
@@ -72,6 +74,12 @@ export function hackDurationMs(opts: {
   if (opts.activeJobId === "software_engineer") {
     minutes *= SOFTWARE_ENGINEER_TIME_FACTOR;
   }
+  if (
+    opts.syndicateDurationMult != null &&
+    Number.isFinite(opts.syndicateDurationMult)
+  ) {
+    minutes *= opts.syndicateDurationMult;
+  }
   return Math.max(1_000, Math.round(minutes * 60_000));
 }
 
@@ -80,10 +88,14 @@ export function successChance(
   secTarget: number,
   activeJobId: string | null,
   hackType?: HackType,
+  syndicateSuccessBonus = 0,
 ): number {
   let chance = hackSuccessChance(power, secTarget);
   if (activeJobId === "network_technician") {
     chance = Math.min(1, chance + NETWORK_TECH_SUCCESS_BONUS);
+  }
+  if (syndicateSuccessBonus > 0) {
+    chance = Math.min(1, chance + syndicateSuccessBonus);
   }
   if (hackType === "spy") {
     chance = spySuccessChanceFromSteal(chance);

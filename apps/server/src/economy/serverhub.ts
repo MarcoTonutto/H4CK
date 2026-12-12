@@ -279,7 +279,9 @@ export async function upgradeServerAxis(
       levelAfter = row.security_level + 1;
     }
 
-    const price = purchasePrice(listPrice, accountantDiscount);
+    const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
+    const hubSyn = await syndicateDiscountFor(accountId, "hub_subsidy", client);
+    const price = purchasePrice(listPrice, accountantDiscount, hubSyn);
     if (moneyLessThan(row.money, price)) {
       throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
     }
@@ -382,9 +384,15 @@ export async function createBackup(
     );
     const isFirstBackup = (priorBackups[0]?.n ?? 0) === 0;
     const accountantDiscount = row.active_job_id === "accountant";
+    const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
+    const backupSyn = await syndicateDiscountFor(
+      accountId,
+      "backup_pool",
+      client,
+    );
     const price = isFirstBackup
       ? 0
-      : purchasePrice(BACKUP_COST, accountantDiscount);
+      : purchasePrice(BACKUP_COST, accountantDiscount, backupSyn);
     if (price > 0 && moneyLessThan(row.money, price)) {
       throw Object.assign(new Error("Insufficient funds"), { statusCode: 400 });
     }

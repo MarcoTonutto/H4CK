@@ -168,6 +168,18 @@ async function applyVaultDelta(
   if (!Number.isInteger(amount) || amount === 0) {
     fail("Vault delta must be a non-zero integer", 400, "INVALID_AMOUNT");
   }
+  const { rows: beforeRows } = await client.query<{ vault_money: string }>(
+    `SELECT vault_money::text AS vault_money
+     FROM syndicates
+     WHERE id = $1 AND status = 'active'
+     FOR UPDATE`,
+    [syndicateId],
+  );
+  const before = beforeRows[0];
+  if (!before) fail("Syndicate not found", 404, "SYNDICATE_NOT_FOUND");
+  if (amount < 0 && moneyLessThan(before.vault_money, -amount)) {
+    fail("Syndicate vault cannot go negative", 400, "INSUFFICIENT_VAULT");
+  }
   const { rows } = await client.query<{ vault_money: string }>(
     `UPDATE syndicates
      SET vault_money = vault_money + $2,
@@ -178,9 +190,6 @@ async function applyVaultDelta(
   );
   const row = rows[0];
   if (!row) fail("Syndicate not found", 404, "SYNDICATE_NOT_FOUND");
-  if (moneyLessThan(row.vault_money, 0)) {
-    fail("Syndicate vault cannot go negative", 400, "INSUFFICIENT_VAULT");
-  }
   await client.query(
     `INSERT INTO syndicate_ledger
        (syndicate_id, account_id, amount, balance_after, kind, memo)
