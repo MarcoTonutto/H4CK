@@ -445,7 +445,15 @@ export async function setBitchContinuousDelete(
     }
 
     const upgradeLevel = settings.continuous_delete_upgrade_level ?? 0;
-    const prepaid = bitchContinuousDeletePrepaidCost(hours, upgradeLevel);
+    const { purchasePrice } = await import("@h4ck/shared");
+    const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
+    const scrubSyn = await syndicateDiscountFor(
+      accountId,
+      "scrub_discount",
+      client,
+    );
+    const prepaidBase = bitchContinuousDeletePrepaidCost(hours, upgradeLevel);
+    const prepaid = purchasePrice(prepaidBase, false, scrubSyn);
     await applyMoneyDelta(
       client,
       accountId,

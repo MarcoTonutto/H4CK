@@ -253,7 +253,22 @@ export async function buyAiAgent(accountId: string): Promise<{
         { statusCode: 400, code: "AGENT_CAP" },
       );
     }
-    const cost = aiAgentPurchaseCost(slotIndex);
+    const { purchasePrice } = await import("@h4ck/shared");
+    const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
+    const agentSyn = await syndicateDiscountFor(
+      accountId,
+      "agent_bulk_deal",
+      client,
+    );
+    const baseCost = aiAgentPurchaseCost(slotIndex);
+    const cost =
+      baseCost === 0
+        ? 0
+        : purchasePrice(
+            baseCost,
+            false,
+            agentSyn,
+          );
     let balanceAfter: number;
     if (cost === 0) {
       // First agent is free with app unlock — no ledger debit (delta must be ≠0).
