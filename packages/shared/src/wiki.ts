@@ -1349,7 +1349,7 @@ export function buildGameWiki(): WikiSection[] {
           `${money(AI_AGENT_BASE_COST)} money`,
           ["AI_AGENT_BASE_COST"],
           [AI_AGENT_BASE_COST],
-          "First agent is free with the app unlock. Later slots use base × radix^(n−2).",
+          "First agent is free with the app unlock. Later slots use base × radix^(n-2).",
         ),
         entry(
           "ai-radix",
@@ -1696,7 +1696,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "entre-prod-miss",
           "Production loss on missed day",
-          `−${EMPLOYEE_PROD_MISS_LOSS}`,
+          `-${EMPLOYEE_PROD_MISS_LOSS}`,
           ["EMPLOYEE_PROD_MISS_LOSS"],
           [EMPLOYEE_PROD_MISS_LOSS],
         ),
