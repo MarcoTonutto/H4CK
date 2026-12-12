@@ -11,6 +11,7 @@ import {
   wsUrl,
 } from "../api/client";
 import { rememberAvatarUrl } from "../lib/userFacesAvatarCache";
+import { publishSyndicateChatMessage } from "../lib/syndicateChatLive";
 
 /** Cap catch-up toasts so a long offline stretch does not flood the shell. */
 const MAX_CATCHUP_BANNERS = 3;
@@ -247,6 +248,13 @@ export function useOsNotifications(enabled: boolean) {
 
         if (payload.type === "userfaces.profile") {
           rememberAvatarUrl(payload.nick, payload.avatarUrl);
+        }
+
+        if (
+          payload.type === "syndicate.chat.message" ||
+          payload.type === "syndicate.chat.sent"
+        ) {
+          publishSyndicateChatMessage(payload.message);
         }
       };
 

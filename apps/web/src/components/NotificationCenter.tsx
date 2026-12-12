@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { OsNotification } from "@h4ck/shared";
+import type { OsNotification, SyndicateChatMessage } from "@h4ck/shared";
 import { resolveLoadPhase } from "../lib/loadState";
 import {
   notificationSkinLabel,
@@ -71,7 +71,7 @@ function formatWhen(iso: string): string {
 }
 
 function senderNickFrom(n: OsNotification): string | null {
-  if (n.kind !== "chat_message" && n.kind !== "syndicate_chat_message") {
+  if (n.kind !== "chat_message") {
     return null;
   }
   const metaNick =
@@ -316,6 +316,217 @@ interface BannerProps {
   notification: OsNotification | null;
   onActivate: (n: OsNotification) => void;
   onDismiss: () => void;
+}
+
+function IconCipher({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 3l7 4v5c0 5-3.2 8.4-7 9-3.8-.6-7-4-7-9V7l7-4Z" />
+      <path d="M9.5 12h5" />
+      <path d="M9.5 9.5h5" />
+      <path d="M9.5 14.5h3.5" />
+    </svg>
+  );
+}
+
+function formatCipherTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
+export interface SyndicateChatBellProps {
+  syndicateName: string | null;
+  unreadCount: number;
+  open: boolean;
+  onToggle: () => void;
+  messages: SyndicateChatMessage[];
+  mutedUntil: string | null;
+  draft: string;
+  setDraft: (value: string) => void;
+  onSend: () => void;
+  loading?: boolean;
+  settled?: boolean;
+  busy?: boolean;
+  error?: string | null;
+}
+
+/** Header Cipher tray for syndicate members (same channel as Syndicate Coordinator). */
+export function SyndicateChatBell({
+  syndicateName,
+  unreadCount,
+  open,
+  onToggle,
+  messages,
+  mutedUntil,
+  draft,
+  setDraft,
+  onSend,
+  loading = false,
+  settled = false,
+  busy = false,
+  error = null,
+}: SyndicateChatBellProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
+  const trayId = useId();
+  const listEndRef = useRef<HTMLDivElement>(null);
+  const listPhase = resolveLoadPhase({
+    loading,
+    settled,
+    isEmpty: messages.length === 0,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    function close() {
+      if (open) onToggle();
+    }
+    function onPointerDown(event: MouseEvent | PointerEvent) {
+      const target = event.target as Node;
+      if (
+        wrapRef.current?.contains(target) ||
+        trayRef.current?.contains(target)
+      ) {
+        return;
+      }
+      close();
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") close();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onToggle]);
+
+  useEffect(() => {
+    if (!open) return;
+    listEndRef.current?.scrollIntoView({ block: "end" });
+  }, [open, messages.length]);
+
+  const badge =
+    unreadCount > 99 ? "99+" : unreadCount > 0 ? String(unreadCount) : null;
+  const title = syndicateName ? `Cipher · ${syndicateName}` : "Cipher";
+
+  const tray =
+    open && typeof document !== "undefined"
+      ? createPortal(
+          <>
+            <button
+              type="button"
+              className={styles.trayScrim}
+              aria-label="Close Cipher"
+              onClick={() => onToggle()}
+            />
+            <div
+              ref={trayRef}
+              id={trayId}
+              className={`${styles.tray} ${styles.cipherTray}`}
+              role="dialog"
+              aria-label={title}
+            >
+              <div className={styles.trayHead}>
+                <p className={styles.trayTitle}>{title}</p>
+              </div>
+              {error ? <p className={styles.cipherError}>{error}</p> : null}
+              {mutedUntil ? (
+                <p className={styles.cipherMute}>
+                  Muted until {formatWhen(mutedUntil)}.
+                </p>
+              ) : null}
+              <div className={styles.cipherList}>
+                {listPhase === "loading" || listPhase === "idle" ? (
+                  <LoadingBlock label="Loading Cipher…" size={16} />
+                ) : null}
+                {listPhase === "empty" ? (
+                  <p className={styles.empty}>Channel quiet.</p>
+                ) : null}
+                {listPhase === "ready"
+                  ? messages.map((m) => (
+                      <div key={m.id} className={styles.cipherLine}>
+                        <span className={styles.cipherTime}>
+                          {formatCipherTime(m.createdAt)}
+                        </span>
+                        <span className={styles.cipherNick}>
+                          <PlayerName nick={m.senderNick} />
+                        </span>
+                        <span className={styles.cipherBody}>{m.body}</span>
+                      </div>
+                    ))
+                  : null}
+                <div ref={listEndRef} />
+              </div>
+              <div className={styles.cipherCompose}>
+                <input
+                  className={styles.cipherInput}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={mutedUntil ? "Muted" : "Transmit"}
+                  disabled={Boolean(mutedUntil) || busy}
+                  aria-label="Cipher message"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      onSend();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.cipherSend}
+                  disabled={busy || Boolean(mutedUntil) || !draft.trim()}
+                  onClick={onSend}
+                >
+                  <BusyLabel busy={busy} idle="Send" pending="…" />
+                </button>
+              </div>
+            </div>
+          </>,
+          document.body,
+        )
+      : null;
+
+  return (
+    <div className={styles.bellWrap} ref={wrapRef}>
+      <button
+        type="button"
+        className={styles.bell}
+        aria-label="Cipher"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? trayId : undefined}
+        onClick={onToggle}
+      >
+        <IconCipher className={styles.bellIcon} />
+        {badge ? (
+          <span className={styles.badge} aria-label={`${unreadCount} unread`}>
+            {badge}
+          </span>
+        ) : null}
+      </button>
+      {tray}
+    </div>
+  );
 }
 
 export function NotificationBanner({

@@ -1384,6 +1384,13 @@ export function sendSyndicateChat(
   });
 }
 
+export function markSyndicateChatRead(): Promise<{ ok: boolean }> {
+  return request("/api/syndicate/chat/read", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
 export function muteSyndicateChatMember(
   accountId: string,
 ): Promise<SyndicateChatHistoryResponse> {

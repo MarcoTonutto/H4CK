@@ -12,11 +12,13 @@ import { fetchMe, fetchStore, logout, saveHomeLayout } from "./api/client";
 import { useGlobalClock } from "./hooks/useGlobalClock";
 import { useOsNotifications } from "./hooks/useOsNotifications";
 import { useOsStatus } from "./hooks/useOsStatus";
+import { useSyndicateCipherTray } from "./hooks/useSyndicateCipherTray";
 import { StatusBar } from "./components/StatusBar";
 import {
   MessagesBell,
   NotificationBanner,
   NotificationBell,
+  SyndicateChatBell,
 } from "./components/NotificationCenter";
 import { PoliceLockOverlay } from "./components/PoliceLockOverlay";
 import { HomeGrid } from "./components/HomeGrid";
@@ -81,6 +83,12 @@ export function App() {
 
   const notifications = useOsNotifications(Boolean(user));
   const osStatus = useOsStatus(Boolean(user));
+  const cipherTray = useSyndicateCipherTray(Boolean(user));
+
+  useEffect(() => {
+    if (openApp === "syndicatecoordinator") return;
+    void cipherTray.refreshMembership();
+  }, [openApp, cipherTray.refreshMembership]);
 
   const refreshHome = useCallback(async () => {
     const store = await fetchStore();
@@ -355,6 +363,23 @@ export function App() {
         trailingStart={
           user ? (
             <>
+              {cipherTray.inSyndicate ? (
+                <SyndicateChatBell
+                  syndicateName={cipherTray.syndicateName}
+                  unreadCount={cipherTray.unreadCount}
+                  open={cipherTray.open}
+                  onToggle={cipherTray.toggle}
+                  messages={cipherTray.messages}
+                  mutedUntil={cipherTray.mutedUntil}
+                  draft={cipherTray.draft}
+                  setDraft={cipherTray.setDraft}
+                  onSend={() => void cipherTray.send()}
+                  loading={cipherTray.loading}
+                  settled={cipherTray.settled}
+                  busy={cipherTray.busy}
+                  error={cipherTray.error}
+                />
+              ) : null}
               <MessagesBell
                 unreadCount={notifications.unreadMessages}
                 open={notifications.messagesOpen}

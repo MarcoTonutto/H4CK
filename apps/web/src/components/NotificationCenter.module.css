@@ -573,6 +573,98 @@
   border-color: rgb(15 143 138 / 35%);
 }
 
+.cipherTray {
+  width: min(360px, calc(100dvw - 24px));
+  max-height: min(480px, calc(100dvh - var(--os-status-h) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px));
+}
+
+.cipherError,
+.cipherMute {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 0.72rem;
+  color: var(--os-muted, #9bb0c7);
+  border-bottom: 1px solid var(--os-chrome-line);
+}
+
+.cipherError {
+  color: #e88a7a;
+}
+
+.cipherList {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+}
+
+.cipherLine {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 2px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.cipherTime {
+  grid-row: 1 / span 2;
+  color: var(--os-muted, #9bb0c7);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  padding-top: 2px;
+}
+
+.cipherNick {
+  font-weight: 650;
+  color: var(--os-text);
+}
+
+.cipherBody {
+  color: color-mix(in srgb, var(--os-text) 88%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.cipherCompose {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--os-chrome-line);
+}
+
+.cipherInput {
+  flex: 1;
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid var(--os-chrome-line);
+  background: color-mix(in srgb, var(--os-chrome) 80%, #000 20%);
+  color: var(--os-text);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.cipherSend {
+  border-radius: 8px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, var(--os-accent, #3ecfc9) 35%, #122033);
+  color: var(--os-text);
+  padding: 0 12px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.cipherSend:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tray,
   .banner {
