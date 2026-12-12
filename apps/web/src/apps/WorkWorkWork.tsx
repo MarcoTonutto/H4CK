@@ -309,7 +309,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
           phase === "loading" || phase === "idle" ? (
             <p className={styles.loading}>Loading listings…</p>
           ) : (
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.jobTable}`}>
               <caption>Available public vacancies</caption>
               <thead>
                 <tr>
