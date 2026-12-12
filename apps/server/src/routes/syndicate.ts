@@ -1,0 +1,238 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { requireUser } from "../auth/session.js";
+import {
+  acceptSyndicateInvite,
+  createSyndicate,
+  declineSyndicateInvite,
+  depositToSyndicateVault,
+  dissolveSyndicateAsLeader,
+  getSyndicateStatus,
+  inviteToSyndicate,
+  kickSyndicateMember,
+  leaveSyndicate,
+  setSyndicateVaultLootShare,
+  setSyndicateVice,
+  transferSyndicateLeadership,
+} from "../economy/syndicate.js";
+
+function errorStatus(err: unknown): number {
+  if (err && typeof err === "object" && "statusCode" in err) {
+    return Number((err as { statusCode: number }).statusCode);
+  }
+  return 500;
+}
+
+function errorPayload(err: unknown, fallback: string) {
+  const message = err instanceof Error ? err.message : fallback;
+  return {
+    error: message,
+    code:
+      err && typeof err === "object" && "code" in err
+        ? (err as { code: string }).code
+        : undefined,
+  };
+}
+
+export async function syndicateRoutes(app: FastifyInstance) {
+  app.get("/api/syndicate", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      return await getSyndicateStatus(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not load Syndicate Coordinator"));
+    }
+  });
+
+  app.post("/api/syndicate/create", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ name: z.string().min(1).max(64) })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "name required" });
+    }
+    try {
+      return await createSyndicate(user.id, parsed.data.name);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not create syndicate"));
+    }
+  });
+
+  app.post("/api/syndicate/invite", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ nick: z.string().min(1).max(32) })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "nick required" });
+    }
+    try {
+      return await inviteToSyndicate(user.id, parsed.data.nick);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not invite"));
+    }
+  });
+
+  app.post("/api/syndicate/invite/accept", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ inviteId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "inviteId required" });
+    }
+    try {
+      return await acceptSyndicateInvite(user.id, parsed.data.inviteId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not accept invite"));
+    }
+  });
+
+  app.post("/api/syndicate/invite/decline", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ inviteId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "inviteId required" });
+    }
+    try {
+      return await declineSyndicateInvite(user.id, parsed.data.inviteId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not decline invite"));
+    }
+  });
+
+  app.post("/api/syndicate/leave", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      return await leaveSyndicate(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not leave syndicate"));
+    }
+  });
+
+  app.post("/api/syndicate/kick", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ accountId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "accountId required" });
+    }
+    try {
+      return await kickSyndicateMember(user.id, parsed.data.accountId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not kick member"));
+    }
+  });
+
+  app.post("/api/syndicate/vice", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ accountId: z.string().uuid().nullable() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "accountId required (or null)" });
+    }
+    try {
+      return await setSyndicateVice(user.id, parsed.data.accountId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not set Vice"));
+    }
+  });
+
+  app.post("/api/syndicate/transfer", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ accountId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "accountId required" });
+    }
+    try {
+      return await transferSyndicateLeadership(user.id, parsed.data.accountId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not transfer leadership"));
+    }
+  });
+
+  app.post("/api/syndicate/deposit", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ amount: z.number().int().positive() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "amount required" });
+    }
+    try {
+      return await depositToSyndicateVault(user.id, parsed.data.amount);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not deposit"));
+    }
+  });
+
+  app.post("/api/syndicate/loot-share", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ vaultLootSharePct: z.union([z.literal(0), z.literal(25), z.literal(50)]) })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "vaultLootSharePct must be 0, 25, or 50" });
+    }
+    try {
+      return await setSyndicateVaultLootShare(
+        user.id,
+        parsed.data.vaultLootSharePct,
+      );
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not set loot share"));
+    }
+  });
+
+  app.post("/api/syndicate/dissolve", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      return await dissolveSyndicateAsLeader(user.id);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not dissolve syndicate"));
+    }
+  });
+}

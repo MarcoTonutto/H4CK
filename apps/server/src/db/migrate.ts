@@ -93,6 +93,8 @@ function migrationFile(name: string): string {
  *     technical stop = Number.MAX_SAFE_INTEGER in shared).
  * 063 adds hack_jobs status `cancelled` (player cancel with full refund).
  * 064 adds Dead Drop Donut permanent Interception upgrade levels on player_state.
+ * 065 adds Syndicate Coordinator (roster, vault, inventory, upgrades,
+ *     group attacks, group chat) plus leave cooldown on player_state.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -392,6 +394,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "064_dead_drop_donut",
     resolveSql: () => migrationFile("064_dead_drop_donut.sql"),
+  },
+  {
+    id: "065_syndicate_coordinator",
+    resolveSql: () => migrationFile("065_syndicate_coordinator.sql"),
   },
 ];
 

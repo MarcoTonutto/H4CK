@@ -29,6 +29,11 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   company_auto_closed: "entrepeniour",
   nation_services_blocked: "entrepeniour",
   counter_hack_active: "h4ck",
+  syndicate_invite: "syndicatecoordinator",
+  syndicate_kick: "syndicatecoordinator",
+  syndicate_dissolve: "syndicatecoordinator",
+  syndicate_succession: "syndicatecoordinator",
+  syndicate_group_attack: "syndicatecoordinator",
 };
 
 /**
@@ -73,8 +78,16 @@ export function notificationSkinLabel(skin: NotificationSkinId): string {
       return "GlobalNews23";
     case "figa":
       return "F.I.G.A.";
+    case "stockandtonic":
+      return "Stock&Tonic";
+    case "deaddropdonut":
+      return "Dead Drop Donut";
+    case "syndicatecoordinator":
+      return "Syndicate Coordinator";
     case "userfaces":
       return "UserFaces";
+    case "admin":
+      return "Admin";
     case "system":
     default:
       return "System";

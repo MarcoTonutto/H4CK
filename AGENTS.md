@@ -2,7 +2,7 @@
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
-Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Amarket, Dead Drop Donut, Admin.
+Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Amarket, Dead Drop Donut, Syndicate Coordinator, Admin.
 
 ## Mappa del monorepo
 
@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`064`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`065`) |
 
 ### Dove vivono le cose di gioco
 
@@ -32,6 +32,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **F.I.G.A.** (duello a un tasto + classifica) | `figa.ts` | `economy/figa.ts`, `routes/figa.ts` | `figa_player`, `figa_meta`, `figa_runs` |
 | **Stock&Tonic** (borsa aziende giocatore) | `stock-and-tonic.ts` | `economy/stockAndTonic*.ts`, `routes/stockAndTonic.ts` (+ IPO/dividendi in Entrepeniour) | `stock_listings`, `stock_holdings`, `stock_price_history`, `stock_dividend_history`, `stock_trades` |
 | **Amarket** (collezionabili / buste / Trade) | `amarket.ts` | `economy/amarket*.ts`, `routes/amarket.ts` | `amarket_*` |
+| **Syndicate Coordinator** (gruppi di hacker) | `syndicate.ts` | `economy/syndicate.ts`, `routes/syndicate.ts` | `syndicates`, `syndicate_*` |
 | **Admin** (solo admin; CLI grant/revoke) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
@@ -56,6 +57,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `security-bands.ts` | Fasce di sicurezza NPC/azienda, saldi disponibili, HardenedRack, DunaTheDog |
 | `store.ts` / `economy.ts` / `market.ts` | Catalogo Store e prezzi app; sconto Accountant; commissioni BigBlackMarket |
 | `serverhub.ts` / `heat.ts` / `dead-drop-donut.ts` | Memoria, assi server, upkeep; Interception dinamica (`INTERCEPTION_FAIL_*_MIN/MAX`) + Dead Drop Donut |
+| `syndicate.ts` | Syndicate Coordinator: roster, cassa, attacchi di gruppo, upgrade, chat (slot azienda/nazione iniziali provvisori **3** / **5**) |
 | `entrepeniour.ts` / `sectors.ts` | Costi azienda/posti, produttività; settori industriali |
 | `disinfo.ts` / `globalnews23.ts` / `world.ts` | Drift preferenze; tipi GlobalNews23; nazioni mondo |
 | `bitch.ts` / `gambero.ts` / `jobs.ts` / `bank.ts` | Tipi B.I.T.C.H.; Gambero; lavori/stipendio; ledger |
