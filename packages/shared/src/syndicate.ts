@@ -5,7 +5,11 @@
  */
 
 import type { HackType, TargetKind } from "./hack-types.js";
-import { CHAT_MESSAGE_MAX, CHAT_SEND_MIN_INTERVAL_MS } from "./userfaces.js";
+import {
+  CHAT_MESSAGE_MAX,
+  CHAT_SEND_MIN_INTERVAL_MS,
+  type ReportReason,
+} from "./userfaces.js";
 
 /** Store unlock — Syndicate Coordinator */
 export const SYNDICATE_COORDINATOR_PRICE = 25_000;
@@ -559,6 +563,36 @@ export interface SyndicateCreateGroupAttackRequest {
   targetKind: SyndicateGroupAttackTargetKind;
   targetId: string;
   hackType: SyndicateGroupAttackHackType;
+}
+
+export interface SyndicateChatMessage {
+  id: string;
+  syndicateId: string;
+  senderId: string;
+  senderNick: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface SyndicateChatHistoryResponse {
+  messages: SyndicateChatMessage[];
+  historyLimit: number;
+  /** When the caller is muted by the leader; null if free to speak. */
+  myMutedUntil: string | null;
+}
+
+export interface SyndicateSendChatRequest {
+  body: string;
+}
+
+export interface SyndicateChatMuteRequest {
+  accountId: string;
+}
+
+export interface SyndicateChatReportRequest {
+  messageId: string;
+  reason: ReportReason;
+  note?: string;
 }
 
 /** Hack types allowed for a group-attack target kind (day-1). */

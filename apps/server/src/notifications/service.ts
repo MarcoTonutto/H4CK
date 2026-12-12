@@ -4,7 +4,10 @@ import type {
   OsNotificationHref,
   OsNotificationKind,
 } from "@h4ck/shared";
-import { isMessageNotificationKind } from "@h4ck/shared";
+import {
+  OS_MESSAGE_NOTIFICATION_KINDS,
+  isMessageNotificationKind,
+} from "@h4ck/shared";
 import { query } from "../db/pool.js";
 import { sendToAccount } from "../realtime/hub.js";
 
@@ -32,7 +35,9 @@ export function toNotificationView(row: NotificationRow): OsNotification {
   };
 }
 
-const MESSAGE_KIND_SQL = `'chat_message'`;
+const MESSAGE_KIND_SQL = OS_MESSAGE_NOTIFICATION_KINDS.map(
+  (k) => `'${k}'`,
+).join(", ");
 
 function channelKindSql(channel: OsNotificationChannel): string | null {
   if (channel === "all") return null;

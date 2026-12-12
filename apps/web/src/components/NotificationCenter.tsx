@@ -71,7 +71,9 @@ function formatWhen(iso: string): string {
 }
 
 function senderNickFrom(n: OsNotification): string | null {
-  if (n.kind !== "chat_message") return null;
+  if (n.kind !== "chat_message" && n.kind !== "syndicate_chat_message") {
+    return null;
+  }
   const metaNick =
     n.meta && typeof n.meta.senderNick === "string"
       ? n.meta.senderNick.trim()

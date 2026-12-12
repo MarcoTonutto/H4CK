@@ -1,0 +1,387 @@
+/**
+ * Syndicate Coordinator group chat: history, send, leader mute, report.
+ */
+import {
+  REPORT_REASONS,
+  SYNDICATE_CHAT_MESSAGE_MAX,
+  SYNDICATE_CHAT_SEND_MIN_INTERVAL_MS,
+  syndicateChatHistoryLimit,
+  syndicateChatMuteMs,
+  type ReportReason,
+  type SyndicateChatHistoryResponse,
+  type SyndicateChatMessage,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { pool } from "../db/pool.js";
+import { createNotification } from "../notifications/service.js";
+import { getProfileByAccountId } from "../social/profile.js";
+import { syndicateInternal } from "./syndicate.js";
+
+const { membershipOf, requireInstalled } = syndicateInternal;
+
+function fail(message: string, statusCode: number, code: string): never {
+  throw Object.assign(new Error(message), { statusCode, code });
+}
+
+const lastSendAt = new Map<string, number>();
+
+interface MessageRow {
+  id: string;
+  syndicate_id: string;
+  sender_id: string;
+  sender_nick: string;
+  body: string;
+  created_at: Date;
+}
+
+function toMessage(row: MessageRow): SyndicateChatMessage {
+  return {
+    id: row.id,
+    syndicateId: row.syndicate_id,
+    senderId: row.sender_id,
+    senderNick: row.sender_nick,
+    body: row.body,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
+function enforceRateLimit(accountId: string): void {
+  const now = Date.now();
+  const prev = lastSendAt.get(accountId) ?? 0;
+  if (now - prev < SYNDICATE_CHAT_SEND_MIN_INTERVAL_MS) {
+    fail("Slow down. Chat rate limited", 429, "RATE_LIMIT");
+  }
+  lastSendAt.set(accountId, now);
+}
+
+async function quietLevel(
+  client: PoolClient,
+  syndicateId: string,
+): Promise<number> {
+  const { rows } = await client.query<{ level: number }>(
+    `SELECT level FROM syndicate_upgrades
+     WHERE syndicate_id = $1 AND upgrade_id = 'quiet_channel'`,
+    [syndicateId],
+  );
+  return rows[0]?.level ?? 0;
+}
+
+async function myMutedUntil(
+  client: PoolClient,
+  syndicateId: string,
+  accountId: string,
+): Promise<string | null> {
+  const { rows } = await client.query<{ muted_until: Date }>(
+    `SELECT muted_until FROM syndicate_chat_mutes
+     WHERE syndicate_id = $1 AND muted_account_id = $2
+       AND muted_until > now()`,
+    [syndicateId, accountId],
+  );
+  return rows[0] ? rows[0].muted_until.toISOString() : null;
+}
+
+async function listMemberAccountIds(
+  client: PoolClient,
+  syndicateId: string,
+): Promise<string[]> {
+  const { rows } = await client.query<{ account_id: string }>(
+    `SELECT account_id FROM syndicate_members WHERE syndicate_id = $1`,
+    [syndicateId],
+  );
+  return rows.map((r) => r.account_id);
+}
+
+async function pruneHistory(
+  client: PoolClient,
+  syndicateId: string,
+  limit: number,
+): Promise<void> {
+  await client.query(
+    `DELETE FROM syndicate_chat_messages
+     WHERE syndicate_id = $1
+       AND id NOT IN (
+         SELECT id FROM syndicate_chat_messages
+         WHERE syndicate_id = $1
+         ORDER BY created_at DESC
+         LIMIT $2
+       )`,
+    [syndicateId, limit],
+  );
+}
+
+export async function listSyndicateChat(
+  accountId: string,
+  opts: { before?: string; limit?: number } = {},
+): Promise<SyndicateChatHistoryResponse> {
+  await requireInstalled(accountId);
+  const client = await pool.connect();
+  try {
+    const me = await membershipOf(client, accountId);
+    if (!me) {
+      fail("Join a syndicate to use group chat", 403, "SYNDICATE_NOT_MEMBER");
+    }
+    const quiet = await quietLevel(client, me.syndicate_id);
+    const historyLimit = syndicateChatHistoryLimit(quiet);
+    const pageLimit = Math.min(
+      historyLimit,
+      Math.max(1, opts.limit ?? historyLimit),
+    );
+
+    const params: unknown[] = [me.syndicate_id, pageLimit];
+    let beforeClause = "";
+    if (opts.before) {
+      params.push(opts.before);
+      beforeClause = `AND m.created_at < (
+        SELECT created_at FROM syndicate_chat_messages WHERE id = $${params.length}
+      )`;
+    }
+
+    const { rows } = await client.query<MessageRow>(
+      `SELECT m.id, m.syndicate_id, m.sender_id,
+              COALESCE(p.nick, 'unknown') AS sender_nick,
+              m.body, m.created_at
+       FROM syndicate_chat_messages m
+       LEFT JOIN userfaces_profiles p ON p.account_id = m.sender_id
+       WHERE m.syndicate_id = $1
+         ${beforeClause}
+       ORDER BY m.created_at DESC
+       LIMIT $2`,
+      params,
+    );
+
+    return {
+      messages: rows.map(toMessage).reverse(),
+      historyLimit,
+      myMutedUntil: await myMutedUntil(client, me.syndicate_id, accountId),
+    };
+  } finally {
+    client.release();
+  }
+}
+
+export async function sendSyndicateChatMessage(
+  accountId: string,
+  bodyRaw: string,
+): Promise<{
+  message: SyndicateChatMessage;
+  recipientIds: string[];
+}> {
+  await requireInstalled(accountId);
+  const profile = await getProfileByAccountId(accountId);
+  if (!profile) {
+    fail(
+      "Claim a UserFaces nick before chatting",
+      400,
+      "NICK_REQUIRED",
+    );
+  }
+
+  enforceRateLimit(accountId);
+  const body = bodyRaw.trim();
+  if (body.length < 1 || body.length > SYNDICATE_CHAT_MESSAGE_MAX) {
+    fail(
+      `Message must be 1 to ${SYNDICATE_CHAT_MESSAGE_MAX} characters`,
+      400,
+      "INVALID_BODY",
+    );
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const me = await membershipOf(client, accountId);
+    if (!me) {
+      fail("Join a syndicate to use group chat", 403, "SYNDICATE_NOT_MEMBER");
+    }
+
+    const muted = await myMutedUntil(client, me.syndicate_id, accountId);
+    if (muted) {
+      fail("You are muted in this syndicate chat", 403, "SYNDICATE_CHAT_MUTED");
+    }
+
+    const quiet = await quietLevel(client, me.syndicate_id);
+    const historyLimit = syndicateChatHistoryLimit(quiet);
+
+    const { rows } = await client.query<MessageRow>(
+      `WITH inserted AS (
+         INSERT INTO syndicate_chat_messages (syndicate_id, sender_id, body)
+         VALUES ($1, $2, $3)
+         RETURNING id, syndicate_id, sender_id, body, created_at
+       )
+       SELECT i.id, i.syndicate_id, i.sender_id,
+              COALESCE(p.nick, 'unknown') AS sender_nick,
+              i.body, i.created_at
+       FROM inserted i
+       LEFT JOIN userfaces_profiles p ON p.account_id = i.sender_id`,
+      [me.syndicate_id, accountId, body],
+    );
+    const message = toMessage(rows[0]!);
+    await pruneHistory(client, me.syndicate_id, historyLimit);
+
+    const recipients = (await listMemberAccountIds(client, me.syndicate_id)).filter(
+      (id) => id !== accountId,
+    );
+    await client.query("COMMIT");
+    return { message, recipientIds: recipients };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function muteSyndicateChatMember(
+  leaderAccountId: string,
+  targetAccountId: string,
+): Promise<SyndicateChatHistoryResponse> {
+  await requireInstalled(leaderAccountId);
+  if (targetAccountId === leaderAccountId) {
+    fail("Cannot mute yourself", 400, "SELF_MUTE");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const me = await membershipOf(client, leaderAccountId);
+    if (!me || me.role !== "leader") {
+      fail("Only the leader can mute chat", 403, "SYNDICATE_FORBIDDEN");
+    }
+    const target = await membershipOf(client, targetAccountId);
+    if (!target || target.syndicate_id !== me.syndicate_id) {
+      fail("Target is not in your syndicate", 404, "SYNDICATE_MEMBER_MISSING");
+    }
+    if (target.role === "leader") {
+      fail("Cannot mute the leader", 400, "SYNDICATE_MUTE_LEADER");
+    }
+
+    const quiet = await quietLevel(client, me.syndicate_id);
+    const mutedUntil = new Date(Date.now() + syndicateChatMuteMs(quiet));
+    await client.query(
+      `INSERT INTO syndicate_chat_mutes (
+         syndicate_id, muted_account_id, muted_by_account_id, muted_until
+       ) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (syndicate_id, muted_account_id) DO UPDATE
+         SET muted_by_account_id = EXCLUDED.muted_by_account_id,
+             muted_until = EXCLUDED.muted_until,
+             created_at = now()`,
+      [me.syndicate_id, targetAccountId, leaderAccountId, mutedUntil],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return listSyndicateChat(leaderAccountId);
+}
+
+export async function unmuteSyndicateChatMember(
+  leaderAccountId: string,
+  targetAccountId: string,
+): Promise<SyndicateChatHistoryResponse> {
+  await requireInstalled(leaderAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const me = await membershipOf(client, leaderAccountId);
+    if (!me || me.role !== "leader") {
+      fail("Only the leader can unmute chat", 403, "SYNDICATE_FORBIDDEN");
+    }
+    await client.query(
+      `DELETE FROM syndicate_chat_mutes
+       WHERE syndicate_id = $1 AND muted_account_id = $2`,
+      [me.syndicate_id, targetAccountId],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  return listSyndicateChat(leaderAccountId);
+}
+
+export async function reportSyndicateChatMessage(
+  reporterId: string,
+  messageId: string,
+  reason: ReportReason,
+  note = "",
+): Promise<{ id: string }> {
+  await requireInstalled(reporterId);
+  if (!(REPORT_REASONS as readonly string[]).includes(reason)) {
+    fail("Invalid report reason", 400, "BAD_REASON");
+  }
+  const client = await pool.connect();
+  try {
+    const me = await membershipOf(client, reporterId);
+    if (!me) {
+      fail("Join a syndicate to report chat", 403, "SYNDICATE_NOT_MEMBER");
+    }
+    const { rows } = await client.query<{
+      id: string;
+      sender_id: string;
+      syndicate_id: string;
+    }>(
+      `SELECT id, sender_id, syndicate_id FROM syndicate_chat_messages
+       WHERE id = $1`,
+      [messageId],
+    );
+    const msg = rows[0];
+    if (!msg || msg.syndicate_id !== me.syndicate_id) {
+      fail("Message not found", 404, "CHAT_MESSAGE_MISSING");
+    }
+    if (msg.sender_id === reporterId) {
+      fail("Cannot report yourself", 400, "SELF_REPORT");
+    }
+
+    const trimmedNote = note.trim().slice(0, 500);
+    // message_id FK targets DM chat_messages; keep the syndicate id in the note.
+    const storedNote = `[syndicate_chat:${messageId}] ${trimmedNote}`.slice(
+      0,
+      500,
+    );
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO userfaces_reports
+         (reporter_id, reported_id, reason, note, message_id)
+       VALUES ($1, $2, $3, $4, NULL)
+       RETURNING id`,
+      [reporterId, msg.sender_id, reason, storedNote],
+    );
+    return { id: inserted.rows[0]!.id };
+  } finally {
+    client.release();
+  }
+}
+
+/** Fan-out helper after a successful send (WS or REST). */
+export async function notifySyndicateChatRecipients(
+  recipientIds: string[],
+  message: SyndicateChatMessage,
+): Promise<void> {
+  const preview =
+    message.body.length > 120
+      ? `${message.body.slice(0, 117)}…`
+      : message.body;
+  await Promise.all(
+    recipientIds.map((id) =>
+      createNotification(id, {
+        kind: "syndicate_chat_message",
+        title: `Syndicate: @${message.senderNick}`,
+        body: preview,
+        href: { app: "syndicatecoordinator" },
+        meta: {
+          messageId: message.id,
+          syndicateId: message.syndicateId,
+          senderNick: message.senderNick,
+        },
+      }),
+    ),
+  );
+}
+
+/** Test helper — clear in-memory rate map */
+export function clearSyndicateChatRateLimitsForTests(): void {
+  lastSendAt.clear();
+}
