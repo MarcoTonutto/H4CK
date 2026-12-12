@@ -13,7 +13,8 @@
   font-family: var(--os-font);
   font-size: 0.8rem;
   letter-spacing: 0.04em;
-  z-index: 40;
+  /* Above tray scrim (55) so re-clicking header bells closes trays cleanly. */
+  z-index: 70;
   position: relative;
 }
 

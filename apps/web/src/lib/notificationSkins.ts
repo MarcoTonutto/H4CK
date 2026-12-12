@@ -35,6 +35,7 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   syndicate_succession: "syndicatecoordinator",
   syndicate_group_attack: "syndicatecoordinator",
   syndicate_chat_message: "syndicatecoordinator",
+  company_chat_message: "entrepeniour",
   syndicate_join_request: "syndicatecoordinator",
   syndicate_join_accepted: "syndicatecoordinator",
   syndicate_join_rejected: "syndicatecoordinator",

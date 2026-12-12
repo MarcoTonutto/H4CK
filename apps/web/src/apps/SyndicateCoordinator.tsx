@@ -1694,13 +1694,22 @@ function CipherChamber({
         ) : (
           messages.map((m) => (
             <div key={m.id} className={styles.cipherLine}>
-              <span className={styles.cipherTime}>
-                {formatChatTime(m.createdAt)}
-              </span>
-              <span className={styles.cipherNick}>
-                <PlayerName nick={m.senderNick} />
-              </span>
-              <span className={styles.cipherBody}>{m.body}</span>
+              <img
+                className={styles.cipherAvatar}
+                src={m.senderAvatarUrl}
+                alt=""
+                width={28}
+                height={28}
+              />
+              <div className={styles.cipherMeta}>
+                <span className={styles.cipherTime}>
+                  {formatChatTime(m.createdAt)}
+                </span>
+                <span className={styles.cipherNick}>
+                  <PlayerName nick={m.senderNick} />
+                </span>
+                <span className={styles.cipherBody}>{m.body}</span>
+              </div>
               <button
                 type="button"
                 className={styles.linkish}

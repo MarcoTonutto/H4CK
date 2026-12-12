@@ -115,6 +115,11 @@ async function main() {
 
   const sent = await sendSyndicateChatMessage(leader, "hello syndicate");
   assert(sent.message.body === "hello syndicate", "body stored");
+  assert(
+    typeof sent.message.senderAvatarUrl === "string" &&
+      sent.message.senderAvatarUrl.length > 0,
+    "sender avatar url present",
+  );
   assert(sent.recipientIds.includes(member), "member is recipient");
   assert(
     (await countSyndicateChatUnread(member)) === 1,

@@ -27,6 +27,7 @@ export const OS_NOTIFICATION_KINDS = [
   "syndicate_succession",
   "syndicate_group_attack",
   "syndicate_chat_message",
+  "company_chat_message",
   "syndicate_join_request",
   "syndicate_join_accepted",
   "syndicate_join_rejected",
@@ -45,10 +46,11 @@ export type OsMessageNotificationKind =
 
 /**
  * Kinds kept out of both Messages and Alerts trays.
- * Syndicate Cipher unread lives on the dedicated header icon.
+ * Syndicate Cipher / company chat unread live on dedicated header icons.
  */
 export const OS_SHELL_EXCLUDED_NOTIFICATION_KINDS = [
   "syndicate_chat_message",
+  "company_chat_message",
 ] as const;
 
 export function isMessageNotificationKind(

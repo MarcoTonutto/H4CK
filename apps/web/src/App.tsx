@@ -12,9 +12,11 @@ import { fetchMe, fetchStore, logout, saveHomeLayout } from "./api/client";
 import { useGlobalClock } from "./hooks/useGlobalClock";
 import { useOsNotifications } from "./hooks/useOsNotifications";
 import { useOsStatus } from "./hooks/useOsStatus";
+import { useCompanyChatTray } from "./hooks/useCompanyChatTray";
 import { useSyndicateCipherTray } from "./hooks/useSyndicateCipherTray";
 import { StatusBar } from "./components/StatusBar";
 import {
+  CompanyChatBell,
   MessagesBell,
   NotificationBanner,
   NotificationBell,
@@ -84,11 +86,24 @@ export function App() {
   const notifications = useOsNotifications(Boolean(user));
   const osStatus = useOsStatus(Boolean(user));
   const cipherTray = useSyndicateCipherTray(Boolean(user));
+  const companyTray = useCompanyChatTray(Boolean(user));
 
   useEffect(() => {
     if (openApp === "syndicatecoordinator") return;
     void cipherTray.refreshMembership();
   }, [openApp, cipherTray.refreshMembership]);
+
+  useEffect(() => {
+    if (openApp === "entrepeniour" || openApp === "workworkwork") return;
+    void companyTray.refreshMembership();
+  }, [openApp, companyTray.refreshMembership]);
+
+  const closeHeaderTrays = useCallback(() => {
+    cipherTray.close();
+    companyTray.close();
+    notifications.setAlertsOpen(false);
+    notifications.setMessagesOpen(false);
+  }, [cipherTray, companyTray, notifications]);
 
   const refreshHome = useCallback(async () => {
     const store = await fetchStore();
@@ -206,19 +221,17 @@ export function App() {
   const openUserFacesProfile = useCallback((nick: string) => {
     const trimmed = nick.trim();
     if (!trimmed) return;
-    notifications.setAlertsOpen(false);
-    notifications.setMessagesOpen(false);
+    closeHeaderTrays();
     notifications.dismissBanner();
     setH4ckDeepLink(null);
     setUfDeepLink({ profileNick: trimmed });
     setOpenApp("userfaces");
-  }, [notifications]);
+  }, [closeHeaderTrays, notifications]);
 
   function openFromNotification(n: OsNotification) {
     void notifications.markRead(n.id);
     notifications.dismissBanner();
-    notifications.setAlertsOpen(false);
-    notifications.setMessagesOpen(false);
+    closeHeaderTrays();
 
     const href = n.href;
     if (!href) return;
@@ -368,7 +381,12 @@ export function App() {
                   syndicateName={cipherTray.syndicateName}
                   unreadCount={cipherTray.unreadCount}
                   open={cipherTray.open}
-                  onToggle={cipherTray.toggle}
+                  onToggle={() => {
+                    const next = !cipherTray.open;
+                    closeHeaderTrays();
+                    if (next) cipherTray.toggle();
+                  }}
+                  onClose={cipherTray.close}
                   messages={cipherTray.messages}
                   mutedUntil={cipherTray.mutedUntil}
                   draft={cipherTray.draft}
@@ -380,12 +398,36 @@ export function App() {
                   error={cipherTray.error}
                 />
               ) : null}
+              {companyTray.inCompany ? (
+                <CompanyChatBell
+                  companyName={companyTray.companyName}
+                  unreadCount={companyTray.unreadCount}
+                  open={companyTray.open}
+                  onToggle={() => {
+                    const next = !companyTray.open;
+                    closeHeaderTrays();
+                    if (next) companyTray.toggle();
+                  }}
+                  onClose={companyTray.close}
+                  messages={companyTray.messages}
+                  draft={companyTray.draft}
+                  setDraft={companyTray.setDraft}
+                  onSend={() => void companyTray.send()}
+                  loading={companyTray.loading}
+                  settled={companyTray.settled}
+                  busy={companyTray.busy}
+                  error={companyTray.error}
+                />
+              ) : null}
               <MessagesBell
                 unreadCount={notifications.unreadMessages}
                 open={notifications.messagesOpen}
-                onToggle={() =>
-                  notifications.setMessagesOpen(!notifications.messagesOpen)
-                }
+                onToggle={() => {
+                  const next = !notifications.messagesOpen;
+                  closeHeaderTrays();
+                  if (next) notifications.setMessagesOpen(true);
+                }}
+                onClose={() => notifications.setMessagesOpen(false)}
                 items={notifications.messageItems}
                 onSelect={openFromNotification}
                 onMarkAllRead={() => void notifications.markAllMessagesRead()}
@@ -396,9 +438,12 @@ export function App() {
               <NotificationBell
                 unreadCount={notifications.unreadAlerts}
                 open={notifications.alertsOpen}
-                onToggle={() =>
-                  notifications.setAlertsOpen(!notifications.alertsOpen)
-                }
+                onToggle={() => {
+                  const next = !notifications.alertsOpen;
+                  closeHeaderTrays();
+                  if (next) notifications.setAlertsOpen(true);
+                }}
+                onClose={() => notifications.setAlertsOpen(false)}
                 items={notifications.alertItems}
                 onSelect={openFromNotification}
                 onMarkAllRead={() => void notifications.markAllAlertsRead()}
@@ -456,8 +501,7 @@ export function App() {
                   ) {
                     return;
                   }
-                  notifications.setAlertsOpen(false);
-                  notifications.setMessagesOpen(false);
+                  closeHeaderTrays();
                   notifications.dismissBanner();
                   setUfDeepLink(null);
                   setH4ckDeepLink(null);

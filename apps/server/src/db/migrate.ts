@@ -415,6 +415,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "069_syndicate_chat_last_read",
     resolveSql: () => migrationFile("069_syndicate_chat_last_read.sql"),
   },
+  {
+    id: "070_company_chat",
+    resolveSql: () => migrationFile("070_company_chat.sql"),
+  },
 ];
 
 async function migrate() {

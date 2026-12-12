@@ -702,6 +702,7 @@ CREATE TABLE IF NOT EXISTS company_employees (
   absence_days       INT NOT NULL DEFAULT 0 CHECK (absence_days >= 0),
   joined_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  chat_last_read_at  TIMESTAMPTZ,
   PRIMARY KEY (company_id, account_id)
 );
 
@@ -1024,6 +1025,7 @@ ALTER TABLE os_notifications
     'syndicate_succession',
     'syndicate_group_attack',
     'syndicate_chat_message',
+    'company_chat_message',
     'syndicate_join_request',
     'syndicate_join_accepted',
     'syndicate_join_rejected'
@@ -1219,6 +1221,17 @@ CREATE TABLE IF NOT EXISTS syndicate_chat_messages (
 
 CREATE INDEX IF NOT EXISTS syndicate_chat_messages_syndicate_created_idx
   ON syndicate_chat_messages (syndicate_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS company_chat_messages (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id    UUID NOT NULL REFERENCES player_companies(id) ON DELETE CASCADE,
+  sender_id     UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  body          TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS company_chat_messages_company_created_idx
+  ON company_chat_messages (company_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS syndicate_chat_mutes (
   syndicate_id       UUID NOT NULL REFERENCES syndicates(id) ON DELETE CASCADE,

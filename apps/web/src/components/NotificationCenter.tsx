@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { OsNotification, SyndicateChatMessage } from "@h4ck/shared";
+import type {
+  CompanyChatMessage,
+  OsNotification,
+  SyndicateChatMessage,
+} from "@h4ck/shared";
 import { resolveLoadPhase } from "../lib/loadState";
 import {
   notificationSkinLabel,
@@ -105,6 +109,8 @@ interface TrayBellProps {
   unreadCount: number;
   open: boolean;
   onToggle: () => void;
+  /** Force-close (scrim / outside / Escape). Defaults to onToggle. */
+  onClose?: () => void;
   items: OsNotification[];
   onSelect: (n: OsNotification) => void;
   onMarkAllRead: () => void;
@@ -121,6 +127,7 @@ function TrayBell({
   unreadCount,
   open,
   onToggle,
+  onClose,
   items,
   onSelect,
   onMarkAllRead,
@@ -135,6 +142,7 @@ function TrayBell({
   const wrapRef = useRef<HTMLDivElement>(null);
   const trayRef = useRef<HTMLDivElement>(null);
   const trayId = useId();
+  const closeTray = onClose ?? onToggle;
   const listPhase = resolveLoadPhase({
     loading,
     settled,
@@ -143,9 +151,6 @@ function TrayBell({
 
   useEffect(() => {
     if (!open) return;
-    function close() {
-      if (open) onToggle();
-    }
     function onPointerDown(event: MouseEvent | PointerEvent) {
       const target = event.target as Node;
       if (
@@ -154,10 +159,10 @@ function TrayBell({
       ) {
         return;
       }
-      close();
+      closeTray();
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") closeTray();
     }
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -165,7 +170,7 @@ function TrayBell({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onToggle]);
+  }, [open, closeTray]);
 
   const badge =
     unreadCount > 99 ? "99+" : unreadCount > 0 ? String(unreadCount) : null;
@@ -178,7 +183,7 @@ function TrayBell({
               type="button"
               className={styles.trayScrim}
               aria-label={`Close ${trayTitle}`}
-              onClick={() => onToggle()}
+              onClick={closeTray}
             />
             <div
               ref={trayRef}
@@ -280,6 +285,7 @@ interface BellProps {
   unreadCount: number;
   open: boolean;
   onToggle: () => void;
+  onClose?: () => void;
   items: OsNotification[];
   onSelect: (n: OsNotification) => void;
   onMarkAllRead: () => void;
@@ -351,11 +357,43 @@ function formatCipherTime(iso: string): string {
   }
 }
 
+function ChatMessageLine({
+  time,
+  nick,
+  avatarUrl,
+  body,
+}: {
+  time: string;
+  nick: string;
+  avatarUrl: string;
+  body: string;
+}) {
+  return (
+    <div className={styles.cipherLine}>
+      <img
+        className={styles.cipherAvatar}
+        src={avatarUrl}
+        alt=""
+        width={28}
+        height={28}
+      />
+      <div className={styles.cipherMeta}>
+        <span className={styles.cipherTime}>{time}</span>
+        <span className={styles.cipherNick}>
+          <PlayerName nick={nick} />
+        </span>
+        <span className={styles.cipherBody}>{body}</span>
+      </div>
+    </div>
+  );
+}
+
 export interface SyndicateChatBellProps {
   syndicateName: string | null;
   unreadCount: number;
   open: boolean;
   onToggle: () => void;
+  onClose?: () => void;
   messages: SyndicateChatMessage[];
   mutedUntil: string | null;
   draft: string;
@@ -373,6 +411,7 @@ export function SyndicateChatBell({
   unreadCount,
   open,
   onToggle,
+  onClose,
   messages,
   mutedUntil,
   draft,
@@ -387,6 +426,7 @@ export function SyndicateChatBell({
   const trayRef = useRef<HTMLDivElement>(null);
   const trayId = useId();
   const listEndRef = useRef<HTMLDivElement>(null);
+  const closeTray = onClose ?? onToggle;
   const listPhase = resolveLoadPhase({
     loading,
     settled,
@@ -395,9 +435,6 @@ export function SyndicateChatBell({
 
   useEffect(() => {
     if (!open) return;
-    function close() {
-      if (open) onToggle();
-    }
     function onPointerDown(event: MouseEvent | PointerEvent) {
       const target = event.target as Node;
       if (
@@ -406,10 +443,10 @@ export function SyndicateChatBell({
       ) {
         return;
       }
-      close();
+      closeTray();
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") closeTray();
     }
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -417,7 +454,7 @@ export function SyndicateChatBell({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onToggle]);
+  }, [open, closeTray]);
 
   useEffect(() => {
     if (!open) return;
@@ -436,7 +473,7 @@ export function SyndicateChatBell({
               type="button"
               className={styles.trayScrim}
               aria-label="Close Cipher"
-              onClick={() => onToggle()}
+              onClick={closeTray}
             />
             <div
               ref={trayRef}
@@ -463,15 +500,13 @@ export function SyndicateChatBell({
                 ) : null}
                 {listPhase === "ready"
                   ? messages.map((m) => (
-                      <div key={m.id} className={styles.cipherLine}>
-                        <span className={styles.cipherTime}>
-                          {formatCipherTime(m.createdAt)}
-                        </span>
-                        <span className={styles.cipherNick}>
-                          <PlayerName nick={m.senderNick} />
-                        </span>
-                        <span className={styles.cipherBody}>{m.body}</span>
-                      </div>
+                      <ChatMessageLine
+                        key={m.id}
+                        time={formatCipherTime(m.createdAt)}
+                        nick={m.senderNick}
+                        avatarUrl={m.senderAvatarUrl}
+                        body={m.body}
+                      />
                     ))
                   : null}
                 <div ref={listEndRef} />
@@ -518,6 +553,197 @@ export function SyndicateChatBell({
         onClick={onToggle}
       >
         <IconCipher className={styles.bellIcon} />
+        {badge ? (
+          <span className={styles.badge} aria-label={`${unreadCount} unread`}>
+            {badge}
+          </span>
+        ) : null}
+      </button>
+      {tray}
+    </div>
+  );
+}
+
+function IconCompanyChat({ className }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 20V9l8-5 8 5v11" />
+      <path d="M9 20v-6h6v6" />
+      <path d="M9 11h.01" />
+      <path d="M15 11h.01" />
+    </svg>
+  );
+}
+
+export interface CompanyChatBellProps {
+  companyName: string | null;
+  unreadCount: number;
+  open: boolean;
+  onToggle: () => void;
+  onClose?: () => void;
+  messages: CompanyChatMessage[];
+  draft: string;
+  setDraft: (value: string) => void;
+  onSend: () => void;
+  loading?: boolean;
+  settled?: boolean;
+  busy?: boolean;
+  error?: string | null;
+}
+
+/** Header company chat tray for employees of a player company. */
+export function CompanyChatBell({
+  companyName,
+  unreadCount,
+  open,
+  onToggle,
+  onClose,
+  messages,
+  draft,
+  setDraft,
+  onSend,
+  loading = false,
+  settled = false,
+  busy = false,
+  error = null,
+}: CompanyChatBellProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
+  const trayId = useId();
+  const listEndRef = useRef<HTMLDivElement>(null);
+  const closeTray = onClose ?? onToggle;
+  const listPhase = resolveLoadPhase({
+    loading,
+    settled,
+    isEmpty: messages.length === 0,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: MouseEvent | PointerEvent) {
+      const target = event.target as Node;
+      if (
+        wrapRef.current?.contains(target) ||
+        trayRef.current?.contains(target)
+      ) {
+        return;
+      }
+      closeTray();
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") closeTray();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, closeTray]);
+
+  useEffect(() => {
+    if (!open) return;
+    listEndRef.current?.scrollIntoView({ block: "end" });
+  }, [open, messages.length]);
+
+  const badge =
+    unreadCount > 99 ? "99+" : unreadCount > 0 ? String(unreadCount) : null;
+  const title = companyName ? `Company · ${companyName}` : "Company chat";
+
+  const tray =
+    open && typeof document !== "undefined"
+      ? createPortal(
+          <>
+            <button
+              type="button"
+              className={styles.trayScrim}
+              aria-label="Close company chat"
+              onClick={closeTray}
+            />
+            <div
+              ref={trayRef}
+              id={trayId}
+              className={`${styles.tray} ${styles.cipherTray}`}
+              role="dialog"
+              aria-label={title}
+            >
+              <div className={styles.trayHead}>
+                <p className={styles.trayTitle}>{title}</p>
+              </div>
+              {error ? <p className={styles.cipherError}>{error}</p> : null}
+              <div className={styles.cipherList}>
+                {listPhase === "loading" || listPhase === "idle" ? (
+                  <LoadingBlock label="Loading company chat…" size={16} />
+                ) : null}
+                {listPhase === "empty" ? (
+                  <p className={styles.empty}>Channel quiet.</p>
+                ) : null}
+                {listPhase === "ready"
+                  ? messages.map((m) => (
+                      <ChatMessageLine
+                        key={m.id}
+                        time={formatCipherTime(m.createdAt)}
+                        nick={m.senderNick}
+                        avatarUrl={m.senderAvatarUrl}
+                        body={m.body}
+                      />
+                    ))
+                  : null}
+                <div ref={listEndRef} />
+              </div>
+              <div className={styles.cipherCompose}>
+                <input
+                  className={styles.cipherInput}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Message"
+                  disabled={busy}
+                  aria-label="Company chat message"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      onSend();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className={styles.cipherSend}
+                  disabled={busy || !draft.trim()}
+                  onClick={onSend}
+                >
+                  <BusyLabel busy={busy} idle="Send" pending="…" />
+                </button>
+              </div>
+            </div>
+          </>,
+          document.body,
+        )
+      : null;
+
+  return (
+    <div className={styles.bellWrap} ref={wrapRef}>
+      <button
+        type="button"
+        className={styles.bell}
+        aria-label="Company chat"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? trayId : undefined}
+        onClick={onToggle}
+      >
+        <IconCompanyChat className={styles.bellIcon} />
         {badge ? (
           <span className={styles.badge} aria-label={`${unreadCount} unread`}>
             {badge}

@@ -605,6 +605,8 @@ export interface SyndicateChatMessage {
   syndicateId: string;
   senderId: string;
   senderNick: string;
+  /** Resolved UserFaces avatar URL for the sender. */
+  senderAvatarUrl: string;
   body: string;
   createdAt: string;
 }

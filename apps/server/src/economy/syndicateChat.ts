@@ -5,6 +5,7 @@ import {
   REPORT_REASONS,
   SYNDICATE_CHAT_MESSAGE_MAX,
   SYNDICATE_CHAT_SEND_MIN_INTERVAL_MS,
+  resolvePlayerAvatarUrl,
   syndicateChatHistoryLimit,
   syndicateChatMuteMs,
   type ReportReason,
@@ -29,16 +30,19 @@ interface MessageRow {
   syndicate_id: string;
   sender_id: string;
   sender_nick: string;
+  sender_avatar_id: string | null;
   body: string;
   created_at: Date;
 }
 
 function toMessage(row: MessageRow): SyndicateChatMessage {
+  const nick = row.sender_nick;
   return {
     id: row.id,
     syndicateId: row.syndicate_id,
     senderId: row.sender_id,
-    senderNick: row.sender_nick,
+    senderNick: nick,
+    senderAvatarUrl: resolvePlayerAvatarUrl(nick, row.sender_avatar_id),
     body: row.body,
     createdAt: row.created_at.toISOString(),
   };
@@ -138,6 +142,7 @@ export async function listSyndicateChat(
     const { rows } = await client.query<MessageRow>(
       `SELECT m.id, m.syndicate_id, m.sender_id,
               COALESCE(p.nick, 'unknown') AS sender_nick,
+              p.avatar_id AS sender_avatar_id,
               m.body, m.created_at
        FROM syndicate_chat_messages m
        LEFT JOIN userfaces_profiles p ON p.account_id = m.sender_id
@@ -216,6 +221,7 @@ export async function sendSyndicateChatMessage(
        )
        SELECT i.id, i.syndicate_id, i.sender_id,
               COALESCE(p.nick, 'unknown') AS sender_nick,
+              p.avatar_id AS sender_avatar_id,
               i.body, i.created_at
        FROM inserted i
        LEFT JOIN userfaces_profiles p ON p.account_id = i.sender_id`,
