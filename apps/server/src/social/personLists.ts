@@ -7,7 +7,7 @@ import {
   findNpcPersonaById,
   findNpcPersonaByNick,
   npcAvatarUrl,
-  playerAvatarUrl,
+  resolvePlayerAvatarUrl,
   type ProfileSearchHit,
   type ProfileSubjectKind,
 } from "@h4ck/shared";
@@ -48,7 +48,7 @@ async function resolvePersonByNick(nickRaw: string): Promise<ResolvedPerson> {
     id: profile.accountId,
     nick: profile.nick,
     bio: profile.bio,
-    avatarUrl: playerAvatarUrl(profile.nick),
+    avatarUrl: resolvePlayerAvatarUrl(profile.nick, profile.avatarId),
     fame: profile.fame,
   };
 }
@@ -137,9 +137,11 @@ async function hydrateHit(
     account_id: string;
     nick: string;
     bio: string;
+    avatar_id: string | null;
     fame: string;
   }>(
-    `SELECT p.account_id, p.nick, p.bio, COALESCE(ps.fame, 0)::text AS fame
+    `SELECT p.account_id, p.nick, p.bio, p.avatar_id,
+            COALESCE(ps.fame, 0)::text AS fame
      FROM userfaces_profiles p
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
      WHERE p.account_id = $1`,
@@ -152,7 +154,7 @@ async function hydrateHit(
     id: row.account_id,
     nick: row.nick,
     bio: row.bio,
-    avatarUrl: playerAvatarUrl(row.nick),
+    avatarUrl: resolvePlayerAvatarUrl(row.nick, row.avatar_id),
     fame: Number(row.fame),
   };
 }

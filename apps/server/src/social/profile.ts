@@ -1,4 +1,5 @@
 import {
+  isPlayerAvatarGalleryId,
   sanitizeProfileBio,
   USERFACES_BIO_MAX,
   USERFACES_NICK_MAX,
@@ -6,7 +7,7 @@ import {
   USERFACES_NICK_PATTERN,
   type UserFacesMeResponse,
   type UserFacesProfile,
-  playerAvatarUrl,
+  resolvePlayerAvatarUrl,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
@@ -17,22 +18,30 @@ interface ProfileRow {
   account_id: string;
   nick: string;
   bio: string;
+  avatar_id: string | null;
   fame: string | number;
   created_at: Date;
   updated_at: Date;
 }
 
 function toProfile(row: ProfileRow): UserFacesProfile {
+  const avatarId = row.avatar_id ?? null;
   return {
     accountId: row.account_id,
     nick: row.nick,
     bio: row.bio,
     fame: Number(row.fame),
-    avatarUrl: playerAvatarUrl(row.nick),
+    avatarId,
+    avatarUrl: resolvePlayerAvatarUrl(row.nick, avatarId),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
 }
+
+const PROFILE_SELECT = `SELECT p.account_id, p.nick, p.bio, p.avatar_id, p.created_at, p.updated_at,
+            COALESCE(ps.fame, 0) AS fame
+     FROM userfaces_profiles p
+     LEFT JOIN player_state ps ON ps.account_id = p.account_id`;
 
 export function normalizeNick(raw: string): string {
   return raw.trim();
@@ -69,14 +78,22 @@ export function validateBio(bio: string | undefined): string {
   return value;
 }
 
+export function validateAvatarId(
+  avatarId: string | null | undefined,
+): string | null | undefined {
+  if (avatarId === undefined) return undefined;
+  if (avatarId === null || avatarId === "") return null;
+  if (!isPlayerAvatarGalleryId(avatarId)) {
+    throw new SocialError("Unknown avatar", 400, "INVALID_AVATAR");
+  }
+  return avatarId;
+}
+
 export async function getProfileByAccountId(
   accountId: string,
 ): Promise<UserFacesProfile | null> {
   const { rows } = await pool.query<ProfileRow>(
-    `SELECT p.account_id, p.nick, p.bio, p.created_at, p.updated_at,
-            COALESCE(ps.fame, 0) AS fame
-     FROM userfaces_profiles p
-     LEFT JOIN player_state ps ON ps.account_id = p.account_id
+    `${PROFILE_SELECT}
      WHERE p.account_id = $1`,
     [accountId],
   );
@@ -87,10 +104,7 @@ export async function getProfileByNick(
   nick: string,
 ): Promise<UserFacesProfile | null> {
   const { rows } = await pool.query<ProfileRow>(
-    `SELECT p.account_id, p.nick, p.bio, p.created_at, p.updated_at,
-            COALESCE(ps.fame, 0) AS fame
-     FROM userfaces_profiles p
-     LEFT JOIN player_state ps ON ps.account_id = p.account_id
+    `${PROFILE_SELECT}
      WHERE p.nick_lower = lower($1)`,
     [normalizeNick(nick)],
   );
@@ -111,26 +125,45 @@ export async function upsertMyProfile(
   accountId: string,
   nickRaw: string,
   bioRaw?: string,
+  avatarIdRaw?: string | null,
 ): Promise<UserFacesProfile> {
   const nick = validateNick(nickRaw);
   const bio = validateBio(bioRaw);
+  const avatarId = validateAvatarId(avatarIdRaw);
   const nickLower = nick.toLowerCase();
 
   try {
-    const { rows } = await pool.query<ProfileRow>(
-      `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (account_id) DO UPDATE
-         SET nick = EXCLUDED.nick,
-             nick_lower = EXCLUDED.nick_lower,
-             bio = EXCLUDED.bio,
-             updated_at = now()
-       RETURNING account_id, nick, bio, created_at, updated_at, 0::bigint AS fame`,
-      [accountId, nick, nickLower, bio],
-    );
-    const row = rows[0];
-    if (!row) {
-      throw new SocialError("Failed to save profile", 500, "PROFILE_SAVE");
+    if (avatarId === undefined) {
+      const { rows } = await pool.query<ProfileRow>(
+        `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (account_id) DO UPDATE
+           SET nick = EXCLUDED.nick,
+               nick_lower = EXCLUDED.nick_lower,
+               bio = EXCLUDED.bio,
+               updated_at = now()
+         RETURNING account_id, nick, bio, avatar_id, created_at, updated_at, 0::bigint AS fame`,
+        [accountId, nick, nickLower, bio],
+      );
+      if (!rows[0]) {
+        throw new SocialError("Failed to save profile", 500, "PROFILE_SAVE");
+      }
+    } else {
+      const { rows } = await pool.query<ProfileRow>(
+        `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio, avatar_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (account_id) DO UPDATE
+           SET nick = EXCLUDED.nick,
+               nick_lower = EXCLUDED.nick_lower,
+               bio = EXCLUDED.bio,
+               avatar_id = EXCLUDED.avatar_id,
+               updated_at = now()
+         RETURNING account_id, nick, bio, avatar_id, created_at, updated_at, 0::bigint AS fame`,
+        [accountId, nick, nickLower, bio, avatarId],
+      );
+      if (!rows[0]) {
+        throw new SocialError("Failed to save profile", 500, "PROFILE_SAVE");
+      }
     }
     const full = await getProfileByAccountId(accountId);
     if (!full) {
@@ -172,9 +205,12 @@ export async function searchProfiles(
 ): Promise<Array<Pick<UserFacesProfile, "nick" | "bio" | "fame">>> {
   const q = normalizeNick(query);
   if (q.length < 1) return [];
-  const { rows } = await pool.query<ProfileRow>(
-    `SELECT p.account_id, p.nick, p.bio, p.created_at, p.updated_at,
-            COALESCE(ps.fame, 0) AS fame
+  const { rows } = await pool.query<{
+    nick: string;
+    bio: string;
+    fame: string | number;
+  }>(
+    `SELECT p.nick, p.bio, COALESCE(ps.fame, 0) AS fame
      FROM userfaces_profiles p
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
      WHERE p.nick_lower LIKE '%' || lower($1) || '%'

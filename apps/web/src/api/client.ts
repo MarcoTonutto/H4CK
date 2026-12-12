@@ -591,6 +591,12 @@ export function upsertUserFacesProfile(
   });
 }
 
+export function fetchUserFacesAvatarGallery(): Promise<
+  import("@h4ck/shared").AvatarGalleryResponse
+> {
+  return request("/api/userfaces/avatars");
+}
+
 export function searchUserFaces(q: string): Promise<SearchProfilesResponse> {
   return request<SearchProfilesResponse>(
     `/api/userfaces/search?q=${encodeURIComponent(q)}`,

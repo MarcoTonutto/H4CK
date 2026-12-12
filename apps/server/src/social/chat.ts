@@ -1,6 +1,7 @@
 import {
   CHAT_MESSAGE_MAX,
   CHAT_SEND_MIN_INTERVAL_MS,
+  resolvePlayerAvatarUrl,
   type ChatConversationSummary,
   type ChatMessage,
 } from "@h4ck/shared";
@@ -112,6 +113,7 @@ export async function openConversationWithNick(
       id: conversationId,
       peerNick: peer.nick,
       peerAccountId: peer.accountId,
+      peerAvatarUrl: resolvePlayerAvatarUrl(peer.nick, peer.avatarId),
       lastMessage: null,
       muted: await isMuted(accountId, peer.accountId),
       blocked: await isBlockedBy(accountId, peer.accountId),
@@ -130,6 +132,7 @@ export async function listConversations(
     id: string;
     peer_account_id: string;
     peer_nick: string;
+    peer_avatar_id: string | null;
     updated_at: Date;
     muted: boolean;
     blocked: boolean;
@@ -142,6 +145,7 @@ export async function listConversations(
     `SELECT c.id,
             peer.account_id AS peer_account_id,
             peer_prof.nick AS peer_nick,
+            peer_prof.avatar_id AS peer_avatar_id,
             COALESCE(lm.created_at, c.created_at) AS updated_at,
             EXISTS (
               SELECT 1 FROM userfaces_mutes m
@@ -182,6 +186,7 @@ export async function listConversations(
     id: row.id,
     peerNick: row.peer_nick,
     peerAccountId: row.peer_account_id,
+    peerAvatarUrl: resolvePlayerAvatarUrl(row.peer_nick, row.peer_avatar_id),
     muted: row.muted,
     blocked: row.blocked,
     updatedAt: row.updated_at.toISOString(),

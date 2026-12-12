@@ -9,7 +9,7 @@ import {
   GAMBERO_NICK,
   npcAvatarUrl,
   NPC_PERSONA_PROFILES,
-  playerAvatarUrl,
+  resolvePlayerAvatarUrl,
   profileServerUpgradeLevels,
   spySuccessChanceFromSteal,
   worldNpcTargetAvailableMoney,
@@ -350,7 +350,7 @@ export async function getPublicProfileForViewer(
     id: profile.accountId,
     nick: profile.nick,
     bio: profile.bio,
-    avatarUrl: playerAvatarUrl(profile.nick),
+    avatarUrl: resolvePlayerAvatarUrl(profile.nick, profile.avatarId),
     fame: profile.fame,
     isSelf,
     canMessage: !isSelf,
@@ -401,9 +401,10 @@ export async function searchPublicProfiles(
     account_id: string;
     nick: string;
     bio: string;
+    avatar_id: string | null;
     fame: string | number;
   }>(
-    `SELECT p.account_id, p.nick, p.bio, COALESCE(ps.fame, 0) AS fame
+    `SELECT p.account_id, p.nick, p.bio, p.avatar_id, COALESCE(ps.fame, 0) AS fame
      FROM userfaces_profiles p
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
      WHERE p.nick_lower LIKE '%' || lower($1) || '%'
@@ -417,7 +418,7 @@ export async function searchPublicProfiles(
     id: row.account_id,
     nick: row.nick,
     bio: row.bio,
-    avatarUrl: playerAvatarUrl(row.nick),
+    avatarUrl: resolvePlayerAvatarUrl(row.nick, row.avatar_id),
     fame: Number(row.fame),
   }));
 

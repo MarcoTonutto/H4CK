@@ -1,6 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
+  PLAYER_AVATAR_GALLERY,
+  PLAYER_AVATAR_GALLERY_SERIES,
+  PLAYER_AVATAR_GALLERY_SERIES_LABELS,
   REPORT_REASONS,
   USERFACES_BIO_MAX,
   USERFACES_NICK_MAX,
@@ -68,6 +71,7 @@ const nickSchema = z
 const upsertSchema = z.object({
   nick: nickSchema,
   bio: z.string().max(USERFACES_BIO_MAX).optional(),
+  avatarId: z.string().max(40).nullable().optional(),
 });
 
 const openChatSchema = z.object({
@@ -114,6 +118,7 @@ export async function userFacesRoutes(app: FastifyInstance) {
         user.id,
         parsed.data.nick,
         parsed.data.bio,
+        parsed.data.avatarId,
       );
       // Await first ping so UserFaces can show Gambero immediately
       try {
@@ -127,6 +132,21 @@ export async function userFacesRoutes(app: FastifyInstance) {
     } catch (err) {
       return sendSocialError(reply, err);
     }
+  });
+
+  app.get("/api/userfaces/avatars", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const series = PLAYER_AVATAR_GALLERY_SERIES.map((id) => ({
+      id,
+      label: PLAYER_AVATAR_GALLERY_SERIES_LABELS[id],
+      avatars: PLAYER_AVATAR_GALLERY.filter((a) => a.series === id).map((a) => ({
+        id: a.id,
+        url: a.url,
+        index: a.index,
+      })),
+    }));
+    return { series };
   });
 
   app.get("/api/userfaces/search", async (request, reply) => {

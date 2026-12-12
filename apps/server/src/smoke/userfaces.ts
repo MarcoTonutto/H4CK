@@ -6,6 +6,9 @@ import { createServer } from "node:http";
 import { WebSocket } from "ws";
 import {
   CHAT_SEND_MIN_INTERVAL_MS,
+  PLAYER_AVATAR_GALLERY,
+  isPlayerAvatarGalleryId,
+  resolvePlayerAvatarUrl,
   type ChatMessage,
   type WsServerMessage,
 } from "@h4ck/shared";
@@ -131,6 +134,38 @@ async function main() {
   assert(me.profile?.nick === aliceNick, "me profile");
   assert(me.feedAvailable === false, "no feed in alpha");
   assert(Boolean(me.profile?.avatarUrl), "avatar url on me");
+  assert(me.profile?.avatarId == null, "default avatar id null");
+
+  assert(PLAYER_AVATAR_GALLERY.length === 50, "gallery has 50");
+  assert(isPlayerAvatarGalleryId("classic-01"), "classic-01 valid");
+  assert(!isPlayerAvatarGalleryId("classic-99"), "classic-99 invalid");
+  const withPick = await upsertMyProfile(
+    aliceId,
+    aliceNick,
+    "alice bio",
+    "hacker-03",
+  );
+  assert(withPick.avatarId === "hacker-03", "avatar id saved");
+  assert(
+    withPick.avatarUrl === resolvePlayerAvatarUrl(aliceNick, "hacker-03"),
+    "avatar url from gallery",
+  );
+  const peerSees = await getPublicProfileForViewer(bobId, aliceNick);
+  assert(
+    peerSees.avatarUrl === resolvePlayerAvatarUrl(aliceNick, "hacker-03"),
+    "peer sees gallery avatar",
+  );
+  let badAvatar = false;
+  try {
+    await upsertMyProfile(aliceId, aliceNick, "alice bio", "nope-01");
+  } catch (err: unknown) {
+    badAvatar =
+      err instanceof Error &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code: string }).code === "INVALID_AVATAR";
+  }
+  assert(badAvatar, "rejects unknown avatar id");
 
   // Public profile privacy: peer cannot see hidden intel without unlock
   await pool.query(

@@ -19,7 +19,95 @@ import {
 /** Editable player description max length (same wire as bio). */
 export const PROFILE_BIO_MAX = 160;
 
+/** Legacy deterministic pool (nick hash). Kept as fallback when no gallery pick. */
 export const PLAYER_AVATAR_COUNT = 12;
+
+/** Free UserFaces gallery: 5 series x 10 portraits. */
+export const PLAYER_AVATAR_GALLERY_SERIES = [
+  "collectible",
+  "classic",
+  "hacker",
+  "office",
+  "mixed",
+] as const;
+
+export type PlayerAvatarGallerySeries =
+  (typeof PLAYER_AVATAR_GALLERY_SERIES)[number];
+
+export const PLAYER_AVATAR_GALLERY_SERIES_LABELS: Record<
+  PlayerAvatarGallerySeries,
+  string
+> = {
+  collectible: "Collectible",
+  classic: "Classic",
+  hacker: "Hacker",
+  office: "Office",
+  mixed: "Mixed",
+};
+
+export const PLAYER_AVATAR_GALLERY_PER_SERIES = 10;
+
+export interface PlayerAvatarGalleryEntry {
+  id: string;
+  series: PlayerAvatarGallerySeries;
+  seriesLabel: string;
+  index: number;
+  url: string;
+}
+
+const GALLERY_AVATAR_BASE = "/avatars/gallery";
+
+function galleryAvatarUrl(
+  series: PlayerAvatarGallerySeries,
+  index: number,
+): string {
+  const nn = String(index).padStart(2, "0");
+  return `${GALLERY_AVATAR_BASE}/${series}/${nn}.webp`;
+}
+
+/** Full free gallery catalog (stable order: series then index). */
+export const PLAYER_AVATAR_GALLERY: readonly PlayerAvatarGalleryEntry[] =
+  PLAYER_AVATAR_GALLERY_SERIES.flatMap((series) =>
+    Array.from({ length: PLAYER_AVATAR_GALLERY_PER_SERIES }, (_, i) => {
+      const index = i + 1;
+      const id = `${series}-${String(index).padStart(2, "0")}`;
+      return {
+        id,
+        series,
+        seriesLabel: PLAYER_AVATAR_GALLERY_SERIES_LABELS[series],
+        index,
+        url: galleryAvatarUrl(series, index),
+      };
+    }),
+  );
+
+const GALLERY_BY_ID = new Map(
+  PLAYER_AVATAR_GALLERY.map((entry) => [entry.id, entry]),
+);
+
+export function isPlayerAvatarGalleryId(value: string): boolean {
+  return GALLERY_BY_ID.has(value);
+}
+
+export function playerAvatarGalleryEntry(
+  id: string,
+): PlayerAvatarGalleryEntry | null {
+  return GALLERY_BY_ID.get(id) ?? null;
+}
+
+/**
+ * Resolve display URL: gallery pick if set, else deterministic nick pool.
+ */
+export function resolvePlayerAvatarUrl(
+  nick: string,
+  avatarId?: string | null,
+): string {
+  if (avatarId) {
+    const entry = GALLERY_BY_ID.get(avatarId);
+    if (entry) return entry.url;
+  }
+  return playerAvatarUrl(nick);
+}
 
 export type ProfileSubjectKind = "player" | "npc";
 
@@ -295,6 +383,8 @@ export function playerAvatarUrl(nick: string): string {
   const idx = String(playerAvatarIndex(nick)).padStart(2, "0");
   return `${PLAYER_AVATAR_BASE}/avatar-${idx}.webp`;
 }
+
+// Note: prefer {@link resolvePlayerAvatarUrl} when a stored gallery id may exist.
 
 /**
  * Sanitize profile bio for storage/display: trim, strip tags and control chars.
