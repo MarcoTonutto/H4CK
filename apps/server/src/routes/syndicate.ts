@@ -15,6 +15,14 @@ import {
   setSyndicateVice,
   transferSyndicateLeadership,
 } from "../economy/syndicate.js";
+import {
+  cancelSyndicateGroupAttack,
+  createSyndicateGroupAttack,
+  joinSyndicateGroupAttack,
+  leaveSyndicateGroupAttack,
+  listSyndicateGroupAttacks,
+  sellSyndicateInventory,
+} from "../economy/syndicateGroupAttacks.js";
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -233,6 +241,116 @@ export async function syndicateRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not dissolve syndicate"));
+    }
+  });
+
+  app.get("/api/syndicate/attacks", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      return { attacks: await listSyndicateGroupAttacks(user.id) };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not list group attacks"));
+    }
+  });
+
+  app.post("/api/syndicate/attacks", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({
+        targetKind: z.enum(["company", "state"]),
+        targetId: z.string().min(1),
+        hackType: z.string().min(1),
+      })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "invalid group attack body" });
+    }
+    try {
+      return await createSyndicateGroupAttack(user.id, parsed.data);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not create group attack"));
+    }
+  });
+
+  app.post("/api/syndicate/attacks/join", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ attackId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "attackId required" });
+    }
+    try {
+      return await joinSyndicateGroupAttack(user.id, parsed.data.attackId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not join group attack"));
+    }
+  });
+
+  app.post("/api/syndicate/attacks/leave", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ attackId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "attackId required" });
+    }
+    try {
+      return await leaveSyndicateGroupAttack(user.id, parsed.data.attackId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not leave group attack"));
+    }
+  });
+
+  app.post("/api/syndicate/attacks/cancel", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({ attackId: z.string().uuid() })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "attackId required" });
+    }
+    try {
+      return await cancelSyndicateGroupAttack(user.id, parsed.data.attackId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not cancel group attack"));
+    }
+  });
+
+  app.post("/api/syndicate/inventory/sell", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = z
+      .object({
+        subjectKind: z.enum(["npc", "player", "company", "state"]),
+        subjectId: z.string().min(1),
+        qty: z.number().int().positive(),
+      })
+      .safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "invalid sell body" });
+    }
+    try {
+      return await sellSyndicateInventory(user.id, parsed.data);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not sell shared data"));
     }
   });
 }

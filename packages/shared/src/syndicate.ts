@@ -468,6 +468,8 @@ export interface SyndicateStatusResponse {
     leaveCooldownMs: number;
     vaultLootShareOptions: readonly SyndicateVaultLootShare[];
     maxConcurrentGroupAttacks: number;
+    groupAttackSlotsCompany: number;
+    groupAttackSlotsNation: number;
     groupStealQtyMin: number;
     groupStealQtyMax: number;
     discountCap: number;
@@ -513,4 +515,68 @@ export interface SyndicateTransferLeadershipRequest {
 export interface SyndicateSetViceRequest {
   /** Null clears the Vice. */
   accountId: string | null;
+}
+
+export interface SyndicateGroupAttackSlotView {
+  accountId: string;
+  nick: string;
+  slotIndex: number;
+  power: number;
+  speed: number;
+}
+
+export interface SyndicateGroupAttackView {
+  id: string;
+  targetKind: SyndicateGroupAttackTargetKind;
+  targetId: string;
+  targetLabel: string;
+  hackType: SyndicateGroupAttackHackType;
+  status: SyndicateGroupAttackStatus;
+  slotCapacity: number;
+  slotsFilled: number;
+  slots: SyndicateGroupAttackSlotView[];
+  snapshotPower: number | null;
+  snapshotSpeed: number | null;
+  snapshotSuccessChance: number | null;
+  snapshotDurationMin: number | null;
+  prepStartedAt: string | null;
+  prepEndsAt: string | null;
+  startedAt: string | null;
+  endsAt: string | null;
+  settledAt: string | null;
+  moneyTake: number | null;
+  vaultSharePct: SyndicateVaultLootShare | null;
+  dataQty: number | null;
+  cancelReason: string | null;
+  createdByAccountId: string;
+  iAmJoined: boolean;
+  createdAt: string;
+}
+
+export interface SyndicateCreateGroupAttackRequest {
+  targetKind: SyndicateGroupAttackTargetKind;
+  targetId: string;
+  hackType: SyndicateGroupAttackHackType;
+}
+
+/** Hack types allowed for a group-attack target kind (day-1). */
+export function syndicateGroupAttackHackTypesForTarget(
+  kind: SyndicateGroupAttackTargetKind,
+): SyndicateGroupAttackHackType[] {
+  if (kind === "company") {
+    return [
+      "steal_data",
+      "scam",
+      "hidden_port",
+      "sabotage",
+    ];
+  }
+  return [
+    "steal_data",
+    "scam",
+    "disinfo",
+    "hidden_port",
+    "block_services",
+    "electoral_interference",
+  ];
 }

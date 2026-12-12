@@ -1,5 +1,6 @@
 import { tickAiAgents } from "../economy/aiAgents.js";
 import { tickBitch } from "../economy/bitch.js";
+import { tickSyndicateGroupAttacks } from "../economy/syndicateGroupAttacks.js";
 import {
   completeAllDueHackJobs,
   expireDueTemporaryEffects,
@@ -52,6 +53,18 @@ export function startHackTick(log: {
           }
         } catch (err) {
           log.error({ err }, "B.I.T.C.H. tick failed");
+        }
+        try {
+          const syndicate = await tickSyndicateGroupAttacks();
+          if (
+            syndicate.started > 0 ||
+            syndicate.settled > 0 ||
+            syndicate.cancelled > 0
+          ) {
+            log.info(syndicate, "Syndicate group attacks tick");
+          }
+        } catch (err) {
+          log.error({ err }, "Syndicate group attacks tick failed");
         }
       },
       log,

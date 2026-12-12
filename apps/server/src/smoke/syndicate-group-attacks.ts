@@ -1,0 +1,289 @@
+/**
+ * Syndicate group attacks: company slots 3, snapshot on fill, cancel on
+ * insufficient vault, steal qty into shared inventory, leader-only sell,
+ * no Parallel Threads occupancy, reject counter_hack / person targets.
+ */
+import "dotenv/config";
+import {
+  SYNDICATE_COORDINATOR_PRICE,
+  SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
+  SYNDICATE_GROUP_ATTACK_SLOTS_NATION,
+  SYNDICATE_GROUP_STEAL_QTY_MAX,
+  SYNDICATE_GROUP_STEAL_QTY_MIN,
+} from "@h4ck/shared";
+import { pool } from "../db/pool.js";
+import { hashPassword } from "../auth/crypto.js";
+import { installStoreApp } from "../economy/store.js";
+import {
+  createSyndicate,
+  depositToSyndicateVault,
+  inviteToSyndicate,
+  acceptSyndicateInvite,
+  getSyndicateStatus,
+} from "../economy/syndicate.js";
+import {
+  cancelSyndicateGroupAttack,
+  createSyndicateGroupAttack,
+  joinSyndicateGroupAttack,
+  sellSyndicateInventory,
+  tickSyndicateGroupAttacks,
+} from "../economy/syndicateGroupAttacks.js";
+import { upsertMyProfile } from "../social/profile.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function makeAccount(tag: string): Promise<string> {
+  const stamp = `${Date.now()}`.slice(-8);
+  const email = `smoke-sga-${tag}-${stamp}@example.com`;
+  const passwordHash = await hashPassword("smoketest-password");
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2)
+     RETURNING id`,
+    [email, passwordHash],
+  );
+  const id = rows[0]!.id;
+  await pool.query(`INSERT INTO player_state (account_id) VALUES ($1)`, [id]);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'userfaces', 0)`,
+    [id],
+  );
+  await upsertMyProfile(id, `Sga${tag}${stamp}`.slice(0, 24));
+  await pool.query(
+    `UPDATE player_state
+     SET has_server = TRUE, power_level = 5, speed_level = 5, money = $2
+     WHERE account_id = $1`,
+    [id, SYNDICATE_COORDINATOR_PRICE + 100_000],
+  );
+  await installStoreApp(id, "syndicatecoordinator");
+  return id;
+}
+
+async function main() {
+  assert(SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY === 3, "company slots 3");
+  assert(SYNDICATE_GROUP_ATTACK_SLOTS_NATION === 5, "nation slots 5");
+
+  const leader = await makeAccount("L");
+  const a = await makeAccount("A");
+  const b = await makeAccount("B");
+  const stamp = `${Date.now()}`.slice(-6);
+  await createSyndicate(leader, `Raid ${stamp}`);
+
+  for (const id of [a, b]) {
+    const nick = (
+      await pool.query<{ nick: string }>(
+        `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+        [id],
+      )
+    ).rows[0]!.nick;
+    await inviteToSyndicate(leader, nick);
+    const pending = (await getSyndicateStatus(id)).pendingInvite!;
+    await acceptSyndicateInvite(id, pending.id);
+  }
+
+  let badType = false;
+  try {
+    await createSyndicateGroupAttack(leader, {
+      targetKind: "company",
+      targetId: "acme",
+      hackType: "counter_hack",
+    });
+  } catch (err: unknown) {
+    badType =
+      err instanceof Error &&
+      typeof err === "object" &&
+      "code" in err &&
+      ((err as { code: string }).code === "BAD_HACK_TYPE" ||
+        (err as { code: string }).code === "HACK_TYPE_TARGET_MISMATCH");
+  }
+  assert(badType, "counter_hack rejected");
+
+  const { rows: companies } = await pool.query<{ id: string; label: string }>(
+    `SELECT id, label FROM world_targets WHERE kind = 'company' LIMIT 1`,
+  );
+  assert(companies[0], "need a company target");
+  const companyId = companies[0]!.id;
+
+  const attack = await createSyndicateGroupAttack(leader, {
+    targetKind: "company",
+    targetId: companyId,
+    hackType: "steal_data",
+  });
+  assert(attack.slotCapacity === 3, "company capacity 3");
+  assert(attack.status === "recruiting", "recruiting");
+
+  await joinSyndicateGroupAttack(leader, attack.id);
+  await joinSyndicateGroupAttack(a, attack.id);
+  const filled = await joinSyndicateGroupAttack(b, attack.id);
+  assert(filled.status === "preparing", "snapshot → preparing");
+  assert(filled.snapshotPower != null && filled.snapshotPower > 0, "power snap");
+  assert(
+    filled.snapshotSuccessChance != null && filled.snapshotSuccessChance > 0,
+    "chance snap",
+  );
+  assert(
+    filled.snapshotDurationMin != null && filled.snapshotDurationMin >= 120,
+    "duration floor kept",
+  );
+
+  // Parallel Threads unchanged for participants
+  for (const id of [leader, a, b]) {
+    const { rows } = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM hack_jobs
+       WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL`,
+      [id],
+    );
+    assert(Number(rows[0]!.n) === 0, "no manual hack slots used");
+  }
+
+  // Same target blocked while steal is open
+  let busy = false;
+  try {
+    await createSyndicateGroupAttack(leader, {
+      targetKind: "company",
+      targetId: companyId,
+      hackType: "scam",
+    });
+  } catch (err: unknown) {
+    busy =
+      err instanceof Error &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code: string }).code === "TARGET_BUSY";
+  }
+  assert(busy, "one open attack per target");
+
+  // Free members, then sabotage cancel-for-costs on a second company
+  await cancelSyndicateGroupAttack(leader, filled.id);
+
+  const { rows: companies2 } = await pool.query<{ id: string }>(
+    `SELECT id FROM world_targets WHERE kind = 'company' AND id <> $1 LIMIT 1`,
+    [companyId],
+  );
+  assert(companies2[0], "second company");
+  const sab2 = await createSyndicateGroupAttack(leader, {
+    targetKind: "company",
+    targetId: companies2[0]!.id,
+    hackType: "sabotage",
+  });
+
+  await joinSyndicateGroupAttack(leader, sab2.id);
+  await joinSyndicateGroupAttack(a, sab2.id);
+  const sabFilled = await joinSyndicateGroupAttack(b, sab2.id);
+  assert(sabFilled.status === "preparing", "sabotage preparing");
+
+  // Jump prep end and tick → should cancel for insufficient vault/data
+  await pool.query(
+    `UPDATE syndicate_group_attacks
+     SET prep_ends_at = now() - interval '1 second'
+     WHERE id = $1`,
+    [sab2.id],
+  );
+  const tick = await tickSyndicateGroupAttacks();
+  assert(tick.cancelled >= 1, "cancelled for costs");
+  const { rows: sabStatus } = await pool.query<{ status: string; cancel_reason: string | null }>(
+    `SELECT status, cancel_reason FROM syndicate_group_attacks WHERE id = $1`,
+    [sab2.id],
+  );
+  assert(sabStatus[0]!.status === "cancelled", "sabotage cancelled");
+  assert(
+    sabStatus[0]!.cancel_reason === "insufficient_vault" ||
+      sabStatus[0]!.cancel_reason === "insufficient_data",
+    "cancel reason costs",
+  );
+
+  // Steal success path with forced settle: fill, skip prep, force running end
+  const steal = await createSyndicateGroupAttack(leader, {
+    targetKind: "company",
+    targetId: companyId,
+    hackType: "steal_data",
+  });
+  await joinSyndicateGroupAttack(leader, steal.id);
+  await joinSyndicateGroupAttack(a, steal.id);
+  const stealFilled = await joinSyndicateGroupAttack(b, steal.id);
+  assert(stealFilled.status === "preparing", "steal preparing");
+
+  await pool.query(
+    `UPDATE syndicate_group_attacks
+     SET prep_ends_at = now() - interval '1 second'
+     WHERE id = $1`,
+    [steal.id],
+  );
+  await depositToSyndicateVault(leader, 1); // vault non-issue for steal
+  await tickSyndicateGroupAttacks();
+  const { rows: running } = await pool.query<{ status: string }>(
+    `SELECT status FROM syndicate_group_attacks WHERE id = $1`,
+    [steal.id],
+  );
+  assert(running[0]!.status === "running", "steal running");
+
+  // Force success
+  await pool.query(
+    `UPDATE syndicate_group_attacks
+     SET ends_at = now() - interval '1 second',
+         snapshot_success_chance = 1
+     WHERE id = $1`,
+    [steal.id],
+  );
+  await tickSyndicateGroupAttacks();
+  const { rows: done } = await pool.query<{
+    status: string;
+    data_qty: number | null;
+  }>(
+    `SELECT status, data_qty FROM syndicate_group_attacks WHERE id = $1`,
+    [steal.id],
+  );
+  assert(done[0]!.status === "succeeded", "steal succeeded");
+  assert(
+    done[0]!.data_qty != null &&
+      done[0]!.data_qty >= SYNDICATE_GROUP_STEAL_QTY_MIN &&
+      done[0]!.data_qty <= SYNDICATE_GROUP_STEAL_QTY_MAX,
+    "group steal qty in range",
+  );
+
+  const status = await getSyndicateStatus(leader);
+  const stack = status.syndicate!.dataInventory.find(
+    (d) => d.subjectId === companyId,
+  );
+  assert(stack && stack.qty === done[0]!.data_qty, "inventory got loot");
+
+  // Member cannot sell
+  let memberSell = false;
+  try {
+    await sellSyndicateInventory(a, {
+      subjectKind: "company",
+      subjectId: companyId,
+      qty: 1,
+    });
+  } catch (err: unknown) {
+    memberSell =
+      err instanceof Error &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code: string }).code === "SYNDICATE_FORBIDDEN";
+  }
+  assert(memberSell, "only leader sells");
+
+  await installStoreApp(leader, "bigblackmarket");
+  const sold = await sellSyndicateInventory(leader, {
+    subjectKind: "company",
+    subjectId: companyId,
+    qty: 1,
+  });
+  assert(sold.net > 0, "sale net > 0");
+  assert(sold.vaultMoney > 0, "vault credited");
+
+  console.log("SMOKE OK: syndicate-group-attacks");
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await pool.end();
+  });
