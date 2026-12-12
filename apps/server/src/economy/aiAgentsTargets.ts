@@ -1,22 +1,28 @@
 /**
- * Agent world-target selection and risk-band windows.
+ * Agent target selection and risk-band windows.
  *
- * Agents do not share the manual H4CK search path: they load every
- * npc|company|state world_targets row, resolve live security per row, then
- * filter with isAiRiskTargetEligible (manual UI success % for the action).
- * Manual play lets the player pick a listed target; agents sample at random
- * among eligible rows, with an easy-band NPC fallback.
+ * Agents do not share the manual H4CK search path: they load every eligible
+ * candidate (world npc|company|state, real players, player_companies), resolve
+ * live security per row, then filter with isAiRiskTargetEligible (manual UI
+ * success % for the action). Manual play lets the player pick a listed target;
+ * agents sample uniformly at random among eligible rows, with an easy-band NPC
+ * fallback. Players under newbie shield and the agent owner (self / own company)
+ * are never candidates.
  */
 import {
   AI_RISK_EASY_MIN_CHANCE,
   AI_RISK_HARD_MIN_CHANCE,
   AI_RISK_MID_MIN_CHANCE,
+  GAMBERO_ACCOUNT_ID,
   axisStat,
   isAiRiskTargetEligible,
   type AiAgentRiskBand,
   type TargetKind,
 } from "@h4ck/shared";
+import { getGlobalClock } from "../clock.js";
 import { query } from "../db/pool.js";
+import { isNewbieProtected } from "../h4ck/newbie.js";
+import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import type { AttackerCombatStats, WorldPickRow } from "./aiAgentsTypes.js";
 
@@ -42,15 +48,152 @@ async function loadAttackerCombatStats(
   };
 }
 
+function considerCandidate(
+  row: WorldPickRow,
+  opts: {
+    preferKind?: TargetKind;
+    risk: AiAgentRiskBand;
+    combat: AttackerCombatStats;
+    hackType: "steal_data" | "scam";
+    eligible: WorldPickRow[];
+    easyFallback: WorldPickRow[];
+  },
+): void {
+  if (opts.preferKind && row.kind !== opts.preferKind) return;
+  const base = {
+    risk: opts.risk,
+    secTarget: row.sec_rating,
+    attackerPower: opts.combat.power,
+    attackerSpeed: opts.combat.speed,
+    targetKind: row.kind,
+    hackType: opts.hackType,
+  } as const;
+  if (isAiRiskTargetEligible(base)) {
+    opts.eligible.push(row);
+  }
+  if (
+    row.kind === "npc" &&
+    isAiRiskTargetEligible({ ...base, risk: "easy" })
+  ) {
+    opts.easyFallback.push(row);
+  }
+}
+
 /**
- * Pick a world target for steal/scam by risk band across npc|company|state.
- * Band = manual UI success % for this action (see {@link isAiRiskTargetEligible}).
+ * Build the eligible steal/scam pool (and NPC easy fallback) for an agent owner.
+ * Sampling policy lives in {@link pickWorldTarget}: flat uniform among eligible.
+ */
+export async function collectAiAgentTargetPool(
+  accountId: string,
+  risk: AiAgentRiskBand,
+  hackType: "steal_data" | "scam",
+  preferKind?: TargetKind,
+): Promise<{
+  eligible: WorldPickRow[];
+  easyFallback: WorldPickRow[];
+  worldNpcs: WorldPickRow[];
+}> {
+  const combat = await loadAttackerCombatStats(accountId);
+  const eligible: WorldPickRow[] = [];
+  const easyFallback: WorldPickRow[] = [];
+  const considerOpts = {
+    preferKind,
+    risk,
+    combat,
+    hackType,
+    eligible,
+    easyFallback,
+  };
+
+  const { rows: worldRows } = await query<WorldPickRow>(
+    `SELECT id, kind, label, sec_rating
+     FROM world_targets
+     WHERE kind IN ('npc', 'company', 'state')`,
+  );
+
+  for (const row of worldRows) {
+    const sec = await resolveTargetSecurity({
+      targetKind: row.kind,
+      targetId: row.id,
+    });
+    considerCandidate({ ...row, sec_rating: sec }, considerOpts);
+  }
+
+  // Real players: exclude owner + Gambero; skip active newbie shield.
+  const now = new Date(getGlobalClock().nowUtc);
+  const { rows: players } = await query<{
+    account_id: string;
+    nick: string;
+    memory_used: number;
+    created_at: Date;
+    has_server: boolean;
+    security_level: number;
+    power_level: number;
+  }>(
+    `SELECT uf.account_id::text AS account_id, uf.nick, ps.memory_used,
+            a.created_at, ps.has_server, ps.security_level, ps.power_level
+     FROM userfaces_profiles uf
+     JOIN player_state ps ON ps.account_id = uf.account_id
+     JOIN accounts a ON a.id = uf.account_id
+     WHERE uf.account_id <> $1::uuid
+       AND uf.account_id <> $2::uuid`,
+    [accountId, GAMBERO_ACCOUNT_ID],
+  );
+  for (const p of players) {
+    const shield = isNewbieProtected({
+      totalData: p.memory_used,
+      accountCreatedAt: p.created_at,
+      powerLevel: p.power_level,
+      now,
+    });
+    if (shield.protected) continue;
+    const sec = await resolveTargetSecurity({
+      targetKind: "player",
+      targetId: p.account_id,
+      playerHasServer: p.has_server,
+      playerSecurityLevel: p.security_level,
+    });
+    considerCandidate(
+      {
+        id: p.account_id,
+        kind: "player",
+        label: p.nick,
+        sec_rating: sec,
+      },
+      considerOpts,
+    );
+  }
+
+  // Player-founded companies (outside world_targets); never own company.
+  const playerCompanies = await listPlayerCompanyTargets({
+    excludeOwnerAccountId: accountId,
+    limit: 200,
+  });
+  for (const co of playerCompanies) {
+    considerCandidate(
+      {
+        id: co.id,
+        kind: "company",
+        label: co.label,
+        sec_rating: co.secTarget,
+      },
+      considerOpts,
+    );
+  }
+
+  return {
+    eligible,
+    easyFallback,
+    worldNpcs: worldRows.filter((r) => r.kind === "npc"),
+  };
+}
+
+/**
+ * Pick a steal/scam target by risk band across world npc|company|state,
+ * real players, and player-founded companies.
  *
- * Selection order is unchanged from the original monolith:
- * 1. Load all npc|company|state world_targets.
- * 2. For each row (optionally filtered by preferKind), resolve live security,
- *    test the requested risk band, and also collect easy-band NPCs.
- * 3. Uniform random among eligible; else easy-band NPCs; else any NPC.
+ * Sampling: one flat pool of every eligible candidate; uniform random pick
+ * (no category weights). Fallback: easy-band NPCs; else any NPC.
  */
 export async function pickWorldTarget(
   accountId: string,
@@ -58,47 +201,19 @@ export async function pickWorldTarget(
   hackType: "steal_data" | "scam",
   preferKind?: TargetKind,
 ): Promise<WorldPickRow | null> {
-  const combat = await loadAttackerCombatStats(accountId);
-  const { rows } = await query<WorldPickRow>(
-    `SELECT id, kind, label, sec_rating
-     FROM world_targets
-     WHERE kind IN ('npc', 'company', 'state')`,
+  const { eligible, easyFallback, worldNpcs } = await collectAiAgentTargetPool(
+    accountId,
+    risk,
+    hackType,
+    preferKind,
   );
-
-  const eligible: WorldPickRow[] = [];
-  const easyFallback: WorldPickRow[] = [];
-  for (const row of rows) {
-    if (preferKind && row.kind !== preferKind) continue;
-    const sec = await resolveTargetSecurity({
-      targetKind: row.kind,
-      targetId: row.id,
-    });
-    const base = {
-      risk,
-      secTarget: sec,
-      attackerPower: combat.power,
-      attackerSpeed: combat.speed,
-      targetKind: row.kind,
-      hackType,
-    } as const;
-    if (isAiRiskTargetEligible(base)) {
-      eligible.push({ ...row, sec_rating: sec });
-    }
-    if (
-      row.kind === "npc" &&
-      isAiRiskTargetEligible({ ...base, risk: "easy" })
-    ) {
-      easyFallback.push({ ...row, sec_rating: sec });
-    }
-  }
 
   if (eligible.length > 0) {
     return eligible[Math.floor(Math.random() * eligible.length)]!;
   }
 
   // Fallback: easy-band NPCs for this action, else any NPC.
-  const npcs = rows.filter((r) => r.kind === "npc");
-  const pool = easyFallback.length > 0 ? easyFallback : npcs;
+  const pool = easyFallback.length > 0 ? easyFallback : worldNpcs;
   if (pool.length === 0) return null;
   return pool[Math.floor(Math.random() * pool.length)]!;
 }

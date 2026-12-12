@@ -11,4 +11,8 @@ export {
   stopAiAgent,
 } from "./aiAgentsOwned.js";
 export { dispatchAgentJob, tickAiAgents } from "./aiAgentsDispatch.js";
-export { riskBandChanceRanges } from "./aiAgentsTargets.js";
+export {
+  collectAiAgentTargetPool,
+  pickWorldTarget,
+  riskBandChanceRanges,
+} from "./aiAgentsTargets.js";

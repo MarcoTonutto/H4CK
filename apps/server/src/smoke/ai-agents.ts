@@ -7,6 +7,7 @@ import {
   AI_AGENT_MAX_OWNED,
   AI_AGENTS_PRICE,
   BIG_BLACK_MARKET_PRICE,
+  ENTREPENIOUR_PRICE,
   aiAgentNextPurchaseCost,
   aiAgentPurchaseCost,
   aiAgentRunCost,
@@ -20,6 +21,11 @@ import {
   stopAiAgent,
   tickAiAgents,
 } from "../economy/aiAgents.js";
+import {
+  collectAiAgentTargetPool,
+  pickWorldTarget,
+} from "../economy/aiAgentsTargets.js";
+import { foundCompany } from "../economy/entrepeniour.js";
 import { installStoreApp } from "../economy/store.js";
 import { forceCompleteJob, getH4ckStatus, startHack } from "../h4ck/service.js";
 
@@ -285,6 +291,115 @@ async function main() {
     "scam without data steals same risk target first",
   );
 
+  // Player + player-company targeting (flat uniform pool; newbie skipped; no self).
+  const stamp = `${Date.now()}`.slice(-6);
+  const softVictim = await makeAccount(`soft-${stamp}`);
+  await pool.query(
+    `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+     VALUES ($1, $2, lower($2), '')`,
+    [softVictim, `AiSoft${stamp}`],
+  );
+  // Exit newbie via CPU level (same as manual shield exit).
+  await pool.query(
+    `UPDATE player_state
+     SET has_server = FALSE, power_level = 2, security_level = 0, memory_used = 0
+     WHERE account_id = $1`,
+    [softVictim],
+  );
+
+  const newbieVictim = await makeAccount(`newb-${stamp}`);
+  await pool.query(
+    `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+     VALUES ($1, $2, lower($2), '')`,
+    [newbieVictim, `AiNewb${stamp}`],
+  );
+  await pool.query(
+    `UPDATE player_state
+     SET has_server = FALSE, power_level = 0, security_level = 0, memory_used = 0
+     WHERE account_id = $1`,
+    [newbieVictim],
+  );
+
+  // Strong attacker so soft victim lands in easy band.
+  await pool.query(
+    `UPDATE player_state
+     SET has_server = TRUE, power_level = 12, speed_level = 12, security_level = 5
+     WHERE account_id = $1`,
+    [accountId],
+  );
+
+  await fund(accountId, ENTREPENIOUR_PRICE + 50_000);
+  await installStoreApp(accountId, "entrepeniour");
+  const ownCompany = await foundCompany(accountId, {
+    name: `AiOwnCo${stamp}`,
+    nationId: "domo",
+    sectorId: "software",
+  });
+
+  const otherOwner = await makeAccount(`co-owner-${stamp}`);
+  await fund(otherOwner, ENTREPENIOUR_PRICE + 50_000);
+  await installStoreApp(otherOwner, "entrepeniour");
+  await pool.query(
+    `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
+     VALUES ($1, $2, lower($2), '')
+     ON CONFLICT (account_id) DO NOTHING`,
+    [otherOwner, `AiCoOwn${stamp}`],
+  );
+  const otherCompany = await foundCompany(otherOwner, {
+    name: `AiOtherCo${stamp}`,
+    nationId: "domo",
+    sectorId: "software",
+  });
+
+  const easyPool = await collectAiAgentTargetPool(
+    accountId,
+    "easy",
+    "steal_data",
+  );
+  assert(
+    easyPool.eligible.some((t) => t.kind === "player" && t.id === softVictim),
+    "soft player is eligible in easy pool",
+  );
+  assert(
+    !easyPool.eligible.some((t) => t.id === newbieVictim),
+    "newbie player excluded from pool",
+  );
+  assert(
+    !easyPool.eligible.some((t) => t.id === accountId),
+    "agent owner excluded from pool",
+  );
+  assert(
+    !easyPool.eligible.some((t) => t.id === ownCompany.id),
+    "own company excluded from pool",
+  );
+
+  const companyInAnyBand = async (): Promise<boolean> => {
+    for (const risk of ["easy", "mid", "hard"] as const) {
+      const pool = await collectAiAgentTargetPool(
+        accountId,
+        risk,
+        "steal_data",
+        "company",
+      );
+      if (pool.eligible.some((t) => t.id === otherCompany.id)) return true;
+    }
+    return false;
+  };
+  assert(
+    await companyInAnyBand(),
+    "other player company eligible in some risk band",
+  );
+
+  const pickedPlayer = await pickWorldTarget(
+    accountId,
+    "easy",
+    "steal_data",
+    "player",
+  );
+  assert(pickedPlayer?.kind === "player", "preferKind player returns player");
+  assert(pickedPlayer?.id !== newbieVictim, "pick never returns newbie");
+  assert(pickedPlayer?.id !== accountId, "pick never returns self");
+
   console.log(
     JSON.stringify(
       {
@@ -296,6 +411,8 @@ async function main() {
         maxAgents: AI_AGENT_MAX_OWNED,
         firstFree: true,
         costRadix: 10,
+        playerTargets: true,
+        sampling: "flat-uniform-eligible",
       },
       null,
       2,

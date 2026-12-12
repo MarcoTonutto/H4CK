@@ -1355,7 +1355,7 @@ export function buildGameWiki(): WikiSection[] {
       id: "ai-agents",
       title: "AI Agents",
       summary:
-        "Roster cap, purchase curve, prepaid run cost, and risk bands by success chance.",
+        "Roster cap, purchase curve, prepaid run cost, and risk bands by success chance. Steal/scam pick uniformly among eligible player, NPC, company (world or player-founded), and state targets; skip newbie-shielded players and the agent owner.",
       entries: [
         entry(
           "ai-unlock",
