@@ -3,7 +3,10 @@
  * syndicate follow the rules Marco chose.
  */
 import "dotenv/config";
-import { ACCOUNT_DELETE_CONFIRM_PHRASE } from "@h4ck/shared";
+import {
+  ACCOUNT_DELETE_CONFIRM_PHRASE,
+  GAMBERO_ACCOUNT_ID,
+} from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { registerAccount } from "../auth/service.js";
 import { anonymizeAccount, deleteOwnAccount } from "../auth/anonymize.js";
@@ -45,6 +48,18 @@ async function main() {
   try {
     const plain = await makePlayer("a", stamp);
     ids.push(plain.id);
+
+    let npcRefused: unknown;
+    try {
+      await anonymizeAccount({
+        accountId: GAMBERO_ACCOUNT_ID,
+        actorAccountId: null,
+        actorLabel: "cli",
+      });
+    } catch (err) {
+      npcRefused = err;
+    }
+    assert(statusOf(npcRefused) === 400, "NPC mailbox cannot be closed");
 
     let badPhrase: unknown;
     try {

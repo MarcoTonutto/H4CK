@@ -287,7 +287,9 @@ export async function setAccountPassword(
   const { rowCount } = await query(
     `UPDATE accounts
      SET password_hash = $2, updated_at = now()
-     WHERE id = $1 AND anonymized_at IS NULL`,
+     WHERE id = $1
+       AND anonymized_at IS NULL
+       AND is_npc = FALSE`,
     [accountId, hash],
   );
   if (!rowCount) {
