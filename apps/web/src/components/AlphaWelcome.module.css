@@ -1,4 +1,6 @@
 .banner {
+  position: relative;
+  z-index: 1;
   flex-shrink: 0;
   margin: 10px 12px 0;
   padding: 14px 14px 12px;
