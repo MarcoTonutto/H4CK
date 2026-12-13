@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   REPORT_REASONS,
   SYNDICATE_CHAT_MESSAGE_MAX,
@@ -94,6 +100,56 @@ function formatGroupDurationMin(minutes: number): string {
   if (hours > 0 || days > 0) parts.push(`${hours}h`);
   parts.push(`${mins}m`);
   return parts.join(" ");
+}
+
+/** 0..1 charge toward group-attack launch from prep window timestamps. */
+function prepChargeProgress(
+  startedAt: string,
+  endsAt: string,
+  nowMs = Date.now(),
+): number {
+  const start = Date.parse(startedAt);
+  const end = Date.parse(endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (nowMs - start) / (end - start)));
+}
+
+type PrepChargePhase = "warm" | "sync" | "arm" | "launch";
+
+function prepChargePhase(progress: number): PrepChargePhase {
+  if (progress >= 0.92) return "launch";
+  if (progress >= 0.66) return "arm";
+  if (progress >= 0.33) return "sync";
+  return "warm";
+}
+
+function usePrepChargeProgress(
+  startedAt: string | null,
+  endsAt: string | null,
+  active: boolean,
+): number {
+  const [progress, setProgress] = useState(() =>
+    active && startedAt && endsAt ? prepChargeProgress(startedAt, endsAt) : 0,
+  );
+
+  useEffect(() => {
+    if (!active || !startedAt || !endsAt) {
+      setProgress(0);
+      return;
+    }
+    let timer = 0;
+    const tick = () => {
+      setProgress(prepChargeProgress(startedAt, endsAt));
+      // One second is enough for a 24 hour window and stays light on phones.
+      timer = window.setTimeout(tick, 1000);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [active, startedAt, endsAt]);
+
+  return progress;
 }
 
 function formatChatTime(iso: string): string {
@@ -1343,73 +1399,164 @@ function OpsChamber({
           <div className={styles.voidBox}>No open ops on the table.</div>
         ) : (
           attacks.map((a) => (
-            <article key={a.id} className={styles.opsRow}>
-              <div className={styles.opsHead}>
-                <h3 className={styles.opsTitle}>{a.targetLabel}</h3>
-                <span className={styles.opsStatus}>{a.status}</span>
-              </div>
-              <p className={styles.opsMeta}>
-                {a.hackType.replaceAll("_", " ")} · {a.slotsFilled}/
-                {a.slotCapacity} · {a.targetKind}
-                {a.groupSuccessChance != null
-                  ? ` · group success ${Math.round(a.groupSuccessChance * 100)}%`
-                  : ""}
-                {a.groupDurationMin != null
-                  ? ` · group ETA ${formatGroupDurationMin(a.groupDurationMin)}`
-                  : ""}
-                {a.prepEndsAt ? ` · prep ${formatWhen(a.prepEndsAt)}` : ""}
-                {a.endsAt ? ` · ends ${formatWhen(a.endsAt)}` : ""}
-              </p>
-              {a.slots.length > 0 ? (
-                <div className={styles.slotGrid}>
-                  {a.slots.map((s) => (
-                    <div key={`${a.id}-${s.accountId}`} className={styles.slot}>
-                      <span className={styles.slotIndex}>
-                        SLOT {s.slotIndex + 1}
-                      </span>
-                      {s.nick ? <PlayerName nick={s.nick} /> : "-"}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              <div className={styles.actionLinks}>
-                {a.status === "recruiting" && !a.iAmJoined ? (
-                  <button
-                    type="button"
-                    className={styles.primary}
-                    disabled={busy}
-                    onClick={() => onJoin(a.id)}
-                  >
-                    Join slot
-                  </button>
-                ) : null}
-                {a.status === "recruiting" && a.iAmJoined ? (
-                  <button
-                    type="button"
-                    className={styles.ghost}
-                    disabled={busy}
-                    onClick={() => onLeave(a.id)}
-                  >
-                    Leave slot
-                  </button>
-                ) : null}
-                {canManage &&
-                (a.status === "recruiting" || a.status === "preparing") ? (
-                  <button
-                    type="button"
-                    className={styles.danger}
-                    disabled={busy}
-                    onClick={() => onCancel(a.id)}
-                  >
-                    Cancel
-                  </button>
-                ) : null}
-              </div>
-            </article>
+            <OpsAttackCard
+              key={a.id}
+              attack={a}
+              busy={busy}
+              canManage={canManage}
+              onJoin={onJoin}
+              onLeave={onLeave}
+              onCancel={onCancel}
+            />
           ))
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * One group-attack row. While preparing, owns a per-attack charge animation
+ * that intensifies toward prepEndsAt (independent of other open ops).
+ */
+function OpsAttackCard({
+  attack: a,
+  busy,
+  canManage,
+  onJoin,
+  onLeave,
+  onCancel,
+}: {
+  attack: SyndicateGroupAttackView;
+  busy: boolean;
+  canManage: boolean;
+  onJoin: (id: string) => void;
+  onLeave: (id: string) => void;
+  onCancel: (id: string) => void;
+}) {
+  const preparing = a.status === "preparing";
+  const progress = usePrepChargeProgress(
+    a.prepStartedAt,
+    a.prepEndsAt,
+    preparing,
+  );
+  const phase = prepChargePhase(progress);
+  const pulseMs = Math.round(2800 - 2200 * progress);
+  const pct = Math.round(progress * 100);
+
+  return (
+    <article
+      className={`${styles.opsRow}${preparing ? ` ${styles.opsRowPreparing}` : ""}`}
+      data-prep-phase={preparing ? phase : undefined}
+      style={
+        preparing
+          ? ({
+              ["--prep-progress" as string]: String(progress),
+              ["--prep-pulse-ms" as string]: `${pulseMs}ms`,
+            } as CSSProperties)
+          : undefined
+      }
+    >
+      {preparing ? (
+        <div
+          className={styles.prepCharge}
+          aria-hidden="true"
+          data-prep-phase={phase}
+        >
+          <div className={styles.prepChargeRail}>
+            <div
+              className={styles.prepChargeFill}
+              style={{ width: `${pct}%` }}
+            />
+            <div className={styles.prepChargeSweep} />
+          </div>
+          <div className={styles.prepChargeNodes}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span
+                key={i}
+                className={styles.prepNode}
+                data-lit={progress >= (i + 1) / 5 ? "true" : "false"}
+              />
+            ))}
+          </div>
+          <p className={styles.prepChargeLabel}>
+            {phase === "launch"
+              ? "Launch imminent"
+              : phase === "arm"
+                ? "Strike arming"
+                : phase === "sync"
+                  ? "Signal sync"
+                  : "Charge warming"}
+            {" · "}
+            {pct}%
+          </p>
+        </div>
+      ) : null}
+      <div className={styles.opsHead}>
+        <h3 className={styles.opsTitle}>{a.targetLabel}</h3>
+        <span className={styles.opsStatus}>{a.status}</span>
+      </div>
+      <p className={styles.opsMeta}>
+        {a.hackType.replaceAll("_", " ")} · {a.slotsFilled}/
+        {a.slotCapacity} · {a.targetKind}
+        {a.groupSuccessChance != null
+          ? ` · group success ${Math.round(a.groupSuccessChance * 100)}%`
+          : ""}
+        {a.groupDurationMin != null
+          ? ` · group ETA ${formatGroupDurationMin(a.groupDurationMin)}`
+          : ""}
+        {a.prepEndsAt ? ` · prep ${formatWhen(a.prepEndsAt)}` : ""}
+        {a.endsAt ? ` · ends ${formatWhen(a.endsAt)}` : ""}
+      </p>
+      {a.slots.length > 0 ? (
+        <div className={styles.slotGrid}>
+          {a.slots.map((s) => (
+            <div key={`${a.id}-${s.accountId}`} className={styles.slot}>
+              {s.nick ? <PlayerName nick={s.nick} /> : "-"}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div className={styles.actionLinks}>
+        {a.status === "recruiting" && !a.iAmJoined ? (
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={busy}
+            onClick={() => onJoin(a.id)}
+          >
+            Join slot
+          </button>
+        ) : null}
+        {a.status === "recruiting" && a.iAmJoined ? (
+          <button
+            type="button"
+            className={styles.ghost}
+            disabled={busy}
+            onClick={() => onLeave(a.id)}
+          >
+            Leave slot
+          </button>
+        ) : null}
+        {canManage &&
+        (a.status === "recruiting" || a.status === "preparing") ? (
+          <button
+            type="button"
+            className={styles.danger}
+            disabled={busy}
+            onClick={() => onCancel(a.id)}
+          >
+            Cancel
+          </button>
+        ) : null}
+      </div>
+      {preparing ? (
+        <span className={styles.srOnly}>
+          Group strike preparation {pct} percent complete
+          {a.prepEndsAt ? `, launches ${formatWhen(a.prepEndsAt)}` : ""}
+        </span>
+      ) : null}
+    </article>
   );
 }
 
