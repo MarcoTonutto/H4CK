@@ -151,6 +151,15 @@
   align-self: center;
 }
 
+/* Full-width when sitting alone in a panel (moderation note). */
+.panel > .input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-bottom: 10px;
+}
+
 .dangerBox .input {
   flex: 0 0 auto;
   width: 100%;
