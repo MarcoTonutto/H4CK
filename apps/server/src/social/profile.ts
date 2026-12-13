@@ -60,7 +60,7 @@ export function validateNick(nick: string): string {
       "INVALID_NICK",
     );
   }
-  if (isGamberoNick(value)) {
+  if (isGamberoNick(value) || /^deleted\d*$/i.test(value)) {
     throw new SocialError("Nick already taken", 409, "NICK_TAKEN");
   }
   return value;

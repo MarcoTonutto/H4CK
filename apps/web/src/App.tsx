@@ -8,7 +8,13 @@ import {
   type OsAppId,
   type OsNotification,
 } from "@h4ck/shared";
-import { fetchMe, fetchStore, logout, saveHomeLayout } from "./api/client";
+import {
+  dismissAlphaWelcome,
+  fetchMe,
+  fetchStore,
+  logout,
+  saveHomeLayout,
+} from "./api/client";
 import { useGlobalClock } from "./hooks/useGlobalClock";
 import { useOsNotifications } from "./hooks/useOsNotifications";
 import { useOsStatus } from "./hooks/useOsStatus";
@@ -44,6 +50,12 @@ import { DeadDropDonutApp } from "./apps/DeadDropDonut";
 import { SyndicateCoordinatorApp } from "./apps/SyndicateCoordinator";
 import { AdminApp } from "./apps/Admin";
 import { WikiApp } from "./apps/Wiki";
+import { AccountScreen } from "./components/AccountScreen";
+import { AlphaWelcome } from "./components/AlphaWelcome";
+import {
+  LegalDocument,
+  type LegalKind,
+} from "./components/LegalDocument";
 import { UserFacesProfileOpener } from "./lib/userFacesNavigation";
 import styles from "./App.module.css";
 
@@ -54,6 +66,13 @@ const DEFAULT_HOME: HomeLayoutItem[] = [
 
 const HOME_POLL_MS = 8_000;
 
+function publicLegalKind(): LegalKind | null {
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (path === "/privacy") return "privacy";
+  if (path === "/terms") return "terms";
+  return null;
+}
+
 export function App() {
   const clock = useGlobalClock();
   const { display, synced } = clock;
@@ -61,6 +80,9 @@ export function App() {
   const [bootstrapped, setBootstrapped] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [wikiOpen, setWikiOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [legalPage, setLegalPage] = useState<LegalKind | null>(null);
+  const [welcomeBusy, setWelcomeBusy] = useState(false);
   const [openApp, setOpenApp] = useState<OsAppId | null>(null);
   const [homeItems, setHomeItems] = useState<HomeLayoutItem[]>(DEFAULT_HOME);
   const [homeMoney, setHomeMoney] = useState<number | null>(null);
@@ -176,6 +198,8 @@ export function App() {
     } finally {
       setUser(null);
       setOpenApp(null);
+      setAccountOpen(false);
+      setLegalPage(null);
       setUfDeepLink(null);
       setH4ckDeepLink(null);
       setHomeItems(DEFAULT_HOME);
@@ -357,6 +381,21 @@ export function App() {
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }
 
+  const publicLegal = publicLegalKind();
+  if (publicLegal) {
+    return (
+      <div className={styles.os}>
+        <LegalDocument
+          kind={publicLegal}
+          backLabel="Sign in"
+          onBack={() => {
+            window.location.assign("/");
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <UserFacesProfileOpener openProfile={openUserFacesProfile}>
     <div className={styles.os}>
@@ -369,9 +408,20 @@ export function App() {
         logoutBusy={logoutBusy}
         onOpenWiki={() => {
           setOpenApp(null);
+          setAccountOpen(false);
+          setLegalPage(null);
           setUfDeepLink(null);
           setH4ckDeepLink(null);
           setWikiOpen(true);
+        }}
+        onOpenAccount={() => {
+          closeHeaderTrays();
+          setOpenApp(null);
+          setWikiOpen(false);
+          setUfDeepLink(null);
+          setH4ckDeepLink(null);
+          setLegalPage(null);
+          setAccountOpen(true);
         }}
         trailingStart={
           user ? (
@@ -456,6 +506,35 @@ export function App() {
         }
       />
 
+      {user?.showAlphaWelcome ? (
+        <AlphaWelcome
+          busy={welcomeBusy}
+          onDismiss={() => {
+            if (welcomeBusy) return;
+            setWelcomeBusy(true);
+            void dismissAlphaWelcome()
+              .then(() => {
+                setUser((current) =>
+                  current ? { ...current, showAlphaWelcome: false } : current,
+                );
+              })
+              .finally(() => setWelcomeBusy(false));
+          }}
+          onOpenPrivacy={() => {
+            setAccountOpen(false);
+            setOpenApp(null);
+            setWikiOpen(false);
+            setLegalPage("privacy");
+          }}
+          onOpenTerms={() => {
+            setAccountOpen(false);
+            setOpenApp(null);
+            setWikiOpen(false);
+            setLegalPage("terms");
+          }}
+        />
+      ) : null}
+
       <NotificationBanner
         notification={notifications.banner}
         onActivate={openFromNotification}
@@ -473,7 +552,27 @@ export function App() {
           <AuthPanel onAuthed={(u) => void handleAuthed(u)} />
         ) : (
           <>
-            {wikiOpen || openApp ? (
+            {legalPage ? (
+              <LegalDocument
+                kind={legalPage}
+                backLabel={accountOpen ? "Account" : "Home"}
+                onBack={() => setLegalPage(null)}
+              />
+            ) : accountOpen ? (
+              <AccountScreen
+                onClose={() => setAccountOpen(false)}
+                onOpenLegal={(kind) => setLegalPage(kind)}
+                onDeleted={() => {
+                  setUser(null);
+                  setAccountOpen(false);
+                  setLegalPage(null);
+                  setOpenApp(null);
+                  setHomeItems(DEFAULT_HOME);
+                  setHomeMoney(null);
+                  setActiveHacks([]);
+                }}
+              />
+            ) : wikiOpen || openApp ? (
               renderOpenApp()
             ) : (
               <HomeGrid

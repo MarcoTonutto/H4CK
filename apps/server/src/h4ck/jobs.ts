@@ -1216,6 +1216,72 @@ export async function cancelHack(
 }
 
 /**
+ * Cancel every running manual hack for an account inside the caller's
+ * transaction. Same refund as cancelHack. A job that has already reached
+ * its end is settled instead.
+ */
+export async function cancelRunningManualHacksInTransaction(
+  client: PoolClient,
+  accountId: string,
+): Promise<{ cancelled: number; refundedMoney: number; settledDue: number }> {
+  const { rows } = await client.query<HackJobRow>(
+    `SELECT * FROM hack_jobs
+     WHERE attacker_id = $1 AND agent_id IS NULL AND status = 'running'
+     ORDER BY ends_at
+     FOR UPDATE`,
+    [accountId],
+  );
+  let cancelled = 0;
+  let refundedMoney = 0;
+  let settledDue = 0;
+  for (const job of rows) {
+    if (new Date(job.ends_at).getTime() <= Date.now()) {
+      await finishJob(client, job);
+      settledDue += 1;
+      continue;
+    }
+    await lockPlayer(client, accountId);
+    const refundMoney = Math.max(0, Math.floor(job.money_cost ?? 0));
+    if (refundMoney > 0) {
+      const kind = cancelRefundLedgerKind(job.hack_type);
+      if (!kind) {
+        throw Object.assign(
+          new Error("Cannot refund unknown paid hack type"),
+          { statusCode: 500 },
+        );
+      }
+      await applyMoneyDelta(
+        client,
+        accountId,
+        refundMoney,
+        kind,
+        `Cancel refund: ${job.hack_type} vs ${job.target_label}`,
+      );
+      refundedMoney += refundMoney;
+    }
+    const packetsReleased = await releasePacketsForJob(client, job.id);
+    await client.query(
+      `UPDATE hack_jobs
+       SET status = 'cancelled',
+           completed_at = now(),
+           result_json = $2::jsonb
+       WHERE id = $1 AND status = 'running'`,
+      [
+        job.id,
+        JSON.stringify({
+          ok: false,
+          reason: "cancelled",
+          refundedMoney: refundMoney,
+          packetsReleased,
+        }),
+      ],
+    );
+    cancelled += 1;
+  }
+  return { cancelled, refundedMoney, settledDue };
+}
+
+/**
  * Test helper: force-complete a running manual job now (optionally force
  * outcome). When `jobId` is omitted, completes the oldest running manual job.
  */

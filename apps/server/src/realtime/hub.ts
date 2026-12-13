@@ -49,6 +49,19 @@ export function sendToAccount(
   }
 }
 
+export function closeAccountSockets(accountId: string): void {
+  const set = socketsByAccount.get(accountId);
+  if (!set) return;
+  for (const socket of set) {
+    try {
+      socket.close(4000, "account closed");
+    } catch {
+      /* already closed */
+    }
+  }
+  socketsByAccount.delete(accountId);
+}
+
 export function connectedAccountCount(): number {
   return socketsByAccount.size;
 }

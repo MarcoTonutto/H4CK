@@ -102,6 +102,8 @@ function migrationFile(name: string): string {
  * 078 moderation queue (report status, global mute, growth indexes).
  * 079 Gambero is_npc mailbox (not a player account).
  * 080 Admin player list indexes (sessions last access, money sort).
+ * 081 stores Terms and Privacy acceptance (time and text versions)
+ *     and a one-time alpha welcome dismissal.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -466,6 +468,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "080_admin_player_list_indexes",
     resolveSql: () => migrationFile("080_admin_player_list_indexes.sql"),
+  },
+  {
+    id: "081_account_legal",
+    resolveSql: () => migrationFile("081_account_legal.sql"),
   },
 ];
 

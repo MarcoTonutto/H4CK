@@ -328,11 +328,21 @@ async function main() {
     otherNick,
     ADMIN_DELETE_CONFIRM_PHRASE,
   );
-  const { rows: gone } = await pool.query<{ id: string }>(
-    `SELECT id FROM accounts WHERE id = $1`,
+  const { rows: closed } = await pool.query<{
+    email: string | null;
+    anonymized_at: Date | null;
+    nick: string | null;
+  }>(
+    `SELECT a.email, a.anonymized_at, p.nick
+     FROM accounts a
+     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
+     WHERE a.id = $1`,
     [other.id],
   );
-  assert(gone.length === 0, "account deleted");
+  assert(closed.length === 1, "closed account row stays");
+  assert(closed[0]?.email == null, "email removed");
+  assert(closed[0]?.anonymized_at != null, "anonymized_at set");
+  assert(closed[0]?.nick === "deleted" || closed[0]?.nick?.startsWith("deleted"), "public name is deleted");
 
   const { rows: audit } = await pool.query<{ action: string }>(
     `SELECT action FROM admin_audit_log

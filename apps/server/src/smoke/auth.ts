@@ -3,15 +3,23 @@
  * whether an email exists, sessions for the system account are dropped.
  */
 import "dotenv/config";
-import { GAMBERO_ACCOUNT_ID, GAMBERO_EMAIL } from "@h4ck/shared";
+import {
+  GAMBERO_ACCOUNT_ID,
+  GAMBERO_EMAIL,
+  LEGAL_PRIVACY_VERSION,
+  LEGAL_TERMS_VERSION,
+} from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { createSessionToken, hashToken } from "../auth/crypto.js";
 import {
   AUTH_GENERIC_ERROR,
+  dismissAlphaWelcome,
   getUserBySessionToken,
   loginAccount,
   registerAccount,
+  setAccountPassword,
 } from "../auth/service.js";
+import { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } from "@h4ck/shared";
 import { config } from "../config.js";
 import { ensureGamberoSeeded } from "../gambero/service.js";
 
@@ -78,12 +86,29 @@ async function main() {
     );
     assert(leftover.rows.length === 0, "Gambero session row is dropped");
 
-    const first = await registerAccount(email, password);
+    let refusedLegal: unknown;
+    try {
+      await registerAccount(email, password);
+    } catch (err) {
+      refusedLegal = err;
+    }
+    assert(
+      refusedLegal instanceof Error &&
+        refusedLegal.message === LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
+      "register without acceptance is refused",
+    );
+    assert(statusOf(refusedLegal) === 400, "missing acceptance is 400");
+    const absent = await pool.query(`SELECT 1 FROM accounts WHERE email = $1`, [
+      email,
+    ]);
+    assert(absent.rows.length === 0, "refused register writes no account");
+
+    const first = await registerAccount(email, password, { acceptLegal: true });
     assert(first.user.email === email, "register creates the account");
 
     let dupErr: unknown;
     try {
-      await registerAccount(email, password);
+      await registerAccount(email, password, { acceptLegal: true });
     } catch (err) {
       dupErr = err;
     }
@@ -107,8 +132,50 @@ async function main() {
       "missing account login uses the generic auth message",
     );
 
+    const accepted = await pool.query<{
+      terms_version: string;
+      privacy_version: string;
+      terms_accepted_at: Date | null;
+      show: Date | null;
+    }>(
+      `SELECT terms_version, privacy_version, terms_accepted_at,
+              alpha_welcome_dismissed_at AS show
+       FROM accounts WHERE id = $1`,
+      [first.user.id],
+    );
+    assert(
+      accepted.rows[0]?.terms_version === LEGAL_TERMS_VERSION,
+      "terms version stored",
+    );
+    assert(
+      accepted.rows[0]?.privacy_version === LEGAL_PRIVACY_VERSION,
+      "privacy version stored",
+    );
+    assert(accepted.rows[0]?.terms_accepted_at, "acceptance time stored");
+    assert(first.user.showAlphaWelcome === true, "welcome is pending");
+    await dismissAlphaWelcome(first.user.id);
+    const afterDismiss = await getUserBySessionToken(first.sessionToken);
+    assert(afterDismiss?.showAlphaWelcome === false, "welcome can be dismissed");
+
     const okLogin = await loginAccount(email, password);
     assert(okLogin.user.id === first.user.id, "normal login still works");
+
+    await setAccountPassword(first.user.id, "smoketest-password-2");
+    let oldPassword: unknown;
+    try {
+      await loginAccount(email, password);
+    } catch (err) {
+      oldPassword = err;
+    }
+    assert(
+      oldPassword instanceof Error &&
+        oldPassword.message === AUTH_GENERIC_ERROR,
+      "old password stops working",
+    );
+    const resetLogin = await loginAccount(email, "smoketest-password-2");
+    assert(resetLogin.user.id === first.user.id, "new password works");
+    const dropped = await getUserBySessionToken(first.sessionToken);
+    assert(dropped == null, "password change closes old sessions");
 
     const gamberoRow = await pool.query<{
       email: string;

@@ -1,5 +1,11 @@
 import type { AuthUserPublic } from "@h4ck/shared";
-import { GAMBERO_ACCOUNT_ID, GAMBERO_EMAIL } from "@h4ck/shared";
+import {
+  GAMBERO_ACCOUNT_ID,
+  GAMBERO_EMAIL,
+  LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
+  LEGAL_PRIVACY_VERSION,
+  LEGAL_TERMS_VERSION,
+} from "@h4ck/shared";
 import { config } from "../config.js";
 import { pool, query } from "../db/pool.js";
 import {
@@ -31,7 +37,7 @@ function isSystemAccount(
   return (
     account.is_npc === true ||
     account.id === GAMBERO_ACCOUNT_ID ||
-    account.email.trim().toLowerCase() === GAMBERO_EMAIL
+    (account.email ?? "").trim().toLowerCase() === GAMBERO_EMAIL
   );
 }
 
@@ -41,29 +47,32 @@ function authDenied(): never {
 
 interface AccountRow {
   id: string;
-  email: string;
+  email: string | null;
   password_hash: string;
   created_at: Date;
   is_admin: boolean;
   blocked_at: Date | null;
   is_npc: boolean;
+  alpha_welcome_dismissed_at: Date | null;
+  anonymized_at: Date | null;
 }
 
-function toPublic(
-  row: Pick<AccountRow, "id" | "email" | "created_at" | "is_admin">,
-): AuthUserPublic {
+const ACCOUNT_RETURNING = `id, email, password_hash, created_at, is_admin, blocked_at, is_npc, alpha_welcome_dismissed_at, anonymized_at`;
+
+function toPublic(row: AccountRow): AuthUserPublic {
   return {
     id: row.id,
-    email: row.email,
+    email: row.email ?? "",
     createdAt: row.created_at.toISOString(),
     isAdmin: Boolean(row.is_admin),
+    showAlphaWelcome: row.alpha_welcome_dismissed_at == null,
   };
 }
 
 export async function registerAccount(
   email: string,
   password: string,
-  opts?: { inviteCode?: string; clientIp?: string },
+  opts?: { inviteCode?: string; clientIp?: string; acceptLegal?: boolean },
 ): Promise<{ user: AuthUserPublic; sessionToken: string }> {
   const normalized = email.trim().toLowerCase();
   if (
@@ -74,6 +83,12 @@ export async function registerAccount(
   ) {
     throw Object.assign(new Error(AUTH_GENERIC_ERROR), {
       statusCode: 400,
+    });
+  }
+  if (opts?.acceptLegal !== true) {
+    throw Object.assign(new Error(LEGAL_ACCEPTANCE_REQUIRED_MESSAGE), {
+      statusCode: 400,
+      code: "LEGAL_ACCEPTANCE_REQUIRED",
     });
   }
 
@@ -95,10 +110,13 @@ export async function registerAccount(
     }
 
     const { rows } = await client.query<AccountRow>(
-      `INSERT INTO accounts (email, password_hash, is_npc)
-       VALUES ($1, $2, FALSE)
-       RETURNING id, email, password_hash, created_at, is_admin, blocked_at, is_npc`,
-      [normalized, passwordHash],
+      `INSERT INTO accounts (
+         email, password_hash, is_npc,
+         terms_accepted_at, terms_version, privacy_version
+       )
+       VALUES ($1, $2, FALSE, now(), $3, $4)
+       RETURNING ${ACCOUNT_RETURNING}`,
+      [normalized, passwordHash, LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION],
     );
     const account = rows[0];
     if (!account) {
@@ -169,7 +187,7 @@ export async function loginAccount(
 ): Promise<{ user: AuthUserPublic; sessionToken: string }> {
   const normalized = email.trim().toLowerCase();
   const { rows } = await query<AccountRow>(
-    `SELECT id, email, password_hash, created_at, is_admin, blocked_at, is_npc
+    `SELECT ${ACCOUNT_RETURNING}
      FROM accounts WHERE email = $1`,
     [normalized],
   );
@@ -181,6 +199,10 @@ export async function loginAccount(
 
   const ok = await verifyPassword(password, account.password_hash);
   if (!ok || isSystemAccount(account)) {
+    authDenied();
+  }
+
+  if (account.anonymized_at) {
     authDenied();
   }
 
@@ -226,7 +248,8 @@ export async function getUserBySessionToken(
   if (!token) return null;
   const tokenHash = hashToken(token);
   const { rows } = await query<AccountRow>(
-    `SELECT a.id, a.email, a.password_hash, a.created_at, a.is_admin, a.blocked_at, a.is_npc
+    `SELECT a.id, a.email, a.password_hash, a.created_at, a.is_admin, a.blocked_at,
+            a.is_npc, a.alpha_welcome_dismissed_at, a.anonymized_at
      FROM sessions s
      JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
@@ -234,12 +257,57 @@ export async function getUserBySessionToken(
   );
   const account = rows[0];
   if (!account) return null;
-  if (account.blocked_at || isSystemAccount(account)) {
+  if (account.blocked_at || account.anonymized_at || isSystemAccount(account)) {
     // Drop the stale session so a blocked or system account cannot keep playing.
     await query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash]);
     return null;
   }
   return toPublic(account);
+}
+
+/**
+ * Manual password change. No email is sent. Existing sessions are closed.
+ * Closed accounts and the system account are refused.
+ */
+export async function setAccountPassword(
+  accountId: string,
+  password: string,
+): Promise<void> {
+  if (password.length < 8 || password.length > 128) {
+    throw Object.assign(new Error("Password must be 8 to 128 characters."), {
+      statusCode: 400,
+    });
+  }
+  if (accountId === GAMBERO_ACCOUNT_ID) {
+    throw Object.assign(new Error("This account cannot be changed"), {
+      statusCode: 400,
+    });
+  }
+  const hash = await hashPassword(password);
+  const { rowCount } = await query(
+    `UPDATE accounts
+     SET password_hash = $2, updated_at = now()
+     WHERE id = $1
+       AND anonymized_at IS NULL
+       AND is_npc = FALSE`,
+    [accountId, hash],
+  );
+  if (!rowCount) {
+    throw Object.assign(new Error("Account cannot take a new password"), {
+      statusCode: 400,
+    });
+  }
+  await query(`DELETE FROM sessions WHERE account_id = $1`, [accountId]);
+}
+
+export async function dismissAlphaWelcome(accountId: string): Promise<void> {
+  await query(
+    `UPDATE accounts
+     SET alpha_welcome_dismissed_at = COALESCE(alpha_welcome_dismissed_at, now()),
+         updated_at = now()
+     WHERE id = $1`,
+    [accountId],
+  );
 }
 
 export async function destroySession(token: string | undefined): Promise<void> {

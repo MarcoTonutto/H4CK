@@ -170,6 +170,20 @@ export function login(body: LoginRequest): Promise<AuthResponse> {
   });
 }
 
+export function deleteMyAccount(body: {
+  password: string;
+  confirmPhrase: string;
+}): Promise<{ ok: boolean }> {
+  return request("/api/account/delete", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function dismissAlphaWelcome(): Promise<{ ok: boolean }> {
+  return request("/api/account/welcome/dismiss", { method: "POST" });
+}
+
 export function logout(): Promise<{ ok: boolean }> {
   return request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
 }

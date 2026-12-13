@@ -1,0 +1,58 @@
+.banner {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  margin: 10px 12px 0;
+  padding: 14px 14px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--os-chrome-line);
+  background: color-mix(in srgb, var(--os-chrome) 92%, transparent);
+  color: var(--os-text);
+  font-family: var(--os-font);
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+
+.text {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.textButton,
+.dismiss {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-family: var(--os-font);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.textButton {
+  border: 1px solid var(--os-chrome-line);
+  background: transparent;
+  color: var(--os-accent);
+}
+
+.dismiss {
+  border: none;
+  background: var(--os-accent);
+  color: #041018;
+  font-weight: 700;
+}
+
+.dismiss:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}

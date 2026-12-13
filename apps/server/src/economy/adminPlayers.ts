@@ -195,7 +195,7 @@ function sortSql(
 
 type ListRow = {
   id: string;
-  email: string;
+  email: string | null;
   is_admin: boolean;
   blocked_at: Date | null;
   created_at: Date;
