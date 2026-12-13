@@ -183,8 +183,8 @@ Next slices follow architecture §10 (hardening leftovers → …).
 | `GET` | `/api/gambero/onboarding` | Persisted Gambero step + message keys sent |
 | `GET` | `/api/figa` | F.I.G.A. status: best score, leaderboard, next champion prize |
 | `POST` | `/api/figa/tutorial-seen` | Mark tutorial seen |
-| `POST` | `/api/figa/start` | Start run → `{ runId, seed }` |
-| `POST` | `/api/figa/submit` | `{ runId, fightLogs }` — server replay; score always on board; pays champion prize only on new #1 |
+| `POST` | `/api/figa/start` | Start run → `{ runId, runToken, seed }` (one active run per player) |
+| `POST` | `/api/figa/submit` | `{ runId, runToken, fightLogs }` : server replay plus wall-clock check; score always on board; champion prize only on a clean new #1 |
 | `GET` | `/api/admin/status` | Admin only: game stats (players, money in circulation, …) |
 | `GET` | `/api/admin/players` | Admin only: search players (`?q=`) |
 | `GET` | `/api/admin/players/:id` | Admin only: player detail (money, apps, recent actions) |

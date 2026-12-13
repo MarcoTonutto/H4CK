@@ -344,6 +344,7 @@ export function FigaApp({ onClose }: Props) {
   const heldRef = useRef<FigaTickInput>({ ...EMPTY_INPUT });
   const spritesRef = useRef<SpritePack | null>(null);
   const runIdRef = useRef<string | null>(null);
+  const runTokenRef = useRef<string | null>(null);
   const seedRef = useRef(0);
   const fightLogsRef = useRef<FigaInputEvent[][]>([]);
   const currentLogRef = useRef<FigaInputEvent[]>([]);
@@ -454,7 +455,8 @@ export function FigaApp({ onClose }: Props) {
   const finishRun = useCallback(
     async (_levelsCleared: number) => {
       const runId = runIdRef.current;
-      if (!runId) return;
+      const runToken = runTokenRef.current;
+      if (!runId || !runToken) return;
       setBusy(true);
       setError(null);
       try {
@@ -464,6 +466,7 @@ export function FigaApp({ onClose }: Props) {
         }
         const res = await submitFigaRun({
           runId,
+          runToken,
           fightLogs: submitLogs,
         });
         setResultScore(res.score);
@@ -482,6 +485,7 @@ export function FigaApp({ onClose }: Props) {
       } finally {
         setBusy(false);
         runIdRef.current = null;
+        runTokenRef.current = null;
         if (rafRef.current != null) {
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
@@ -640,6 +644,7 @@ export function FigaApp({ onClose }: Props) {
     try {
       const started = await startFigaRun();
       runIdRef.current = started.runId;
+      runTokenRef.current = started.runToken;
       seedRef.current = started.seed;
       fightLogsRef.current = [];
       levelsClearedRef.current = 0;

@@ -17,18 +17,24 @@ import {
   figaAiForLevel,
   figaAiSkill01,
   figaChampionPrizeAmount,
+  figaExpectedDurationMs,
   figaMulberry32,
   figaScoreCmp,
+  figaTimingVerdict,
   replayFigaRun,
   stepFigaFight,
   type FigaInputEvent,
   type FigaTickInput,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
+import { redis } from "../redis.js";
 import { hashPassword } from "../auth/crypto.js";
 import {
+  ageFigaRunForTests,
+  cleanupExpiredFigaRuns,
   clearFigaRateLimitsForTests,
   getFigaStatus,
+  listFigaAuditForAdmin,
   startFigaRun,
   submitFigaRun,
 } from "../economy/figa.js";
@@ -93,10 +99,18 @@ function tryAutoWinFight(
 async function startWinnableRun(
   accountId: string,
   levels: number,
-): Promise<{ runId: string; seed: number; logs: FigaInputEvent[][] }> {
+): Promise<{
+  runId: string;
+  runToken: string;
+  seed: number;
+  logs: FigaInputEvent[][];
+}> {
   for (let attempt = 0; attempt < 80; attempt++) {
-    clearFigaRateLimitsForTests();
-    const run = await startFigaRun(accountId);
+    await clearFigaRateLimitsForTests();
+    await pool.query(`DELETE FROM figa_runs WHERE account_id = $1`, [
+      accountId,
+    ]);
+    const run = await startFigaRun(accountId, "127.0.0.1");
     const logs: FigaInputEvent[][] = [];
     let ok = true;
     for (let level = 1; level <= levels; level++) {
@@ -107,9 +121,29 @@ async function startWinnableRun(
       }
       logs.push(log);
     }
-    if (ok) return { runId: run.runId, seed: run.seed, logs };
+    if (ok) {
+      return {
+        runId: run.runId,
+        runToken: run.runToken,
+        seed: run.seed,
+        logs,
+      };
+    }
   }
   throw new Error(`Could not find winnable F.I.G.A. seed for ${levels} levels`);
+}
+
+async function submitHonest(
+  accountId: string,
+  runId: string,
+  runToken: string,
+  seed: number,
+  logs: FigaInputEvent[][],
+) {
+  const replay = replayFigaRun({ seed, fightLogs: logs });
+  const waitMs = figaExpectedDurationMs(replay.ticksSimulated) + 50;
+  await ageFigaRunForTests(runId, waitMs);
+  return submitFigaRun(accountId, runId, logs, runToken);
 }
 
 function expectedScore(seed: number, logs: FigaInputEvent[][]): string {
@@ -144,7 +178,7 @@ async function makeAccount(tag: string): Promise<string> {
 }
 
 async function main() {
-  clearFigaRateLimitsForTests();
+  await clearFigaRateLimitsForTests();
 
   assert(FIGA_PRICE === 0, "F.I.G.A. Store price is 0");
   assert(FIGA_ARENA_WIDTH === 320, "arena width lock");
@@ -164,6 +198,7 @@ async function main() {
     "easy AI misses openings more than late-run AI",
   );
 
+  await pool.query(`DELETE FROM figa_audit_log`);
   await pool.query(`DELETE FROM figa_runs`);
   await pool.query(`DELETE FROM figa_player`);
   await pool.query(
@@ -197,7 +232,13 @@ async function main() {
 
   const runA = await startWinnableRun(a, 2);
   const expectA = expectedScore(runA.seed, runA.logs);
-  const submitA = await submitFigaRun(a, runA.runId, runA.logs);
+  const submitA = await submitHonest(
+    a,
+    runA.runId,
+    runA.runToken,
+    runA.seed,
+    runA.logs,
+  );
   assert(submitA.levelsCleared === 2, `A cleared 2 (got ${submitA.levelsCleared})`);
   assert(
     submitA.score === expectA,
@@ -223,11 +264,11 @@ async function main() {
     );
   }
 
-  clearFigaRateLimitsForTests();
+  await clearFigaRateLimitsForTests();
   let forgedRejected = false;
   try {
-    const forged = await startFigaRun(a);
-    await submitFigaRun(a, forged.runId, []);
+    const forged = await startFigaRun(a, "127.0.0.1");
+    await submitFigaRun(a, forged.runId, [], forged.runToken);
   } catch (err) {
     forgedRejected =
       err instanceof Error &&
@@ -237,13 +278,25 @@ async function main() {
   assert(forgedRejected, "empty run rejected");
 
   const runA2 = await startWinnableRun(a, 3);
-  const submitA2 = await submitFigaRun(a, runA2.runId, runA2.logs);
+  const submitA2 = await submitHonest(
+    a,
+    runA2.runId,
+    runA2.runToken,
+    runA2.seed,
+    runA2.logs,
+  );
   assert(submitA2.levelsCleared === 3, "A cleared 3");
   assert(submitA2.becameChampion === false, "self improve while #1 unpaid");
   assert(submitA2.prizePaid === null, "no second pay for same reign");
 
   const runB = await startWinnableRun(b, 4);
-  const submitB = await submitFigaRun(b, runB.runId, runB.logs);
+  const submitB = await submitHonest(
+    b,
+    runB.runId,
+    runB.runToken,
+    runB.seed,
+    runB.logs,
+  );
   assert(figaScoreCmp(submitB.score, submitA2.score) > 0, "B beats A's best");
   assert(submitB.becameChampion === true, "B becomes champion");
   assert(
@@ -263,9 +316,15 @@ async function main() {
      WHERE account_id = $1`,
     [a, (BigInt(submitB.score) + 1_000_000n).toString(10)],
   );
-  clearFigaRateLimitsForTests();
+  await clearFigaRateLimitsForTests();
   const runRetake = await startWinnableRun(a, 1);
-  const submitRetake = await submitFigaRun(a, runRetake.runId, runRetake.logs);
+  const submitRetake = await submitHonest(
+    a,
+    runRetake.runId,
+    runRetake.runToken,
+    runRetake.seed,
+    runRetake.logs,
+  );
   assert(submitRetake.becameChampion === true, "A retakes #1");
   assert(
     submitRetake.prizePaid === "10000",
@@ -305,14 +364,157 @@ async function main() {
     assert(spam.diedOnLevel === 1, "spam dies on level 1");
   }
 
+  // Instant precomputed submit is rejected; the session cannot be retried.
+  {
+    await clearFigaRateLimitsForTests();
+    const instant = await startWinnableRun(a, 1);
+    let impossible = false;
+    try {
+      await submitFigaRun(
+        a,
+        instant.runId,
+        instant.logs,
+        instant.runToken,
+      );
+    } catch (err) {
+      impossible =
+        err instanceof Error &&
+        ((err as { code?: string }).code === "IMPOSSIBLE_TIMING" ||
+          /time spent/i.test(err.message));
+    }
+    assert(impossible, "instant submit rejected as impossible timing");
+    const audit = await listFigaAuditForAdmin(a, 20);
+    assert(
+      audit.some((row) => row.kind === "impossible_timing"),
+      "impossible timing logged for admin",
+    );
+    let reused = false;
+    try {
+      await ageFigaRunForTests(instant.runId, 60_000);
+      await clearFigaRateLimitsForTests();
+      await submitFigaRun(
+        a,
+        instant.runId,
+        instant.logs,
+        instant.runToken,
+      );
+    } catch (err) {
+      reused =
+        err instanceof Error &&
+        ((err as { code?: string }).code === "RUN_CONSUMED" ||
+          /already submitted/i.test(err.message));
+    }
+    assert(reused, "impossible submit consumes the run session");
+  }
+
+  // Starting a new run burns the previous unused session.
+  {
+    await clearFigaRateLimitsForTests();
+    await pool.query(`DELETE FROM figa_runs WHERE account_id = $1`, [a]);
+    const first = await startFigaRun(a, "127.0.0.1");
+    const second = await startFigaRun(a, "127.0.0.1");
+    let burned = false;
+    try {
+      await submitFigaRun(
+        a,
+        first.runId,
+        [[{ tick: 0, press: false }]],
+        first.runToken,
+      );
+    } catch (err) {
+      burned =
+        err instanceof Error &&
+        ((err as { code?: string }).code === "RUN_CONSUMED" ||
+          /already submitted/i.test(err.message));
+    }
+    assert(burned, "previous run consumed when a new run starts");
+    assert(second.runId !== first.runId, "new run id");
+    assert(figaTimingVerdict(100, 600) === "impossible", "timing helper lock");
+    assert(figaTimingVerdict(10_000, 600) === "ok", "honest duration ok");
+  }
+
+  // Suspect timing: score kept, champion prize withheld, flagged for Admin.
+  {
+    const c = await makeAccount("C");
+    await installStoreApp(c, "figa");
+    await pool.query(`UPDATE figa_player SET best_score = 0`);
+    await pool.query(
+      `UPDATE figa_meta SET champion_account_id = NULL, prize_takeovers = 0`,
+    );
+    const runC = await startWinnableRun(c, 2);
+    const replayC = replayFigaRun({ seed: runC.seed, fightLogs: runC.logs });
+    const suspectMs = Math.max(
+      1,
+      Math.floor(figaExpectedDurationMs(replayC.ticksSimulated) * 0.6),
+    );
+    assert(
+      figaTimingVerdict(suspectMs, replayC.ticksSimulated) === "suspect",
+      "60% of expected is suspect",
+    );
+    await ageFigaRunForTests(runC.runId, suspectMs);
+    await clearFigaRateLimitsForTests();
+    const submitC = await submitFigaRun(
+      c,
+      runC.runId,
+      runC.logs,
+      runC.runToken,
+    );
+    assert(submitC.ok === true, "suspect run still records a score");
+    assert(
+      submitC.score === replayC.score,
+      "suspect score matches replay",
+    );
+    assert(submitC.becameChampion === false, "suspect run does not crown");
+    assert(submitC.prizePaid === null, "suspect run does not pay prize");
+    const ledgerC = await listLedger(c, 10);
+    assert(
+      !ledgerC.some((e) => e.kind === "figa_champion"),
+      "no champion ledger on suspect run",
+    );
+    const auditC = await listFigaAuditForAdmin(c, 10);
+    assert(
+      auditC.some((row) => row.kind === "suspect_timing"),
+      "suspect timing logged for admin",
+    );
+    const statusC = await getFigaStatus(c);
+    assert(
+      figaScoreCmp(statusC.bestScore, "0") > 0,
+      "suspect score stays on the board",
+    );
+    assert(
+      statusC.isCurrentChampion === false,
+      "suspect #1 is not crowned",
+    );
+  }
+
+  {
+    await pool.query(
+      `UPDATE figa_runs
+       SET consumed_at = now() - interval '7 hours'
+       WHERE consumed_at IS NOT NULL`,
+    );
+    const cleaned = await cleanupExpiredFigaRuns();
+    assert(cleaned > 0, "cleanup deletes old consumed runs");
+  }
+
   console.log("figa smoke OK");
   await pool.end();
+  try {
+    redis.disconnect();
+  } catch {
+    /* ignore */
+  }
 }
 
 main().catch(async (err) => {
   console.error(err);
   try {
     await pool.end();
+  } catch {
+    /* ignore */
+  }
+  try {
+    redis.disconnect();
   } catch {
     /* ignore */
   }

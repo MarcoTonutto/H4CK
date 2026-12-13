@@ -90,6 +90,18 @@ export interface AdminAmarketAuditRow {
   createdAt: string;
 }
 
+/** Flagged F.I.G.A. submits (scores are not removed). */
+export interface AdminFigaAuditRow {
+  id: string;
+  kind: string;
+  score: string;
+  levelsCleared: number;
+  elapsedMs: number;
+  ticksSimulated: number;
+  detail: unknown;
+  createdAt: string;
+}
+
 export interface AdminSyndicateSummary {
   syndicateId: string;
   name: string;
@@ -113,6 +125,8 @@ export interface AdminPlayerDetail {
   recentActions: AdminRecentAction[];
   /** Amarket card events (login, drop, pack, prize, trade) */
   amarketAudit: AdminAmarketAuditRow[];
+  /** Flagged F.I.G.A. scores (kept on the board; prize may be withheld). */
+  figaAudit: AdminFigaAuditRow[];
   /** Active syndicate membership, if any. */
   syndicate: AdminSyndicateSummary | null;
 }

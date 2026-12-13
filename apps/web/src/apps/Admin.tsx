@@ -50,6 +50,13 @@ function formatWhen(iso: string): string {
   });
 }
 
+function figaAuditKindLabel(kind: string): string {
+  if (kind === "suspect_timing") return "Suspect timing";
+  if (kind === "impossible_timing") return "Impossible timing";
+  if (kind === "replay_timeout") return "Simulation timeout";
+  return kind;
+}
+
 function StatsPanel({ stats }: { stats: AdminGameStats }) {
   return (
     <section className={styles.stats} aria-label="Game statistics">
@@ -684,6 +691,21 @@ export function AdminApp({ onClose }: Props) {
               ))}
               {(detail.amarketAudit ?? []).length === 0 && (
                 <li className={styles.empty}>No Amarket events.</li>
+              )}
+            </ul>
+
+            <h3 className={styles.subTitle}>F.I.G.A. review</h3>
+            <ul className={styles.actionList}>
+              {(detail.figaAudit ?? []).map((row) => (
+                <li key={row.id}>
+                  {figaAuditKindLabel(row.kind)} · score {row.score} ·{" "}
+                  {formatWhen(row.createdAt)}
+                </li>
+              ))}
+              {(detail.figaAudit ?? []).length === 0 && (
+                <li className={styles.empty}>
+                  No flagged F.I.G.A. scores. Scores are never removed.
+                </li>
               )}
             </ul>
 

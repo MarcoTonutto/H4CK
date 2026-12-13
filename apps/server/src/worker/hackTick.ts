@@ -1,5 +1,7 @@
+import { FIGA_RUN_CLEANUP_INTERVAL_MS } from "@h4ck/shared";
 import { tickAiAgents } from "../economy/aiAgents.js";
 import { tickBitch } from "../economy/bitch.js";
+import { cleanupExpiredFigaRuns } from "../economy/figa.js";
 import { tickSyndicateGroupAttacks } from "../economy/syndicateGroupAttacks.js";
 import {
   completeAllDueHackJobs,
@@ -11,6 +13,8 @@ const TICK_MS = 15_000;
 const LOCK_KEY = "h4ck:lock:hack-tick";
 /** Slightly above the interval so a slow tick blocks overlap. */
 const LOCK_TTL_MS = 45_000;
+
+let lastFigaCleanupAt = 0;
 
 /**
  * Completes hack jobs whose ends_at has passed, then feeds AI agent runs
@@ -65,6 +69,17 @@ export function startHackTick(log: {
           }
         } catch (err) {
           log.error({ err }, "Syndicate group attacks tick failed");
+        }
+        if (Date.now() - lastFigaCleanupAt >= FIGA_RUN_CLEANUP_INTERVAL_MS) {
+          try {
+            const cleaned = await cleanupExpiredFigaRuns();
+            lastFigaCleanupAt = Date.now();
+            if (cleaned > 0) {
+              log.info({ cleaned }, "F.I.G.A. expired runs cleaned");
+            }
+          } catch (err) {
+            log.error({ err }, "F.I.G.A. run cleanup failed");
+          }
         }
       },
       log,

@@ -98,6 +98,7 @@ function migrationFile(name: string): string {
  * 071 adds Stock&Tonic NPC (world company) listing columns + shape check.
  * 075 rotates Gambero password hash (system account, not a player login).
  * 076 adds hashed one-time invite codes for new registration.
+ * 077 F.I.G.A. anti-bot: run token, client IP, figa_audit_log.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -446,6 +447,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "076_invite_codes",
     resolveSql: () => migrationFile("076_invite_codes.sql"),
+  },
+  {
+    id: "077_figa_antibot",
+    resolveSql: () => migrationFile("077_figa_antibot.sql"),
   },
 ];
 
