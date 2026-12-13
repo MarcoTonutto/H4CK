@@ -113,15 +113,28 @@ async function main() {
     const gamberoRow = await pool.query<{
       email: string;
       password_hash: string;
-    }>(`SELECT email, password_hash FROM accounts WHERE id = $1`, [
+      is_npc: boolean;
+    }>(`SELECT email, password_hash, is_npc FROM accounts WHERE id = $1`, [
       GAMBERO_ACCOUNT_ID,
     ]);
     assert(gamberoRow.rows[0]?.email === GAMBERO_EMAIL, "Gambero email intact");
+    assert(gamberoRow.rows[0]?.is_npc === true, "Gambero is marked is_npc");
     assert(
       !gamberoRow.rows[0]?.password_hash.includes(
         "N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy",
       ),
       "Gambero hash is not the public bcrypt example",
+    );
+
+    const playerCount = await pool.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM accounts WHERE is_npc = FALSE`,
+    );
+    const allCount = await pool.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM accounts`,
+    );
+    assert(
+      Number(allCount.rows[0]?.n) === Number(playerCount.rows[0]?.n) + 1,
+      "exactly one NPC mailbox (Gambero) outside player count",
     );
 
     console.log("SMOKE OK auth");

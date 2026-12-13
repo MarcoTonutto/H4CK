@@ -2,12 +2,18 @@
  * Gambero onboarding steps, daily job templates, and related API types.
  */
 
-/** Gambero system NPC (UserFaces nick — same EN/IT) */
+/** Gambero world NPC (UserFaces nick — same EN/IT) */
 export const GAMBERO_NICK = "Gambero";
-/** Stable system account id for Gambero (seeded by migration 007) */
+/**
+ * Stable mailbox id for Gambero chat DM foreign keys (seeded by migration 007).
+ * Marked `accounts.is_npc` (migration 079): not a player, not loggable.
+ * Public UserFaces persona id is `npc-gambero` in profiles.ts.
+ */
 export const GAMBERO_ACCOUNT_ID = "a0000000-0000-4000-8000-000000000001";
-/** System mailbox: not a player login (refused by auth). */
+/** Mailbox email: not a player login (refused by auth). */
 export const GAMBERO_EMAIL = "gambero@system.h4ck.local";
+/** UserFaces / world persona id (NPC_PERSONA_PROFILES). */
+export const GAMBERO_NPC_PERSONA_ID = "npc-gambero";
 
 /**
  * Early onboarding Steal/Scam target: DunaTheDog (security rating 1).

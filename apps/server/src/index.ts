@@ -103,7 +103,7 @@ async function main() {
 
   try {
     await ensureGamberoSeeded();
-    app.log.info("Gambero system NPC ready");
+    app.log.info("Gambero NPC mailbox ready");
   } catch (err) {
     app.log.warn({ err }, "Gambero seed skipped — run migrations");
   }

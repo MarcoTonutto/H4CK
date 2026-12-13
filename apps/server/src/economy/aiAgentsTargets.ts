@@ -13,7 +13,6 @@ import {
   AI_RISK_EASY_MIN_CHANCE,
   AI_RISK_HARD_MIN_CHANCE,
   AI_RISK_MID_MIN_CHANCE,
-  GAMBERO_ACCOUNT_ID,
   axisStat,
   isAiRiskTargetEligible,
   type AiAgentRiskBand,
@@ -136,8 +135,8 @@ export async function collectAiAgentTargetPool(
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
      WHERE uf.account_id <> $1::uuid
-       AND uf.account_id <> $2::uuid`,
-    [accountId, GAMBERO_ACCOUNT_ID],
+       AND a.is_npc = FALSE`,
+    [accountId],
   );
   for (const p of players) {
     const shield = isNewbieProtected({

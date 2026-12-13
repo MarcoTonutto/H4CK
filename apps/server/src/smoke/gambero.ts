@@ -7,6 +7,7 @@ import {
   DUNA_THE_DOG_NPC_MONEY,
   DUNA_THE_DOG_STEAL_DURATION_MS,
   FIRST_SERVER_COST,
+  GAMBERO_ACCOUNT_ID,
   GAMBERO_DAILY_TEMPLATES,
   GAMBERO_FINAL_MISSION_REWARD,
   GAMBERO_MISSION_TARGET_ID,
@@ -103,6 +104,12 @@ async function main() {
   await ensureGamberoSeeded();
   const stamp = Date.now();
   const accountId = await createAccount(`smoke-gambero-${stamp}@example.com`);
+
+  const gamberoNpc = await pool.query<{ is_npc: boolean }>(
+    `SELECT is_npc FROM accounts WHERE id = $1`,
+    [GAMBERO_ACCOUNT_ID],
+  );
+  assert(gamberoNpc.rows[0]?.is_npc === true, "Gambero mailbox is_npc");
 
   assert(
     GAMBERO_STEAL_TARGET_ID === "npc-duna-the-dog" &&

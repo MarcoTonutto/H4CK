@@ -228,6 +228,7 @@ async function loadLeaderboard(
   }>(
     `SELECT p.account_id, COALESCE(u.nick, 'player') AS nick, p.best_score::text
      FROM figa_player p
+     JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
      LEFT JOIN userfaces_profiles u ON u.account_id = p.account_id
      WHERE p.best_score > 0
      ORDER BY p.best_score DESC, p.updated_at ASC, p.account_id ASC
@@ -263,16 +264,17 @@ async function loadLeaderboard(
     } else {
       const { rows: rankRows } = await pool.query<{ rank: string }>(
         `SELECT 1 + COUNT(*)::text AS rank
-         FROM figa_player
-         WHERE best_score > 0
+         FROM figa_player p
+         JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
+         WHERE p.best_score > 0
            AND (
-             best_score > $2::numeric
-             OR (best_score = $2::numeric AND updated_at < (
+             p.best_score > $2::numeric
+             OR (p.best_score = $2::numeric AND p.updated_at < (
                SELECT updated_at FROM figa_player WHERE account_id = $1
              ))
-             OR (best_score = $2::numeric AND updated_at = (
+             OR (p.best_score = $2::numeric AND p.updated_at = (
                SELECT updated_at FROM figa_player WHERE account_id = $1
-             ) AND account_id < $1)
+             ) AND p.account_id < $1)
            )`,
         [accountId, self.best_score],
       );
@@ -325,10 +327,11 @@ async function maybePayChampionPrize(
   const meta = metaRows[0]!;
 
   const { rows: topRows } = await client.query<{ account_id: string }>(
-    `SELECT account_id
-     FROM figa_player
-     WHERE best_score > 0
-     ORDER BY best_score DESC, updated_at ASC, account_id ASC
+    `SELECT p.account_id
+     FROM figa_player p
+     JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
+     WHERE p.best_score > 0
+     ORDER BY p.best_score DESC, p.updated_at ASC, p.account_id ASC
      LIMIT 1`,
   );
   const topId = topRows[0]?.account_id ?? null;

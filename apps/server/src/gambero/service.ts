@@ -88,16 +88,22 @@ export function isGamberoNick(nick: string): boolean {
   return nick.trim().toLowerCase() === GAMBERO_NICK.toLowerCase();
 }
 
+/**
+ * Ensure Gambero's chat mailbox row exists. It is an NPC identity
+ * (`is_npc`), not a player: unusable password, no sessions, profile only
+ * so DM open-by-nick keeps working alongside the `npc-gambero` persona.
+ */
 export async function ensureGamberoSeeded(): Promise<void> {
   const unusableHash = await hashPassword(
     randomBytes(48).toString("base64url"),
   );
   await pool.query(
-    `INSERT INTO accounts (id, email, password_hash)
-     VALUES ($1, $2, $3)
+    `INSERT INTO accounts (id, email, password_hash, is_npc)
+     VALUES ($1, $2, $3, TRUE)
      ON CONFLICT (id) DO UPDATE
        SET password_hash = EXCLUDED.password_hash,
-           email = EXCLUDED.email`,
+           email = EXCLUDED.email,
+           is_npc = TRUE`,
     [GAMBERO_ACCOUNT_ID, GAMBERO_EMAIL, unusableHash],
   );
   await pool.query(`DELETE FROM sessions WHERE account_id = $1`, [

@@ -42,6 +42,7 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { createNotification } from "../notifications/service.js";
+import { isGamberoNick } from "../gambero/service.js";
 import { getProfileByAccountId, getProfileByNick } from "../social/profile.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
@@ -828,6 +829,9 @@ export async function inviteToSyndicate(
   nickRaw: string,
 ): Promise<SyndicateStatusResponse> {
   await requireInstalled(accountId);
+  if (isGamberoNick(nickRaw)) {
+    fail("Cannot invite an NPC into a syndicate", 400, "NPC_NOT_INVITABLE");
+  }
   const invitee = await getProfileByNick(nickRaw);
   if (!invitee) {
     fail("No player with that UserFaces nick", 404, "NICK_NOT_FOUND");

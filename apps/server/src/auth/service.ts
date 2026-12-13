@@ -25,8 +25,11 @@ export const AUTH_GENERIC_ERROR = "Invalid email or password";
 const DUMMY_PASSWORD_HASH =
   "$2a$10$Fs0eC/sgv4RW.9JyqZ2QKeGQyEMQSuBH2tk/9ZA4Q93GQlFZUmIeq";
 
-function isSystemAccount(account: Pick<AccountRow, "id" | "email">): boolean {
+function isSystemAccount(
+  account: Pick<AccountRow, "id" | "email" | "is_npc">,
+): boolean {
   return (
+    account.is_npc === true ||
     account.id === GAMBERO_ACCOUNT_ID ||
     account.email.trim().toLowerCase() === GAMBERO_EMAIL
   );
@@ -43,6 +46,7 @@ interface AccountRow {
   created_at: Date;
   is_admin: boolean;
   blocked_at: Date | null;
+  is_npc: boolean;
 }
 
 function toPublic(
@@ -91,9 +95,9 @@ export async function registerAccount(
     }
 
     const { rows } = await client.query<AccountRow>(
-      `INSERT INTO accounts (email, password_hash)
-       VALUES ($1, $2)
-       RETURNING id, email, password_hash, created_at, is_admin, blocked_at`,
+      `INSERT INTO accounts (email, password_hash, is_npc)
+       VALUES ($1, $2, FALSE)
+       RETURNING id, email, password_hash, created_at, is_admin, blocked_at, is_npc`,
       [normalized, passwordHash],
     );
     const account = rows[0];
@@ -165,7 +169,7 @@ export async function loginAccount(
 ): Promise<{ user: AuthUserPublic; sessionToken: string }> {
   const normalized = email.trim().toLowerCase();
   const { rows } = await query<AccountRow>(
-    `SELECT id, email, password_hash, created_at, is_admin, blocked_at
+    `SELECT id, email, password_hash, created_at, is_admin, blocked_at, is_npc
      FROM accounts WHERE email = $1`,
     [normalized],
   );
@@ -191,7 +195,14 @@ export async function loginAccount(
 }
 
 async function createSession(accountId: string): Promise<string> {
-  if (accountId === GAMBERO_ACCOUNT_ID) {
+  const { rows } = await query<{ is_npc: boolean }>(
+    `SELECT is_npc FROM accounts WHERE id = $1`,
+    [accountId],
+  );
+  if (
+    accountId === GAMBERO_ACCOUNT_ID ||
+    rows[0]?.is_npc === true
+  ) {
     authDenied();
   }
   const token = createSessionToken();
@@ -215,7 +226,7 @@ export async function getUserBySessionToken(
   if (!token) return null;
   const tokenHash = hashToken(token);
   const { rows } = await query<AccountRow>(
-    `SELECT a.id, a.email, a.password_hash, a.created_at, a.is_admin, a.blocked_at
+    `SELECT a.id, a.email, a.password_hash, a.created_at, a.is_admin, a.blocked_at, a.is_npc
      FROM sessions s
      JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
