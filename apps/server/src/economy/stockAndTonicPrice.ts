@@ -1,4 +1,5 @@
 import {
+  STOCK_NPC_FAIR_VALUE_DIVISOR,
   stockCompanyCapitalForValuation,
   stockFairValuePerShare,
   stockMidnightPriceStep,
@@ -56,7 +57,7 @@ export async function applyStockMidnightForCompany(
     price: Number(listing.price),
     netEma: listing.net_ema,
     dayCloseReference: Number(listing.day_close_reference),
-    totalShares: Number(listing.total_shares),
+    fairValueShares: Number(listing.total_shares),
     dayNet,
     freeCash: cashAfter,
     reserve,
@@ -109,7 +110,7 @@ export async function runMidnightNpcStockPrices(
         price: Number(listing.price),
         netEma: listing.net_ema,
         dayCloseReference: Number(listing.day_close_reference),
-        totalShares: Number(listing.total_shares),
+        fairValueShares: STOCK_NPC_FAIR_VALUE_DIVISOR,
         dayNet: 0,
         freeCash: Number(listing.npc_free_cash),
         reserve: Number(listing.npc_buyback_reserve),
@@ -142,7 +143,8 @@ async function applyMidnightPriceStep(
     price: number;
     netEma: number;
     dayCloseReference: number;
-    totalShares: number;
+    /** Shares used only for fair-value division (player: total shares; NPC: CHOICE divisor). */
+    fairValueShares: number;
     dayNet: number;
     freeCash: number;
     reserve: number;
@@ -153,7 +155,7 @@ async function applyMidnightPriceStep(
   const fair = stockFairValuePerShare({
     cash: stockCompanyCapitalForValuation(input.freeCash, input.reserve),
     netEma,
-    totalShares: input.totalShares,
+    totalShares: input.fairValueShares,
   });
   const noiseU01 =
     (Math.abs(hashString(`${input.id}:${input.gameDay}`) % 10_000) + 0.5) /

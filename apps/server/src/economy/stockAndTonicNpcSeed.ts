@@ -3,17 +3,18 @@
  * Idempotent: skips ids that already have a listing row.
  *
  * Valuation cash = worldCompanyAvailableMoney(sec) — same Sec→money curve
- * used by scam/sync. IPO price / bank split / buyback reserve reuse the
- * player-company formulas. The 70% non-bank float has no founder holder
- * (illiquid until a later design); bank float = stockIpoBankShares().
+ * used by scam/sync. Bank split / buyback reserve reuse player formulas;
+ * IPO / fair price use STOCK_NPC_FAIR_VALUE_DIVISOR (CHOICE), not 1e6 shares.
+ * The 70% non-bank float has no founder holder (illiquid until a later
+ * design); bank float = stockIpoBankShares().
  */
 import {
   STOCK_DIVIDEND_DEFAULT_FREQUENCY,
   STOCK_IPO_TOTAL_SHARES,
-  stockFairValuePerShare,
   stockIpoBankShares,
   stockIpoBuybackReserveFromCash,
-  stockIpoInitialPrice,
+  stockNpcFairValuePerShare,
+  stockNpcIpoInitialPrice,
   worldCompanyAvailableMoney,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -60,8 +61,8 @@ export async function ensureNpcCompanyListings(): Promise<{
 
     for (const company of companies) {
       const cash = worldCompanyAvailableMoney(company.sec_rating);
-      const initialPrice = stockIpoInitialPrice({ cash, netEma: 0 });
-      const fair = stockFairValuePerShare({ cash, netEma: 0 });
+      const initialPrice = stockNpcIpoInitialPrice({ cash, netEma: 0 });
+      const fair = stockNpcFairValuePerShare({ cash, netEma: 0 });
       const reserve = stockIpoBuybackReserveFromCash(cash);
       const freeCash = Math.max(0, cash - reserve);
 

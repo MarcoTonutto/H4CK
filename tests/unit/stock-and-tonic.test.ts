@@ -10,9 +10,12 @@ import {
   STOCK_IPO_MIN_AGE_DAYS,
   STOCK_IPO_MIN_CASH,
   STOCK_IPO_TOTAL_SHARES,
+  STOCK_NPC_FAIR_VALUE_DIVISOR,
   STOCK_PRICE_FLOOR,
   STOCK_SPARKLINE_POINTS,
   stockChartRangeDays,
+  stockNpcFairValuePerShare,
+  stockNpcIpoInitialPrice,
   stockAndTonicBuyerTotal,
   stockAndTonicFee,
   stockAndTonicSellerPayout,
@@ -122,13 +125,22 @@ describe("stock-and-tonic price", () => {
     );
   });
 
-  it("world company IPO reuses fair-value formula from Sec money", () => {
+  it("world company IPO uses NPC fair divisor (CHOICE), not 1e6 shares", () => {
     const softCash = worldCompanyAvailableMoney(100);
     const eliteCash = worldCompanyAvailableMoney(320);
     assert.equal(softCash, 100_000);
     assert.equal(eliteCash, 1_000_000);
+    assert.equal(STOCK_NPC_FAIR_VALUE_DIVISOR, 1_000);
+    // Player formula still floors to 1 on this cash.
     assert.equal(stockIpoInitialPrice({ cash: softCash }), 1);
     assert.equal(stockIpoInitialPrice({ cash: eliteCash }), 1);
+    // NPC CHOICE: cash / 1000 → soft 100, elite 1000.
+    assert.equal(stockNpcIpoInitialPrice({ cash: softCash }), 100);
+    assert.equal(stockNpcIpoInitialPrice({ cash: eliteCash }), 1000);
+    assert.equal(
+      stockNpcFairValuePerShare({ cash: softCash, netEma: 0 }),
+      100,
+    );
     assert.equal(stockIpoBuybackReserveFromCash(softCash), 30_000);
     assert.equal(stockIpoBuybackReserveFromCash(eliteCash), 300_000);
     assert.equal(
@@ -138,5 +150,7 @@ describe("stock-and-tonic price", () => {
       ),
       softCash,
     );
+    // ±2% impact is visible at soft NPC price.
+    assert.equal(stockApplyTradeImpact(100, 50_000, "buy"), 101);
   });
 });

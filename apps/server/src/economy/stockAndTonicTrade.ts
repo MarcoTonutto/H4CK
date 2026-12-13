@@ -6,8 +6,27 @@ import {
   stockApplyTradeImpact,
   stockCompanyCapitalForValuation,
   stockFairValuePerShare,
+  stockNpcFairValuePerShare,
   type StockTradeResponse,
 } from "@h4ck/shared";
+
+function fairAfterTrade(input: {
+  isNpc: boolean;
+  freeCash: number;
+  reserve: number;
+  netEma: number;
+  totalShares: number;
+}): number {
+  const cash = stockCompanyCapitalForValuation(input.freeCash, input.reserve);
+  if (input.isNpc) {
+    return stockNpcFairValuePerShare({ cash, netEma: input.netEma });
+  }
+  return stockFairValuePerShare({
+    cash,
+    netEma: input.netEma,
+    totalShares: input.totalShares,
+  });
+}
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
@@ -250,8 +269,10 @@ export async function buyShares(
 
     const bankAfter = listing.bankInventory - qty;
     const newPrice = stockApplyTradeImpact(price, qty, "buy");
-    const fair = stockFairValuePerShare({
-      cash: stockCompanyCapitalForValuation(freeCashAfter, reserve),
+    const fair = fairAfterTrade({
+      isNpc,
+      freeCash: freeCashAfter,
+      reserve,
       netEma: listing.netEma,
       totalShares: listing.totalShares,
     });
@@ -433,8 +454,10 @@ export async function sellShares(
 
     const bankAfter = listing.bankInventory + qty;
     const newPrice = stockApplyTradeImpact(price, qty, "sell");
-    const fair = stockFairValuePerShare({
-      cash: stockCompanyCapitalForValuation(freeCash, reserveAfter),
+    const fair = fairAfterTrade({
+      isNpc,
+      freeCash,
+      reserve: reserveAfter,
       netEma: listing.netEma,
       totalShares: listing.totalShares,
     });
