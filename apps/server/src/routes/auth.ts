@@ -1,11 +1,19 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import {
+  AUTH_GENERIC_ERROR,
   destroySession,
   getUserBySessionToken,
   loginAccount,
   registerAccount,
 } from "../auth/service.js";
+import {
+  AuthRateLimitError,
+  assertLoginNotLimited,
+  assertRegisterNotLimited,
+  recordLoginFailure,
+  recordLoginSuccess,
+} from "../auth/rateLimit.js";
 import {
   clearSessionCookie,
   COOKIE_NAME,
@@ -19,11 +27,30 @@ const credentialsSchema = z.object({
   password: z.string().min(8).max(128),
 });
 
+function sendRateLimited(
+  reply: FastifyReply,
+  err: AuthRateLimitError,
+): FastifyReply {
+  return reply
+    .status(429)
+    .header("Retry-After", String(err.retryAfterSeconds))
+    .send({ error: err.message });
+}
+
 export async function authRoutes(app: FastifyInstance) {
   app.post("/api/auth/register", async (request, reply) => {
     const parsed = credentialsSchema.safeParse(request.body);
+    const email = parsed.success ? parsed.data.email : "";
+    try {
+      await assertRegisterNotLimited(request.ip, email);
+    } catch (err) {
+      if (err instanceof AuthRateLimitError) {
+        return sendRateLimited(reply, err);
+      }
+      throw err;
+    }
     if (!parsed.success) {
-      return reply.status(400).send({ error: "Invalid email or password" });
+      return reply.status(400).send({ error: AUTH_GENERIC_ERROR });
     }
 
     try {
@@ -41,14 +68,29 @@ export async function authRoutes(app: FastifyInstance) {
           : 500;
       const message =
         err instanceof Error ? err.message : "Registration failed";
-      return reply.status(status).send({ error: message });
+      const clientStatus = status === 409 ? 400 : status;
+      const clientMessage =
+        clientStatus === 400 || clientStatus === 401
+          ? AUTH_GENERIC_ERROR
+          : message;
+      return reply.status(clientStatus).send({ error: clientMessage });
     }
   });
 
   app.post("/api/auth/login", async (request, reply) => {
     const parsed = credentialsSchema.safeParse(request.body);
+    const email = parsed.success ? parsed.data.email : "";
+    try {
+      await assertLoginNotLimited(request.ip, email);
+    } catch (err) {
+      if (err instanceof AuthRateLimitError) {
+        return sendRateLimited(reply, err);
+      }
+      throw err;
+    }
     if (!parsed.success) {
-      return reply.status(400).send({ error: "Invalid email or password" });
+      await recordLoginFailure(request.ip, "invalid-form");
+      return reply.status(400).send({ error: AUTH_GENERIC_ERROR });
     }
 
     try {
@@ -56,6 +98,7 @@ export async function authRoutes(app: FastifyInstance) {
         parsed.data.email,
         parsed.data.password,
       );
+      await recordLoginSuccess(parsed.data.email);
       setSessionCookie(reply, sessionToken);
       // Authoritative full salary claim for the current UTC game day
       await markAttendanceAndPay(user.id);
@@ -65,6 +108,10 @@ export async function authRoutes(app: FastifyInstance) {
         err && typeof err === "object" && "statusCode" in err
           ? Number((err as { statusCode: number }).statusCode)
           : 500;
+      if (status === 401 || status === 400) {
+        await recordLoginFailure(request.ip, parsed.data.email);
+        return reply.status(401).send({ error: AUTH_GENERIC_ERROR });
+      }
       const message = err instanceof Error ? err.message : "Login failed";
       return reply.status(status).send({ error: message });
     }

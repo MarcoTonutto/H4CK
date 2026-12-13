@@ -6,6 +6,8 @@
 export const GAMBERO_NICK = "Gambero";
 /** Stable system account id for Gambero (seeded by migration 007) */
 export const GAMBERO_ACCOUNT_ID = "a0000000-0000-4000-8000-000000000001";
+/** System mailbox: not a player login (refused by auth). */
+export const GAMBERO_EMAIL = "gambero@system.h4ck.local";
 
 /**
  * Early onboarding Steal/Scam target: DunaTheDog (security rating 1).

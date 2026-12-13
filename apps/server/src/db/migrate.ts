@@ -96,6 +96,7 @@ function migrationFile(name: string): string {
  * 065 adds Syndicate Coordinator (roster, vault, inventory, upgrades,
  *     group attacks, group chat) plus leave cooldown on player_state.
  * 071 adds Stock&Tonic NPC (world company) listing columns + shape check.
+ * 075 rotates Gambero password hash (system account, not a player login).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -436,6 +437,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "074_syndicate_group_attacks_repeat_target",
     resolveSql: () =>
       migrationFile("074_syndicate_group_attacks_repeat_target.sql"),
+  },
+  {
+    id: "075_gambero_unusable_password",
+    resolveSql: () => migrationFile("075_gambero_unusable_password.sql"),
   },
 ];
 
