@@ -116,7 +116,27 @@ async function main() {
   assert(attack.slotCapacity === 3, "company capacity 3");
   assert(attack.status === "recruiting", "recruiting");
 
-  await joinSyndicateGroupAttack(leader, attack.id);
+  const partial = await joinSyndicateGroupAttack(leader, attack.id);
+  assert(partial.status === "recruiting", "still recruiting after first join");
+  assert(
+    partial.groupSuccessChance != null && partial.groupSuccessChance > 0,
+    "live group success while recruiting",
+  );
+  assert(
+    partial.groupDurationMin != null && partial.groupDurationMin >= 120,
+    "live group duration while recruiting",
+  );
+  assert(
+    partial.slots.every(
+      (s) =>
+        !("power" in s) &&
+        !("speed" in s) &&
+        typeof s.accountId === "string" &&
+        typeof s.nick === "string",
+    ),
+    "slot view hides personal power and speed",
+  );
+
   await joinSyndicateGroupAttack(a, attack.id);
   const filled = await joinSyndicateGroupAttack(b, attack.id);
   assert(filled.status === "preparing", "snapshot → preparing");
@@ -128,6 +148,18 @@ async function main() {
   assert(
     filled.snapshotDurationMin != null && filled.snapshotDurationMin >= 120,
     "duration floor kept",
+  );
+  assert(
+    filled.groupSuccessChance === filled.snapshotSuccessChance,
+    "group success matches snapshot after prep",
+  );
+  assert(
+    filled.groupDurationMin === filled.snapshotDurationMin,
+    "group duration matches snapshot after prep",
+  );
+  assert(
+    filled.slots.every((s) => !("power" in s) && !("speed" in s)),
+    "prep slots still hide personal axes",
   );
 
   // Parallel Threads unchanged for participants

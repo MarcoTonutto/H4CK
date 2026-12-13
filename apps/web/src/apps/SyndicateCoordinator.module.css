@@ -548,12 +548,6 @@
   letter-spacing: 0.08em;
 }
 
-.slotStats {
-  color: var(--sc-mute);
-  font-family: "Share Tech Mono", ui-monospace, monospace;
-  font-size: 0.7rem;
-}
-
 /* —— Upgrade board —— */
 .board {
   display: grid;
