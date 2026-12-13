@@ -448,6 +448,23 @@ export async function getAdminPlayerDetail(
     amarketAudit = [];
   }
 
+  let figaAudit: Array<{
+    id: string;
+    kind: string;
+    score: string;
+    levelsCleared: number;
+    elapsedMs: number;
+    ticksSimulated: number;
+    detail: unknown;
+    createdAt: string;
+  }> = [];
+  try {
+    const { listFigaAuditForAdmin } = await import("./figa.js");
+    figaAudit = await listFigaAuditForAdmin(targetAccountId, 40);
+  } catch {
+    figaAudit = [];
+  }
+
   let syndicate: AdminSyndicateSummary | null = null;
   const synRes = await pool.query<{
     syndicate_id: string;
@@ -493,6 +510,7 @@ export async function getAdminPlayerDetail(
     unlockableApps,
     recentActions,
     amarketAudit,
+    figaAudit,
     syndicate,
   };
 }

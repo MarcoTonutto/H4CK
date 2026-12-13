@@ -19,10 +19,17 @@ import {
   FIGA_EXPOSED_TICKS,
   FIGA_GUARD_BREAK_HITS,
   FIGA_LEVEL_BASE_POINTS_PER_LEVEL,
+  FIGA_MAX_INPUT_EVENTS,
   FIGA_MAX_LEVEL,
   FIGA_PLAYER_MAX_HP,
+  FIGA_REPLAY_MAX_MS,
   FIGA_SPEED_BONUS_FULL_TICKS,
   FIGA_SPEED_BONUS_ZERO_TICKS,
+  FIGA_STARTS_PER_ACCOUNT_PER_HOUR,
+  FIGA_SUBMIT_BODY_MAX_BYTES,
+  FIGA_TICK_HZ,
+  FIGA_TIMING_MIN_RATIO,
+  FIGA_TIMING_REJECT_RATIO,
   createFigaEnemyThinking,
   createFigaFight,
   figaAiForLevel,
@@ -36,8 +43,10 @@ import {
   figaPointsForLevel,
   figaReconvertLegacyFullBonusScore,
   figaScoreCmp,
+  figaExpectedDurationMs,
   figaScoreFromFightTicks,
   figaSpeedBonusPoints,
+  figaTimingVerdict,
   replayFigaRun,
   stepFigaFight,
   type FigaEnemyThinking,
@@ -459,3 +468,43 @@ describe("figa imperfect AI (log skill proposal)", () => {
     );
   });
 });
+
+describe("figa anti-bot timing and replay budget", () => {
+  it("verdetto tempo reale vs tick: ok / sospetto / impossibile", () => {
+    assert.equal(FIGA_TICK_HZ, 60);
+    assert.equal(FIGA_TIMING_MIN_RATIO, 0.85);
+    assert.equal(FIGA_TIMING_REJECT_RATIO, 0.5);
+    assert.equal(figaExpectedDurationMs(600), 10_000);
+    assert.equal(figaTimingVerdict(10_000, 600), "ok");
+    assert.equal(figaTimingVerdict(8_500, 600), "ok");
+    assert.equal(figaTimingVerdict(6_000, 600), "suspect");
+    assert.equal(figaTimingVerdict(4_999, 600), "impossible");
+    assert.equal(figaTimingVerdict(0, 600), "impossible");
+  });
+
+  it("tetti di sicurezza non cambiano il punteggio", () => {
+    assert.equal(FIGA_MAX_LEVEL, 500);
+    assert.equal(FIGA_MAX_INPUT_EVENTS, 40_000);
+    assert.equal(FIGA_SUBMIT_BODY_MAX_BYTES, 1_048_576);
+    assert.equal(FIGA_REPLAY_MAX_MS, 1_200);
+    assert.equal(FIGA_STARTS_PER_ACCOUNT_PER_HOUR, 180);
+    assert.equal(figaLinearFullBonusRunScore(32), 79_200);
+  });
+
+  it("replay abortisce se il deadline scade", () => {
+    let now = 0;
+    const result = replayFigaRun({
+      seed: 1,
+      fightLogs: [[{ tick: 0, press: false }]],
+      deadlineMs: 1,
+      now: () => {
+        now += 10;
+        return now;
+      },
+    });
+    assert.equal(result.timedOut, true);
+    assert.equal(result.score, "0");
+    assert.equal(result.levelsCleared, 0);
+  });
+});
+

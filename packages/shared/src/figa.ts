@@ -273,9 +273,10 @@ export const FIGA_COUNTDOWN_TOTAL_TICKS =
 export const FIGA_MAX_FIGHT_TICKS = FIGA_TICK_HZ * 90;
 /**
  * Soft cap on input events across the whole submit (sparse logs).
- * Sized for FIGA_MAX_LEVEL long runs with room to spare.
+ * CHOICE (security, 2026-12-13): 40 000 is enough for 500 fights with
+ * sparse press/release logs; the JSON body limit binds first.
  */
-export const FIGA_MAX_INPUT_EVENTS = 250_000;
+export const FIGA_MAX_INPUT_EVENTS = 40_000;
 /**
  * Minimum gap between score submits for one account (abuse guard).
  * Not shown to the player as a balance number.
@@ -286,6 +287,66 @@ export const FIGA_SUBMIT_MIN_INTERVAL_MS = 2_500;
  * Wide enough for very long unlimited runs (technical safety).
  */
 export const FIGA_RUN_TTL_MS = 4 * 60 * 60 * 1000;
+
+/**
+ * Security limits for public alpha (CHOICE 2026-12-13). Not scoring.
+ * Honest retry loops stay well under these; bots filling figa_runs do not.
+ */
+export const FIGA_STARTS_PER_ACCOUNT_PER_HOUR = 180;
+export const FIGA_STARTS_PER_ACCOUNT_PER_DAY = 600;
+export const FIGA_STARTS_PER_IP_PER_HOUR = 360;
+export const FIGA_STARTS_PER_IP_PER_DAY = 1_200;
+/** Max JSON body for POST /api/figa/submit (1 MiB). */
+export const FIGA_SUBMIT_BODY_MAX_BYTES = 1_048_576;
+/** Abort server replay if wall time exceeds this (CPU guard). */
+export const FIGA_REPLAY_MAX_MS = 1_200;
+/**
+ * Elapsed wall time must be at least this fraction of simulated ticks
+ * or the run is flagged (score kept, champion prize withheld).
+ */
+export const FIGA_TIMING_MIN_RATIO = 0.85;
+/**
+ * Below this fraction of simulated duration the submit is rejected
+ * (precomputed bot). Run session is consumed so it cannot be retried.
+ */
+export const FIGA_TIMING_REJECT_RATIO = 0.5;
+/** Delete consumed runs older than this. */
+export const FIGA_RUN_CLEANUP_CONSUMED_AFTER_MS = 6 * 60 * 60 * 1000;
+/** Delete expired unconsumed runs older than this past expiry. */
+export const FIGA_RUN_CLEANUP_EXPIRED_AFTER_MS = 60 * 60 * 1000;
+/** How often the server sweeps figa_runs. */
+export const FIGA_RUN_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+
+export type FigaTimingVerdict = "ok" | "suspect" | "impossible";
+
+export type FigaAuditKind =
+  | "suspect_timing"
+  | "impossible_timing"
+  | "replay_timeout";
+
+/** Wall-clock milliseconds implied by a 60 Hz tick count. */
+export function figaExpectedDurationMs(ticksSimulated: number): number {
+  if (!Number.isFinite(ticksSimulated) || ticksSimulated <= 0) return 0;
+  return Math.ceil((ticksSimulated / FIGA_TICK_HZ) * 1000);
+}
+
+/**
+ * Compare real elapsed time to simulated ticks.
+ * Honest clients tick from requestAnimationFrame, so wall clock is at least
+ * the tick duration (usually more: countdown rest, round screens, network).
+ */
+export function figaTimingVerdict(
+  elapsedMs: number,
+  ticksSimulated: number,
+): FigaTimingVerdict {
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return "impossible";
+  const expected = figaExpectedDurationMs(ticksSimulated);
+  if (expected <= 0) return "ok";
+  const ratio = elapsedMs / expected;
+  if (ratio < FIGA_TIMING_REJECT_RATIO) return "impossible";
+  if (ratio < FIGA_TIMING_MIN_RATIO) return "suspect";
+  return "ok";
+}
 
 /** Enemy portrait tier for sprites (1 easy, 2 mid, 3 boss). */
 export function figaEnemyTier(level: number): 1 | 2 | 3 {
@@ -852,6 +913,8 @@ export interface FigaReplayResult {
   ticksSimulated: number;
   /** One entry per cleared fight (player win), in order. */
   fights: FigaFightScoreBreakdown[];
+  /** True when the CPU deadline aborted the replay (no score). */
+  timedOut: boolean;
 }
 
 /**
@@ -863,6 +926,10 @@ export function replayFigaRun(opts: {
   seed: number;
   /** One sparse log per fight, in order starting at level 1. */
   fightLogs: readonly (readonly FigaInputEvent[])[];
+  /** Abort if wall time exceeds this many milliseconds (server CPU guard). */
+  deadlineMs?: number;
+  /** Injectable clock for tests; defaults to Date.now. */
+  now?: () => number;
 }): FigaReplayResult {
   let levelsCleared = 0;
   let ticksSimulated = 0;
@@ -870,6 +937,27 @@ export function replayFigaRun(opts: {
   const fights: FigaFightScoreBreakdown[] = [];
   let scoreBig = 0n;
   const baseSeed = opts.seed >>> 0;
+  const nowFn = opts.now ?? Date.now;
+  const startedAt = nowFn();
+  const deadline =
+    opts.deadlineMs != null && Number.isFinite(opts.deadlineMs)
+      ? startedAt + Math.max(0, opts.deadlineMs)
+      : null;
+
+  const timedOutResult = (): FigaReplayResult => ({
+    levelsCleared: 0,
+    score: "0",
+    diedOnLevel: null,
+    ticksSimulated,
+    fights: [],
+    timedOut: true,
+  });
+
+  const hitDeadline = (): boolean => {
+    if (deadline == null) return false;
+    if (ticksSimulated !== 0 && ticksSimulated % 512 !== 0) return false;
+    return nowFn() >= deadline;
+  };
 
   const fightCount = Math.min(opts.fightLogs.length, FIGA_MAX_LEVEL);
   for (let i = 0; i < fightCount; i++) {
@@ -883,6 +971,7 @@ export function replayFigaRun(opts: {
         diedOnLevel: level,
         ticksSimulated,
         fights,
+        timedOut: false,
       };
     }
 
@@ -892,6 +981,7 @@ export function replayFigaRun(opts: {
     const thinking = createFigaEnemyThinking();
 
     while (!state.winner && state.tick < FIGA_MAX_FIGHT_TICKS) {
+      if (hitDeadline()) return timedOutResult();
       const input = figaInputAtTick(log, state.tick);
       stepFigaFight(state, input, rng, thinking);
       ticksSimulated += 1;
@@ -923,6 +1013,7 @@ export function replayFigaRun(opts: {
     diedOnLevel,
     ticksSimulated,
     fights,
+    timedOut: false,
   };
 }
 
@@ -959,12 +1050,15 @@ export interface FigaStatusResponse {
 
 export interface FigaStartRunResponse {
   runId: string;
+  /** One-time capability token; required on submit. */
+  runToken: string;
   seed: number;
   expiresAt: string;
 }
 
 export interface FigaSubmitRunRequest {
   runId: string;
+  runToken: string;
   /** Per-fight sparse input logs, starting at level 1. */
   fightLogs: FigaInputEvent[][];
 }

@@ -3,18 +3,29 @@
  * and fixed champion prize (paid once when first place changes hands).
  * Best scores always appear on the leaderboard (no publish switch).
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import {
   FIGA_CHAMPION_PRIZE,
   FIGA_LEADERBOARD_TOP,
   FIGA_MAX_LEVEL,
+  FIGA_REPLAY_MAX_MS,
+  FIGA_RUN_CLEANUP_CONSUMED_AFTER_MS,
+  FIGA_RUN_CLEANUP_EXPIRED_AFTER_MS,
   FIGA_RUN_TTL_MS,
+  FIGA_STARTS_PER_ACCOUNT_PER_DAY,
+  FIGA_STARTS_PER_ACCOUNT_PER_HOUR,
+  FIGA_STARTS_PER_IP_PER_DAY,
+  FIGA_STARTS_PER_IP_PER_HOUR,
+  FIGA_SUBMIT_BODY_MAX_BYTES,
   FIGA_SUBMIT_MIN_INTERVAL_MS,
   figaChampionPrizeAmount,
+  figaExpectedDurationMs,
   figaScoreCmp,
+  figaTimingVerdict,
   replayFigaRun,
   validateFigaInputEvents,
+  type FigaAuditKind,
   type FigaInputEvent,
   type FigaLeaderboardEntry,
   type FigaStartRunResponse,
@@ -22,13 +33,20 @@ import {
   type FigaSubmitRunResponse,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
+import { redis } from "../redis.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { isAppInstalled } from "./store.js";
 
 const lastSubmitAt = new Map<string, number>();
 
-export function clearFigaRateLimitsForTests(): void {
+export async function clearFigaRateLimitsForTests(): Promise<void> {
   lastSubmitAt.clear();
+  try {
+    const keys = await redis.keys("figa:submit:*");
+    if (keys.length > 0) await redis.del(...keys);
+  } catch {
+    /* Redis optional in tests */
+  }
 }
 
 function figaError(
@@ -37,6 +55,131 @@ function figaError(
   code: string,
 ): Error & { statusCode: number; code: string } {
   return Object.assign(new Error(message), { statusCode, code });
+}
+
+function isFigaCodedError(
+  err: unknown,
+  code: string,
+): boolean {
+  return Boolean(
+    err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code: string }).code === code,
+  );
+}
+
+export function normalizeFigaClientIp(raw: string | undefined | null): string {
+  let ip = (raw ?? "").trim().toLowerCase();
+  if (ip.startsWith("::ffff:")) ip = ip.slice("::ffff:".length);
+  if (!ip) return "unknown";
+  if (ip.length > 45) return ip.slice(0, 45);
+  return ip;
+}
+
+function runTokensEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  if (a.length !== b.length || a.length === 0) return false;
+  return timingSafeEqual(a, b);
+}
+
+async function countFigaStarts(
+  client: PoolClient,
+  whereSql: string,
+  params: unknown[],
+): Promise<number> {
+  const { rows } = await client.query<{ n: string }>(
+    `SELECT COUNT(*)::text AS n FROM figa_runs WHERE ${whereSql}`,
+    params,
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+async function enforceStartCaps(
+  client: PoolClient,
+  accountId: string,
+  ip: string,
+): Promise<void> {
+  const accountHour = await countFigaStarts(
+    client,
+    `account_id = $1 AND created_at > now() - interval '1 hour'`,
+    [accountId],
+  );
+  if (accountHour >= FIGA_STARTS_PER_ACCOUNT_PER_HOUR) {
+    throw figaError(
+      "Too many arena starts from this account. Try again later.",
+      429,
+      "START_CAP_ACCOUNT",
+    );
+  }
+  const accountDay = await countFigaStarts(
+    client,
+    `account_id = $1 AND created_at > now() - interval '24 hours'`,
+    [accountId],
+  );
+  if (accountDay >= FIGA_STARTS_PER_ACCOUNT_PER_DAY) {
+    throw figaError(
+      "Too many arena starts from this account. Try again later.",
+      429,
+      "START_CAP_ACCOUNT",
+    );
+  }
+  const ipHour = await countFigaStarts(
+    client,
+    `client_ip = $1 AND created_at > now() - interval '1 hour'`,
+    [ip],
+  );
+  if (ipHour >= FIGA_STARTS_PER_IP_PER_HOUR) {
+    throw figaError(
+      "Too many arena starts from this network. Try again later.",
+      429,
+      "START_CAP_IP",
+    );
+  }
+  const ipDay = await countFigaStarts(
+    client,
+    `client_ip = $1 AND created_at > now() - interval '24 hours'`,
+    [ip],
+  );
+  if (ipDay >= FIGA_STARTS_PER_IP_PER_DAY) {
+    throw figaError(
+      "Too many arena starts from this network. Try again later.",
+      429,
+      "START_CAP_IP",
+    );
+  }
+}
+
+async function writeFigaAudit(
+  client: PoolClient,
+  opts: {
+    accountId: string;
+    runId: string | null;
+    kind: FigaAuditKind;
+    score: string;
+    levelsCleared: number;
+    elapsedMs: number;
+    ticksSimulated: number;
+    detail?: Record<string, unknown>;
+  },
+): Promise<void> {
+  await client.query(
+    `INSERT INTO figa_audit_log (
+       account_id, run_id, kind, score, levels_cleared,
+       elapsed_ms, ticks_simulated, detail
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
+    [
+      opts.accountId,
+      opts.runId,
+      opts.kind,
+      opts.score,
+      opts.levelsCleared,
+      opts.elapsedMs,
+      opts.ticksSimulated,
+      JSON.stringify(opts.detail ?? {}),
+    ],
+  );
 }
 
 async function requireFigaInstalled(accountId: string): Promise<void> {
@@ -313,52 +456,106 @@ export async function markFigaTutorialSeen(accountId: string): Promise<void> {
 
 export async function startFigaRun(
   accountId: string,
+  clientIp = "unknown",
 ): Promise<FigaStartRunResponse> {
   await requireFigaInstalled(accountId);
+  const ip = normalizeFigaClientIp(clientIp);
   const runId = randomUUID();
+  const runToken = randomBytes(32).toString("hex");
   const seed = (Math.floor(Math.random() * 0xffffffff) >>> 0) || 1;
   const expiresAt = new Date(Date.now() + FIGA_RUN_TTL_MS);
-  await pool.query(
-    `INSERT INTO figa_runs (id, account_id, seed, expires_at)
-     VALUES ($1, $2, $3, $4)`,
-    [runId, accountId, seed, expiresAt.toISOString()],
-  );
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await enforceStartCaps(client, accountId, ip);
+    // One active run per player: previous open sessions cannot be submitted.
+    await client.query(
+      `UPDATE figa_runs
+       SET consumed_at = now()
+       WHERE account_id = $1 AND consumed_at IS NULL`,
+      [accountId],
+    );
+    await client.query(
+      `INSERT INTO figa_runs
+         (id, account_id, seed, run_token, client_ip, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [runId, accountId, seed, runToken, ip, expiresAt.toISOString()],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+
   return {
     runId,
+    runToken,
     seed,
     expiresAt: expiresAt.toISOString(),
   };
 }
 
-function enforceSubmitRate(accountId: string): void {
+async function enforceSubmitRate(accountId: string): Promise<void> {
   const now = Date.now();
   const prev = lastSubmitAt.get(accountId) ?? 0;
   if (now - prev < FIGA_SUBMIT_MIN_INTERVAL_MS) {
     throw figaError("Slow down", 429, "RATE_LIMIT");
   }
+  try {
+    const key = `figa:submit:${accountId}`;
+    const ok = await redis.set(
+      key,
+      "1",
+      "PX",
+      FIGA_SUBMIT_MIN_INTERVAL_MS,
+      "NX",
+    );
+    if (ok !== "OK") {
+      throw figaError("Slow down", 429, "RATE_LIMIT");
+    }
+  } catch (err) {
+    if (isFigaCodedError(err, "RATE_LIMIT")) throw err;
+    // Redis down: in-memory map still applies on this process.
+  }
   lastSubmitAt.set(accountId, now);
 }
 
-export async function submitFigaRun(
-  accountId: string,
-  runId: string,
-  fightLogs: FigaInputEvent[][],
-): Promise<FigaSubmitRunResponse> {
-  await requireFigaInstalled(accountId);
-  enforceSubmitRate(accountId);
-
+function assertFightLogsPayload(fightLogs: FigaInputEvent[][]): void {
   if (!Array.isArray(fightLogs) || fightLogs.length === 0) {
     throw figaError("Empty run", 400, "EMPTY_RUN");
   }
   if (fightLogs.length > FIGA_MAX_LEVEL) {
     throw figaError("Too many fights", 400, "TOO_MANY_FIGHTS");
   }
+  const bytes = Buffer.byteLength(JSON.stringify(fightLogs), "utf8");
+  if (bytes > FIGA_SUBMIT_BODY_MAX_BYTES) {
+    throw figaError("Fight log is too large.", 413, "PAYLOAD_TOO_LARGE");
+  }
   for (const log of fightLogs) {
     const err = validateFigaInputEvents(log);
     if (err) throw figaError(err, 400, "BAD_INPUT");
   }
+}
+
+export async function submitFigaRun(
+  accountId: string,
+  runId: string,
+  fightLogs: FigaInputEvent[][],
+  runToken: string,
+): Promise<FigaSubmitRunResponse> {
+  await requireFigaInstalled(accountId);
+  await enforceSubmitRate(accountId);
+  assertFightLogsPayload(fightLogs);
+  if (typeof runToken !== "string" || runToken.length < 16) {
+    throw figaError("Run token required", 400, "RUN_TOKEN");
+  }
 
   const client = await pool.connect();
+  let seed = 0;
+  let createdAtMs = 0;
   try {
     await client.query("BEGIN");
     await ensurePlayerRow(client, accountId);
@@ -369,8 +566,11 @@ export async function submitFigaRun(
       expires_at: Date;
       consumed_at: Date | null;
       account_id: string;
+      run_token: string;
+      created_at: Date;
     }>(
-      `SELECT seed::text, expires_at, consumed_at, account_id
+      `SELECT seed::text, expires_at, consumed_at, account_id,
+              run_token, created_at
        FROM figa_runs WHERE id = $1 FOR UPDATE`,
       [runId],
     );
@@ -384,11 +584,84 @@ export async function submitFigaRun(
     if (run.expires_at.getTime() < Date.now()) {
       throw figaError("Run expired", 400, "RUN_EXPIRED");
     }
+    if (!runTokensEqual(runToken, run.run_token)) {
+      throw figaError("Unknown run", 404, "RUN_NOT_FOUND");
+    }
 
-    const seed = Number(run.seed) >>> 0;
-    const replay = replayFigaRun({ seed, fightLogs });
+    seed = Number(run.seed) >>> 0;
+    createdAtMs = run.created_at.getTime();
+
+    // Burn the session even if replay or timing later fails, so a bot
+    // cannot wait and retry the same precomputed log.
+    await client.query(
+      `UPDATE figa_runs SET consumed_at = now() WHERE id = $1`,
+      [runId],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    client.release();
+    throw err;
+  }
+
+  let replay;
+  try {
+    replay = replayFigaRun({
+      seed,
+      fightLogs,
+      deadlineMs: FIGA_REPLAY_MAX_MS,
+    });
+  } catch (err) {
+    client.release();
+    throw err;
+  }
+
+  const elapsedMs = Math.max(0, Date.now() - createdAtMs);
+  const expectedMs = figaExpectedDurationMs(replay.ticksSimulated);
+  const timing = replay.timedOut
+    ? "impossible"
+    : figaTimingVerdict(elapsedMs, replay.ticksSimulated);
+
+  try {
+    await client.query("BEGIN");
+    await ensurePlayerRow(client, accountId);
+    await ensureMeta(client);
+
+    if (replay.timedOut) {
+      await writeFigaAudit(client, {
+        accountId,
+        runId,
+        kind: "replay_timeout",
+        score: "0",
+        levelsCleared: 0,
+        elapsedMs,
+        ticksSimulated: replay.ticksSimulated,
+        detail: { expectedMs, replayMaxMs: FIGA_REPLAY_MAX_MS },
+      });
+      await client.query("COMMIT");
+      throw figaError("Arena simulation took too long.", 503, "REPLAY_TIMEOUT");
+    }
+
+    if (timing === "impossible") {
+      await writeFigaAudit(client, {
+        accountId,
+        runId,
+        kind: "impossible_timing",
+        score: replay.score,
+        levelsCleared: replay.levelsCleared,
+        elapsedMs,
+        ticksSimulated: replay.ticksSimulated,
+        detail: { expectedMs },
+      });
+      await client.query("COMMIT");
+      throw figaError(
+        "This fight log does not match the time spent.",
+        400,
+        "IMPOSSIBLE_TIMING",
+      );
+    }
+
     const score = replay.score;
-
     const { rows: playerRows } = await client.query<{
       best_score: string;
       has_champion_badge: boolean;
@@ -420,13 +693,34 @@ export async function submitFigaRun(
       );
     }
 
-    await client.query(
-      `UPDATE figa_runs SET consumed_at = now() WHERE id = $1`,
-      [runId],
-    );
+    const suspect = timing === "suspect";
+    if (suspect) {
+      await writeFigaAudit(client, {
+        accountId,
+        runId,
+        kind: "suspect_timing",
+        score,
+        levelsCleared: replay.levelsCleared,
+        elapsedMs,
+        ticksSimulated: replay.ticksSimulated,
+        detail: {
+          expectedMs,
+          personalBest,
+          championPrizeWithheld: true,
+        },
+      });
+    }
 
-    // Always on the board: pay champion prize when a new personal best takes #1.
-    const prize = await maybePayChampionPrize(client, accountId, hasBadge);
+    // Prize and crown only when timing is clean. Suspect scores stay on the
+    // board and are never removed.
+    const prize = suspect
+      ? {
+          becameChampion: false,
+          prizePaid: null,
+          hasChampionBadge: hasBadge,
+          nextPrize: figaChampionPrizeAmount(),
+        }
+      : await maybePayChampionPrize(client, accountId, hasBadge);
 
     await client.query("COMMIT");
 
@@ -445,9 +739,99 @@ export async function submitFigaRun(
       selfRank,
     };
   } catch (err) {
-    await client.query("ROLLBACK");
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      /* idle after a committed reject path */
+    }
     throw err;
   } finally {
     client.release();
   }
+}
+
+/**
+ * Drop old consumed / expired run rows so start spam cannot fill the table.
+ * Player scores in figa_player are never touched.
+ */
+export async function cleanupExpiredFigaRuns(): Promise<number> {
+  const { rows } = await pool.query<{ n: string }>(
+    `WITH deleted AS (
+       DELETE FROM figa_runs
+       WHERE
+         (
+           consumed_at IS NOT NULL
+           AND consumed_at < now() - ($1 * interval '1 millisecond')
+         )
+         OR (
+           consumed_at IS NULL
+           AND expires_at < now() - ($2 * interval '1 millisecond')
+         )
+       RETURNING 1
+     )
+     SELECT COUNT(*)::text AS n FROM deleted`,
+    [
+      FIGA_RUN_CLEANUP_CONSUMED_AFTER_MS,
+      FIGA_RUN_CLEANUP_EXPIRED_AFTER_MS,
+    ],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+export async function listFigaAuditForAdmin(
+  accountId: string,
+  limit = 40,
+): Promise<
+  Array<{
+    id: string;
+    kind: string;
+    score: string;
+    levelsCleared: number;
+    elapsedMs: number;
+    ticksSimulated: number;
+    detail: unknown;
+    createdAt: string;
+  }>
+> {
+  const { rows } = await pool.query<{
+    id: string;
+    kind: string;
+    score: string;
+    levels_cleared: number;
+    elapsed_ms: number;
+    ticks_simulated: number;
+    detail: unknown;
+    created_at: Date;
+  }>(
+    `SELECT id, kind, score, levels_cleared, elapsed_ms, ticks_simulated,
+            detail, created_at
+     FROM figa_audit_log
+     WHERE account_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [accountId, Math.min(200, Math.max(1, limit))],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    score: r.score,
+    levelsCleared: r.levels_cleared,
+    elapsedMs: r.elapsed_ms,
+    ticksSimulated: r.ticks_simulated,
+    detail: r.detail,
+    createdAt: r.created_at.toISOString(),
+  }));
+}
+
+/** Tests only: pretend this run started `elapsedMs` ago. */
+export async function ageFigaRunForTests(
+  runId: string,
+  elapsedMs: number,
+): Promise<void> {
+  await pool.query(
+    `UPDATE figa_runs
+     SET created_at = now() - ($2 * interval '1 millisecond')
+     WHERE id = $1`,
+    [runId, Math.max(0, elapsedMs)],
+  );
 }
