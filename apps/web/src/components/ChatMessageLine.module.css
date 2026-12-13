@@ -1,0 +1,138 @@
+.line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, var(--os-chrome, #1a2a40) 70%, #1a2a40);
+  flex-shrink: 0;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.nick {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+  color: var(--os-text, inherit);
+  font-size: 0.72rem;
+}
+
+/* Compact PlayerName hit area inside dense chat headers. */
+.nick [role="link"] {
+  min-height: 0;
+  padding-block: 0;
+  margin-block: 0;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  vertical-align: bottom;
+}
+
+.nick [role="link"] strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--os-muted, #9bb0c7);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.body {
+  color: color-mix(in srgb, var(--os-text, currentColor) 88%, transparent);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.trailing {
+  flex: 0 0 auto;
+  margin-left: 4px;
+}
+
+/* Syndicate Cipher in-app channel */
+.line[data-tone="syndicate"] {
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid rgb(91 59 176 / 25%);
+  font-size: 0.82rem;
+}
+
+.line[data-tone="syndicate"]:nth-child(odd) {
+  background: rgb(139 92 246 / 4%);
+}
+
+.line[data-tone="syndicate"] .avatar {
+  border-radius: 6px;
+  border-color: rgb(139 92 246 / 35%);
+  background: rgb(12 16 28);
+}
+
+.line[data-tone="syndicate"] .nick {
+  color: var(--sc-violet, #a78bfa);
+  font-size: 0.75rem;
+}
+
+.line[data-tone="syndicate"] .when {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  color: var(--sc-faint, #9bb0c7);
+  font-size: 0.7rem;
+}
+
+.line[data-tone="syndicate"] .body {
+  color: inherit;
+}
+
+/* Direct messages (UserFaces) */
+.line[data-tone="direct"] {
+  font-size: 0.82rem;
+  padding: 4px 2px;
+}
+
+.line[data-tone="direct"] .avatar {
+  border-radius: 10px;
+}
+
+.line[data-tone="direct"] .nick {
+  font-size: 0.74rem;
+}
+
+.line[data-tone="direct"] .body {
+  color: inherit;
+}

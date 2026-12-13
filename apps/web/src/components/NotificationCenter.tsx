@@ -13,6 +13,7 @@ import {
 } from "../lib/notificationSkins";
 import { renderEntityRichText } from "../lib/richText";
 import { BusyLabel, LoadingBlock } from "./Loading";
+import { ChatMessageLine } from "./ChatMessageLine";
 import { PlayerName } from "./PlayerName";
 import styles from "./NotificationCenter.module.css";
 
@@ -346,48 +347,6 @@ function IconCipher({ className }: { className?: string }) {
   );
 }
 
-function formatCipherTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
-}
-
-function ChatMessageLine({
-  time,
-  nick,
-  avatarUrl,
-  body,
-}: {
-  time: string;
-  nick: string;
-  avatarUrl: string;
-  body: string;
-}) {
-  return (
-    <div className={styles.cipherLine}>
-      <img
-        className={styles.cipherAvatar}
-        src={avatarUrl}
-        alt=""
-        width={28}
-        height={28}
-      />
-      <div className={styles.cipherMeta}>
-        <span className={styles.cipherTime}>{time}</span>
-        <span className={styles.cipherNick}>
-          <PlayerName nick={nick} />
-        </span>
-        <span className={styles.cipherBody}>{body}</span>
-      </div>
-    </div>
-  );
-}
-
 export interface SyndicateChatBellProps {
   syndicateName: string | null;
   unreadCount: number;
@@ -502,11 +461,13 @@ export function SyndicateChatBell({
                   ? messages.map((m) => (
                       <ChatMessageLine
                         key={m.id}
-                        time={formatCipherTime(m.createdAt)}
                         nick={m.senderNick}
                         avatarUrl={m.senderAvatarUrl}
-                        body={m.body}
-                      />
+                        createdAt={m.createdAt}
+                        tone="os"
+                      >
+                        {m.body}
+                      </ChatMessageLine>
                     ))
                   : null}
                 <div ref={listEndRef} />
@@ -693,11 +654,13 @@ export function CompanyChatBell({
                   ? messages.map((m) => (
                       <ChatMessageLine
                         key={m.id}
-                        time={formatCipherTime(m.createdAt)}
                         nick={m.senderNick}
                         avatarUrl={m.senderAvatarUrl}
-                        body={m.body}
-                      />
+                        createdAt={m.createdAt}
+                        tone="os"
+                      >
+                        {m.body}
+                      </ChatMessageLine>
                     ))
                   : null}
                 <div ref={listEndRef} />

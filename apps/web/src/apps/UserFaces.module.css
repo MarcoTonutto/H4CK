@@ -11,8 +11,6 @@
   --uf-accent-2: #ff4d6d;
   --uf-accent-soft: #d8f3f1;
   --uf-danger: #c6284a;
-  --uf-bubble-me: #1b4f72;
-  --uf-bubble-them: #e8edf5;
 
   position: absolute;
   inset: 0;
@@ -952,50 +950,11 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   max-height: min(52vh, 520px);
   overflow: auto;
   padding: 8px 2px 12px;
-}
-
-.bubble {
-  max-width: 78%;
-  padding: 10px 12px;
-  border-radius: 16px 16px 16px 6px;
-  background: var(--uf-bubble-them);
-  align-self: flex-start;
-  animation: bubbleIn 200ms ease both;
-}
-
-.bubble[data-mine="true"] {
-  align-self: flex-end;
-  border-radius: 16px 16px 6px 16px;
-  background: var(--uf-bubble-me);
-  color: #fff;
-}
-
-@keyframes bubbleIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.bubbleBody {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.bubbleMeta {
-  display: block;
-  margin-top: 4px;
-  font-size: 0.68rem;
-  opacity: 0.72;
+  min-width: 0;
 }
 
 .composer {
