@@ -431,6 +431,7 @@ export async function listSyndicateGroupAttacks(
               vault_share_pct, data_qty, cancel_reason, created_at
        FROM syndicate_group_attacks
        WHERE syndicate_id = $1
+         AND status <> 'cancelled'
          AND (
            status IN ('recruiting', 'preparing', 'running')
            OR settled_at > now() - interval '7 days'
