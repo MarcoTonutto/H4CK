@@ -172,22 +172,15 @@ async function main() {
     assert(Number(rows[0]!.n) === 0, "no manual hack slots used");
   }
 
-  // Same target blocked while steal is open
-  let busy = false;
-  try {
-    await createSyndicateGroupAttack(leader, {
-      targetKind: "company",
-      targetId: companyId,
-      hackType: "scam",
-    });
-  } catch (err: unknown) {
-    busy =
-      err instanceof Error &&
-      typeof err === "object" &&
-      "code" in err &&
-      (err as { code: string }).code === "TARGET_BUSY";
-  }
-  assert(busy, "one open attack per target");
+  // Same target allowed while another group attack is open
+  const secondOnSame = await createSyndicateGroupAttack(leader, {
+    targetKind: "company",
+    targetId: companyId,
+    hackType: "scam",
+  });
+  assert(secondOnSame.status === "recruiting", "second open attack on same target");
+  assert(secondOnSame.id !== filled.id, "distinct attack ids on same target");
+  await cancelSyndicateGroupAttack(leader, secondOnSame.id);
 
   // Free members, then sabotage cancel-for-costs on a second company
   await cancelSyndicateGroupAttack(leader, filled.id);

@@ -432,6 +432,11 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "073_stock_npc_price_rebase",
     resolveSql: () => migrationFile("073_stock_npc_price_rebase.sql"),
   },
+  {
+    id: "074_syndicate_group_attacks_repeat_target",
+    resolveSql: () =>
+      migrationFile("074_syndicate_group_attacks_repeat_target.sql"),
+  },
 ];
 
 async function migrate() {

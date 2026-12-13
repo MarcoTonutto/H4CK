@@ -511,22 +511,8 @@ export async function createSyndicateGroupAttack(
       fail("Too many open group attacks", 409, "GROUP_ATTACK_CAP");
     }
 
-    const { rows: dup } = await client.query<{ n: string }>(
-      `SELECT count(*)::text AS n
-       FROM syndicate_group_attacks
-       WHERE syndicate_id = $1
-         AND target_kind = $2
-         AND target_id = $3
-         AND status IN ('recruiting', 'preparing', 'running')`,
-      [me.syndicate_id, input.targetKind, identity.resolvedId],
-    );
-    if (Number(dup[0]?.n ?? 0) > 0) {
-      fail(
-        "Already have an open group attack on this target",
-        409,
-        "TARGET_BUSY",
-      );
-    }
+    // Same target may have multiple open group attacks (each settles alone).
+    // Cap and one-attack-per-member still apply.
 
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO syndicate_group_attacks (
