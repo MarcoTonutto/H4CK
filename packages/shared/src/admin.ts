@@ -71,20 +71,100 @@ export interface AdminGameStats {
   pendingReportCount: number;
 }
 
+/** Sort keys for Admin player list (server-side). */
+export const ADMIN_PLAYER_SORT_KEYS = [
+  "createdAt",
+  "money",
+  "netWorth",
+  "nick",
+  "lastAccessAt",
+  "reportCount",
+  "playerLevel",
+] as const;
+
+export type AdminPlayerSortKey = (typeof ADMIN_PLAYER_SORT_KEYS)[number];
+
+export type AdminPlayerSortOrder = "asc" | "desc";
+
+/**
+ * ServerHub + related upgrade levels shown in Admin.
+ * Axis ids match ServerHub (Disk / CPU / Bandwidth / Firewall).
+ */
+export interface AdminPlayerServerLevels {
+  hasServer: boolean;
+  memoryLevel: number;
+  powerLevel: number;
+  speedLevel: number;
+  securityLevel: number;
+  parallelThreadsLevel: number;
+  deadDropQuietKeysLevel: number;
+  deadDropBotBlanketLevel: number;
+  deadDropQuickCoolLevel: number;
+  deadDropSoftRestartLevel: number;
+  /** B.I.T.C.H. permanent continuous-delete upgrade; 0 if never opened. */
+  bitchContinuousDeleteLevel: number;
+}
+
+/** Stock&Tonic portfolio rollup for Admin (listed holdings only). */
+export interface AdminPlayerStockSummary {
+  shareCount: number;
+  positionCount: number;
+  marketValue: number;
+  costBasis: number;
+  pnl: number;
+}
+
+export interface AdminPlayerCompanySummary {
+  companyId: string;
+  name: string;
+  role: "founder" | "employee";
+}
+
 export interface AdminPlayerListItem {
   accountId: string;
   nick: string | null;
   email: string;
   money: number;
+  /**
+   * CHOICE: wallet money + Stock&Tonic market value of listed holdings.
+   * Does not include company cash, syndicate vault, or Amarket cards.
+   */
+  netWorth: number;
+  /**
+   * CHOICE: `player_state.memory_used` (data units on Disk).
+   * Same proxy heat.ts calls "player levels" for company security.
+   */
+  playerLevel: number;
+  serverLevels: AdminPlayerServerLevels;
+  stock: AdminPlayerStockSummary;
+  installedAppCount: number;
+  company: AdminPlayerCompanySummary | null;
+  syndicate: {
+    name: string;
+    role: "leader" | "vice" | "member";
+  } | null;
+  aiAgentCount: number;
+  /** CHOICE: newest `sessions.created_at` (no dedicated last-seen column). */
+  lastAccessAt: string | null;
+  createdAt: string;
   isAdmin: boolean;
   blocked: boolean;
-  createdAt: string;
+  muted: boolean;
+  mutedUntil: string | null;
+  reportCount: number;
+  /** F.I.G.A. personal best score string (levels cleared are not stored). */
+  figaBestScore: string | null;
+  figaHasSuspectRuns: boolean;
 }
 
 export interface AdminPlayerListResponse {
   players: AdminPlayerListItem[];
   total: number;
   query: string;
+  limit: number;
+  offset: number;
+  sort: AdminPlayerSortKey;
+  order: AdminPlayerSortOrder;
 }
 
 export interface AdminRecentMoneyAction {
@@ -144,12 +224,29 @@ export interface AdminPlayerDetail {
   nick: string | null;
   email: string;
   money: number;
+  /** Same CHOICE as list: wallet + Stock&Tonic listed market value. */
+  netWorth: number;
+  /** Same CHOICE as list: Disk data units (`memory_used`). */
+  playerLevel: number;
+  serverLevels: AdminPlayerServerLevels;
+  stock: AdminPlayerStockSummary;
   isAdmin: boolean;
   blocked: boolean;
   blockedAt: string | null;
+  muted: boolean;
+  mutedUntil: string | null;
+  reportCount: number;
+  /** CHOICE: newest session creation time. */
+  lastAccessAt: string | null;
   createdAt: string;
   installedApps: OsAppId[];
   unlockableApps: StoreCatalogId[];
+  company: AdminPlayerCompanySummary | null;
+  aiAgentCount: number;
+  /** F.I.G.A. best score; exact best level cleared is not persisted. */
+  figaBestScore: string | null;
+  figaHasSuspectRuns: boolean;
+  figaSuspectRunCount: number;
   recentActions: AdminRecentAction[];
   /** Amarket card events (login, drop, pack, prize, trade) */
   amarketAudit: AdminAmarketAuditRow[];
@@ -157,6 +254,10 @@ export interface AdminPlayerDetail {
   figaAudit: AdminFigaAuditRow[];
   /** Active syndicate membership, if any. */
   syndicate: AdminSyndicateSummary | null;
+}
+
+export function isAdminPlayerSortKey(value: string): value is AdminPlayerSortKey {
+  return (ADMIN_PLAYER_SORT_KEYS as readonly string[]).includes(value);
 }
 
 export interface AdminAdjustMoneyRequest {

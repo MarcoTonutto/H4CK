@@ -7,8 +7,10 @@ import {
   ADMIN_AUDIT_ACTIONS,
   ADMIN_DELETE_CONFIRM_PHRASE,
   ADMIN_MONEY_LEDGER_KIND,
+  ADMIN_PLAYER_SORT_KEYS,
   isAdminAuditAction,
   isAdminDeleteConfirmPhrase,
+  isAdminPlayerSortKey,
   OS_APPS,
   STORE_CATALOG_IDS,
 } from "../../packages/shared/src/index.ts";
@@ -29,6 +31,14 @@ describe("admin shared", () => {
       (STORE_CATALOG_IDS as readonly string[]).includes("admin"),
       false,
     );
+  });
+
+  it("chiavi di ordinamento lista giocatori sono note", () => {
+    assert.ok(ADMIN_PLAYER_SORT_KEYS.includes("money"));
+    assert.ok(ADMIN_PLAYER_SORT_KEYS.includes("netWorth"));
+    assert.ok(ADMIN_PLAYER_SORT_KEYS.includes("playerLevel"));
+    assert.equal(isAdminPlayerSortKey("createdAt"), true);
+    assert.equal(isAdminPlayerSortKey("unknown"), false);
   });
 
   it("azioni audit e ledger kind sono fissi", () => {

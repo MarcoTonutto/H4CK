@@ -78,13 +78,33 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get("/api/admin/players", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;
-    const q =
-      typeof (request.query as { q?: unknown }).q === "string"
-        ? (request.query as { q: string }).q
-        : "";
+    const raw = request.query as {
+      q?: unknown;
+      limit?: unknown;
+      offset?: unknown;
+      sort?: unknown;
+      order?: unknown;
+    };
+    const q = typeof raw.q === "string" ? raw.q : "";
+    const limit =
+      typeof raw.limit === "string" && /^\d+$/.test(raw.limit)
+        ? Number(raw.limit)
+        : 40;
+    const offset =
+      typeof raw.offset === "string" && /^\d+$/.test(raw.offset)
+        ? Number(raw.offset)
+        : 0;
+    const sort = typeof raw.sort === "string" ? raw.sort : "createdAt";
+    const order = typeof raw.order === "string" ? raw.order : "desc";
     try {
-      const result = await listAdminPlayers(user.id, q);
-      return { players: result.players, total: result.total, query: q };
+      const result = await listAdminPlayers(user.id, {
+        query: q,
+        limit,
+        offset,
+        sort,
+        order,
+      });
+      return result;
     } catch (err: unknown) {
       return reply
         .status(errorStatus(err))
