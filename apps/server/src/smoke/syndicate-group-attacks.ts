@@ -26,6 +26,7 @@ import {
   cancelSyndicateGroupAttack,
   createSyndicateGroupAttack,
   joinSyndicateGroupAttack,
+  listSyndicateGroupAttacks,
   sellSyndicateInventory,
   tickSyndicateGroupAttacks,
 } from "../economy/syndicateGroupAttacks.js";
@@ -220,6 +221,15 @@ async function main() {
       sabStatus[0]!.cancel_reason === "insufficient_data",
     "cancel reason costs",
   );
+  const listedAfterCancel = await listSyndicateGroupAttacks(leader);
+  assert(
+    listedAfterCancel.every((row) => row.status !== "cancelled"),
+    "cancelled attacks omitted from list",
+  );
+  assert(
+    listedAfterCancel.every((row) => row.id !== sab2.id),
+    "cancelled sabotage id not listed",
+  );
 
   // Steal success path with forced settle: fill, skip prep, force running end
   const steal = await createSyndicateGroupAttack(leader, {
@@ -268,6 +278,13 @@ async function main() {
       done[0]!.data_qty >= SYNDICATE_GROUP_STEAL_QTY_MIN &&
       done[0]!.data_qty <= SYNDICATE_GROUP_STEAL_QTY_MAX,
     "group steal qty in range",
+  );
+  const listedDone = await listSyndicateGroupAttacks(leader);
+  const stealView = listedDone.find((row) => row.id === steal.id);
+  assert(stealView?.status === "succeeded", "succeeded steal listed");
+  assert(
+    stealView?.dataQty === done[0]!.data_qty,
+    "listed total data loot matches settle",
   );
 
   const status = await getSyndicateStatus(leader);

@@ -103,6 +103,115 @@ function formatGroupDurationMin(minutes: number): string {
   return parts.join(" ");
 }
 
+/** Live remaining clock for a running group strike (ms → h/m/s). */
+function formatCountdownMs(remainingMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  }
+  return `${mins}m ${String(secs).padStart(2, "0")}s`;
+}
+
+function runStrikeProgress(
+  startedAt: string,
+  endsAt: string,
+  nowMs = Date.now(),
+): number {
+  const start = Date.parse(startedAt);
+  const end = Date.parse(endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, (nowMs - start) / (end - start)));
+}
+
+function useRunCountdown(
+  startedAt: string | null,
+  endsAt: string | null,
+  active: boolean,
+): { progress: number; remainingMs: number } {
+  const [state, setState] = useState(() => {
+    if (!active || !startedAt || !endsAt) {
+      return { progress: 0, remainingMs: 0 };
+    }
+    const end = Date.parse(endsAt);
+    return {
+      progress: runStrikeProgress(startedAt, endsAt),
+      remainingMs: Number.isFinite(end) ? Math.max(0, end - Date.now()) : 0,
+    };
+  });
+
+  useEffect(() => {
+    if (!active || !startedAt || !endsAt) {
+      setState({ progress: 0, remainingMs: 0 });
+      return;
+    }
+    let timer = 0;
+    const tick = () => {
+      const end = Date.parse(endsAt);
+      setState({
+        progress: runStrikeProgress(startedAt, endsAt),
+        remainingMs: Number.isFinite(end) ? Math.max(0, end - Date.now()) : 0,
+      });
+      timer = window.setTimeout(tick, 1000);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [active, startedAt, endsAt]);
+
+  return state;
+}
+
+const HACK_TYPE_LABELS: Record<SyndicateGroupAttackHackType, string> = {
+  steal_data: "Data theft",
+  scam: "Scam",
+  disinfo: "Disinformation",
+  spy: "Spy",
+  hidden_port: "Hidden port",
+  sabotage: "Sabotage",
+  block_services: "Block services",
+  electoral_interference: "Electoral interference",
+};
+
+const RUN_STRIKE_LABELS: Record<SyndicateGroupAttackHackType, string> = {
+  steal_data: "Siphoning packets",
+  scam: "Draining accounts",
+  disinfo: "Seeding noise",
+  spy: "Scanning signals",
+  hidden_port: "Probing ports",
+  sabotage: "Corrupting systems",
+  block_services: "Locking services",
+  electoral_interference: "Warping ballots",
+};
+
+/**
+ * CHOICE: total loot from persisted columns only.
+ * steal_data → data_qty units; scam → money_take coins; other types have no
+ * extractable loot stored today (money_take 0 / data_qty null).
+ */
+function formatGroupLootSummary(a: SyndicateGroupAttackView): string | null {
+  if (a.status !== "succeeded") return null;
+  if (a.hackType === "steal_data") {
+    const qty = a.dataQty ?? 0;
+    return `Total loot: ${formatMoney(qty)} data`;
+  }
+  if (a.hackType === "scam") {
+    const take = a.moneyTake ?? 0;
+    return `Total loot: ${formatMoney(take)} coins`;
+  }
+  return "Total loot: none (effect only)";
+}
+
+const ACTIVE_OPS_STATUSES = new Set([
+  "recruiting",
+  "preparing",
+  "running",
+]);
+const CONCLUDED_OPS_STATUSES = new Set(["succeeded", "failed"]);
+
 /** 0..1 charge toward group-attack launch from prep window timestamps. */
 function prepChargeProgress(
   startedAt: string,
@@ -1279,6 +1388,13 @@ function OpsChamber({
   onLeave: (id: string) => void;
   onCancel: (id: string) => void;
 }) {
+  // CHOICE: cancelled ops are omitted from the list (server also filters).
+  const visible = attacks.filter((a) => a.status !== "cancelled");
+  const activeOps = visible.filter((a) => ACTIVE_OPS_STATUSES.has(a.status));
+  const concludedOps = visible.filter((a) =>
+    CONCLUDED_OPS_STATUSES.has(a.status),
+  );
+
   return (
     <>
       <div className={styles.sectionMark}>
@@ -1386,30 +1502,72 @@ function OpsChamber({
         </p>
       )}
 
-      <div className={styles.opsTable}>
-        {attacks.length === 0 ? (
-          <div className={styles.voidBox}>No open ops on the table.</div>
-        ) : (
-          attacks.map((a) => (
-            <OpsAttackCard
-              key={a.id}
-              attack={a}
-              busy={busy}
-              canManage={canManage}
-              onJoin={onJoin}
-              onLeave={onLeave}
-              onCancel={onCancel}
-            />
-          ))
-        )}
+      <div className={styles.opsSections}>
+        <section className={styles.opsSection} aria-labelledby="ops-active">
+          <div className={styles.opsSectionHead}>
+            <h3 id="ops-active" className={styles.opsSectionTitle}>
+              Active ops
+            </h3>
+            <span className={styles.opsSectionTag}>LIVE</span>
+          </div>
+          <p className={styles.opsSectionLead}>
+            Recruiting, preparing, and running strikes.
+          </p>
+          <div className={styles.opsTable}>
+            {activeOps.length === 0 ? (
+              <div className={styles.voidBox}>No active ops.</div>
+            ) : (
+              activeOps.map((a) => (
+                <OpsAttackCard
+                  key={a.id}
+                  attack={a}
+                  busy={busy}
+                  canManage={canManage}
+                  onJoin={onJoin}
+                  onLeave={onLeave}
+                  onCancel={onCancel}
+                />
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className={styles.opsSection} aria-labelledby="ops-done">
+          <div className={styles.opsSectionHead}>
+            <h3 id="ops-done" className={styles.opsSectionTitle}>
+              Concluded ops
+            </h3>
+            <span className={styles.opsSectionTag}>ARCHIVE</span>
+          </div>
+          <p className={styles.opsSectionLead}>
+            Completed and failed strikes. Cancelled ops stay off this list.
+          </p>
+          <div className={styles.opsTable}>
+            {concludedOps.length === 0 ? (
+              <div className={styles.voidBox}>No concluded ops yet.</div>
+            ) : (
+              concludedOps.map((a) => (
+                <OpsAttackCard
+                  key={a.id}
+                  attack={a}
+                  busy={busy}
+                  canManage={canManage}
+                  onJoin={onJoin}
+                  onLeave={onLeave}
+                  onCancel={onCancel}
+                />
+              ))
+            )}
+          </div>
+        </section>
       </div>
     </>
   );
 }
 
 /**
- * One group-attack row. While preparing, owns a per-attack charge animation
- * that intensifies toward prepEndsAt (independent of other open ops).
+ * One group-attack row. Preparing keeps Hex Chamber charge; running shows a
+ * hack-type strike animation with a live countdown to endsAt.
  */
 function OpsAttackCard({
   attack: a,
@@ -1427,27 +1585,45 @@ function OpsAttackCard({
   onCancel: (id: string) => void;
 }) {
   const preparing = a.status === "preparing";
+  const running = a.status === "running";
   const progress = usePrepChargeProgress(
     a.prepStartedAt,
     a.prepEndsAt,
     preparing,
   );
+  const run = useRunCountdown(a.startedAt, a.endsAt, running);
   const phase = prepChargePhase(progress);
   const pulseMs = Math.round(2800 - 2200 * progress);
   const pct = Math.round(progress * 100);
+  const runPct = Math.round(run.progress * 100);
+  const hackLabel = HACK_TYPE_LABELS[a.hackType] ?? a.hackType;
+  const lootLine = formatGroupLootSummary(a);
+  const rowClass = [
+    styles.opsRow,
+    preparing ? styles.opsRowPreparing : "",
+    running ? styles.opsRowRunning : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const rowStyle: CSSProperties | undefined = preparing
+    ? ({
+        ["--prep-progress" as string]: String(progress),
+        ["--prep-pulse-ms" as string]: `${pulseMs}ms`,
+      } as CSSProperties)
+    : running
+      ? ({
+          ["--run-progress" as string]: String(run.progress),
+        } as CSSProperties)
+      : undefined;
 
   return (
     <article
-      className={`${styles.opsRow}${preparing ? ` ${styles.opsRowPreparing}` : ""}`}
+      className={rowClass}
       data-prep-phase={preparing ? phase : undefined}
-      style={
-        preparing
-          ? ({
-              ["--prep-progress" as string]: String(progress),
-              ["--prep-pulse-ms" as string]: `${pulseMs}ms`,
-            } as CSSProperties)
-          : undefined
-      }
+      data-hack-type={running || a.status === "succeeded" ? a.hackType : undefined}
+      data-ops-status={a.status}
+      style={rowStyle}
     >
       {preparing ? (
         <div
@@ -1484,22 +1660,53 @@ function OpsAttackCard({
           </p>
         </div>
       ) : null}
+      {running ? (
+        <div
+          className={styles.runStrike}
+          aria-hidden="true"
+          data-hack-type={a.hackType}
+        >
+          <div className={styles.runStrikeViz}>
+            <span className={styles.runStrikeBeam} />
+            <span className={styles.runStrikeBeam} />
+            <span className={styles.runStrikeBeam} />
+            <span className={styles.runStrikeCore} />
+          </div>
+          <div className={styles.runStrikeRail}>
+            <div
+              className={styles.runStrikeFill}
+              style={{ width: `${runPct}%` }}
+            />
+          </div>
+          <p className={styles.runStrikeLabel}>
+            {RUN_STRIKE_LABELS[a.hackType] ?? "Strike running"}
+            {" · "}
+            {formatCountdownMs(run.remainingMs)} left
+          </p>
+        </div>
+      ) : null}
       <div className={styles.opsHead}>
         <h3 className={styles.opsTitle}>{a.targetLabel}</h3>
         <span className={styles.opsStatus}>{a.status}</span>
       </div>
       <p className={styles.opsMeta}>
-        {a.hackType.replaceAll("_", " ")} · {a.slotsFilled}/
-        {a.slotCapacity} · {a.targetKind}
+        {hackLabel} · {a.slotsFilled}/{a.slotCapacity} · {a.targetKind}
         {a.groupSuccessChance != null
           ? ` · group success ${Math.round(a.groupSuccessChance * 100)}%`
           : ""}
         {a.groupDurationMin != null
           ? ` · group ETA ${formatGroupDurationMin(a.groupDurationMin)}`
           : ""}
-        {a.prepEndsAt ? ` · prep ${formatWhen(a.prepEndsAt)}` : ""}
-        {a.endsAt ? ` · ends ${formatWhen(a.endsAt)}` : ""}
+        {a.prepEndsAt && preparing
+          ? ` · prep ${formatWhen(a.prepEndsAt)}`
+          : ""}
+        {running
+          ? ` · ${formatCountdownMs(run.remainingMs)} left`
+          : a.endsAt && !running
+            ? ` · ends ${formatWhen(a.endsAt)}`
+            : ""}
       </p>
+      {lootLine ? <p className={styles.opsLoot}>{lootLine}</p> : null}
       {a.slots.length > 0 ? (
         <div className={styles.slotGrid}>
           {a.slots.map((s) => (
@@ -1546,6 +1753,15 @@ function OpsAttackCard({
         <span className={styles.srOnly}>
           Group strike preparation {pct} percent complete
           {a.prepEndsAt ? `, launches ${formatWhen(a.prepEndsAt)}` : ""}
+        </span>
+      ) : null}
+      {running ? (
+        <span className={styles.srOnly}>
+          {hackLabel} strike in progress, {formatCountdownMs(run.remainingMs)}{" "}
+          remaining
+          {a.groupDurationMin != null
+            ? `, planned duration ${formatGroupDurationMin(a.groupDurationMin)}`
+            : ""}
         </span>
       ) : null}
     </article>

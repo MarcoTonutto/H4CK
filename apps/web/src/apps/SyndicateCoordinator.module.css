@@ -662,6 +662,388 @@
   }
 }
 
+/* Active vs concluded ops (mobile-first stacked sections). */
+.opsSections {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 8px;
+}
+
+.opsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opsSectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.opsSectionTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.opsSectionTag {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  color: var(--sc-mute);
+}
+
+.opsSectionLead {
+  margin: 0;
+  color: var(--sc-mute);
+  font-size: 0.8rem;
+}
+
+.opsLoot {
+  margin: 0 0 10px;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--sc-amber);
+}
+
+/* Running strike: distinct viz per hack type + live countdown. */
+.opsRowRunning {
+  --run-progress: 0;
+  border-color: rgb(34 211 238 / 45%);
+  box-shadow: inset 0 0 18px rgb(34 211 238 / 8%);
+}
+
+.opsRowRunning::before {
+  opacity: 0.95;
+}
+
+.opsRowRunning[data-hack-type="steal_data"] {
+  border-color: rgb(34 211 238 / 55%);
+  --run-accent: #22d3ee;
+  --run-accent-2: #67e8f9;
+}
+
+.opsRowRunning[data-hack-type="scam"] {
+  border-color: rgb(245 158 11 / 55%);
+  --run-accent: #f59e0b;
+  --run-accent-2: #fde68a;
+}
+
+.opsRowRunning[data-hack-type="disinfo"] {
+  border-color: rgb(232 121 249 / 55%);
+  --run-accent: #e879f9;
+  --run-accent-2: #c084fc;
+}
+
+.opsRowRunning[data-hack-type="spy"] {
+  border-color: rgb(74 222 128 / 55%);
+  --run-accent: #4ade80;
+  --run-accent-2: #86efac;
+}
+
+.opsRowRunning[data-hack-type="hidden_port"] {
+  border-color: rgb(96 165 250 / 55%);
+  --run-accent: #60a5fa;
+  --run-accent-2: #93c5fd;
+}
+
+.opsRowRunning[data-hack-type="sabotage"] {
+  border-color: rgb(248 113 113 / 55%);
+  --run-accent: #f87171;
+  --run-accent-2: #fb923c;
+}
+
+.opsRowRunning[data-hack-type="block_services"] {
+  border-color: rgb(148 163 184 / 55%);
+  --run-accent: #94a3b8;
+  --run-accent-2: #cbd5e1;
+}
+
+.opsRowRunning[data-hack-type="electoral_interference"] {
+  border-color: rgb(167 139 250 / 55%);
+  --run-accent: #a78bfa;
+  --run-accent-2: #f472b6;
+}
+
+.opsRowRunning[data-hack-type="steal_data"]::before {
+  background: linear-gradient(180deg, var(--run-accent), var(--run-accent-2));
+}
+
+.opsRowRunning[data-hack-type="scam"]::before,
+.opsRowRunning[data-hack-type="disinfo"]::before,
+.opsRowRunning[data-hack-type="spy"]::before,
+.opsRowRunning[data-hack-type="hidden_port"]::before,
+.opsRowRunning[data-hack-type="sabotage"]::before,
+.opsRowRunning[data-hack-type="block_services"]::before,
+.opsRowRunning[data-hack-type="electoral_interference"]::before {
+  background: linear-gradient(180deg, var(--run-accent), var(--run-accent-2));
+}
+
+.runStrike {
+  position: relative;
+  margin: 0 0 10px;
+  padding: 8px 0 2px;
+  overflow: hidden;
+}
+
+.runStrikeViz {
+  position: relative;
+  height: 36px;
+  margin: 0 0 8px;
+  border: 1px solid color-mix(in srgb, var(--run-accent, #22d3ee) 35%, transparent);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--run-accent, #22d3ee) 8%, transparent) 0 2px,
+      transparent 2px 10px
+    ),
+    rgb(8 12 22 / 85%);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+
+.runStrikeBeam {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 18%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--run-accent, #22d3ee) 70%, transparent),
+    transparent
+  );
+  opacity: 0.55;
+  animation: runBeam 2.4s linear infinite;
+}
+
+.runStrikeBeam:nth-child(2) {
+  animation-delay: -0.8s;
+  opacity: 0.4;
+}
+
+.runStrikeBeam:nth-child(3) {
+  animation-delay: -1.6s;
+  opacity: 0.3;
+}
+
+.runStrikeCore {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  background: var(--run-accent, #22d3ee);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--run-accent, #22d3ee) 70%, transparent);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  animation: runCorePulse 1.4s ease-in-out infinite;
+}
+
+/* Per-type motion signatures */
+.runStrike[data-hack-type="steal_data"] .runStrikeViz {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgb(34 211 238 / 10%) 0 1px,
+      transparent 1px 7px
+    ),
+    rgb(8 12 22 / 85%);
+}
+
+.runStrike[data-hack-type="scam"] .runStrikeCore {
+  clip-path: none;
+  border-radius: 50%;
+  animation: runCoinDrop 1.1s ease-in-out infinite;
+}
+
+.runStrike[data-hack-type="disinfo"] .runStrikeViz {
+  animation: runStaticFlicker 0.9s steps(3, end) infinite;
+}
+
+.runStrike[data-hack-type="spy"] .runStrikeBeam {
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  top: 4px;
+  left: 50%;
+  margin-left: -14px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--run-accent) 70%, transparent),
+    transparent 70%
+  );
+  animation: runRadar 2.2s linear infinite;
+}
+
+.runStrike[data-hack-type="spy"] .runStrikeBeam:nth-child(2),
+.runStrike[data-hack-type="spy"] .runStrikeBeam:nth-child(3) {
+  display: none;
+}
+
+.runStrike[data-hack-type="hidden_port"] .runStrikeBeam {
+  width: 4px;
+  animation: runPortScan 1.6s ease-in-out infinite;
+}
+
+.runStrike[data-hack-type="sabotage"] .runStrikeViz {
+  animation: runGlitch 1.2s steps(2, end) infinite;
+}
+
+.runStrike[data-hack-type="block_services"] .runStrikeFill {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--run-accent) 0 8px,
+    var(--run-accent-2) 8px 16px
+  );
+}
+
+.runStrike[data-hack-type="electoral_interference"] .runStrikeBeam {
+  transform: skewX(-18deg);
+  animation: runBallotWave 2s ease-in-out infinite;
+}
+
+.runStrikeRail {
+  position: relative;
+  height: 5px;
+  border: 1px solid color-mix(in srgb, var(--run-accent, #22d3ee) 35%, transparent);
+  background: rgb(8 12 22 / 80%);
+}
+
+.runStrikeFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  max-width: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--run-accent, #22d3ee),
+    var(--run-accent-2, #67e8f9)
+  );
+  box-shadow: 0 0 10px color-mix(in srgb, var(--run-accent, #22d3ee) 45%, transparent);
+  transition: width 400ms linear;
+}
+
+.runStrikeLabel {
+  margin: 6px 0 0;
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--run-accent, var(--sc-cyan));
+}
+
+@keyframes runBeam {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(520%);
+  }
+}
+
+@keyframes runCorePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.7;
+  }
+}
+
+@keyframes runCoinDrop {
+  0%,
+  100% {
+    transform: translateY(-4px) scale(1);
+  }
+  50% {
+    transform: translateY(6px) scale(1.15);
+  }
+}
+
+@keyframes runStaticFlicker {
+  0%,
+  100% {
+    filter: contrast(1) hue-rotate(0deg);
+  }
+  33% {
+    filter: contrast(1.25) hue-rotate(20deg);
+  }
+  66% {
+    filter: contrast(0.9) hue-rotate(-15deg);
+  }
+}
+
+@keyframes runRadar {
+  from {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes runPortScan {
+  0%,
+  100% {
+    transform: translateX(8%);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateX(78%);
+    opacity: 1;
+  }
+}
+
+@keyframes runGlitch {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(1px, -1px);
+  }
+  50% {
+    transform: translate(-2px, 1px);
+  }
+  75% {
+    transform: translate(1px, 1px);
+  }
+}
+
+@keyframes runBallotWave {
+  0%,
+  100% {
+    transform: skewX(-18deg) translateX(-40%);
+  }
+  50% {
+    transform: skewX(-18deg) translateX(140%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opsRowRunning,
+  .runStrikeBeam,
+  .runStrikeCore,
+  .runStrike[data-hack-type="disinfo"] .runStrikeViz,
+  .runStrike[data-hack-type="sabotage"] .runStrikeViz {
+    animation: none;
+  }
+
+  .runStrikeFill {
+    transition: none;
+  }
+}
+
 .srOnly {
   position: absolute;
   width: 1px;
