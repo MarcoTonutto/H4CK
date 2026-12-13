@@ -968,7 +968,7 @@ export function AdminApp({ onClose }: Props) {
               )}
             </h2>
             <p className={styles.meta}>
-              Email: {detail.email}
+              Email: {detail.email ?? "Email removed"}
               {" · "}
               {statusBits(detail)}
             </p>
@@ -1246,17 +1246,19 @@ export function AdminApp({ onClose }: Props) {
             </div>
 
             <div className={styles.dangerBox}>
-              <p className={styles.dangerTitle}>Delete account forever</p>
+              <p className={styles.dangerTitle}>Close and anonymize account</p>
               <p className={styles.meta}>
+                The account closes. The public name becomes deleted. Email,
+                password, and profile are removed. Chat and game history stay.
                 Type the player name exactly
-                {detail.nick ? ` (${detail.nick})` : " (their email)"} and the
-                word {ADMIN_DELETE_CONFIRM_PHRASE}.
+                {detail.nick ? ` (${detail.nick})` : ""} and the word{" "}
+                {ADMIN_DELETE_CONFIRM_PHRASE}.
               </p>
               <input
                 className={styles.input}
                 value={deleteIdentity}
                 onChange={(e) => setDeleteIdentity(e.target.value)}
-                placeholder={detail.nick ?? detail.email}
+                placeholder={detail.nick ?? detail.email ?? ""}
                 aria-label="Confirm player name"
               />
               <input

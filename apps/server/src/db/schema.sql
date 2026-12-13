@@ -6,7 +6,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE TABLE IF NOT EXISTS accounts (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email           TEXT NOT NULL UNIQUE,
+  email           TEXT,
   password_hash   TEXT NOT NULL,
   -- OAuth hooks (Google / Apple) — unused in email/password stub
   google_sub      TEXT UNIQUE,
@@ -17,6 +17,13 @@ CREATE TABLE IF NOT EXISTS accounts (
   blocked_at      TIMESTAMPTZ,
   -- Non-player mailbox identities (Gambero). Not counted as players.
   is_npc          BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Set together when the player accepts Terms and Privacy at registration
+  terms_accepted_at TIMESTAMPTZ,
+  terms_version   TEXT,
+  privacy_version TEXT,
+  alpha_welcome_dismissed_at TIMESTAMPTZ,
+  -- Set when the account is closed and personal data is wiped
+  anonymized_at   TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -38,6 +45,10 @@ CREATE INDEX IF NOT EXISTS accounts_is_admin_idx
   ON accounts (is_admin)
   WHERE is_admin = TRUE;
 
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_email_uidx
+  ON accounts (email)
+  WHERE email IS NOT NULL;
+
 CREATE INDEX IF NOT EXISTS accounts_blocked_at_idx
   ON accounts (blocked_at)
   WHERE blocked_at IS NOT NULL;
@@ -48,6 +59,28 @@ CREATE INDEX IF NOT EXISTS accounts_is_npc_idx
 
 CREATE INDEX IF NOT EXISTS accounts_created_idx
   ON accounts (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS accounts_anonymized_at_idx
+  ON accounts (anonymized_at)
+  WHERE anonymized_at IS NOT NULL;
+
+ALTER TABLE accounts
+  DROP CONSTRAINT IF EXISTS accounts_terms_acceptance_pair;
+ALTER TABLE accounts
+  ADD CONSTRAINT accounts_terms_acceptance_pair CHECK (
+    (
+      terms_accepted_at IS NULL
+      AND terms_version IS NULL
+      AND privacy_version IS NULL
+    )
+    OR (
+      terms_accepted_at IS NOT NULL
+      AND terms_version IS NOT NULL
+      AND privacy_version IS NOT NULL
+      AND char_length(terms_version) BETWEEN 1 AND 32
+      AND char_length(privacy_version) BETWEEN 1 AND 32
+    )
+  );
 
 -- Admin action audit (who, what, when). Actor may be null for CLI grants.
 CREATE TABLE IF NOT EXISTS admin_audit_log (

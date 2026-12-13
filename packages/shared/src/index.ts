@@ -2,6 +2,7 @@
 
 export * from "./clock.js";
 export * from "./auth.js";
+export * from "./legal.js";
 export * from "./os-apps.js";
 export * from "./home-layout.js";
 export * from "./economy.js";

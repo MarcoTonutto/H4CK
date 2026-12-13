@@ -8,6 +8,11 @@ export interface AuthUserPublic {
   createdAt: string;
   /** True only when the account has the admin role (command line grant). */
   isAdmin: boolean;
+  /**
+   * True until the player dismisses the first-run alpha note.
+   * Omitted by older callers that only need identity.
+   */
+  showAlphaWelcome?: boolean;
 }
 
 /** How new accounts are accepted. Existing accounts always keep logging in. */
@@ -40,6 +45,8 @@ export interface RegisterRequest {
   password: string;
   /** Required when registration mode is invite; ignored when open. */
   inviteCode?: string;
+  /** Must be true. The server stores the time and the text versions. */
+  acceptLegal: boolean;
 }
 
 export interface LoginRequest {

@@ -252,6 +252,17 @@ export async function assertRegisterNotLimited(
   }
 }
 
+/** Drop email-keyed sign-in counters after the address is removed. */
+export async function forgetAuthEmailCounters(email: string): Promise<void> {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return;
+  await delKeys(
+    loginFailKey(normalized),
+    loginLockKey(normalized),
+    registerEmailKey(normalized),
+  );
+}
+
 /** Test helper: drop limiter keys for an IP / email pair. */
 export async function resetAuthRateLimitForTests(
   ip: string,

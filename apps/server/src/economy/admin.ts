@@ -27,6 +27,7 @@ import {
   listInviteCodes,
   revokeInviteCode,
 } from "../auth/invites.js";
+import { anonymizeAccount } from "../auth/anonymize.js";
 import {
   queryAdminPlayerDetail,
   queryAdminPlayerList,
@@ -502,12 +503,18 @@ export async function adminUnblockAccount(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query<{ id: string }>(
-      `SELECT id FROM accounts WHERE id = $1 FOR UPDATE`,
+    const { rows } = await client.query<{
+      id: string;
+      anonymized_at: Date | null;
+    }>(
+      `SELECT id, anonymized_at FROM accounts WHERE id = $1 FOR UPDATE`,
       [targetAccountId],
     );
     if (!rows[0]) {
       throw httpError("Player not found", 404);
+    }
+    if (rows[0].anonymized_at) {
+      throw httpError("A closed account cannot be unblocked", 400);
     }
     await client.query(
       `UPDATE accounts
@@ -552,7 +559,7 @@ export async function adminDeleteAccount(
 
   const { rows } = await pool.query<{
     id: string;
-    email: string;
+    email: string | null;
     nick: string | null;
   }>(
     `SELECT a.id, a.email, p.nick
@@ -568,33 +575,19 @@ export async function adminDeleteAccount(
 
   const identity = confirmIdentity.trim();
   const expected = target.nick ?? target.email;
-  if (identity !== expected) {
+  if (!expected || identity !== expected) {
     throw httpError(
       "Confirmation name does not match this player",
       400,
     );
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await writeAudit(client, {
-      actorAccountId,
-      actorLabel: "admin",
-      action: "delete_account",
-      targetAccountId,
-      targetNick: target.nick,
-      detail: { email: target.email, confirmedAs: identity },
-    });
-    await destroyAllSessions(client, targetAccountId);
-    await client.query(`DELETE FROM accounts WHERE id = $1`, [targetAccountId]);
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
+  // Shared close path (also used by Delete my account and the CLI).
+  await anonymizeAccount({
+    accountId: targetAccountId,
+    actorAccountId,
+    actorLabel: "admin",
+  });
 }
 
 /** Admin kick: bypasses group-attack preparation lock. */

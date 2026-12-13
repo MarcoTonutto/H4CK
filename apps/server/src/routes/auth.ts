@@ -1,9 +1,15 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
-import { INVALID_INVITE_CODE_MESSAGE } from "@h4ck/shared";
+import {
+  ACCOUNT_DELETE_CONFIRM_PHRASE,
+  INVALID_INVITE_CODE_MESSAGE,
+  LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
+} from "@h4ck/shared";
+import { deleteOwnAccount } from "../auth/anonymize.js";
 import {
   AUTH_GENERIC_ERROR,
   destroySession,
+  dismissAlphaWelcome,
   getUserBySessionToken,
   loginAccount,
   registerAccount,
@@ -24,6 +30,7 @@ import {
 } from "../auth/session.js";
 import { config } from "../config.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
+import { requireUser } from "../auth/session.js";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -32,7 +39,15 @@ const credentialsSchema = z.object({
 
 const registerSchema = credentialsSchema.extend({
   inviteCode: z.string().max(256).optional(),
+  acceptLegal: z.boolean().optional(),
 });
+
+function isLegalAcceptanceError(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    err.message === LEGAL_ACCEPTANCE_REQUIRED_MESSAGE
+  );
+}
 
 function sendRateLimited(
   reply: FastifyReply,
@@ -63,6 +78,11 @@ export async function authRoutes(app: FastifyInstance) {
     if (!parsed.success) {
       return reply.status(400).send({ error: AUTH_GENERIC_ERROR });
     }
+    if (parsed.data.acceptLegal !== true) {
+      return reply
+        .status(400)
+        .send({ error: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE });
+    }
 
     try {
       const { user, sessionToken } = await registerAccount(
@@ -71,6 +91,7 @@ export async function authRoutes(app: FastifyInstance) {
         {
           inviteCode: parsed.data.inviteCode,
           clientIp: request.ip,
+          acceptLegal: true,
         },
       );
       setSessionCookie(reply, sessionToken);
@@ -79,6 +100,11 @@ export async function authRoutes(app: FastifyInstance) {
     } catch (err: unknown) {
       if (isInvalidInviteError(err)) {
         return reply.status(400).send({ error: INVALID_INVITE_CODE_MESSAGE });
+      }
+      if (isLegalAcceptanceError(err)) {
+        return reply
+          .status(400)
+          .send({ error: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE });
       }
       const status =
         err && typeof err === "object" && "statusCode" in err
@@ -136,6 +162,46 @@ export async function authRoutes(app: FastifyInstance) {
       const message = err instanceof Error ? err.message : "Login failed";
       return reply.status(status).send({ error: message });
     }
+  });
+
+  const deleteOwnSchema = z.object({
+    password: z.string().min(1).max(128),
+    confirmPhrase: z.string().min(1).max(64),
+  });
+
+  app.post("/api/account/delete", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = deleteOwnSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: `Type ${ACCOUNT_DELETE_CONFIRM_PHRASE} to confirm.`,
+      });
+    }
+    try {
+      await deleteOwnAccount(
+        user.id,
+        parsed.data.password,
+        parsed.data.confirmPhrase,
+      );
+      clearSessionCookie(reply);
+      return { ok: true };
+    } catch (err: unknown) {
+      const status =
+        err && typeof err === "object" && "statusCode" in err
+          ? Number((err as { statusCode: number }).statusCode)
+          : 500;
+      const message =
+        err instanceof Error ? err.message : "Could not close the account";
+      return reply.status(status).send({ error: message });
+    }
+  });
+
+  app.post("/api/account/welcome/dismiss", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    await dismissAlphaWelcome(user.id);
+    return { ok: true as const };
   });
 
   app.post("/api/auth/logout", async (request, reply) => {

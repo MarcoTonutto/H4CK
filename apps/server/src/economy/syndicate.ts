@@ -468,13 +468,17 @@ async function dissolveSyndicate(
     await setLeaveCooldown(client, m.account_id);
     await client.query("SAVEPOINT syndicate_dissolve_notify");
     try {
-      await createNotification(m.account_id, {
-        kind: "syndicate_dissolve",
-        title: "Syndicate dissolved",
-        body: "Your syndicate closed. Vault money and shared data were burned.",
-        href: { app: SYNDICATE_COORDINATOR_APP_ID },
-        meta: { syndicateId, reason },
-      });
+      await createNotification(
+        m.account_id,
+        {
+          kind: "syndicate_dissolve",
+          title: "Syndicate dissolved",
+          body: "Your syndicate closed. Vault money and shared data were burned.",
+          href: { app: SYNDICATE_COORDINATOR_APP_ID },
+          meta: { syndicateId, reason },
+        },
+        client,
+      );
       await client.query("RELEASE SAVEPOINT syndicate_dissolve_notify");
     } catch {
       await client.query("ROLLBACK TO SAVEPOINT syndicate_dissolve_notify");
@@ -1742,6 +1746,155 @@ export async function declineSyndicateJoinRequest(
     }
   }
   return getSyndicateStatus(accountId);
+}
+
+async function dropMemberForDeletion(
+  client: PoolClient,
+  syndicateId: string,
+  accountId: string,
+): Promise<void> {
+  await removeFromRecruitingAttacks(client, syndicateId, accountId);
+  const syn = await loadSyndicate(client, syndicateId);
+  if (syn.vice_account_id === accountId) {
+    await client.query(
+      `UPDATE syndicates SET vice_account_id = NULL, updated_at = now()
+       WHERE id = $1`,
+      [syndicateId],
+    );
+  }
+  await client.query(
+    `DELETE FROM syndicate_members
+     WHERE syndicate_id = $1 AND account_id = $2`,
+    [syndicateId, accountId],
+  );
+  await setLeaveCooldown(client, accountId);
+  const { rows: remain } = await client.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM syndicate_members WHERE syndicate_id = $1`,
+    [syndicateId],
+  );
+  if (Number(remain[0]?.n ?? 0) === 0) {
+    await dissolveSyndicate(client, syndicateId, "empty_roster");
+  }
+}
+
+/**
+ * Immediate heir rule (Vice, then a member active in the last 30 days,
+ * otherwise dissolve). Caller already rejected a preparation lock.
+ */
+async function succeedOrDissolveNow(
+  client: PoolClient,
+  syndicateId: string,
+): Promise<"succeeded" | "dissolved"> {
+  const syndicate = await loadSyndicate(client, syndicateId);
+  if (syndicate.vice_account_id) {
+    await client.query(
+      `UPDATE syndicate_members SET role = 'member'
+       WHERE syndicate_id = $1 AND role = 'leader'`,
+      [syndicateId],
+    );
+    await client.query(
+      `UPDATE syndicate_members SET role = 'leader'
+       WHERE syndicate_id = $1 AND account_id = $2`,
+      [syndicateId, syndicate.vice_account_id],
+    );
+    await client.query(
+      `UPDATE syndicates
+       SET leader_account_id = $2,
+           vice_account_id = NULL,
+           leader_last_seen_at = now(),
+           updated_at = now()
+       WHERE id = $1`,
+      [syndicateId, syndicate.vice_account_id],
+    );
+    return "succeeded";
+  }
+
+  const { rows: candidates } = await client.query<{ account_id: string }>(
+    `SELECT account_id
+     FROM syndicate_members
+     WHERE syndicate_id = $1
+       AND role = 'member'
+       AND last_seen_at > now() - ($2::text || ' milliseconds')::interval
+     ORDER BY joined_at ASC
+     LIMIT 1`,
+    [syndicateId, String(SYNDICATE_SUCCESSION_ACTIVE_MS)],
+  );
+  const next = candidates[0];
+  if (!next) {
+    await dissolveSyndicate(client, syndicateId, "leader_absence_no_heir");
+    return "dissolved";
+  }
+
+  await client.query(
+    `UPDATE syndicate_members SET role = 'member'
+     WHERE syndicate_id = $1 AND role = 'leader'`,
+    [syndicateId],
+  );
+  await client.query(
+    `UPDATE syndicate_members SET role = 'leader'
+     WHERE syndicate_id = $1 AND account_id = $2`,
+    [syndicateId, next.account_id],
+  );
+  await client.query(
+    `UPDATE syndicates
+     SET leader_account_id = $2,
+         vice_account_id = NULL,
+         leader_last_seen_at = now(),
+         updated_at = now()
+     WHERE id = $1`,
+    [syndicateId, next.account_id],
+  );
+  return "succeeded";
+}
+
+/**
+ * Remove an account from its syndicate during account closure.
+ * Preparation blocks the close. A non-leader in a running attack also waits.
+ * A leader is replaced immediately by the same heir rule as a long absence.
+ */
+export async function detachAccountForDeletion(
+  client: PoolClient,
+  accountId: string,
+): Promise<"none" | "left" | "succeeded" | "dissolved"> {
+  const me = await membershipOf(client, accountId);
+  if (!me) return "none";
+
+  if (await hasPrepLock(client, me.syndicate_id)) {
+    fail(
+      "Account deletion is waiting. A syndicate group attack is in preparation. Try again when preparation ends.",
+      409,
+      "SYNDICATE_PREP_LOCK",
+    );
+  }
+
+  if (me.role !== "leader" && (await hasRunningLock(client, me.syndicate_id))) {
+    const { rows } = await client.query<{ n: string }>(
+      `SELECT count(*)::text AS n
+       FROM syndicate_group_attack_slots s
+       JOIN syndicate_group_attacks a ON a.id = s.attack_id
+       WHERE a.syndicate_id = $1
+         AND a.status = 'running'
+         AND s.account_id = $2`,
+      [me.syndicate_id, accountId],
+    );
+    if (Number(rows[0]?.n ?? 0) > 0) {
+      fail(
+        "Account deletion is waiting. A group attack you joined is still running. Try again when it ends.",
+        409,
+        "SYNDICATE_ATTACK_LOCK",
+      );
+    }
+  }
+
+  if (me.role === "leader") {
+    const outcome = await succeedOrDissolveNow(client, me.syndicate_id);
+    if (outcome === "dissolved") return "dissolved";
+    await dropMemberForDeletion(client, me.syndicate_id, accountId);
+    return "succeeded";
+  }
+
+  await dropMemberForDeletion(client, me.syndicate_id, accountId);
+  return "left";
 }
 
 /** Exposed for later group-attack / upgrade modules. */

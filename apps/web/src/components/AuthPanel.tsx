@@ -13,6 +13,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  const [acceptLegal, setAcceptLegal] = useState(false);
   const [registrationMode, setRegistrationMode] =
     useState<RegistrationMode>("invite");
   const [error, setError] = useState<string | null>(null);
@@ -42,10 +43,17 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
         const { user } = await login({ email, password });
         onAuthed(user);
       } else {
+        if (!acceptLegal) {
+          setError(
+            "Confirm that you are at least 16 and that you accept the Terms and Privacy Policy.",
+          );
+          return;
+        }
         const { user } = await register({
           email,
           password,
           inviteCode: inviteCode.trim() || undefined,
+          acceptLegal: true,
         });
         onAuthed(user);
       }
@@ -120,6 +128,24 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               />
             </label>
           ) : null}
+          {mode === "register" ? (
+            <div className={styles.legalCheck}>
+              <input
+                id="accept-legal"
+                className={styles.checkbox}
+                type="checkbox"
+                checked={acceptLegal}
+                onChange={(e) => setAcceptLegal(e.target.checked)}
+                disabled={busy}
+                required
+              />
+              <label className={styles.legalLabel} htmlFor="accept-legal">
+                I am at least 16 years old and I accept the{" "}
+                <a href="/terms">Terms</a> and{" "}
+                <a href="/privacy">Privacy Policy</a>
+              </label>
+            </div>
+          ) : null}
 
           {error ? <p className={styles.error}>{error}</p> : null}
 
@@ -136,6 +162,11 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
             />
           </button>
         </form>
+
+        <p className={styles.legalLinks}>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Use</a>
+        </p>
 
         <button
           type="button"

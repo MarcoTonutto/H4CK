@@ -1098,6 +1098,7 @@ export async function autoCloseCompanyInTransaction(
     cash: string;
   },
   gameDay: string,
+  notify = true,
 ): Promise<void> {
   const debt = moneyBigInt(company.cash) < 0n ? -moneyBigInt(company.cash) : 0n;
   const debtNumber = Number(debt);
@@ -1168,24 +1169,26 @@ export async function autoCloseCompanyInTransaction(
   ]);
 
   try {
-    await notifyCompanyAutoClosed(company.owner_account_id, {
-      companyName: company.name,
-      debt: debtNumber,
-      debtPaid,
-      upgradesReduced,
-      role: "boss",
-      gameDay,
-    });
-    for (const emp of employees) {
-      if (emp.account_id === company.owner_account_id) continue;
-      await notifyCompanyAutoClosed(emp.account_id, {
+    if (notify) {
+      await notifyCompanyAutoClosed(company.owner_account_id, {
         companyName: company.name,
         debt: debtNumber,
-        debtPaid: 0,
-        upgradesReduced: false,
-        role: "employee",
+        debtPaid,
+        upgradesReduced,
+        role: "boss",
         gameDay,
       });
+      for (const emp of employees) {
+        if (emp.account_id === company.owner_account_id) continue;
+        await notifyCompanyAutoClosed(emp.account_id, {
+          companyName: company.name,
+          debt: debtNumber,
+          debtPaid: 0,
+          upgradesReduced: false,
+          role: "employee",
+          gameDay,
+        });
+      }
     }
   } catch {
     /* notify must not fail close */

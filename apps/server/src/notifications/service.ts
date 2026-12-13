@@ -10,6 +10,7 @@ import {
   isMessageNotificationKind,
   isShellExcludedNotificationKind,
 } from "@h4ck/shared";
+import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
 import { sendToAccount } from "../realtime/hub.js";
 
@@ -177,24 +178,28 @@ export async function createNotification(
     href?: OsNotificationHref | null;
     meta?: Record<string, unknown> | null;
   },
+  db?: PoolClient,
 ): Promise<OsNotification> {
-  const { rows } = await query<NotificationRow>(
-    `INSERT INTO os_notifications (
+  // Same connection as the caller when one is open. A second connection
+  // would wait forever on the account row lock that transaction already holds.
+  const params = [
+    accountId,
+    input.kind,
+    input.title,
+    input.body ?? "",
+    input.href ? JSON.stringify(input.href) : null,
+    input.meta ? JSON.stringify(input.meta) : null,
+  ];
+  const sql = `INSERT INTO os_notifications (
        account_id, kind, title, body, href_json, meta_json
      ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)
-     RETURNING id, kind, title, body, href_json, meta_json, created_at, read_at`,
-    [
-      accountId,
-      input.kind,
-      input.title,
-      input.body ?? "",
-      input.href ? JSON.stringify(input.href) : null,
-      input.meta ? JSON.stringify(input.meta) : null,
-    ],
-  );
+     RETURNING id, kind, title, body, href_json, meta_json, created_at, read_at`;
+  const { rows } = db
+    ? await db.query<NotificationRow>(sql, params)
+    : await query<NotificationRow>(sql, params);
   const notification = toNotificationView(rows[0]!);
   sendToAccount(accountId, { type: "notification", notification });
-  await pushUnreadCounts(accountId);
+  if (!db) await pushUnreadCounts(accountId);
   return notification;
 }
 

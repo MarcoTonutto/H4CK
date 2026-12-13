@@ -89,6 +89,7 @@ async function main() {
     const openUser = await registerAccount(
       `smoke-invite-open-${stamp}@example.com`,
       "smoketest-password",
+      { acceptLegal: true },
     );
     createdIds.push(openUser.user.id);
     assert(openUser.user.email.includes("open"), "open registration works");
@@ -106,7 +107,7 @@ async function main() {
       registerAccount(
         `smoke-invite-missing-${stamp}@example.com`,
         "smoketest-password",
-        { clientIp: failIp },
+        { acceptLegal: true, clientIp: failIp },
       ),
     );
 
@@ -114,7 +115,7 @@ async function main() {
       registerAccount(
         `smoke-invite-bogus-${stamp}@example.com`,
         "smoketest-password",
-        { inviteCode: "not-a-real-invite-code-value", clientIp: failIp },
+        { inviteCode: "not-a-real-invite-code-value", acceptLegal: true, clientIp: failIp },
       ),
     );
 
@@ -138,7 +139,7 @@ async function main() {
     const registered = await registerAccount(
       `smoke-invite-ok-${stamp}@example.com`,
       "smoketest-password",
-      { inviteCode: created.code, clientIp: `198.51.100.${stamp.slice(-2)}` },
+      { inviteCode: created.code, acceptLegal: true, clientIp: `198.51.100.${stamp.slice(-2)}` },
     );
     createdIds.push(registered.user.id);
 
@@ -154,7 +155,7 @@ async function main() {
       registerAccount(
         `smoke-invite-reuse-${stamp}@example.com`,
         "smoketest-password",
-        { inviteCode: created.code, clientIp: failIp },
+        { inviteCode: created.code, acceptLegal: true, clientIp: failIp },
       ),
     );
 
@@ -172,7 +173,7 @@ async function main() {
       registerAccount(
         `smoke-invite-revoked-${stamp}@example.com`,
         "smoketest-password",
-        { inviteCode: toRevoke.code, clientIp: failIp },
+        { inviteCode: toRevoke.code, acceptLegal: true, clientIp: failIp },
       ),
     );
 
@@ -229,7 +230,7 @@ async function main() {
         registerAccount(
           `smoke-invite-rl-${stamp}-${i}@example.com`,
           "smoketest-password",
-          { inviteCode: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", clientIp: limitIp },
+          { inviteCode: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", acceptLegal: true, clientIp: limitIp },
         ),
       );
     }
@@ -238,7 +239,7 @@ async function main() {
       await registerAccount(
         `smoke-invite-rl-over-${stamp}@example.com`,
         "smoketest-password",
-        { inviteCode: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", clientIp: limitIp },
+        { inviteCode: "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", acceptLegal: true, clientIp: limitIp },
       );
     } catch (err) {
       limited = err;

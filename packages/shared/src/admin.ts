@@ -123,7 +123,7 @@ export interface AdminPlayerCompanySummary {
 export interface AdminPlayerListItem {
   accountId: string;
   nick: string | null;
-  email: string;
+  email: string | null;
   money: number;
   /**
    * CHOICE: wallet money + Stock&Tonic market value of listed holdings.
@@ -222,7 +222,7 @@ export interface AdminSyndicateSummary {
 export interface AdminPlayerDetail {
   accountId: string;
   nick: string | null;
-  email: string;
+  email: string | null;
   money: number;
   /** Same CHOICE as list: wallet + Stock&Tonic listed market value. */
   netWorth: number;
