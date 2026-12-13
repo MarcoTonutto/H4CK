@@ -562,8 +562,6 @@ export interface SyndicateGroupAttackSlotView {
   accountId: string;
   nick: string;
   slotIndex: number;
-  power: number;
-  speed: number;
 }
 
 export interface SyndicateGroupAttackView {
@@ -576,6 +574,16 @@ export interface SyndicateGroupAttackView {
   slotCapacity: number;
   slotsFilled: number;
   slots: SyndicateGroupAttackSlotView[];
+  /**
+   * Group success chance vs the target from current joined axes while
+   * recruiting, or the locked snapshot after preparation starts.
+   */
+  groupSuccessChance: number | null;
+  /**
+   * Group duration in minutes vs the target from current joined axes while
+   * recruiting, or the locked snapshot after preparation starts.
+   */
+  groupDurationMin: number | null;
   snapshotPower: number | null;
   snapshotSpeed: number | null;
   snapshotSuccessChance: number | null;

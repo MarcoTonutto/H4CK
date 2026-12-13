@@ -117,14 +117,80 @@ async function loadSlots(
   return rows;
 }
 
-function toView(
+function sumSlotAxes(slots: SlotRow[]): { power: number; speed: number } {
+  let power = 0;
+  let speed = 0;
+  for (const s of slots) {
+    power += Number(s.power);
+    speed += Number(s.speed);
+  }
+  return { power, speed };
+}
+
+function groupOddsAgainstTarget(opts: {
+  power: number;
+  speed: number;
+  secTarget: number;
+  hackType: SyndicateGroupAttackHackType;
+  targetKind: SyndicateGroupAttackTargetKind;
+}): { successChance: number; durationMin: number } {
+  const successChance = actionSuccessChance(
+    opts.power,
+    opts.secTarget,
+    opts.hackType,
+  );
+  const durationMin = Math.max(
+    1,
+    Math.ceil(
+      hackDurationMinutes({
+        hackType: opts.hackType,
+        secTarget: opts.secTarget,
+        speed: opts.speed,
+        targetKind: opts.targetKind,
+      }),
+    ),
+  );
+  return { successChance, durationMin };
+}
+
+async function toView(
+  client: PoolClient,
   attack: AttackRow,
   slots: SlotRow[],
   viewerId: string,
-): SyndicateGroupAttackView {
+): Promise<SyndicateGroupAttackView> {
   const share = attack.vault_share_pct;
   const vaultSharePct: SyndicateVaultLootShare | null =
     share != null && isSyndicateVaultLootShare(share) ? share : null;
+
+  let groupSuccessChance = attack.snapshot_success_chance;
+  let groupDurationMin = attack.snapshot_duration_min;
+
+  // Recruiting: live aggregate from current slots (no personal axes on wire).
+  if (attack.status === "recruiting" && slots.length > 0) {
+    const { power, speed } = sumSlotAxes(slots);
+    try {
+      const identity = await assertTargetAttackable(
+        attack.created_by_account_id,
+        attack.target_kind,
+        attack.target_id,
+        { hackType: attack.hack_type },
+      );
+      const odds = groupOddsAgainstTarget({
+        power,
+        speed,
+        secTarget: identity.secTarget,
+        hackType: attack.hack_type as SyndicateGroupAttackHackType,
+        targetKind: attack.target_kind,
+      });
+      groupSuccessChance = odds.successChance;
+      groupDurationMin = odds.durationMin;
+    } catch {
+      groupSuccessChance = null;
+      groupDurationMin = null;
+    }
+  }
+
   return {
     id: attack.id,
     targetKind: attack.target_kind,
@@ -138,9 +204,9 @@ function toView(
       accountId: s.account_id,
       nick: s.nick ?? "unknown",
       slotIndex: s.slot_index,
-      power: Number(s.power),
-      speed: Number(s.speed),
     })),
+    groupSuccessChance,
+    groupDurationMin,
     snapshotPower: attack.snapshot_power,
     snapshotSpeed: attack.snapshot_speed,
     snapshotSuccessChance: attack.snapshot_success_chance,
@@ -214,12 +280,7 @@ async function snapshotAndPrepare(
   const slots = await loadSlots(client, attack.id);
   if (slots.length < attack.slot_capacity) return;
 
-  let power = 0;
-  let speed = 0;
-  for (const s of slots) {
-    power += Number(s.power);
-    speed += Number(s.speed);
-  }
+  const { power, speed } = sumSlotAxes(slots);
 
   const identity = await assertTargetAttackable(
     attack.created_by_account_id,
@@ -227,22 +288,13 @@ async function snapshotAndPrepare(
     attack.target_id,
     { hackType: attack.hack_type },
   );
-  const chance = actionSuccessChance(
+  const { successChance: chance, durationMin } = groupOddsAgainstTarget({
     power,
-    identity.secTarget,
-    attack.hack_type as SyndicateGroupAttackHackType,
-  );
-  const durationMin = Math.max(
-    1,
-    Math.ceil(
-      hackDurationMinutes({
-        hackType: attack.hack_type as SyndicateGroupAttackHackType,
-        secTarget: identity.secTarget,
-        speed,
-        targetKind: attack.target_kind,
-      }),
-    ),
-  );
+    speed,
+    secTarget: identity.secTarget,
+    hackType: attack.hack_type as SyndicateGroupAttackHackType,
+    targetKind: attack.target_kind,
+  });
 
   const prepMs = syndicatePrepDurationMs(await rallyLevel(client, attack.syndicate_id));
   const prepEnds = new Date(Date.now() + prepMs);
@@ -390,7 +442,7 @@ export async function listSyndicateGroupAttacks(
     const views: SyndicateGroupAttackView[] = [];
     for (const row of rows) {
       const slots = await loadSlots(client, row.id);
-      views.push(toView(row, slots, accountId));
+      views.push(await toView(client, row, slots, accountId));
     }
     await client.query("COMMIT");
     return views;
@@ -494,7 +546,7 @@ export async function createSyndicateGroupAttack(
     );
     const attackId = rows[0]!.id;
     const attack = await loadAttack(client, attackId);
-    const view = toView(attack, [], accountId);
+    const view = await toView(client, attack, [], accountId);
     await client.query("COMMIT");
     return view;
   } catch (err) {
@@ -548,7 +600,7 @@ export async function joinSyndicateGroupAttack(
     await snapshotAndPrepare(client, refreshed);
     const finalAttack = await loadAttack(client, attackId);
     const finalSlots = await loadSlots(client, attackId);
-    const view = toView(finalAttack, finalSlots, accountId);
+    const view = await toView(client, finalAttack, finalSlots, accountId);
     await client.query("COMMIT");
     return view;
   } catch (err) {
@@ -598,7 +650,7 @@ export async function leaveSyndicateGroupAttack(
 
     const finalAttack = await loadAttack(client, attackId);
     const finalSlots = await loadSlots(client, attackId);
-    const view = toView(finalAttack, finalSlots, accountId);
+    const view = await toView(client, finalAttack, finalSlots, accountId);
     await client.query("COMMIT");
     return view;
   } catch (err) {

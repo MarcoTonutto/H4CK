@@ -84,6 +84,18 @@ function formatWhen(iso: string): string {
   });
 }
 
+function formatGroupDurationMin(minutes: number): string {
+  const total = Math.max(0, Math.ceil(minutes));
+  const days = Math.floor(total / (24 * 60));
+  const hours = Math.floor((total % (24 * 60)) / 60);
+  const mins = total % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0 || days > 0) parts.push(`${hours}h`);
+  parts.push(`${mins}m`);
+  return parts.join(" ");
+}
+
 function formatChatTime(iso: string): string {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "";
@@ -1339,8 +1351,11 @@ function OpsChamber({
               <p className={styles.opsMeta}>
                 {a.hackType.replaceAll("_", " ")} · {a.slotsFilled}/
                 {a.slotCapacity} · {a.targetKind}
-                {a.snapshotSuccessChance != null
-                  ? ` · ${(a.snapshotSuccessChance * 100).toFixed(1)}%`
+                {a.groupSuccessChance != null
+                  ? ` · group success ${Math.round(a.groupSuccessChance * 100)}%`
+                  : ""}
+                {a.groupDurationMin != null
+                  ? ` · group ETA ${formatGroupDurationMin(a.groupDurationMin)}`
                   : ""}
                 {a.prepEndsAt ? ` · prep ${formatWhen(a.prepEndsAt)}` : ""}
                 {a.endsAt ? ` · ends ${formatWhen(a.endsAt)}` : ""}
@@ -1352,10 +1367,7 @@ function OpsChamber({
                       <span className={styles.slotIndex}>
                         SLOT {s.slotIndex + 1}
                       </span>
-                      {s.nick ? <PlayerName nick={s.nick} /> : "—"}
-                      <div className={styles.slotStats}>
-                        P{s.power} · S{s.speed}
-                      </div>
+                      {s.nick ? <PlayerName nick={s.nick} /> : "-"}
                     </div>
                   ))}
                 </div>
