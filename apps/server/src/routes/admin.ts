@@ -5,12 +5,15 @@ import { requireUser } from "../auth/session.js";
 import {
   adminAdjustMoney,
   adminBlockAccount,
+  adminCreateInvite,
   adminDeleteAccount,
   adminDeleteSyndicateChatMessage,
   adminDissolveSyndicate,
   adminKickFromSyndicate,
+  adminListInvites,
   adminMuteSyndicateChat,
   adminPurgeSyndicateChat,
+  adminRevokeInvite,
   adminUnblockAccount,
   adminUnlockApp,
   assertAdminAccount,
@@ -259,6 +262,47 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply
           .status(errorStatus(err))
           .send({ error: errorMessage(err, "Failed to mute syndicate chat") });
+      }
+    },
+  );
+
+  app.get("/api/admin/invites", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      const invites = await adminListInvites(user.id);
+      return { invites };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Failed to list invites") });
+    }
+  });
+
+  app.post("/api/admin/invites", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      const created = await adminCreateInvite(user.id);
+      return { invite: created };
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Failed to create invite") });
+    }
+  });
+
+  app.post<{ Params: { inviteId: string } }>(
+    "/api/admin/invites/:inviteId/revoke",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await adminRevokeInvite(user.id, request.params.inviteId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to revoke invite") });
       }
     },
   );

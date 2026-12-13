@@ -27,6 +27,9 @@ export const ADMIN_AUDIT_ACTIONS = [
   "syndicate_purge_chat",
   "syndicate_delete_chat_message",
   "syndicate_mute_chat",
+  "create_invite",
+  "consume_invite",
+  "revoke_invite",
 ] as const;
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
@@ -133,6 +136,35 @@ export interface AdminDeleteAccountRequest {
 export interface AdminStatusResponse {
   isAdmin: boolean;
   stats: AdminGameStats;
+}
+
+export type AdminInviteStatus = "unused" | "used" | "revoked";
+
+export interface AdminInviteCodeListItem {
+  id: string;
+  prefix: string;
+  status: AdminInviteStatus;
+  createdAt: string;
+  createdByLabel: string;
+  usedAt: string | null;
+  usedByAccountId: string | null;
+  usedByNick: string | null;
+  usedByEmail: string | null;
+  revokedAt: string | null;
+}
+
+export interface AdminInviteListResponse {
+  invites: AdminInviteCodeListItem[];
+}
+
+/** Returned only at creation. The full code is never stored or listed later. */
+export interface AdminInviteCreatedResponse {
+  invite: {
+    id: string;
+    code: string;
+    prefix: string;
+    createdAt: string;
+  };
 }
 
 export function isAdminDeleteConfirmPhrase(value: string): boolean {

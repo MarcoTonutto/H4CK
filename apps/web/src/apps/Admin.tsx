@@ -3,6 +3,7 @@ import {
   ADMIN_DELETE_CONFIRM_PHRASE,
   OS_APPS,
   STORE_CATALOG,
+  type AdminInviteCodeListItem,
   type AdminPlayerDetail,
   type AdminPlayerListItem,
   type AdminGameStats,
@@ -11,10 +12,13 @@ import {
 import {
   adminAdjustMoney,
   adminBlockPlayer,
+  adminCreateInvite,
   adminDeletePlayer,
+  adminFetchInvites,
   adminFetchPlayer,
   adminFetchPlayers,
   adminFetchStatus,
+  adminRevokeInvite,
   adminSyndicateDissolve,
   adminSyndicateKick,
   adminSyndicateMute,
@@ -95,6 +99,9 @@ export function AdminApp({ onClose }: Props) {
   const [unlockAppId, setUnlockAppId] = useState<StoreCatalogId | "">("");
   const [deleteIdentity, setDeleteIdentity] = useState("");
   const [deletePhrase, setDeletePhrase] = useState("");
+  const [invites, setInvites] = useState<AdminInviteCodeListItem[]>([]);
+  const [freshInviteCode, setFreshInviteCode] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   const reloadList = useCallback(async (q: string) => {
     const result = await adminFetchPlayers(q);
@@ -112,11 +119,17 @@ export function AdminApp({ onClose }: Props) {
     }
   }, []);
 
+  const reloadInvites = useCallback(async () => {
+    const result = await adminFetchInvites();
+    setInvites(result.invites);
+  }, []);
+
   const bootstrap = useCallback(async () => {
     const status = await adminFetchStatus();
     setStats(status.stats);
     await reloadList("");
-  }, [reloadList]);
+    await reloadInvites();
+  }, [reloadList, reloadInvites]);
 
   useEffect(() => {
     let cancelled = false;
@@ -292,6 +305,44 @@ export function AdminApp({ onClose }: Props) {
     }
   }
 
+  async function onGenerateInvite() {
+    setBusy(true);
+    setError(null);
+    setCopiedInvite(false);
+    try {
+      const created = await adminCreateInvite();
+      setFreshInviteCode(created.invite.code);
+      await reloadInvites();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invite create failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCopyInvite() {
+    if (!freshInviteCode) return;
+    try {
+      await navigator.clipboard.writeText(freshInviteCode);
+      setCopiedInvite(true);
+    } catch {
+      setError("Copy failed. Select the code and copy it yourself.");
+    }
+  }
+
+  async function onRevokeInvite(inviteId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await adminRevokeInvite(inviteId);
+      await reloadInvites();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invite revoke failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onSyndicateMute() {
     if (!detail) return;
     setBusy(true);
@@ -337,6 +388,77 @@ export function AdminApp({ onClose }: Props) {
         )}
 
         {stats && <StatsPanel stats={stats} />}
+
+        {stats && (
+          <section className={styles.panel} aria-label="Invite codes">
+            <h2 className={styles.sectionTitle}>Invite codes</h2>
+            <p className={styles.meta}>
+              New accounts need a one-time invite. Existing accounts keep
+              working without one.
+            </p>
+            <div className={styles.row}>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={busy}
+                onClick={() => void onGenerateInvite()}
+              >
+                Generate invite
+              </button>
+            </div>
+            {freshInviteCode && (
+              <div className={styles.inviteOnce} role="status">
+                <p className={styles.dangerTitle}>
+                  Copy this code now. It will not be shown again.
+                </p>
+                <code className={styles.inviteCode}>{freshInviteCode}</code>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => void onCopyInvite()}
+                >
+                  {copiedInvite ? "Copied" : "Copy code"}
+                </button>
+              </div>
+            )}
+            <ul className={styles.inviteList}>
+              {invites.map((invite) => (
+                <li key={invite.id} className={styles.inviteRow}>
+                  <div className={styles.inviteMain}>
+                    <span className={styles.invitePrefix}>
+                      {invite.prefix}...
+                    </span>
+                    <span className={styles.inviteStatus}>{invite.status}</span>
+                    {invite.status === "used" && (
+                      <span className={styles.playerMeta}>
+                        Used by{" "}
+                        {invite.usedByNick ??
+                          invite.usedByEmail ??
+                          "deleted account"}
+                      </span>
+                    )}
+                    <span className={styles.playerMeta}>
+                      {formatWhen(invite.createdAt)}
+                    </span>
+                  </div>
+                  {invite.status === "unused" && (
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={busy}
+                      onClick={() => void onRevokeInvite(invite.id)}
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </li>
+              ))}
+              {invites.length === 0 && (
+                <li className={styles.empty}>No invite codes yet.</li>
+              )}
+            </ul>
+          </section>
+        )}
 
         {stats && (
           <section className={styles.panel} aria-label="Find players">

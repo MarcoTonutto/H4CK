@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
+import { INVALID_INVITE_CODE_MESSAGE } from "@h4ck/shared";
 import {
   AUTH_GENERIC_ERROR,
   destroySession,
@@ -14,17 +15,23 @@ import {
   recordLoginFailure,
   recordLoginSuccess,
 } from "../auth/rateLimit.js";
+import { isInvalidInviteError } from "../auth/invites.js";
 import {
   clearSessionCookie,
   COOKIE_NAME,
   readSessionToken,
   setSessionCookie,
 } from "../auth/session.js";
+import { config } from "../config.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(128),
+});
+
+const registerSchema = credentialsSchema.extend({
+  inviteCode: z.string().max(256).optional(),
 });
 
 function sendRateLimited(
@@ -38,8 +45,12 @@ function sendRateLimited(
 }
 
 export async function authRoutes(app: FastifyInstance) {
+  app.get("/api/auth/registration", async () => {
+    return { registrationMode: config.registrationMode };
+  });
+
   app.post("/api/auth/register", async (request, reply) => {
-    const parsed = credentialsSchema.safeParse(request.body);
+    const parsed = registerSchema.safeParse(request.body);
     const email = parsed.success ? parsed.data.email : "";
     try {
       await assertRegisterNotLimited(request.ip, email);
@@ -57,17 +68,27 @@ export async function authRoutes(app: FastifyInstance) {
       const { user, sessionToken } = await registerAccount(
         parsed.data.email,
         parsed.data.password,
+        {
+          inviteCode: parsed.data.inviteCode,
+          clientIp: request.ip,
+        },
       );
       setSessionCookie(reply, sessionToken);
       await markAttendanceAndPay(user.id);
       return { user };
     } catch (err: unknown) {
+      if (isInvalidInviteError(err)) {
+        return reply.status(400).send({ error: INVALID_INVITE_CODE_MESSAGE });
+      }
       const status =
         err && typeof err === "object" && "statusCode" in err
           ? Number((err as { statusCode: number }).statusCode)
           : 500;
       const message =
         err instanceof Error ? err.message : "Registration failed";
+      if (status === 429) {
+        return reply.status(429).send({ error: message });
+      }
       const clientStatus = status === 409 ? 400 : status;
       const clientMessage =
         clientStatus === 400 || clientStatus === 401

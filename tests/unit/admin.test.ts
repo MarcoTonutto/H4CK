@@ -35,7 +35,11 @@ describe("admin shared", () => {
     assert.ok(ADMIN_AUDIT_ACTIONS.includes("grant_admin"));
     assert.ok(ADMIN_AUDIT_ACTIONS.includes("adjust_money"));
     assert.ok(ADMIN_AUDIT_ACTIONS.includes("delete_account"));
+    assert.ok(ADMIN_AUDIT_ACTIONS.includes("create_invite"));
+    assert.ok(ADMIN_AUDIT_ACTIONS.includes("consume_invite"));
+    assert.ok(ADMIN_AUDIT_ACTIONS.includes("revoke_invite"));
     assert.equal(isAdminAuditAction("adjust_money"), true);
+    assert.equal(isAdminAuditAction("create_invite"), true);
     assert.equal(isAdminAuditAction("remove_figa_score"), false);
     assert.equal(ADMIN_MONEY_LEDGER_KIND, "admin_adjust");
   });

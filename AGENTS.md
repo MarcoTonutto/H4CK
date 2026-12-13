@@ -34,7 +34,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **Amarket** (collezionabili / buste / Trade) | `amarket.ts` | `economy/amarket*.ts`, `routes/amarket.ts` | `amarket_*` |
 | **Syndicate Coordinator** (gruppi di hacker) | `syndicate.ts` | `economy/syndicate.ts`, `routes/syndicate.ts` | `syndicates`, `syndicate_*` |
 | **Syndicate Coordinator** (roster / cassa / attacchi di gruppo / chat) | `syndicate.ts` | `economy/syndicate*.ts`, `routes/syndicate.ts`, Admin syndicate | `syndicates`, `syndicate_*`, migrazioni `065`/`066`/`069`/`074` |
-| **Admin** (solo admin; CLI grant/revoke) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log` |
+| **Admin** (solo admin; command line grant/revoke/invite) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log`, `invite_codes` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
 
@@ -64,7 +64,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `bitch.ts` / `gambero.ts` / `jobs.ts` / `bank.ts` | Tipi B.I.T.C.H.; Gambero; lavori/stipendio; ledger |
 | `figa.ts` | F.I.G.A.: sim duello a un tasto (difesa/colpo/esposto, guardia al 2°), punteggio lineare 100×n + bonus velocità, livelli illimitati (cap tecnico submit), AI logaritmica, premio campione, tipi API |
 | `stock-and-tonic.ts` | Stock&Tonic: IPO, fee 2%, prezzo fair/trade/midnight, dividendi, archivio delisting, tipi API |
-| `admin.ts` | Admin: tipi API, conferma cancellazione `DELETE`, azioni audit (niente classifica F.I.G.A.) |
+| `admin.ts` | Admin: tipi API, conferma cancellazione `DELETE`, azioni audit, tipi invito (niente classifica F.I.G.A.) |
 | `auth.ts` / `os-apps.ts` / `home-layout.ts` / `os-status.ts` / `userfaces.ts` / `notifications.ts` / `money-notifications.ts` / `ws.ts` / `clock.ts` | Auth, catalogo app OS, ordine home + widget, stato OS, UserFaces, notifiche (canali alert/messaggi + copy soldi), WebSocket, orologio |
 
 Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):
@@ -130,7 +130,7 @@ npm run dev:web             # :5173 — aprire localhost, non 127.0.0.1 (CORS)
 ```
 
 Flag utili: `SKIP_DOCKER=1`, `SKIP_INSTALL=1`, `SKIP_MIGRATE=1`.  
-Variabili: `DATABASE_URL`, `REDIS_URL`, `PORT`, `CORS_ORIGIN`, `SESSION_SECRET` (vedi `.env.example`).
+Variabili: `DATABASE_URL`, `REDIS_URL`, `PORT`, `CORS_ORIGIN`, `SESSION_SECRET`, `REGISTRATION_MODE` (vedi `.env.example`).
 
 ## Typecheck e prove di fumo
 
