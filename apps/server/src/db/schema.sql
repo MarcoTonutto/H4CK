@@ -1209,9 +1209,8 @@ CREATE INDEX IF NOT EXISTS syndicate_group_attacks_active_idx
   ON syndicate_group_attacks (syndicate_id, status)
   WHERE status IN ('recruiting', 'preparing', 'running');
 
-CREATE UNIQUE INDEX IF NOT EXISTS syndicate_group_attacks_one_target_uidx
-  ON syndicate_group_attacks (syndicate_id, target_kind, target_id)
-  WHERE status IN ('recruiting', 'preparing', 'running');
+-- Multiple open group attacks on the same target are allowed (Marco 2026-12-13).
+-- Concurrent cap and one open attack per account stay in app code.
 
 CREATE TABLE IF NOT EXISTS syndicate_group_attack_slots (
   attack_id     UUID NOT NULL REFERENCES syndicate_group_attacks(id) ON DELETE CASCADE,

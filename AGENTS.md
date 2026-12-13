@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`069`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`074`) |
 
 ### Dove vivono le cose di gioco
 
@@ -33,7 +33,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **Stock&Tonic** (borsa aziende giocatore) | `stock-and-tonic.ts` | `economy/stockAndTonic*.ts`, `routes/stockAndTonic.ts` (+ IPO/dividendi in Entrepeniour) | `stock_listings`, `stock_holdings`, `stock_price_history`, `stock_dividend_history`, `stock_trades` |
 | **Amarket** (collezionabili / buste / Trade) | `amarket.ts` | `economy/amarket*.ts`, `routes/amarket.ts` | `amarket_*` |
 | **Syndicate Coordinator** (gruppi di hacker) | `syndicate.ts` | `economy/syndicate.ts`, `routes/syndicate.ts` | `syndicates`, `syndicate_*` |
-| **Syndicate Coordinator** (roster / cassa / attacchi di gruppo / chat) | `syndicate.ts` | `economy/syndicate*.ts`, `routes/syndicate.ts`, Admin syndicate | `syndicates`, `syndicate_*`, migrazioni `065`/`066` |
+| **Syndicate Coordinator** (roster / cassa / attacchi di gruppo / chat) | `syndicate.ts` | `economy/syndicate*.ts`, `routes/syndicate.ts`, Admin syndicate | `syndicates`, `syndicate_*`, migrazioni `065`/`066`/`069`/`074` |
 | **Admin** (solo admin; CLI grant/revoke) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
