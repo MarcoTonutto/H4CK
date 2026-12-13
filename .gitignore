@@ -6,6 +6,7 @@ build/
 .env.production
 deploy/.env.production
 deploy/backups/
+deploy/logs/
 *.log
 .DS_Store
 coverage/

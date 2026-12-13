@@ -14,6 +14,12 @@
 		reverse_proxy server:3001
 	}
 
+	# Do not serve the SPA for scanner paths. Public /health stays the JSON probe.
+	@not_public_debug path /metrics /metrics/* /debug /debug/* /prometheus /prometheus/*
+	handle @not_public_debug {
+		respond 404
+	}
+
 	# WebSocket (Caddy upgrades automatically)
 	handle /ws {
 		reverse_proxy server:3001

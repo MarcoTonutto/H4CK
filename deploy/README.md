@@ -63,12 +63,12 @@ nano deploy/.env.production
 
 Compila almeno:
 
-- `DOMAIN` — hostname pubblico senza schema (`play.example.com`)
-- `POSTGRES_PASSWORD` — password forte; allineala in `DATABASE_URL`
-- `SESSION_SECRET` — stringa lunga casuale
-- `CORS_ORIGIN` — solo `https://TUO_DOMINIO` (niente `localhost` / Capacitor sulla macchina pubblica)
-- `SESSION_COOKIE_SAME_SITE=lax` e `SESSION_COOKIE_SECURE=1` — cookie di sessione per il sito web. Capacitor non è in questo branch: se torna un’app nativa, `ALLOW_NATIVE_APP_ORIGINS=1` e `SESSION_COOKIE_SAME_SITE=none`
-- `TRUST_PROXY=1` — il server è dietro Caddy
+- `DOMAIN`: hostname pubblico senza schema (`play.example.com`)
+- `POSTGRES_PASSWORD`: password forte; allineala in `DATABASE_URL`
+- `SESSION_SECRET`: stringa lunga casuale
+- `CORS_ORIGIN`: solo `https://TUO_DOMINIO` (niente `localhost` / Capacitor sulla macchina pubblica)
+- `SESSION_COOKIE_SAME_SITE=lax` e `SESSION_COOKIE_SECURE=1`: cookie di sessione per il sito web. Capacitor non è in questo branch: se torna un’app nativa, `ALLOW_NATIVE_APP_ORIGINS=1` e `SESSION_COOKIE_SAME_SITE=none`
+- `TRUST_PROXY=1`: il server è dietro Caddy
 - `REGISTRATION_MODE=invite`: nuove iscrizioni solo con codice invito (default produzione). Imposta `open` per riaprire le iscrizioni senza codice. Gli account gia esistenti continuano ad accedere senza invito.
 
 ```bash
@@ -102,30 +102,88 @@ Le migrazioni SQL partono **automaticamente** a ogni avvio del contenitore `serv
 
 ## Backup giornaliero del database
 
-Sul VPS:
+CHOICE: dump gzip ogni giorno alle **03:15 Europe/Rome**, retention **14 giorni**, abort se restano meno di **2 GB** liberi sul disco. Cron in `deploy/host/h4ck.cron` (installato da `apply-host-hardening.sh`).
 
 ```bash
-mkdir -p /opt/h4ck/deploy/backups
+mkdir -p /opt/h4ck/deploy/backups /opt/h4ck/deploy/logs
 chmod +x /opt/h4ck/deploy/scripts/backup-db.sh
 
 # Prova a mano
- /opt/h4ck/deploy/scripts/backup-db.sh
-
-# Cron alle 03:15 Europe/Rome (adatta il fuso con timedatectl)
-crontab -e
-# aggiungi:
-# 15 3 * * * /opt/h4ck/deploy/scripts/backup-db.sh >> /opt/h4ck/deploy/backups/cron.log 2>&1
+/opt/h4ck/deploy/scripts/backup-db.sh
 ```
 
-I file finiscono in `deploy/backups/h4ck-YYYYMMDDThhmmssZ.sql.gz`. Retention predefinita: 14 giorni (`RETENTION_DAYS`).
+I file finiscono in `deploy/backups/h4ck-YYYYMMDDThhmmssZ.sql.gz`.
 
-Ripristino (ferma il server, poi):
+### Prova di ripristino (database temporaneo, il mondo live non si tocca)
 
 ```bash
-gunzip -c deploy/backups/h4ck-….sql.gz \
+/opt/h4ck/deploy/scripts/restore-db-test.sh
+# oppure: /opt/h4ck/deploy/scripts/restore-db-test.sh /opt/h4ck/deploy/backups/h4ck-….sql.gz
+```
+
+Crea `h4ck_restore_test`, importa il dump, conta gli account, poi **cancella solo** quel database temporaneo.
+
+### Copia fuori dalla macchina (pronta, non attiva)
+
+Serve un servizio scelto da Marco (altro disco, altro cloud, Backblaze, bucket Oracle, un NAS con rsync). Lo script non gira in cron finché `BACKUP_OFFSITE_URI` è vuoto.
+
+```bash
+# Esempio rclone (configurare rclone sul host, poi):
+BACKUP_OFFSITE_URI=rclone:nome-remote:secchio/h4ck \
+  /opt/h4ck/deploy/scripts/backup-offsite.sh
+
+# Esempio rsync su un altro host:
+BACKUP_OFFSITE_URI=rsync:utente@host-backup:/dati/h4ck \
+  /opt/h4ck/deploy/scripts/backup-offsite.sh
+```
+
+Ripristino sul database **live** (ferma il server, solo in disastro):
+
+```bash
+gunzip -c deploy/backups/h4ck-YYYYMMDDThhmmssZ.sql.gz \
   | docker compose --env-file .env.production exec -T postgres \
     psql -U h4ck -d h4ck
 ```
+
+## Monitoraggio minimo (niente servizio a pagamento)
+
+Script: `deploy/scripts/monitor.sh`. Cron ogni 5 minuti. Log: `/opt/h4ck/deploy/logs/monitor.log` (ultima riga anche in `monitor.last`).
+
+Ogni riga: `/health`, percentuale disco, memoria disponibile, carico processore, numero account, account nelle ultime 24 ore, errori 5xx nei log Caddy.
+
+Per Marco, sul server:
+
+```bash
+tail -n 20 /opt/h4ck/deploy/logs/monitor.log
+cat /opt/h4ck/deploy/logs/monitor.last
+# status=ok è normale; status=warn o fail ha reasons=...
+```
+
+Soglie CHOICE nello script: disco 80% avviso / 90% errore; memoria disponibile 512 MiB avviso / 256 MiB errore; carico sopra `nproc × 2` avviso; 20 errori 5xx in 5 minuti avviso / 50 errore.
+
+## Hardening host (SSH, filtro pacchetti, fail2ban)
+
+```bash
+sudo /opt/h4ck/deploy/scripts/apply-host-hardening.sh
+```
+
+Prima di lanciare: tieni aperta una sessione SSH già autenticata. Lo script ricarica `sshd` (non lo riavvia). Poi verifica un **nuovo** login con chiave, e solo dopo chiudi la sessione vecchia.
+
+- SSH: solo chiavi, niente password, niente login root diretto. **Nessun filtro per indirizzo IP** (i worker cambiano origine).
+- fail2ban: carcere `sshd`, 5 tentativi in 10 minuti, ban 1 ora (CHOICE).
+- Filtro pacchetti host: dall'esterno solo 22, 80, 443 (IPv4 già così; IPv6 allineato dallo script). Postgres e Redis restano sulla rete Docker interna, non pubblicati.
+- Docker: tetti memoria/processore e rotazione log nel compose. `daemon.json` è scritto ma Docker **non** viene riavviato dallo script.
+- Aggiornamenti di sicurezza automatici: già Ubuntu; CHOICE: **niente riavvio automatico** della macchina.
+
+### Cosa deve fare Marco nella console Oracle
+
+Da questo worker non c'è l'interfaccia Oracle. Nella **Security List** (o Network Security Group) della subnet, ingresso pubblico solo:
+
+- TCP **22** da `0.0.0.0/0` e `::/0` (SSH; non restringere per IP, altrimenti i worker perdono l'accesso)
+- TCP **80** da `0.0.0.0/0` e `::/0`
+- TCP **443** da `0.0.0.0/0` e `::/0`
+
+Niente 5432, 6379, 3001, 111, 2019. Se vedi regole in più, toglile.
 
 ## Rigenerare l’APK Android verso il nuovo indirizzo
 
@@ -163,9 +221,9 @@ Dettagli Capacitor: `apps/mobile/README.md` sul branch Android.
 
 ## Cosa deve fornire Marco (prima di spendere)
 
-1. **Scelta hosting VPS in UE** (es. Hetzner Cloud CX22/CX32, o equivalente) — regione UE. Per la beta: **2 vCPU e 2 GB RAM + 60 GB SSD bastano** con i default di memoria in `.env.production.example` (heap Node 512 MiB, `shared_buffers` 128 MB, `max_connections` 40, Redis `maxmemory` 128 MB). Preferisci **4 GB** se prevedi spesso più di ~500 giocatori connessi insieme o carico pesante (molti job AI Agents / aziende). Aggiungi **2 GB di swap** sul VPS come rete di sicurezza.
+1. **Scelta hosting VPS in UE** (es. Hetzner Cloud CX22/CX32, o equivalente), regione UE. Per la beta: **2 vCPU e 2 GB RAM + 60 GB SSD bastano** con i default di memoria in `.env.production.example` (heap Node 512 MiB, `shared_buffers` 128 MB, `max_connections` 40, Redis `maxmemory` 128 MB). Preferisci **4 GB** se prevedi spesso più di ~500 giocatori connessi insieme o carico pesante (molti job AI Agents / aziende). Aggiungi **2 GB di swap** sul VPS come rete di sicurezza.
 2. **Dominio** (o sottodominio) con DNS gestibile; niente tunnel Cloudflare temporaneo.
-3. **Valori secret** generati da voi (`POSTGRES_PASSWORD`, `SESSION_SECRET`) — non condividere in chat pubbliche.
+3. **Valori secret** generati da voi (`POSTGRES_PASSWORD`, `SESSION_SECRET`): non condividere in chat pubbliche.
 4. Decisione se l’APK di debug punta già al dominio definitivo (dopo il primo certificato HTTPS verde).
 
 Questo repository **non** include account provider, carte di credito, né provisioning automatico del VPS.
@@ -185,8 +243,8 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 - Senza DNS pubblico valido Caddy **non** ottiene il certificato Let’s Encrypt; non usare tunnel temporanei in produzione.
 - L’immagine web è baked al build: cambi di `VITE_API_URL` per il browser richiedono rebuild del target `web` (di solito non serve: stessa origine).
 - Redis e Postgres espongono porte **solo** sulla rete Docker interna (non pubblicate sull’host).
-- Backup: lo script gira sull’host; se sposti i path, aggiorna il cron.
-- Non è incluso monitoring/alerting, hardening SSH, né fail2ban: da fare a parte sul VPS.
+- Backup: cron host alle 03:15 Europe/Rome; copia fuori dalla macchina solo dopo che Marco imposta `BACKUP_OFFSITE_URI`.
+- Hardening SSH, fail2ban, filtro IPv6, monitoraggio e unattended-upgrades: `deploy/scripts/apply-host-hardening.sh`.
 - Il branch `android-porting` resta separato: questo pacchetto porta sul `main` solo le variabili CORS/cookie necessarie al server in produzione.
 
 ## Verifica locale della configurazione
@@ -204,4 +262,4 @@ docker build -f deploy/Dockerfile --target web -t h4ck-web:local .
 
 Per un dry-run HTTPS serve un dominio reale puntato alla macchina. In assenza di dominio pubblico, valida almeno build + `config` come sopra.
 
-Su un VPS con Docker installato in modo standard (iptables gestito dal demone) la rete bridge tra i servizi del compose funziona senza override. Se in un ambiente ristretto i contenitori non si parlano sulla rete interna, pubblica temporaneamente Postgres/Redis sull’host solo per debug — non farlo in produzione.
+Su un VPS con Docker installato in modo standard (iptables gestito dal demone) la rete bridge tra i servizi del compose funziona senza override. Se in un ambiente ristretto i contenitori non si parlano sulla rete interna, pubblica temporaneamente Postgres/Redis sull’host solo per debug: non farlo in produzione.
