@@ -66,8 +66,8 @@ Compila almeno:
 - `DOMAIN` — hostname pubblico senza schema (`play.example.com`)
 - `POSTGRES_PASSWORD` — password forte; allineala in `DATABASE_URL`
 - `SESSION_SECRET` — stringa lunga casuale
-- `CORS_ORIGIN` — includi `https://TUO_DOMINIO` e le origini Capacitor (`http://localhost`, `https://localhost`, `capacitor://localhost`) come nell’esempio
-- `SESSION_COOKIE_SAME_SITE=none` e `SESSION_COOKIE_SECURE=1` — necessari per i cookie di sessione dall’app Android (stesso schema della PR 113 / branch `android-porting`)
+- `CORS_ORIGIN` — solo `https://TUO_DOMINIO` (niente `localhost` / Capacitor sulla macchina pubblica)
+- `SESSION_COOKIE_SAME_SITE=lax` e `SESSION_COOKIE_SECURE=1` — cookie di sessione per il sito web. Capacitor non è in questo branch: se torna un’app nativa, `ALLOW_NATIVE_APP_ORIGINS=1` e `SESSION_COOKIE_SAME_SITE=none`
 - `TRUST_PROXY=1` — il server è dietro Caddy
 
 ```bash
@@ -78,7 +78,7 @@ docker compose --env-file .env.production up -d --build
 # 4) Verifica
 docker compose --env-file .env.production ps
 curl -fsS "https://$(grep ^DOMAIN= .env.production | cut -d= -f2)/health"
-# atteso: {"status":"ok","postgres":true,"redis":true}
+# atteso: {"status":"ok"}
 ```
 
 Log:
@@ -150,8 +150,8 @@ APK generato:
 Sul server (`deploy/.env.production`) assicurati che restino:
 
 ```bash
-CORS_ORIGIN=https://TUO_DOMINIO,http://localhost,https://localhost,capacitor://localhost
-SESSION_COOKIE_SAME_SITE=none
+CORS_ORIGIN=https://TUO_DOMINIO
+SESSION_COOKIE_SAME_SITE=lax
 SESSION_COOKIE_SECURE=1
 TRUST_PROXY=1
 ```

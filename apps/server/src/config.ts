@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { filterPublicCorsOrigins } from "./auth/origin.js";
 
 function required(name: string, fallback?: string): string {
   const value = process.env[name] ?? fallback;
@@ -34,13 +35,17 @@ export const config = {
     "SESSION_SECRET",
     "dev-only-session-secret-change-me",
   ),
-  corsOrigins: (
-    process.env.CORS_ORIGIN ??
-    "http://localhost:5173,http://localhost,https://localhost,capacitor://localhost"
-  )
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0),
+  corsOrigins: filterPublicCorsOrigins(
+    (
+      process.env.CORS_ORIGIN ??
+      "http://localhost:5173,http://localhost,https://localhost,capacitor://localhost"
+    )
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0),
+    process.env.NODE_ENV ?? "development",
+    process.env.ALLOW_NATIVE_APP_ORIGINS === "1",
+  ),
   sessionCookieSameSite:
     (process.env.SESSION_COOKIE_SAME_SITE as "lax" | "strict" | "none") ??
     "lax",

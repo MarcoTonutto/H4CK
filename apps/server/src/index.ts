@@ -2,6 +2,8 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
 import { config } from "./config.js";
+import { isHttpOriginAllowed } from "./auth/origin.js";
+import { registerSecurityHeaders } from "./auth/securityHeaders.js";
 import { pool } from "./db/pool.js";
 import { connectRedis, redis } from "./redis.js";
 import { registerWebSocket } from "./realtime/ws.js";
@@ -41,13 +43,11 @@ async function main() {
     trustProxy: config.trustProxy,
   });
 
+  await registerSecurityHeaders(app);
+
   await app.register(cors, {
     origin(origin, callback) {
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-      callback(null, config.corsOrigins.includes(origin));
+      callback(null, isHttpOriginAllowed(origin, config.corsOrigins));
     },
     credentials: true,
   });

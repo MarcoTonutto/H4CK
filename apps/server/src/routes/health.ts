@@ -1,26 +1,17 @@
 import type { FastifyInstance } from "fastify";
 import { query } from "../db/pool.js";
-import { pingRedis } from "../redis.js";
 
+/**
+ * Public probe: ok / unavailable only. Postgres and Redis details stay off
+ * the public JSON so a scan cannot tell which dependency is down.
+ */
 export async function healthRoutes(app: FastifyInstance) {
-  app.get("/health", async () => {
-    let postgres = false;
-    let redis = false;
-
+  app.get("/health", async (_request, reply) => {
     try {
       await query("SELECT 1");
-      postgres = true;
     } catch {
-      postgres = false;
+      return reply.status(503).send({ status: "unavailable" });
     }
-
-    redis = await pingRedis();
-
-    const ok = postgres; // Redis is "ready" but not hard-required for alpha stub
-    return {
-      status: ok ? "ok" : "degraded",
-      postgres,
-      redis,
-    };
+    return { status: "ok" };
   });
 }

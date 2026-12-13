@@ -2,6 +2,7 @@ import {
   BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
   GAMBERO_ACCOUNT_ID,
+  GAMBERO_EMAIL,
   GAMBERO_FINAL_MISSION_REWARD,
   GAMBERO_MESSAGE_KEYS,
   GAMBERO_NICK,
@@ -14,6 +15,8 @@ import {
   type GamberoOnboardingStep,
   type HackJobView,
 } from "@h4ck/shared";
+import { randomBytes } from "node:crypto";
+import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { deliverGamberoBody } from "./chat.js";
@@ -61,7 +64,9 @@ const ONBOARDING_CREDITS: Partial<
 function asMessageKeys(raw: unknown): GamberoMessageKey[] {
   if (!Array.isArray(raw)) return [];
   const allowed = new Set<string>(GAMBERO_MESSAGE_KEYS);
-  return raw.filter((k): k is GamberoMessageKey => typeof k === "string" && allowed.has(k));
+  return raw.filter(
+    (k): k is GamberoMessageKey => typeof k === "string" && allowed.has(k),
+  );
 }
 
 function toStatus(row: ProgressRow): GamberoOnboardingStatus {
@@ -84,13 +89,20 @@ export function isGamberoNick(nick: string): boolean {
 }
 
 export async function ensureGamberoSeeded(): Promise<void> {
+  const unusableHash = await hashPassword(
+    randomBytes(48).toString("base64url"),
+  );
   await pool.query(
     `INSERT INTO accounts (id, email, password_hash)
-     VALUES ($1, 'gambero@system.h4ck.local',
-       '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy')
-     ON CONFLICT (id) DO NOTHING`,
-    [GAMBERO_ACCOUNT_ID],
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO UPDATE
+       SET password_hash = EXCLUDED.password_hash,
+           email = EXCLUDED.email`,
+    [GAMBERO_ACCOUNT_ID, GAMBERO_EMAIL, unusableHash],
   );
+  await pool.query(`DELETE FROM sessions WHERE account_id = $1`, [
+    GAMBERO_ACCOUNT_ID,
+  ]);
   await pool.query(
     `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
     [GAMBERO_ACCOUNT_ID],
@@ -103,9 +115,7 @@ export async function ensureGamberoSeeded(): Promise<void> {
   );
 }
 
-async function getProgress(
-  accountId: string,
-): Promise<ProgressRow | null> {
+async function getProgress(accountId: string): Promise<ProgressRow | null> {
   const { rows } = await pool.query<ProgressRow>(
     `SELECT account_id, step, messages_sent, mission_target_id,
             started_at, updated_at, completed_at
@@ -298,11 +308,21 @@ async function hasBigBlackMarketInstalled(accountId: string): Promise<boolean> {
 async function deliverMarketCatchUp(accountId: string): Promise<void> {
   const progress = await getProgress(accountId);
   if (!progress) return;
-  if (progress.step === "work" || progress.step === "server" || progress.step === "hack_app") {
+  if (
+    progress.step === "work" ||
+    progress.step === "server" ||
+    progress.step === "hack_app"
+  ) {
     return;
   }
   if (progress.step === "steal") {
-    if (!(await hasSucceededHack(accountId, "steal_data", GAMBERO_STEAL_TARGET_ID))) {
+    if (
+      !(await hasSucceededHack(
+        accountId,
+        "steal_data",
+        GAMBERO_STEAL_TARGET_ID,
+      ))
+    ) {
       return;
     }
   }
@@ -436,17 +456,18 @@ async function catchUpProgress(accountId: string): Promise<void> {
       if (!progress) return;
 
       // Existing players past Steal (incl. done) get BigBlackMarket credit once.
-      if (progress.step !== "work" && progress.step !== "server" && progress.step !== "hack_app") {
+      if (
+        progress.step !== "work" &&
+        progress.step !== "server" &&
+        progress.step !== "hack_app"
+      ) {
         await deliverMarketCatchUp(accountId);
       }
 
       const sent = asMessageKeys(progress.messages_sent);
 
       // Players who finished before the sample-daily step still see it once.
-      if (
-        progress.step === "done" &&
-        !sent.includes("onb.final.02")
-      ) {
+      if (progress.step === "done" && !sent.includes("onb.final.02")) {
         await setProgress(accountId, {
           step: "final_mission",
           missionTargetId: GAMBERO_STEAL_TARGET_ID,
@@ -482,7 +503,13 @@ async function catchUpProgress(accountId: string): Promise<void> {
       }
 
       if (progress.step === "steal") {
-        if (!(await hasSucceededHack(accountId, "steal_data", GAMBERO_STEAL_TARGET_ID))) {
+        if (
+          !(await hasSucceededHack(
+            accountId,
+            "steal_data",
+            GAMBERO_STEAL_TARGET_ID,
+          ))
+        ) {
           return;
         }
         await deliverMessage(accountId, "onb.steal.02");
@@ -500,7 +527,9 @@ async function catchUpProgress(accountId: string): Promise<void> {
       }
 
       if (progress.step === "scam") {
-        if (!(await hasSucceededHack(accountId, "scam", GAMBERO_STEAL_TARGET_ID))) {
+        if (
+          !(await hasSucceededHack(accountId, "scam", GAMBERO_STEAL_TARGET_ID))
+        ) {
           return;
         }
         await deliverMessage(accountId, "onb.scam.02");
@@ -644,4 +673,8 @@ export async function onBackupCreated(accountId: string): Promise<void> {
   await ensureDailyJob(accountId);
 }
 
-export { ensureDailyJob, getActiveDailyJob, getActiveDailyTargetId } from "./daily.js";
+export {
+  ensureDailyJob,
+  getActiveDailyJob,
+  getActiveDailyTargetId,
+} from "./daily.js";

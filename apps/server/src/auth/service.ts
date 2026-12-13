@@ -1,4 +1,5 @@
 import type { AuthUserPublic } from "@h4ck/shared";
+import { GAMBERO_ACCOUNT_ID, GAMBERO_EMAIL } from "@h4ck/shared";
 import { config } from "../config.js";
 import { query } from "../db/pool.js";
 import {
@@ -7,6 +8,26 @@ import {
   hashToken,
   verifyPassword,
 } from "./crypto.js";
+
+export const AUTH_GENERIC_ERROR = "Invalid email or password";
+
+/**
+ * Valid bcrypt digest used only so a missing account still pays the compare
+ * cost. The matching secret was discarded at generation.
+ */
+const DUMMY_PASSWORD_HASH =
+  "$2a$10$Fs0eC/sgv4RW.9JyqZ2QKeGQyEMQSuBH2tk/9ZA4Q93GQlFZUmIeq";
+
+function isSystemAccount(account: Pick<AccountRow, "id" | "email">): boolean {
+  return (
+    account.id === GAMBERO_ACCOUNT_ID ||
+    account.email.trim().toLowerCase() === GAMBERO_EMAIL
+  );
+}
+
+function authDenied(): never {
+  throw Object.assign(new Error(AUTH_GENERIC_ERROR), { statusCode: 401 });
+}
 
 interface AccountRow {
   id: string;
@@ -33,8 +54,13 @@ export async function registerAccount(
   password: string,
 ): Promise<{ user: AuthUserPublic; sessionToken: string }> {
   const normalized = email.trim().toLowerCase();
-  if (!normalized || !password || password.length < 8) {
-    throw Object.assign(new Error("Invalid email or password (min 8 chars)"), {
+  if (
+    !normalized ||
+    !password ||
+    password.length < 8 ||
+    normalized === GAMBERO_EMAIL
+  ) {
+    throw Object.assign(new Error(AUTH_GENERIC_ERROR), {
       statusCode: 400,
     });
   }
@@ -77,8 +103,8 @@ export async function registerAccount(
         ? String((err as { code: string }).code)
         : "";
     if (code === "23505") {
-      throw Object.assign(new Error("Email already registered"), {
-        statusCode: 409,
+      throw Object.assign(new Error(AUTH_GENERIC_ERROR), {
+        statusCode: 400,
       });
     }
     throw err;
@@ -97,16 +123,13 @@ export async function loginAccount(
   );
   const account = rows[0];
   if (!account) {
-    throw Object.assign(new Error("Invalid email or password"), {
-      statusCode: 401,
-    });
+    await verifyPassword(password, DUMMY_PASSWORD_HASH);
+    authDenied();
   }
 
   const ok = await verifyPassword(password, account.password_hash);
-  if (!ok) {
-    throw Object.assign(new Error("Invalid email or password"), {
-      statusCode: 401,
-    });
+  if (!ok || isSystemAccount(account)) {
+    authDenied();
   }
 
   if (account.blocked_at) {
@@ -120,6 +143,9 @@ export async function loginAccount(
 }
 
 async function createSession(accountId: string): Promise<string> {
+  if (accountId === GAMBERO_ACCOUNT_ID) {
+    authDenied();
+  }
   const token = createSessionToken();
   const tokenHash = hashToken(token);
   const expiresAt = new Date(
@@ -149,8 +175,8 @@ export async function getUserBySessionToken(
   );
   const account = rows[0];
   if (!account) return null;
-  if (account.blocked_at) {
-    // Drop the stale session so a blocked account cannot keep playing.
+  if (account.blocked_at || isSystemAccount(account)) {
+    // Drop the stale session so a blocked or system account cannot keep playing.
     await query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash]);
     return null;
   }

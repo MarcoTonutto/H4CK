@@ -499,7 +499,8 @@ CREATE INDEX IF NOT EXISTS os_notifications_account_unread_idx
   ON os_notifications (account_id)
   WHERE read_at IS NULL;
 
--- Gambero onboarding progress (system NPC seeded in migration 007)
+-- Gambero onboarding progress (system NPC seeded in migration 007;
+-- interactive login is refused in application code)
 CREATE TABLE IF NOT EXISTS gambero_onboarding (
   account_id          UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   step                TEXT NOT NULL DEFAULT 'work'

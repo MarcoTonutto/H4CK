@@ -27,9 +27,13 @@
 	}
 
 	header {
-		# Basic hardening; tighten further when you add a Content Security Policy
+		# Domain-independent hardening. HSTS waits for a bought public domain.
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Content-Security-Policy "frame-ancestors 'none'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		X-DNS-Prefetch-Control off
 		-Server
 	}
 

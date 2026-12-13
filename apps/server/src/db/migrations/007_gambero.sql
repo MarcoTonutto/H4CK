@@ -5,8 +5,8 @@ INSERT INTO accounts (id, email, password_hash)
 VALUES (
   'a0000000-0000-4000-8000-000000000001',
   'gambero@system.h4ck.local',
-  -- Placeholder hash — Gambero is a system NPC, not a player login
-  '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'
+  -- Unusable hash (secret discarded). Login is refused in application code.
+  '$2a$10$H0v2N8nyVoEF06wYJxbYFewDC1gJ.mvrf0Ha2F08VWSrx4DCdAWqu'
 )
 ON CONFLICT (id) DO NOTHING;
 
