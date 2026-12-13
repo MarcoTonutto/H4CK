@@ -175,6 +175,8 @@ export interface AdminPlayerListItem {
   blocked: boolean;
   muted: boolean;
   mutedUntil: string | null;
+  /** Set when the account was closed via anonymize (row kept). */
+  anonymizedAt: string | null;
   reportCount: number;
   /** F.I.G.A. personal best score string (levels cleared are not stored). */
   figaBestScore: string | null;
@@ -263,6 +265,8 @@ export interface AdminPlayerDetail {
   blockedAt: string | null;
   muted: boolean;
   mutedUntil: string | null;
+  /** Set when the account was closed via anonymize (row kept). */
+  anonymizedAt: string | null;
   reportCount: number;
   /** CHOICE: newest session creation time. */
   lastAccessAt: string | null;

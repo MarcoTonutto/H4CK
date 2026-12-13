@@ -718,11 +718,11 @@ export async function adminDeleteAccount(
   await assertAdminAccount(actorAccountId);
   await assertPlayerTarget(targetAccountId);
   if (actorAccountId === targetAccountId) {
-    throw httpError("You cannot delete your own account", 400);
+    throw httpError("You cannot close your own account", 400);
   }
   if (!isAdminDeleteConfirmPhrase(confirmPhrase)) {
     throw httpError(
-      `Type ${ADMIN_DELETE_CONFIRM_PHRASE} to confirm deletion`,
+      `Type ${ADMIN_DELETE_CONFIRM_PHRASE} to confirm closing the account`,
       400,
     );
   }

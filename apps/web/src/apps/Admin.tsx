@@ -50,6 +50,8 @@ import styles from "./Admin.module.css";
 
 interface Props {
   onClose: () => void;
+  /** Logged-in admin account; used to refuse closing yourself in the UI. */
+  selfAccountId: string;
 }
 
 function formatMoney(value: number): string {
@@ -104,8 +106,10 @@ function statusBits(player: {
   muted: boolean;
   isAdmin: boolean;
   figaHasSuspectRuns: boolean;
+  anonymizedAt?: string | null;
 }): string {
   const bits: string[] = [];
+  if (player.anonymizedAt) bits.push("closed");
   if (player.blocked) bits.push("blocked");
   if (player.muted) bits.push("muted");
   if (player.isAdmin) bits.push("admin");
@@ -181,7 +185,7 @@ function reportStatusLabel(status: string): string {
   return status;
 }
 
-export function AdminApp({ onClose }: Props) {
+export function AdminApp({ onClose, selfAccountId }: Props) {
   const [stats, setStats] = useState<AdminGameStats | null>(null);
   const [query, setQuery] = useState("");
   const [players, setPlayers] = useState<AdminPlayerListItem[]>([]);
@@ -1460,35 +1464,49 @@ export function AdminApp({ onClose }: Props) {
 
             <div className={styles.dangerBox}>
               <p className={styles.dangerTitle}>Close and anonymize account</p>
-              <p className={styles.meta}>
-                The account closes. The public name becomes deleted. Email,
-                password, and profile are removed. Chat and game history stay.
-                Type the player name exactly
-                {detail.nick ? ` (${detail.nick})` : ""} and the word{" "}
-                {ADMIN_DELETE_CONFIRM_PHRASE}.
-              </p>
-              <input
-                className={styles.input}
-                value={deleteIdentity}
-                onChange={(e) => setDeleteIdentity(e.target.value)}
-                placeholder={detail.nick ?? detail.email ?? ""}
-                aria-label="Confirm player name"
-              />
-              <input
-                className={styles.input}
-                value={deletePhrase}
-                onChange={(e) => setDeletePhrase(e.target.value)}
-                placeholder={ADMIN_DELETE_CONFIRM_PHRASE}
-                aria-label="Confirm delete phrase"
-              />
-              <button
-                type="button"
-                className={styles.danger}
-                disabled={busy}
-                onClick={() => void onDelete()}
-              >
-                Delete account
-              </button>
+              {detail.anonymizedAt ? (
+                <p className={styles.meta}>
+                  Already closed {formatWhen(detail.anonymizedAt)}. Email and
+                  profile are removed; the public name stays deleted.
+                </p>
+              ) : detail.accountId === selfAccountId ? (
+                <p className={styles.meta}>
+                  You cannot close your own account from Admin. Use Account in
+                  the OS, or ask another admin.
+                </p>
+              ) : (
+                <>
+                  <p className={styles.meta}>
+                    The account closes. The public name becomes deleted. Email,
+                    password, and profile are removed. Chat and game history
+                    stay. Type the player name exactly
+                    {detail.nick ? ` (${detail.nick})` : ""} and the word{" "}
+                    {ADMIN_DELETE_CONFIRM_PHRASE}.
+                  </p>
+                  <input
+                    className={styles.input}
+                    value={deleteIdentity}
+                    onChange={(e) => setDeleteIdentity(e.target.value)}
+                    placeholder={detail.nick ?? detail.email ?? ""}
+                    aria-label="Confirm player name"
+                  />
+                  <input
+                    className={styles.input}
+                    value={deletePhrase}
+                    onChange={(e) => setDeletePhrase(e.target.value)}
+                    placeholder={ADMIN_DELETE_CONFIRM_PHRASE}
+                    aria-label="Confirm anonymize phrase"
+                  />
+                  <button
+                    type="button"
+                    className={styles.danger}
+                    disabled={busy}
+                    onClick={() => void onDelete()}
+                  >
+                    Close and anonymize
+                  </button>
+                </>
+              )}
             </div>
           </section>
         )}
