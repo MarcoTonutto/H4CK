@@ -568,6 +568,9 @@ export const NPC_COMPANY_LABELS: Readonly<Record<string, string>> = {
   "company-signalweave": "Signalweave Studio",
   "company-hillcroft-foods": "Hillcroft Niche Foods",
   "company-frontier-korr": "Frontier Korr Security",
+  // Extra soft-band seeds (not 1:1 with a nation seat; still world companies).
+  "company-softpay": "SoftPay Inc.",
+  "company-quickloan": "QuickLoan Co.",
 };
 
 /** One row per nation ↔ NPC company seating (23). */

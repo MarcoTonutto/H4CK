@@ -1,9 +1,13 @@
 /**
- * Stock&Tonic — player-company stock market (barrel).
+ * Stock&Tonic — player + world (NPC) company stock market (barrel).
  */
 export { goPublic } from "./stockAndTonicIpo.js";
 export { buyShares, sellShares } from "./stockAndTonicTrade.js";
-export { applyStockMidnightForCompany } from "./stockAndTonicPrice.js";
+export {
+  applyStockMidnightForCompany,
+  runMidnightNpcStockPrices,
+} from "./stockAndTonicPrice.js";
+export { ensureNpcCompanyListings } from "./stockAndTonicNpcSeed.js";
 export {
   setAutomaticDividend,
   payManualDividend,

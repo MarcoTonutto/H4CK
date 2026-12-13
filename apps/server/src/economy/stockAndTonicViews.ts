@@ -42,25 +42,31 @@ export function gameDayFromDate(d: Date): string {
 }
 
 const LISTING_SELECT = `
-  sl.id, sl.company_id, sl.founder_account_id, sl.status,
+  sl.id, sl.company_id, sl.world_target_id, sl.listing_kind,
+  sl.founder_account_id, sl.status,
   sl.total_shares::text, sl.bank_inventory::text, sl.price::text,
   sl.fair_value::text, sl.net_ema, sl.day_close_reference::text,
   sl.listed_at, sl.listed_game_day::text, sl.founder_sell_unlock_game_day::text,
   sl.delisted_at, sl.delisted_game_day::text,
   sl.dividend_per_share::text, sl.dividend_frequency,
   sl.dividend_value_locked_until::text, sl.last_auto_dividend_game_day::text,
+  sl.npc_free_cash::text, sl.npc_buyback_reserve::text,
   COALESCE(NULLIF(sl.company_name, ''), pc.name, 'Company') AS company_name,
   COALESCE(NULLIF(sl.sector_id, ''), pc.sector_id, '') AS sector_id,
-  COALESCE(pc.stock_buyback_reserve, 0)::text AS buyback_reserve
+  COALESCE(pc.stock_buyback_reserve, sl.npc_buyback_reserve, 0)::text AS buyback_reserve
 `;
 
 export function listingViewFromRow(row: StockListingRow): StockListingView {
   const frequency = isStockDividendFrequency(row.dividend_frequency)
     ? row.dividend_frequency
     : ("weekly" as StockDividendFrequency);
+  const listingKind =
+    row.listing_kind === "npc" || row.world_target_id ? "npc" : "player";
   return {
     id: row.id,
     companyId: row.company_id,
+    worldTargetId: row.world_target_id ?? null,
+    listingKind,
     companyName: row.company_name || "Company",
     sectorId: row.sector_id || "",
     status: row.status,
@@ -397,6 +403,7 @@ export function tradeBlockReasons(input: {
     if (!buyReason) {
       if (
         !STOCK_FOUNDER_CAN_BUY_OWN &&
+        input.listing.founderAccountId != null &&
         input.accountId === input.listing.founderAccountId
       ) {
         buyReason = "Founders cannot buy their own shares.";
@@ -412,6 +419,7 @@ export function tradeBlockReasons(input: {
       if (input.holdings < input.qty) {
         sellReason = "Not enough shares.";
       } else if (
+        input.listing.founderAccountId != null &&
         input.accountId === input.listing.founderAccountId &&
         input.gameDayUtc < input.listing.founderSellUnlockedGameDay
       ) {

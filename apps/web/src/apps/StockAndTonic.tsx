@@ -194,7 +194,8 @@ export function StockAndTonicApp({ onClose }: Props) {
               </p>
             ) : data.listings.length === 0 ? (
               <p className={styles.empty}>
-                No listed companies yet. Founders go public from Entrepeniour.
+                No listed companies yet. World companies list automatically;
+                founders go public from Entrepeniour.
               </p>
             ) : (
               <div className={styles.list}>

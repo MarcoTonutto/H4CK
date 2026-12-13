@@ -26,6 +26,7 @@ import {
 } from "../economy/entrepeniour.js";
 import {
   buyShares,
+  ensureNpcCompanyListings,
   goPublic,
   payManualDividend,
   sellShares,
@@ -33,6 +34,7 @@ import {
   getStockAndTonicStatus,
   getStockListingDetail,
   loadArchivedListings,
+  runMidnightNpcStockPrices,
 } from "../economy/stockAndTonic.js";
 import { delistCompanyWithRefundInTransaction } from "../economy/stockAndTonicDelist.js";
 import { listLedger } from "../economy/ledger.js";
@@ -379,6 +381,56 @@ async function main() {
     market.archive.some((l) => l.id === listingId),
     "status exposes archive",
   );
+
+  // World (NPC) company listings: same IPO/trade formulas, no founder.
+  const seeded = await ensureNpcCompanyListings();
+  assert(seeded.totalWorldCompanies === 25, "25 world companies in seed");
+  const marketWithNpc = await getStockAndTonicStatus(buyer);
+  const npcListings = marketWithNpc.listings.filter(
+    (l) => l.listingKind === "npc",
+  );
+  assert(npcListings.length === 25, "status lists all 25 world companies");
+  assert(
+    npcListings.every((l) => l.worldTargetId && l.founderAccountId == null),
+    "NPC listings have world target id and no founder",
+  );
+  assert(
+    npcListings.every((l) => l.bankInventory === stockIpoBankShares()),
+    "NPC bank float matches IPO bank share",
+  );
+  assert(
+    npcListings.every((l) => l.price >= 1 && l.fairValue >= 1),
+    "NPC price/fair floors at 1",
+  );
+
+  const civic = npcListings.find(
+    (l) => l.worldTargetId === "company-civicnet-domo",
+  );
+  assert(civic, "CivicNet Domo is listed");
+  const npcBuy = await buyShares(buyer, civic!.id, 10);
+  assert(npcBuy.ok && npcBuy.side === "buy", "buy NPC shares");
+  assert(npcBuy.holdingsMine === 10, "NPC holdings after buy");
+  assert(
+    npcBuy.listing.bankInventory === stockIpoBankShares() - 10,
+    "NPC bank inventory drops on buy",
+  );
+  const npcSell = await sellShares(buyer, civic!.id, 10);
+  assert(npcSell.ok && npcSell.side === "sell", "sell NPC shares back");
+  assert(npcSell.holdingsMine === 0, "NPC holdings cleared");
+
+  // Force NPC midnight watermark behind so the tick runs once.
+  await pool.query(
+    `INSERT INTO world_state (key, value, updated_at)
+     VALUES ('stock_npc_midnight_last_settled_game_day', '2000-01-01', now())
+     ON CONFLICT (key) DO UPDATE
+       SET value = EXCLUDED.value, updated_at = now()`,
+  );
+  const npcMidnight = await runMidnightNpcStockPrices();
+  assert(npcMidnight.settledDay != null, "NPC midnight settled a day");
+  assert(npcMidnight.updated >= 25, "NPC midnight updated world listings");
+
+  const seededAgain = await ensureNpcCompanyListings();
+  assert(seededAgain.created === 0, "NPC seed is idempotent");
 
   console.log("SMOKE OK: stock-and-tonic");
   await pool.end();

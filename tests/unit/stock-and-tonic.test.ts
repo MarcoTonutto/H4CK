@@ -28,6 +28,7 @@ import {
   stockTradeImpactFraction,
   stockUpdateNetEma,
 } from "../../packages/shared/src/stock-and-tonic.ts";
+import { worldCompanyAvailableMoney } from "../../packages/shared/src/security-bands.ts";
 
 describe("stock-and-tonic constants", () => {
   it("locks Marco numbers", () => {
@@ -110,6 +111,24 @@ describe("stock-and-tonic price", () => {
     assert.equal(
       stockDelistRefundPerShare({ residualCash: 2_000_000, totalShares: 1_000_000 }),
       2,
+    );
+  });
+
+  it("world company IPO reuses fair-value formula from Sec money", () => {
+    const softCash = worldCompanyAvailableMoney(100);
+    const eliteCash = worldCompanyAvailableMoney(320);
+    assert.equal(softCash, 100_000);
+    assert.equal(eliteCash, 1_000_000);
+    assert.equal(stockIpoInitialPrice({ cash: softCash }), 1);
+    assert.equal(stockIpoInitialPrice({ cash: eliteCash }), 1);
+    assert.equal(stockIpoBuybackReserveFromCash(softCash), 30_000);
+    assert.equal(stockIpoBuybackReserveFromCash(eliteCash), 300_000);
+    assert.equal(
+      stockCompanyCapitalForValuation(
+        softCash - stockIpoBuybackReserveFromCash(softCash),
+        stockIpoBuybackReserveFromCash(softCash),
+      ),
+      softCash,
     );
   });
 });

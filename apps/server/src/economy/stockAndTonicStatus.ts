@@ -7,6 +7,7 @@ import {
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import { isAppInstalled } from "./store.js";
+import { ensureNpcCompanyListings } from "./stockAndTonicNpcSeed.js";
 import {
   loadActiveListings,
   loadArchivedListings,
@@ -43,6 +44,8 @@ export async function getStockAndTonicStatus(
     };
   }
 
+  await ensureNpcCompanyListings();
+
   const [listings, archive, holdings] = await Promise.all([
     loadActiveListings(),
     loadArchivedListings(),
@@ -58,7 +61,7 @@ export async function getStockAndTonicStatus(
     archive,
     holdings,
     gameDayUtc,
-    note: "Buy and sell player-company shares against the limited bank inventory. Delisted titles stay in the archive with charts.",
+    note: "Buy and sell player-company and world-company shares against the limited bank inventory. Delisted titles stay in the archive with charts.",
   };
 }
 
