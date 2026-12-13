@@ -124,7 +124,33 @@ export const STOCK_IPO_REQUIRES_APP = false;
 /** Trading always requires Stock&Tonic installed. */
 export const STOCK_TRADE_REQUIRES_APP = true;
 
+/**
+ * CHOICE: how many trailing price-history points feed each list sparkline.
+ * Enough for a readable mini trend without bloating the status payload.
+ */
+export const STOCK_SPARKLINE_POINTS = 14;
+
 export type StockListingStatus = "listed" | "delisted";
+
+/** Chart range keys offered in the detail UI (filtered by available history). */
+export const STOCK_CHART_RANGES = ["1D", "1W", "1M", "3M", "ALL"] as const;
+export type StockChartRange = (typeof STOCK_CHART_RANGES)[number];
+
+/** Game days covered by each chart range (ALL = no filter). */
+export function stockChartRangeDays(range: StockChartRange): number | null {
+  switch (range) {
+    case "1D":
+      return 1;
+    case "1W":
+      return 7;
+    case "1M":
+      return 30;
+    case "3M":
+      return 90;
+    case "ALL":
+      return null;
+  }
+}
 
 /** Player Entrepeniour company vs seeded world (NPC) company listing. */
 export type StockListingKind = "player" | "npc";
@@ -349,6 +375,20 @@ export interface StockListingView {
   price: number;
   fairValue: number;
   netEma: number;
+  /**
+   * Midnight reference used for the daily band; also the baseline for
+   * intraday change (price − dayCloseReference) until the next midnight.
+   */
+  dayCloseReference: number;
+  /** price − dayCloseReference (integer money). */
+  change: number;
+  /** Percent change vs dayCloseReference (0 when reference is 0). */
+  changePct: number;
+  /**
+   * Trailing price samples for list sparklines (newest last).
+   * Empty on payloads that skip sparkline loading.
+   */
+  sparkline: number[];
   /** Null for seeded world (NPC) listings (no founder account). */
   founderAccountId: string | null;
   founderSellUnlockedGameDay: string;
@@ -366,6 +406,48 @@ export interface StockHoldingView {
   price: number;
   /** Mark-to-market = shares × price (integer). */
   marketValue: number;
+  /** Weighted average buy price (trade price; fees excluded). */
+  avgCost: number;
+  /** shares × avgCost (integer). */
+  costBasis: number;
+  /** marketValue − costBasis. */
+  pnl: number;
+  /** Percent P&L vs costBasis; null when costBasis is 0. */
+  pnlPct: number | null;
+}
+
+/** Aggregate portfolio strip on the Stock&Tonic dashboard. */
+export interface StockPortfolioSummary {
+  totalMarketValue: number;
+  totalCostBasis: number;
+  totalPnl: number;
+  /** Percent vs totalCostBasis; null when cost is 0. */
+  totalPnlPct: number | null;
+  positionCount: number;
+}
+
+/**
+ * Extra company facts on the listing detail screen.
+ * Only fields already available from listings / companies / world seed.
+ */
+export interface StockCompanyFacts {
+  sectorId: string;
+  sectorName: string | null;
+  nationId: string | null;
+  nationName: string | null;
+  founderNick: string | null;
+  listingKind: StockListingKind;
+  /** Free company cash (player) or npc_free_cash (world). */
+  freeCash: number;
+  buybackReserve: number;
+  /** freeCash + buybackReserve. */
+  totalCapital: number;
+  /** totalShares − bankInventory (shares outside the bank). */
+  floatShares: number;
+  /** Shares available to buy from the bank. */
+  bankLiquidity: number;
+  /** EMA of daily net (player settle); 0 for world companies today. */
+  dailyNetEma: number;
 }
 
 export interface StockPricePoint {
@@ -393,13 +475,20 @@ export interface StockAndTonicStatusResponse {
   /** Delisted titles kept for price/dividend chart archive. */
   archive: StockListingView[];
   holdings: StockHoldingView[];
+  portfolio: StockPortfolioSummary;
   gameDayUtc: string;
   note: string;
 }
 
 export interface StockListingDetailResponse {
   listing: StockListingView;
+  company: StockCompanyFacts;
   holdingsMine: number;
+  /** Weighted average cost of the caller's position (0 if none). */
+  avgCost: number;
+  /** Mark-to-market P&L for the caller's position. */
+  positionPnl: number;
+  positionPnlPct: number | null;
   priceHistory: StockPricePoint[];
   dividendHistory: StockDividendPoint[];
   canBuy: boolean;

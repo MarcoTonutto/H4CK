@@ -1,13 +1,22 @@
 import {
   STOCK_AND_TONIC_FEE_RATE,
   STOCK_MAX_TRADE_QTY,
+  STOCK_SPARKLINE_POINTS,
+  INDUSTRY_SECTORS,
+  NPC_COMPANY_BY_NATION,
+  WORLD_NATIONS,
+  isIndustrySectorId,
   isStockDividendFrequency,
+  isWorldNationId,
   type EntrepeniourListingStatus,
+  type StockCompanyFacts,
   type StockDividendFrequency,
   type StockDividendPoint,
   type StockHoldingView,
   type StockListingView,
+  type StockPortfolioSummary,
   type StockPricePoint,
+  type WorldNationId,
   STOCK_IPO_MIN_AGE_DAYS,
   STOCK_IPO_MIN_CASH,
   STOCK_FOUNDER_CAN_BUY_OWN,
@@ -18,6 +27,23 @@ import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { moneyBigInt } from "./moneySafe.js";
 import type { StockListingRow } from "./stockAndTonicTypes.js";
+
+const NPC_NATION_BY_COMPANY: ReadonlyMap<string, WorldNationId> = new Map(
+  (Object.entries(NPC_COMPANY_BY_NATION) as [WorldNationId, string][]).map(
+    ([nationId, companyId]) => [companyId, nationId],
+  ),
+);
+
+export function stockDayChange(price: number, dayCloseReference: number): {
+  change: number;
+  changePct: number;
+} {
+  const p = Math.floor(price);
+  const ref = Math.max(0, Math.floor(dayCloseReference));
+  const change = p - ref;
+  const changePct = ref > 0 ? (change / ref) * 100 : 0;
+  return { change, changePct };
+}
 
 export function addGameDays(gameDay: string, days: number): string {
   const [ys, ms, ds] = gameDay.split("-");
@@ -56,12 +82,18 @@ const LISTING_SELECT = `
   COALESCE(pc.stock_buyback_reserve, sl.npc_buyback_reserve, 0)::text AS buyback_reserve
 `;
 
-export function listingViewFromRow(row: StockListingRow): StockListingView {
+export function listingViewFromRow(
+  row: StockListingRow,
+  sparkline: number[] = [],
+): StockListingView {
   const frequency = isStockDividendFrequency(row.dividend_frequency)
     ? row.dividend_frequency
     : ("weekly" as StockDividendFrequency);
   const listingKind =
     row.listing_kind === "npc" || row.world_target_id ? "npc" : "player";
+  const price = Number(row.price);
+  const dayCloseReference = Number(row.day_close_reference);
+  const { change, changePct } = stockDayChange(price, dayCloseReference);
   return {
     id: row.id,
     companyId: row.company_id,
@@ -77,9 +109,13 @@ export function listingViewFromRow(row: StockListingRow): StockListingView {
     totalShares: Number(row.total_shares),
     bankInventory: Number(row.bank_inventory),
     buybackReserve: Number(row.buyback_reserve ?? 0),
-    price: Number(row.price),
+    price,
     fairValue: Number(row.fair_value),
     netEma: row.net_ema,
+    dayCloseReference,
+    change,
+    changePct,
+    sparkline,
     founderAccountId: row.founder_account_id,
     founderSellUnlockedGameDay: row.founder_sell_unlock_game_day,
     dividendPerShare: Number(row.dividend_per_share),
@@ -87,6 +123,54 @@ export function listingViewFromRow(row: StockListingRow): StockListingView {
     dividendValueLockedUntilGameDay: row.dividend_value_locked_until,
     lastAutoDividendGameDay: row.last_auto_dividend_game_day,
   };
+}
+
+/** Batch-load trailing sparkline prices for many listings (newest last). */
+export async function loadSparklinesForListings(
+  listingIds: string[],
+  points: number = STOCK_SPARKLINE_POINTS,
+  client: PoolClient | typeof pool = pool,
+): Promise<Map<string, number[]>> {
+  const out = new Map<string, number[]>();
+  if (listingIds.length === 0 || points <= 0) return out;
+  const { rows } = await client.query<{
+    listing_id: string;
+    price: string;
+  }>(
+    `SELECT listing_id, price::text
+     FROM (
+       SELECT listing_id, price,
+              ROW_NUMBER() OVER (
+                PARTITION BY listing_id ORDER BY created_at DESC
+              ) AS rn
+       FROM stock_price_history
+       WHERE listing_id = ANY($1::uuid[])
+     ) ranked
+     WHERE rn <= $2
+     ORDER BY listing_id, rn DESC`,
+    [listingIds, points],
+  );
+  for (const row of rows) {
+    const list = out.get(row.listing_id) ?? [];
+    list.push(Number(row.price));
+    out.set(row.listing_id, list);
+  }
+  return out;
+}
+
+export async function attachSparklines(
+  listings: StockListingView[],
+  client: PoolClient | typeof pool = pool,
+): Promise<StockListingView[]> {
+  const sparks = await loadSparklinesForListings(
+    listings.map((l) => l.id),
+    STOCK_SPARKLINE_POINTS,
+    client,
+  );
+  return listings.map((listing) => ({
+    ...listing,
+    sparkline: sparks.get(listing.id) ?? [listing.price],
+  }));
 }
 
 export async function loadListingById(
@@ -129,7 +213,7 @@ export async function loadActiveListings(
      WHERE sl.status = 'listed'
      ORDER BY sl.listed_at DESC`,
   );
-  return rows.map(listingViewFromRow);
+  return rows.map((row) => listingViewFromRow(row));
 }
 
 /** Delisted titles kept for chart archive after company close. */
@@ -143,7 +227,7 @@ export async function loadArchivedListings(
      WHERE sl.status = 'delisted'
      ORDER BY sl.delisted_at DESC NULLS LAST, sl.listed_at DESC`,
   );
-  return rows.map(listingViewFromRow);
+  return rows.map((row) => listingViewFromRow(row));
 }
 
 export async function loadHoldingsForAccount(
@@ -156,10 +240,11 @@ export async function loadHoldingsForAccount(
     company_name: string;
     shares: string;
     price: string;
+    avg_cost: string;
   }>(
     `SELECT sh.listing_id, sl.company_id::text,
             COALESCE(NULLIF(sl.company_name, ''), pc.name, 'Company') AS company_name,
-            sh.shares::text, sl.price::text
+            sh.shares::text, sl.price::text, sh.avg_cost::text
      FROM stock_holdings sh
      JOIN stock_listings sl ON sl.id = sh.listing_id
      LEFT JOIN player_companies pc ON pc.id = sl.company_id
@@ -170,15 +255,121 @@ export async function loadHoldingsForAccount(
   return rows.map((row) => {
     const shares = Number(row.shares);
     const price = Number(row.price);
+    const avgCost = Number(row.avg_cost);
+    const marketValue = shares * price;
+    const costBasis = shares * avgCost;
+    const pnl = marketValue - costBasis;
     return {
       listingId: row.listing_id,
       companyId: row.company_id,
       companyName: row.company_name,
       shares,
       price,
-      marketValue: shares * price,
+      marketValue,
+      avgCost,
+      costBasis,
+      pnl,
+      pnlPct: costBasis > 0 ? (pnl / costBasis) * 100 : null,
     };
   });
+}
+
+export function summarizePortfolio(
+  holdings: StockHoldingView[],
+): StockPortfolioSummary {
+  let totalMarketValue = 0;
+  let totalCostBasis = 0;
+  for (const h of holdings) {
+    totalMarketValue += h.marketValue;
+    totalCostBasis += h.costBasis;
+  }
+  const totalPnl = totalMarketValue - totalCostBasis;
+  return {
+    totalMarketValue,
+    totalCostBasis,
+    totalPnl,
+    totalPnlPct: totalCostBasis > 0 ? (totalPnl / totalCostBasis) * 100 : null,
+    positionCount: holdings.length,
+  };
+}
+
+export async function loadHoldingAvgCost(
+  listingId: string,
+  accountId: string,
+  client: PoolClient | typeof pool = pool,
+): Promise<number> {
+  const { rows } = await client.query<{ avg_cost: string }>(
+    `SELECT avg_cost::text FROM stock_holdings
+     WHERE listing_id = $1 AND account_id = $2`,
+    [listingId, accountId],
+  );
+  return Number(rows[0]?.avg_cost ?? 0);
+}
+
+export async function loadCompanyFactsForListing(
+  listing: StockListingView,
+  client: PoolClient | typeof pool = pool,
+): Promise<StockCompanyFacts> {
+  const sectorId = listing.sectorId;
+  const sectorName = isIndustrySectorId(sectorId)
+    ? INDUSTRY_SECTORS[sectorId].name
+    : null;
+
+  let nationId: string | null = null;
+  let nationName: string | null = null;
+  let founderNick: string | null = null;
+  let freeCash = 0;
+
+  if (listing.listingKind === "player" && listing.companyId) {
+    const { rows } = await client.query<{
+      hq_nation_id: string;
+      cash: string;
+      nick: string | null;
+    }>(
+      `SELECT pc.hq_nation_id, pc.cash::text, uf.nick
+       FROM player_companies pc
+       LEFT JOIN userfaces_profiles uf
+         ON uf.account_id = pc.owner_account_id
+       WHERE pc.id = $1`,
+      [listing.companyId],
+    );
+    const row = rows[0];
+    if (row) {
+      freeCash = Number(row.cash);
+      founderNick = row.nick;
+      if (isWorldNationId(row.hq_nation_id)) {
+        nationId = row.hq_nation_id;
+        nationName = WORLD_NATIONS[row.hq_nation_id].name;
+      }
+    }
+  } else if (listing.listingKind === "npc" && listing.worldTargetId) {
+    const { rows } = await client.query<{ cash: string }>(
+      `SELECT npc_free_cash::text AS cash FROM stock_listings WHERE id = $1`,
+      [listing.id],
+    );
+    freeCash = Number(rows[0]?.cash ?? 0);
+    const mapped = NPC_NATION_BY_COMPANY.get(listing.worldTargetId);
+    if (mapped) {
+      nationId = mapped;
+      nationName = WORLD_NATIONS[mapped].name;
+    }
+  }
+
+  const buybackReserve = listing.buybackReserve;
+  return {
+    sectorId,
+    sectorName,
+    nationId,
+    nationName,
+    founderNick,
+    listingKind: listing.listingKind,
+    freeCash,
+    buybackReserve,
+    totalCapital: freeCash + buybackReserve,
+    floatShares: Math.max(0, listing.totalShares - listing.bankInventory),
+    bankLiquidity: listing.bankInventory,
+    dailyNetEma: listing.netEma,
+  };
 }
 
 export async function loadHoldingShares(

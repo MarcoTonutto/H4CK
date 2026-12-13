@@ -137,6 +137,10 @@ async function main() {
   const status = await getStockAndTonicStatus(buyer);
   assert(status.installed, "buyer has app");
   assert(status.listings.some((l) => l.id === ipo.listing.id), "listing visible");
+  const listedRow = status.listings.find((l) => l.id === ipo.listing.id)!;
+  assert(listedRow.sparkline.length >= 1, "list sparkline");
+  assert(typeof listedRow.changePct === "number", "day change pct");
+  assert(status.portfolio.positionCount === 0, "buyer portfolio empty before trade");
 
   const qty = 100;
   const buy = await buyShares(buyer, ipo.listing.id, qty);
@@ -144,6 +148,15 @@ async function main() {
   assert(buy.fee === stockAndTonicFee(buy.notional), "buy fee 2%");
   assert(buy.bankInventory === 300_000 - qty, "bank decreased");
   assert(buy.listing.price >= ipo.listing.price, "buy lifts price");
+
+  const afterBuy = await getStockAndTonicStatus(buyer);
+  assert(afterBuy.portfolio.positionCount === 1, "portfolio has position");
+  assert(afterBuy.holdings[0]?.avgCost === ipo.listing.price, "avg cost = buy price");
+  assert(afterBuy.portfolio.totalMarketValue > 0, "portfolio market value");
+  const detailAfterBuy = await getStockListingDetail(buyer, ipo.listing.id);
+  assert(detailAfterBuy.company.floatShares > 0, "company float");
+  assert(detailAfterBuy.avgCost === ipo.listing.price, "detail avg cost");
+  assert(detailAfterBuy.priceHistory.length >= 1, "detail price history");
 
   const ledger = await listLedger(buyer, 20);
   assert(

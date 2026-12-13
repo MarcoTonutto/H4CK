@@ -128,9 +128,9 @@ export async function goPublic(ownerAccountId: string): Promise<{
     const listingRow = listingRows[0]!;
 
     await client.query(
-      `INSERT INTO stock_holdings (listing_id, account_id, shares)
-       VALUES ($1, $2, $3)`,
-      [listingRow.id, ownerAccountId, founderShares],
+      `INSERT INTO stock_holdings (listing_id, account_id, shares, avg_cost)
+       VALUES ($1, $2, $3, $4)`,
+      [listingRow.id, ownerAccountId, founderShares, initialPrice],
     );
 
     await recordPricePoint(
