@@ -3,7 +3,9 @@
 export interface StockListingRow {
   id: string;
   company_id: string | null;
-  founder_account_id: string;
+  world_target_id?: string | null;
+  listing_kind?: "player" | "npc" | null;
+  founder_account_id: string | null;
   status: "listed" | "delisted";
   total_shares: string;
   bank_inventory: string;
@@ -23,8 +25,10 @@ export interface StockListingRow {
   /** Snapshot columns (survive company delete). */
   company_name: string;
   sector_id: string;
-  /** From live company join; 0 / missing when archived. */
+  /** From live company join or npc_buyback_reserve; 0 when archived. */
   buyback_reserve?: string | null;
+  npc_free_cash?: string | null;
+  npc_buyback_reserve?: string | null;
 }
 
 export interface StockHoldingRow {

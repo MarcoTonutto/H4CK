@@ -826,13 +826,17 @@ CREATE TABLE IF NOT EXISTS figa_runs (
 CREATE INDEX IF NOT EXISTS figa_runs_account_idx
   ON figa_runs (account_id, created_at DESC);
 
--- Stock&Tonic (player-company stock market)
+-- Stock&Tonic (player-company + seeded world-company stock market)
 CREATE TABLE IF NOT EXISTS stock_listings (
   id                              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id                      UUID UNIQUE
     REFERENCES player_companies(id) ON DELETE SET NULL,
-  founder_account_id              UUID NOT NULL
+  founder_account_id              UUID
     REFERENCES accounts(id) ON DELETE CASCADE,
+  listing_kind                    TEXT NOT NULL DEFAULT 'player'
+    CHECK (listing_kind IN ('player', 'npc')),
+  world_target_id                 TEXT
+    REFERENCES world_targets(id) ON DELETE CASCADE,
   status                          TEXT NOT NULL DEFAULT 'listed'
     CHECK (status IN ('listed', 'delisted')),
   company_name                    TEXT NOT NULL DEFAULT 'Company',
@@ -854,12 +858,25 @@ CREATE TABLE IF NOT EXISTS stock_listings (
     CHECK (dividend_frequency IN ('daily', 'weekly', 'biweekly', 'monthly')),
   dividend_value_locked_until     DATE,
   last_auto_dividend_game_day     DATE,
+  npc_free_cash                   BIGINT NOT NULL DEFAULT 0
+    CHECK (npc_free_cash >= 0),
+  npc_buyback_reserve             BIGINT NOT NULL DEFAULT 0
+    CHECK (npc_buyback_reserve >= 0),
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at                      TIMESTAMPTZ NOT NULL DEFAULT now()
+  updated_at                      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (
+    (listing_kind = 'player' AND world_target_id IS NULL)
+    OR
+    (listing_kind = 'npc' AND world_target_id IS NOT NULL AND company_id IS NULL
+      AND founder_account_id IS NULL)
+  )
 );
 
 CREATE INDEX IF NOT EXISTS stock_listings_status_idx
   ON stock_listings (status, listed_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS stock_listings_world_target_id_uidx
+  ON stock_listings (world_target_id);
 
 CREATE TABLE IF NOT EXISTS stock_holdings (
   listing_id    UUID NOT NULL REFERENCES stock_listings(id) ON DELETE CASCADE,

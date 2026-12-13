@@ -95,6 +95,7 @@ function migrationFile(name: string): string {
  * 064 adds Dead Drop Donut permanent Interception upgrade levels on player_state.
  * 065 adds Syndicate Coordinator (roster, vault, inventory, upgrades,
  *     group attacks, group chat) plus leave cooldown on player_state.
+ * 071 adds Stock&Tonic NPC (world company) listing columns + shape check.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -418,6 +419,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "070_company_chat",
     resolveSql: () => migrationFile("070_company_chat.sql"),
+  },
+  {
+    id: "071_stock_npc_companies",
+    resolveSql: () => migrationFile("071_stock_npc_companies.sql"),
   },
 ];
 

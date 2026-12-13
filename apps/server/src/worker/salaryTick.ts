@@ -6,6 +6,7 @@ import { runMidnightNationMoneyRecharge } from "../economy/nationMoney.js";
 import { runMidnightNationPrefDrift } from "../economy/nationPrefs.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 import { runMidnightServerUpkeep } from "../economy/serverhub.js";
+import { runMidnightNpcStockPrices } from "../economy/stockAndTonicPrice.js";
 import { syncWorldNpcCompanyMoney } from "../economy/worldTargetMoney.js";
 import { withDistributedLock } from "./distributedLock.js";
 
@@ -95,6 +96,15 @@ export function startSalaryTick(log: {
             })
             .catch((err) => {
               log.error({ err }, "NPC/company world money sync failed");
+            }),
+          runMidnightNpcStockPrices()
+            .then((result) => {
+              if (result.settledDay) {
+                log.info(result, "Stock&Tonic NPC midnight prices ran");
+              }
+            })
+            .catch((err) => {
+              log.error({ err }, "Stock&Tonic NPC midnight prices failed");
             }),
         ]);
       },

@@ -1,8 +1,11 @@
 /**
- * Stock&Tonic — player-company stock market (MVP).
+ * Stock&Tonic — player-company + seeded world-company stock market (MVP).
  *
  * Design locked by Marco 2026-12-08; agent-chosen parameters are marked
  * CHOICE and listed in the project report for confirmation.
+ * World (NPC) companies: temporary alpha listing for production testing
+ * (Marco 2026-12-13); same IPO/trade/midnight formulas, cash from
+ * worldCompanyAvailableMoney(sec), dayNet midnight = 0.
  */
 
 /** Store / OS id (lowercase, no separators — same pattern as bigblackmarket). */
@@ -122,6 +125,9 @@ export const STOCK_IPO_REQUIRES_APP = false;
 export const STOCK_TRADE_REQUIRES_APP = true;
 
 export type StockListingStatus = "listed" | "delisted";
+
+/** Player Entrepeniour company vs seeded world (NPC) company listing. */
+export type StockListingKind = "player" | "npc";
 
 export function stockIpoBankShares(
   total: number = STOCK_IPO_TOTAL_SHARES,
@@ -326,6 +332,9 @@ export interface StockListingView {
   id: string;
   /** Null after the company row is deleted; archive keeps the listing. */
   companyId: string | null;
+  /** Seeded world_targets id when listingKind is npc; otherwise null. */
+  worldTargetId: string | null;
+  listingKind: StockListingKind;
   companyName: string;
   sectorId: string;
   status: StockListingStatus;
@@ -340,7 +349,8 @@ export interface StockListingView {
   price: number;
   fairValue: number;
   netEma: number;
-  founderAccountId: string;
+  /** Null for seeded world (NPC) listings (no founder account). */
+  founderAccountId: string | null;
   founderSellUnlockedGameDay: string;
   dividendPerShare: number;
   dividendFrequency: StockDividendFrequency;
