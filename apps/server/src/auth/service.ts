@@ -265,6 +265,39 @@ export async function getUserBySessionToken(
   return toPublic(account);
 }
 
+/**
+ * Manual password change. No email is sent. Existing sessions are closed.
+ * Closed accounts and the system account are refused.
+ */
+export async function setAccountPassword(
+  accountId: string,
+  password: string,
+): Promise<void> {
+  if (password.length < 8 || password.length > 128) {
+    throw Object.assign(new Error("Password must be 8 to 128 characters."), {
+      statusCode: 400,
+    });
+  }
+  if (accountId === GAMBERO_ACCOUNT_ID) {
+    throw Object.assign(new Error("This account cannot be changed"), {
+      statusCode: 400,
+    });
+  }
+  const hash = await hashPassword(password);
+  const { rowCount } = await query(
+    `UPDATE accounts
+     SET password_hash = $2, updated_at = now()
+     WHERE id = $1 AND anonymized_at IS NULL`,
+    [accountId, hash],
+  );
+  if (!rowCount) {
+    throw Object.assign(new Error("Account cannot take a new password"), {
+      statusCode: 400,
+    });
+  }
+  await query(`DELETE FROM sessions WHERE account_id = $1`, [accountId]);
+}
+
 export async function dismissAlphaWelcome(accountId: string): Promise<void> {
   await query(
     `UPDATE accounts

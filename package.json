@@ -23,6 +23,7 @@
     "admin:revoke": "npm run admin:revoke -w @h4ck/server --",
     "admin:invite": "npm run admin:invite -w @h4ck/server --",
     "admin:anonymize": "npm run admin:anonymize -w @h4ck/server --",
+    "admin:set-password": "npm run admin:set-password -w @h4ck/server --",
     "test:unit": "tsx --test tests/unit/**/*.test.ts",
     "test": "npm run test:unit",
     "test:smoke": "npm run test:smoke -w @h4ck/server",

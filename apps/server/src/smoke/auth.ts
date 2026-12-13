@@ -17,6 +17,7 @@ import {
   getUserBySessionToken,
   loginAccount,
   registerAccount,
+  setAccountPassword,
 } from "../auth/service.js";
 import { LEGAL_ACCEPTANCE_REQUIRED_MESSAGE } from "@h4ck/shared";
 import { config } from "../config.js";
@@ -158,6 +159,23 @@ async function main() {
 
     const okLogin = await loginAccount(email, password);
     assert(okLogin.user.id === first.user.id, "normal login still works");
+
+    await setAccountPassword(first.user.id, "smoketest-password-2");
+    let oldPassword: unknown;
+    try {
+      await loginAccount(email, password);
+    } catch (err) {
+      oldPassword = err;
+    }
+    assert(
+      oldPassword instanceof Error &&
+        oldPassword.message === AUTH_GENERIC_ERROR,
+      "old password stops working",
+    );
+    const resetLogin = await loginAccount(email, "smoketest-password-2");
+    assert(resetLogin.user.id === first.user.id, "new password works");
+    const dropped = await getUserBySessionToken(first.sessionToken);
+    assert(dropped == null, "password change closes old sessions");
 
     const gamberoRow = await pool.query<{
       email: string;
