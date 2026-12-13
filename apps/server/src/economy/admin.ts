@@ -8,28 +8,30 @@ import {
   ADMIN_MONEY_LEDGER_KIND,
   GAMBERO_ACCOUNT_ID,
   OS_APPS,
-  STORE_CATALOG_IDS,
   isAdminDeleteConfirmPhrase,
   syndicateChatMuteMs,
   type AdminGameStats,
   type AdminPlayerDetail,
   type AdminPlayerListItem,
-  type AdminRecentAction,
   type AdminAuditAction,
-  type AdminSyndicateSummary,
   type OsAppId,
   type StoreCatalogId,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "./ledger.js";
-import { isStoreCatalogId, listInstalledAppIds } from "./store.js";
+import { isStoreCatalogId } from "./store.js";
 import { syndicateInternal } from "./syndicate.js";
 import {
   createInviteCode,
   listInviteCodes,
   revokeInviteCode,
 } from "../auth/invites.js";
+import {
+  queryAdminPlayerDetail,
+  queryAdminPlayerList,
+  type AdminPlayerListOpts,
+} from "./adminPlayers.js";
 
 const ADMIN_APP_ID: OsAppId = "admin";
 
@@ -307,130 +309,23 @@ export async function getAdminGameStats(): Promise<AdminGameStats> {
 
 export async function listAdminPlayers(
   actorAccountId: string,
-  query: string,
+  queryOrOpts: string | AdminPlayerListOpts,
   limit = 40,
-): Promise<{ players: AdminPlayerListItem[]; total: number }> {
+): Promise<{
+  players: AdminPlayerListItem[];
+  total: number;
+  query: string;
+  limit: number;
+  offset: number;
+  sort: import("@h4ck/shared").AdminPlayerSortKey;
+  order: import("@h4ck/shared").AdminPlayerSortOrder;
+}> {
   await assertAdminAccount(actorAccountId);
-  const q = query.trim();
-  const capped = Math.min(Math.max(1, limit), 100);
-
-  const params: unknown[] = [];
-  const clauses = ["a.is_npc = FALSE"];
-  if (q) {
-    params.push(`%${q.toLowerCase()}%`);
-    clauses.push(`(
-      lower(a.email) LIKE $1
-      OR (p.nick_lower IS NOT NULL AND p.nick_lower LIKE $1)
-    )`);
-  }
-  const where = `WHERE ${clauses.join(" AND ")}`;
-
-  const countRes = await pool.query<{ total: string }>(
-    `SELECT COUNT(*)::text AS total
-     FROM accounts a
-     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
-     ${where}`,
-    params,
-  );
-  const total = Number(countRes.rows[0]?.total ?? 0);
-
-  const listParams = [...params, capped];
-  const limitPlaceholder = `$${listParams.length}`;
-  const { rows } = await pool.query<{
-    id: string;
-    email: string;
-    is_admin: boolean;
-    blocked_at: Date | null;
-    created_at: Date;
-    nick: string | null;
-    money: string | null;
-  }>(
-    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.created_at,
-            p.nick, ps.money::text AS money
-     FROM accounts a
-     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
-     LEFT JOIN player_state ps ON ps.account_id = a.id
-     ${where}
-     ORDER BY a.created_at DESC
-     LIMIT ${limitPlaceholder}`,
-    listParams,
-  );
-
-  const players: AdminPlayerListItem[] = rows.map((row) => ({
-    accountId: row.id,
-    nick: row.nick,
-    email: row.email,
-    money: Number(row.money ?? 0),
-    isAdmin: row.is_admin,
-    blocked: row.blocked_at != null,
-    createdAt: row.created_at.toISOString(),
-  }));
-
-  return { players, total };
-}
-
-async function loadRecentActions(
-  accountId: string,
-): Promise<AdminRecentAction[]> {
-  const { rows: moneyRows } = await pool.query<{
-    id: string;
-    amount: string;
-    balance_after: string;
-    kind: string;
-    memo: string;
-    created_at: Date;
-  }>(
-    `SELECT id, amount::text, balance_after::text, kind, memo, created_at
-     FROM money_ledger
-     WHERE account_id = $1
-     ORDER BY created_at DESC
-     LIMIT 20`,
-    [accountId],
-  );
-
-  const { rows: hackRows } = await pool.query<{
-    id: string;
-    hack_type: string;
-    target_label: string;
-    status: string;
-    created_at: Date;
-    ends_at: Date | null;
-  }>(
-    `SELECT id, hack_type, target_label, status, created_at, ends_at
-     FROM hack_jobs
-     WHERE attacker_id = $1 AND agent_id IS NULL
-     ORDER BY created_at DESC
-     LIMIT 20`,
-    [accountId],
-  );
-
-  const actions: AdminRecentAction[] = [
-    ...moneyRows.map(
-      (row): AdminRecentAction => ({
-        kind: "money",
-        id: row.id,
-        amount: Number(row.amount),
-        balanceAfter: Number(row.balance_after),
-        ledgerKind: row.kind,
-        memo: row.memo,
-        createdAt: row.created_at.toISOString(),
-      }),
-    ),
-    ...hackRows.map(
-      (row): AdminRecentAction => ({
-        kind: "hack",
-        id: row.id,
-        hackType: row.hack_type,
-        targetLabel: row.target_label,
-        status: row.status,
-        createdAt: row.created_at.toISOString(),
-        endedAt: row.ends_at ? row.ends_at.toISOString() : null,
-      }),
-    ),
-  ];
-
-  actions.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  return actions.slice(0, 30);
+  const opts: AdminPlayerListOpts =
+    typeof queryOrOpts === "string"
+      ? { query: queryOrOpts, limit }
+      : queryOrOpts;
+  return queryAdminPlayerList(opts);
 }
 
 export async function getAdminPlayerDetail(
@@ -438,112 +333,7 @@ export async function getAdminPlayerDetail(
   targetAccountId: string,
 ): Promise<AdminPlayerDetail> {
   await assertAdminAccount(actorAccountId);
-
-  const { rows } = await pool.query<{
-    id: string;
-    email: string;
-    is_admin: boolean;
-    blocked_at: Date | null;
-    created_at: Date;
-    nick: string | null;
-    money: string | null;
-    is_npc: boolean;
-  }>(
-    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.created_at,
-            p.nick, ps.money::text AS money, a.is_npc
-     FROM accounts a
-     LEFT JOIN userfaces_profiles p ON p.account_id = a.id
-     LEFT JOIN player_state ps ON ps.account_id = a.id
-     WHERE a.id = $1`,
-    [targetAccountId],
-  );
-  const row = rows[0];
-  if (!row || row.is_npc) {
-    throw httpError("Player not found", 404);
-  }
-
-  const installedApps = await listInstalledAppIds(targetAccountId);
-  const installedSet = new Set(installedApps);
-  const unlockableApps = STORE_CATALOG_IDS.filter((id) => !installedSet.has(id));
-  const recentActions = await loadRecentActions(targetAccountId);
-  let amarketAudit: Array<{
-    id: string;
-    kind: string;
-    detail: unknown;
-    createdAt: string;
-  }> = [];
-  try {
-    const { listAmarketAuditForAdmin } = await import("./amarket.js");
-    amarketAudit = await listAmarketAuditForAdmin(targetAccountId, 40);
-  } catch {
-    amarketAudit = [];
-  }
-
-  let figaAudit: Array<{
-    id: string;
-    kind: string;
-    score: string;
-    levelsCleared: number;
-    elapsedMs: number;
-    ticksSimulated: number;
-    detail: unknown;
-    createdAt: string;
-  }> = [];
-  try {
-    const { listFigaAuditForAdmin } = await import("./figa.js");
-    figaAudit = await listFigaAuditForAdmin(targetAccountId, 40);
-  } catch {
-    figaAudit = [];
-  }
-
-  let syndicate: AdminSyndicateSummary | null = null;
-  const synRes = await pool.query<{
-    syndicate_id: string;
-    name: string;
-    role: "leader" | "vice" | "member";
-    vault_money: string;
-    member_count: string;
-    chat_count: string;
-  }>(
-    `SELECT m.syndicate_id, s.name, m.role, s.vault_money::text AS vault_money,
-            (SELECT COUNT(*)::text FROM syndicate_members sm
-              WHERE sm.syndicate_id = s.id) AS member_count,
-            (SELECT COUNT(*)::text FROM syndicate_chat_messages cm
-              WHERE cm.syndicate_id = s.id) AS chat_count
-     FROM syndicate_members m
-     JOIN syndicates s ON s.id = m.syndicate_id AND s.status = 'active'
-     WHERE m.account_id = $1
-     LIMIT 1`,
-    [targetAccountId],
-  );
-  const syn = synRes.rows[0];
-  if (syn) {
-    syndicate = {
-      syndicateId: syn.syndicate_id,
-      name: syn.name,
-      role: syn.role,
-      vaultMoney: Number(syn.vault_money),
-      memberCount: Number(syn.member_count),
-      chatMessageCount: Number(syn.chat_count),
-    };
-  }
-
-  return {
-    accountId: row.id,
-    nick: row.nick,
-    email: row.email,
-    money: Number(row.money ?? 0),
-    isAdmin: row.is_admin,
-    blocked: row.blocked_at != null,
-    blockedAt: row.blocked_at ? row.blocked_at.toISOString() : null,
-    createdAt: row.created_at.toISOString(),
-    installedApps,
-    unlockableApps,
-    recentActions,
-    amarketAudit,
-    figaAudit,
-    syndicate,
-  };
+  return queryAdminPlayerDetail(targetAccountId);
 }
 
 export async function adminAdjustMoney(

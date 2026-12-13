@@ -2,11 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ADMIN_DELETE_CONFIRM_PHRASE,
   ADMIN_MUTE_PRESET_HOURS,
+  ADMIN_PLAYER_SORT_KEYS,
   OS_APPS,
+  SERVER_AXIS_LABELS,
   STORE_CATALOG,
   type AdminInviteCodeListItem,
   type AdminPlayerDetail,
   type AdminPlayerListItem,
+  type AdminPlayerServerLevels,
+  type AdminPlayerSortKey,
+  type AdminPlayerSortOrder,
   type AdminGameStats,
   type AdminReportListItem,
   type AdminReportStatus,
@@ -56,6 +61,52 @@ function formatWhen(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return iso;
+  return d.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+const PAGE_SIZE = 25;
+
+const SORT_LABELS: Record<AdminPlayerSortKey, string> = {
+  createdAt: "Registered",
+  money: "Money",
+  netWorth: "Net worth",
+  nick: "Name",
+  lastAccessAt: "Last access",
+  reportCount: "Reports",
+  playerLevel: "Player level",
+};
+
+function serverLevelsLine(levels: AdminPlayerServerLevels): string {
+  const axes = [
+    `${SERVER_AXIS_LABELS.memory} ${levels.memoryLevel}`,
+    `${SERVER_AXIS_LABELS.power} ${levels.powerLevel}`,
+    `${SERVER_AXIS_LABELS.speed} ${levels.speedLevel}`,
+    `${SERVER_AXIS_LABELS.security} ${levels.securityLevel}`,
+  ].join(" · ");
+  return levels.hasServer ? `Server on · ${axes}` : `No server · ${axes}`;
+}
+
+function statusBits(player: {
+  blocked: boolean;
+  muted: boolean;
+  isAdmin: boolean;
+  figaHasSuspectRuns: boolean;
+}): string {
+  const bits: string[] = [];
+  if (player.blocked) bits.push("blocked");
+  if (player.muted) bits.push("muted");
+  if (player.isAdmin) bits.push("admin");
+  if (player.figaHasSuspectRuns) bits.push("F.I.G.A. suspect");
+  return bits.length ? bits.join(" · ") : "active";
 }
 
 function figaAuditKindLabel(kind: string): string {
@@ -131,6 +182,9 @@ export function AdminApp({ onClose }: Props) {
   const [query, setQuery] = useState("");
   const [players, setPlayers] = useState<AdminPlayerListItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [listOffset, setListOffset] = useState(0);
+  const [sort, setSort] = useState<AdminPlayerSortKey>("createdAt");
+  const [order, setOrder] = useState<AdminPlayerSortOrder>("desc");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminPlayerDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,11 +206,27 @@ export function AdminApp({ onClose }: Props) {
   const [muteHours, setMuteHours] = useState<number>(24);
   const [moderationNote, setModerationNote] = useState("");
 
-  const reloadList = useCallback(async (q: string) => {
-    const result = await adminFetchPlayers(q);
-    setPlayers(result.players);
-    setTotal(result.total);
-  }, []);
+  const reloadList = useCallback(
+    async (
+      q: string,
+      nextSort: AdminPlayerSortKey,
+      nextOrder: AdminPlayerSortOrder,
+      nextOffset: number,
+    ) => {
+      const result = await adminFetchPlayers(q, {
+        limit: PAGE_SIZE,
+        offset: nextOffset,
+        sort: nextSort,
+        order: nextOrder,
+      });
+      setPlayers(result.players);
+      setTotal(result.total);
+      setListOffset(result.offset);
+      setSort(result.sort);
+      setOrder(result.order);
+    },
+    [],
+  );
 
   const reloadDetail = useCallback(async (accountId: string) => {
     const next = await adminFetchPlayer(accountId);
@@ -182,7 +252,7 @@ export function AdminApp({ onClose }: Props) {
   const bootstrap = useCallback(async () => {
     const status = await adminFetchStatus();
     setStats(status.stats);
-    await reloadList("");
+    await reloadList("", "createdAt", "desc", 0);
     await reloadInvites();
     await reloadReports("pending");
   }, [reloadList, reloadInvites, reloadReports]);
@@ -209,11 +279,53 @@ export function AdminApp({ onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
-      await reloadList(query);
+      await reloadList(query, sort, order, 0);
       setSelectedId(null);
       setDetail(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Search failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSortChange(next: AdminPlayerSortKey) {
+    setBusy(true);
+    setError(null);
+    try {
+      await reloadList(query, next, order, 0);
+      setSelectedId(null);
+      setDetail(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sort failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onOrderToggle() {
+    const next: AdminPlayerSortOrder = order === "desc" ? "asc" : "desc";
+    setBusy(true);
+    setError(null);
+    try {
+      await reloadList(query, sort, next, 0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sort failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPage(delta: -1 | 1) {
+    const nextOffset = Math.max(0, listOffset + delta * PAGE_SIZE);
+    if (nextOffset === listOffset) return;
+    if (nextOffset >= total && total > 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await reloadList(query, sort, order, nextOffset);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Page failed");
     } finally {
       setBusy(false);
     }
@@ -252,7 +364,7 @@ export function AdminApp({ onClose }: Props) {
       await reloadDetail(detail.accountId);
       const status = await adminFetchStatus();
       setStats(status.stats);
-      await reloadList(query);
+      await reloadList(query, sort, order, listOffset);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Money change failed");
     } finally {
@@ -267,7 +379,7 @@ export function AdminApp({ onClose }: Props) {
     try {
       await adminUnlockApp(detail.accountId, { appId: unlockAppId });
       await reloadDetail(detail.accountId);
-      await reloadList(query);
+      await reloadList(query, sort, order, listOffset);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unlock failed");
     } finally {
@@ -286,7 +398,7 @@ export function AdminApp({ onClose }: Props) {
         await adminBlockPlayer(detail.accountId);
       }
       await reloadDetail(detail.accountId);
-      await reloadList(query);
+      await reloadList(query, sort, order, listOffset);
       const status = await adminFetchStatus();
       setStats(status.stats);
     } catch (err) {
@@ -307,7 +419,7 @@ export function AdminApp({ onClose }: Props) {
       });
       setSelectedId(null);
       setDetail(null);
-      await reloadList(query);
+      await reloadList(query, sort, order, listOffset);
       const status = await adminFetchStatus();
       setStats(status.stats);
     } catch (err) {
@@ -403,7 +515,7 @@ export function AdminApp({ onClose }: Props) {
     await reloadReports(reportFilter);
     const status = await adminFetchStatus();
     setStats(status.stats);
-    await reloadList(query);
+    await reloadList(query, sort, order, listOffset);
   }
 
   async function onIgnoreReport(reportId: string) {
@@ -742,8 +854,35 @@ export function AdminApp({ onClose }: Props) {
                 <BusyLabel busy={busy} idle="Search" pending="Searching…" />
               </button>
             </form>
+            <div className={styles.row}>
+              <select
+                className={styles.select}
+                value={sort}
+                onChange={(event) =>
+                  void onSortChange(event.target.value as AdminPlayerSortKey)
+                }
+                aria-label="Sort players"
+                disabled={busy}
+              >
+                {ADMIN_PLAYER_SORT_KEYS.map((key) => (
+                  <option key={key} value={key}>
+                    Sort: {SORT_LABELS[key]}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={() => void onOrderToggle()}
+              >
+                {order === "desc" ? "Descending" : "Ascending"}
+              </button>
+            </div>
             <p className={styles.meta}>
-              Showing {players.length} of {total}
+              Showing {players.length === 0 ? 0 : listOffset + 1}
+              {"–"}
+              {listOffset + players.length} of {total}
             </p>
             <ul className={styles.playerList}>
               {players.map((player) => (
@@ -766,9 +905,30 @@ export function AdminApp({ onClose }: Props) {
                       )}
                     </span>
                     <span className={styles.playerMeta}>
-                      {formatMoney(player.money)} money
-                      {player.blocked ? " · blocked" : ""}
-                      {player.isAdmin ? " · admin" : ""}
+                      Level {player.playerLevel} · {formatMoney(player.money)}{" "}
+                      money · net {formatMoney(player.netWorth)}
+                    </span>
+                    <span className={styles.playerMeta}>
+                      {serverLevelsLine(player.serverLevels)}
+                    </span>
+                    <span className={styles.playerMeta}>
+                      Apps {player.installedAppCount}
+                      {player.company
+                        ? ` · ${player.company.name} (${player.company.role})`
+                        : ""}
+                      {player.syndicate
+                        ? ` · ${player.syndicate.name} (${player.syndicate.role})`
+                        : ""}
+                      {player.aiAgentCount > 0
+                        ? ` · AI Agents ${player.aiAgentCount}`
+                        : ""}
+                    </span>
+                    <span className={styles.playerMeta}>
+                      Stock {formatMoney(player.stock.shareCount)} shares ·{" "}
+                      {statusBits(player)}
+                      {player.reportCount > 0
+                        ? ` · reports ${player.reportCount}`
+                        : ""}
                     </span>
                   </button>
                 </li>
@@ -777,6 +937,24 @@ export function AdminApp({ onClose }: Props) {
                 <li className={styles.empty}>No players match this search.</li>
               )}
             </ul>
+            <div className={styles.row}>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy || listOffset <= 0}
+                onClick={() => void onPage(-1)}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy || listOffset + players.length >= total}
+                onClick={() => void onPage(1)}
+              >
+                Next
+              </button>
+            </div>
           </section>
         )}
 
@@ -791,11 +969,97 @@ export function AdminApp({ onClose }: Props) {
             </h2>
             <p className={styles.meta}>
               Email: {detail.email}
-              {detail.blocked ? " · Blocked" : ""}
-              {detail.isAdmin ? " · Admin" : ""}
+              {" · "}
+              {statusBits(detail)}
             </p>
-            <p className={styles.moneyLine}>
-              Money: <strong>{formatMoney(detail.money)}</strong>
+            <dl className={styles.detailGrid}>
+              <div>
+                <dt>Money</dt>
+                <dd>{formatMoney(detail.money)}</dd>
+              </div>
+              <div>
+                <dt>Net worth</dt>
+                <dd>{formatMoney(detail.netWorth)}</dd>
+              </div>
+              <div>
+                <dt>Player level</dt>
+                <dd>{detail.playerLevel}</dd>
+              </div>
+              <div>
+                <dt>AI Agents</dt>
+                <dd>{detail.aiAgentCount}</dd>
+              </div>
+              <div>
+                <dt>Reports received</dt>
+                <dd>{detail.reportCount}</dd>
+              </div>
+              <div>
+                <dt>Registered</dt>
+                <dd>{formatDate(detail.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Last access</dt>
+                <dd>
+                  {detail.lastAccessAt
+                    ? formatWhen(detail.lastAccessAt)
+                    : "Never"}
+                </dd>
+              </div>
+              <div>
+                <dt>Muted until</dt>
+                <dd>
+                  {detail.muted && detail.mutedUntil
+                    ? formatWhen(detail.mutedUntil)
+                    : "No"}
+                </dd>
+              </div>
+            </dl>
+
+            <h3 className={styles.subTitle}>ServerHub levels</h3>
+            <p className={styles.meta}>
+              {serverLevelsLine(detail.serverLevels)}
+            </p>
+            <p className={styles.meta}>
+              Parallel Threads {detail.serverLevels.parallelThreadsLevel}
+              {" · Dead Drop Donut "}
+              {detail.serverLevels.deadDropQuietKeysLevel}/
+              {detail.serverLevels.deadDropBotBlanketLevel}/
+              {detail.serverLevels.deadDropQuickCoolLevel}/
+              {detail.serverLevels.deadDropSoftRestartLevel}
+              {" · B.I.T.C.H. continuous delete "}
+              {detail.serverLevels.bitchContinuousDeleteLevel}
+            </p>
+
+            <h3 className={styles.subTitle}>Stock&Tonic</h3>
+            <p className={styles.meta}>
+              {formatMoney(detail.stock.shareCount)} shares in{" "}
+              {detail.stock.positionCount} positions · market{" "}
+              {formatMoney(detail.stock.marketValue)} · cost{" "}
+              {formatMoney(detail.stock.costBasis)} · P&amp;L{" "}
+              {formatMoney(detail.stock.pnl)}
+            </p>
+
+            <h3 className={styles.subTitle}>Company</h3>
+            {detail.company ? (
+              <p className={styles.meta}>
+                {detail.company.name} · {detail.company.role}
+              </p>
+            ) : (
+              <p className={styles.meta}>No company job.</p>
+            )}
+
+            <h3 className={styles.subTitle}>F.I.G.A.</h3>
+            <p className={styles.meta}>
+              Best score{" "}
+              {detail.figaBestScore
+                ? formatMoney(Number(detail.figaBestScore))
+                : "none"}
+              {detail.figaHasSuspectRuns
+                ? ` · suspect runs ${detail.figaSuspectRunCount}`
+                : " · no suspect runs"}
+            </p>
+            <p className={styles.meta}>
+              Exact best level cleared is not stored (only best score).
             </p>
 
             <h3 className={styles.subTitle}>Unlocked apps</h3>

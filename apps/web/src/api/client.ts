@@ -976,9 +976,21 @@ export function adminFetchStatus(): Promise<AdminStatusResponse> {
   return request<AdminStatusResponse>("/api/admin/status");
 }
 
-export function adminFetchPlayers(q = ""): Promise<AdminPlayerListResponse> {
+export function adminFetchPlayers(
+  q = "",
+  opts?: {
+    limit?: number;
+    offset?: number;
+    sort?: string;
+    order?: string;
+  },
+): Promise<AdminPlayerListResponse> {
   const params = new URLSearchParams();
   if (q.trim()) params.set("q", q.trim());
+  if (opts?.limit != null) params.set("limit", String(opts.limit));
+  if (opts?.offset != null) params.set("offset", String(opts.offset));
+  if (opts?.sort) params.set("sort", opts.sort);
+  if (opts?.order) params.set("order", opts.order);
   const suffix = params.toString() ? `?${params}` : "";
   return request<AdminPlayerListResponse>(`/api/admin/players${suffix}`);
 }

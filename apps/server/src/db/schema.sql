@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE INDEX IF NOT EXISTS sessions_account_id_idx ON sessions(account_id);
+CREATE INDEX IF NOT EXISTS sessions_account_created_idx
+  ON sessions (account_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions(expires_at);
 
 CREATE INDEX IF NOT EXISTS accounts_is_admin_idx
@@ -137,6 +139,9 @@ CREATE TABLE IF NOT EXISTS player_state (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS player_state_money_idx
+  ON player_state (money DESC);
 
 CREATE TABLE IF NOT EXISTS money_ledger (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1009,6 +1014,10 @@ CREATE TABLE IF NOT EXISTS stock_holdings (
 
 CREATE INDEX IF NOT EXISTS stock_holdings_account_idx
   ON stock_holdings (account_id);
+
+CREATE INDEX IF NOT EXISTS stock_holdings_listed_account_idx
+  ON stock_holdings (account_id)
+  WHERE shares > 0;
 
 CREATE TABLE IF NOT EXISTS stock_price_history (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),

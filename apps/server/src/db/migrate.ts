@@ -101,6 +101,7 @@ function migrationFile(name: string): string {
  * 077 F.I.G.A. anti-bot: run token, client IP, figa_audit_log.
  * 078 moderation queue (report status, global mute, growth indexes).
  * 079 Gambero is_npc mailbox (not a player account).
+ * 080 Admin player list indexes (sessions last access, money sort).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -461,6 +462,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "079_gambero_is_npc",
     resolveSql: () => migrationFile("079_gambero_is_npc.sql"),
+  },
+  {
+    id: "080_admin_player_list_indexes",
+    resolveSql: () => migrationFile("080_admin_player_list_indexes.sql"),
   },
 ];
 

@@ -155,11 +155,39 @@ async function main() {
     "pendingReportCount finite",
   );
 
-  const listed = await listAdminPlayers(admin.id, playerNick);
+  const listed = await listAdminPlayers(admin.id, {
+    query: playerNick,
+    limit: 25,
+    offset: 0,
+    sort: "createdAt",
+    order: "desc",
+  });
   assert(listed.total >= 1, "search finds player");
   assert(
     listed.players.some((p) => p.accountId === player.id),
     "player in list",
+  );
+  assert(
+    !listed.players.some((p) => p.nick === "Gambero"),
+    "Gambero must not appear in Admin player list",
+  );
+  const listedPlayer = listed.players.find((p) => p.accountId === player.id)!;
+  assert(
+    typeof listedPlayer.playerLevel === "number",
+    "list item has playerLevel",
+  );
+  assert(
+    typeof listedPlayer.netWorth === "number",
+    "list item has netWorth",
+  );
+  assert(
+    listedPlayer.serverLevels != null &&
+      typeof listedPlayer.serverLevels.memoryLevel === "number",
+    "list item has serverLevels",
+  );
+  assert(
+    typeof listedPlayer.stock.shareCount === "number",
+    "list item has stock summary",
   );
 
   await ensureGamberoSeeded();
@@ -182,6 +210,12 @@ async function main() {
   const before = await getAdminPlayerDetail(admin.id, player.id);
   assert(before.money === 500, `money before ${before.money}`);
   assert(before.installedApps.includes("userfaces"), "userfaces installed");
+  assert(before.netWorth === 500, `netWorth before ${before.netWorth}`);
+  assert(before.playerLevel === 0, `playerLevel ${before.playerLevel}`);
+  assert(before.reportCount === 0, "reportCount starts at 0");
+  assert(before.figaHasSuspectRuns === false, "no suspect F.I.G.A. runs");
+  assert(before.company === null, "no company yet");
+  assert(before.aiAgentCount === 0, "no AI Agents yet");
 
   const money = await adminAdjustMoney(admin.id, player.id, 250, "smoke grant");
   assert(money.balanceAfter === 750, `balanceAfter ${money.balanceAfter}`);
