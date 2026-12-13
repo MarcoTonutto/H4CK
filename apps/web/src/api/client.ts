@@ -4,7 +4,10 @@ import type {
   AdminDeleteAccountRequest,
   AdminInviteCreatedResponse,
   AdminInviteListResponse,
+  AdminMuteAccountRequest,
   AdminMuteRequest,
+  AdminStockAdjustRequest,
+  AdminUnmuteAccountRequest,
   AdminPlayerDetail,
   AdminPlayerListResponse,
   AdminReportListResponse,
@@ -1037,6 +1040,64 @@ export function adminUnlockApp(
       method: "POST",
       body: JSON.stringify(body),
     },
+  );
+}
+
+export function adminMutePlayer(
+  accountId: string,
+  body: AdminMuteAccountRequest,
+): Promise<{ ok: boolean; mutedUntil: string }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/mute`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function adminUnmutePlayer(
+  accountId: string,
+  body: AdminUnmuteAccountRequest,
+): Promise<{ ok: boolean }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/unmute`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function adminStockGrant(
+  accountId: string,
+  body: AdminStockAdjustRequest,
+): Promise<{
+  ok: boolean;
+  listingId: string;
+  companyName: string;
+  qty: number;
+  price: number;
+  sharesAfter: number;
+  avgCostAfter: number;
+  bankInventoryAfter: number;
+}> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/stock/grant`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function adminStockRevoke(
+  accountId: string,
+  body: AdminStockAdjustRequest,
+): Promise<{
+  ok: boolean;
+  listingId: string;
+  companyName: string;
+  qty: number;
+  price: number;
+  sharesAfter: number;
+  avgCostAfter: number;
+  bankInventoryAfter: number;
+}> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/stock/revoke`,
+    { method: "POST", body: JSON.stringify(body) },
   );
 }
 
