@@ -17,7 +17,12 @@ import {
   listUnreadCatchup,
   notifyChatMessage,
 } from "../notifications/service.js";
-import { registerSocket, sendToAccount, unregisterSocket } from "./hub.js";
+import {
+  registerSocket,
+  sendToAccount,
+  unregisterSocket,
+  WS_MAX_PAYLOAD_BYTES,
+} from "./hub.js";
 
 function parseCookieHeader(header: string | undefined): Record<string, string> {
   if (!header) return {};
@@ -33,7 +38,9 @@ function parseCookieHeader(header: string | undefined): Record<string, string> {
 }
 
 export async function registerWebSocket(app: FastifyInstance): Promise<void> {
-  await app.register(websocket);
+  await app.register(websocket, {
+    options: { maxPayload: WS_MAX_PAYLOAD_BYTES },
+  });
 
   app.get(
     "/ws",
@@ -83,6 +90,17 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
       }
 
       socket.on("message", async (raw: Buffer | ArrayBuffer | Buffer[]) => {
+        const bytes = Buffer.isBuffer(raw)
+          ? raw.length
+          : Array.isArray(raw)
+            ? raw.reduce((n, part) => n + part.length, 0)
+            : Buffer.byteLength(String(raw));
+        if (bytes > WS_MAX_PAYLOAD_BYTES) {
+          socket.send(
+            JSON.stringify({ type: "error", error: "Message too large" }),
+          );
+          return;
+        }
         let parsed: WsClientMessage;
         try {
           parsed = JSON.parse(String(raw)) as WsClientMessage;

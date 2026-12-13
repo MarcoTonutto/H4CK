@@ -1,23 +1,30 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ADMIN_DELETE_CONFIRM_PHRASE,
+  ADMIN_MUTE_PRESET_HOURS,
   OS_APPS,
   STORE_CATALOG,
   type AdminInviteCodeListItem,
   type AdminPlayerDetail,
   type AdminPlayerListItem,
   type AdminGameStats,
+  type AdminReportListItem,
+  type AdminReportStatus,
   type StoreCatalogId,
 } from "@h4ck/shared";
 import {
   adminAdjustMoney,
+  adminBlockFromReport,
   adminBlockPlayer,
   adminCreateInvite,
   adminDeletePlayer,
   adminFetchInvites,
   adminFetchPlayer,
   adminFetchPlayers,
+  adminFetchReports,
   adminFetchStatus,
+  adminIgnoreReport,
+  adminMuteFromReport,
   adminRevokeInvite,
   adminSyndicateDissolve,
   adminSyndicateKick,
@@ -25,6 +32,7 @@ import {
   adminSyndicatePurgeChat,
   adminUnblockPlayer,
   adminUnlockApp,
+  adminWarnFromReport,
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
@@ -86,9 +94,36 @@ function StatsPanel({ stats }: { stats: AdminGameStats }) {
           <dt>App installs</dt>
           <dd>{formatMoney(stats.installedAppRows)}</dd>
         </div>
+        <div>
+          <dt>Pending reports</dt>
+          <dd>{formatMoney(stats.pendingReportCount)}</dd>
+        </div>
       </dl>
     </section>
   );
+}
+
+function muteHoursLabel(hours: number): string {
+  if (hours === 1) return "1 hour";
+  if (hours === 24) return "24 hours";
+  if (hours === 168) return "7 days";
+  if (hours === 720) return "30 days";
+  return `${hours} hours`;
+}
+
+function reportSourceLabel(source: string): string {
+  if (source === "direct_message") return "Direct message";
+  if (source === "syndicate_chat") return "Syndicate chat";
+  return "UserFaces";
+}
+
+function reportStatusLabel(status: string): string {
+  if (status === "pending") return "Pending";
+  if (status === "ignored") return "Ignored";
+  if (status === "warned") return "Warned";
+  if (status === "muted") return "Muted";
+  if (status === "blocked") return "Blocked";
+  return status;
 }
 
 export function AdminApp({ onClose }: Props) {
@@ -109,6 +144,13 @@ export function AdminApp({ onClose }: Props) {
   const [invites, setInvites] = useState<AdminInviteCodeListItem[]>([]);
   const [freshInviteCode, setFreshInviteCode] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [reports, setReports] = useState<AdminReportListItem[]>([]);
+  const [reportTotal, setReportTotal] = useState(0);
+  const [reportFilter, setReportFilter] = useState<AdminReportStatus | "all">(
+    "pending",
+  );
+  const [muteHours, setMuteHours] = useState<number>(24);
+  const [moderationNote, setModerationNote] = useState("");
 
   const reloadList = useCallback(async (q: string) => {
     const result = await adminFetchPlayers(q);
@@ -131,12 +173,19 @@ export function AdminApp({ onClose }: Props) {
     setInvites(result.invites);
   }, []);
 
+  const reloadReports = useCallback(async (status: AdminReportStatus | "all") => {
+    const result = await adminFetchReports(status);
+    setReports(result.reports);
+    setReportTotal(result.total);
+  }, []);
+
   const bootstrap = useCallback(async () => {
     const status = await adminFetchStatus();
     setStats(status.stats);
     await reloadList("");
     await reloadInvites();
-  }, [reloadList, reloadInvites]);
+    await reloadReports("pending");
+  }, [reloadList, reloadInvites, reloadReports]);
 
   useEffect(() => {
     let cancelled = false;
@@ -350,6 +399,88 @@ export function AdminApp({ onClose }: Props) {
     }
   }
 
+  async function refreshAfterModeration() {
+    await reloadReports(reportFilter);
+    const status = await adminFetchStatus();
+    setStats(status.stats);
+    await reloadList(query);
+  }
+
+  async function onIgnoreReport(reportId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await adminIgnoreReport(reportId);
+      await refreshAfterModeration();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ignore failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onWarnReport(reportId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await adminWarnFromReport(reportId, {
+        note: moderationNote.trim() || undefined,
+      });
+      setModerationNote("");
+      await refreshAfterModeration();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Warn failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onMuteReport(reportId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await adminMuteFromReport(reportId, {
+        hours: muteHours,
+        note: moderationNote.trim() || undefined,
+      });
+      setModerationNote("");
+      await refreshAfterModeration();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mute failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onBlockReport(reportId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await adminBlockFromReport(reportId);
+      await refreshAfterModeration();
+      if (selectedId) {
+        await reloadDetail(selectedId);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Block failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onReportFilter(next: AdminReportStatus | "all") {
+    setReportFilter(next);
+    setBusy(true);
+    setError(null);
+    try {
+      await reloadReports(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load reports");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onSyndicateMute() {
     if (!detail) return;
     setBusy(true);
@@ -395,6 +526,135 @@ export function AdminApp({ onClose }: Props) {
         )}
 
         {stats && <StatsPanel stats={stats} />}
+
+        {stats && (
+          <section className={styles.panel} aria-label="Moderation queue">
+            <h2 className={styles.sectionTitle}>Moderation queue</h2>
+            <p className={styles.meta}>
+              Player reports from UserFaces and Syndicate chat. Existing
+              reports stay in this list.
+            </p>
+            <div className={styles.row}>
+              <select
+                className={styles.select}
+                value={reportFilter}
+                onChange={(event) =>
+                  void onReportFilter(
+                    event.target.value as AdminReportStatus | "all",
+                  )
+                }
+                aria-label="Filter reports by status"
+                disabled={busy}
+              >
+                <option value="pending">Pending</option>
+                <option value="all">All</option>
+                <option value="ignored">Ignored</option>
+                <option value="warned">Warned</option>
+                <option value="muted">Muted</option>
+                <option value="blocked">Blocked</option>
+              </select>
+              <select
+                className={styles.select}
+                value={String(muteHours)}
+                onChange={(event) => setMuteHours(Number(event.target.value))}
+                aria-label="Mute duration"
+                disabled={busy}
+              >
+                {ADMIN_MUTE_PRESET_HOURS.map((hours) => (
+                  <option key={hours} value={hours}>
+                    Mute {muteHoursLabel(hours)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <input
+              className={styles.input}
+              value={moderationNote}
+              onChange={(event) => setModerationNote(event.target.value)}
+              placeholder="Optional note for warn or mute"
+              aria-label="Optional note for warn or mute"
+              maxLength={500}
+            />
+            <p className={styles.meta}>
+              Showing {reports.length} of {reportTotal}
+            </p>
+            <ul className={styles.reportList}>
+              {reports.map((report) => (
+                <li key={report.id} className={styles.reportCard}>
+                  <div className={styles.reportHead}>
+                    <span className={styles.inviteStatus}>
+                      {reportStatusLabel(report.status)}
+                    </span>
+                    <span className={styles.playerMeta}>
+                      {reportSourceLabel(report.source)}, {report.reason}
+                    </span>
+                  </div>
+                  <p className={styles.reportWho}>
+                    Reported{" "}
+                    <strong>
+                      {report.reportedNick ?? report.reportedEmail}
+                    </strong>
+                    {" "}
+                    by {report.reporterNick ?? report.reporterEmail}
+                  </p>
+                  {report.snapshotBody ? (
+                    <p className={styles.reportBody}>{report.snapshotBody}</p>
+                  ) : (
+                    <p className={styles.playerMeta}>
+                      Profile report
+                      {report.snapshotNick ? `, ${report.snapshotNick}` : ""}
+                    </p>
+                  )}
+                  {report.note ? (
+                    <p className={styles.playerMeta}>Note: {report.note}</p>
+                  ) : null}
+                  <p className={styles.playerMeta}>
+                    {formatWhen(report.createdAt)}
+                  </p>
+                  {report.status === "pending" && (
+                    <div className={styles.reportActions}>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy}
+                        onClick={() => void onIgnoreReport(report.id)}
+                      >
+                        Ignore
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy}
+                        onClick={() => void onWarnReport(report.id)}
+                      >
+                        Warn
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy}
+                        onClick={() => void onMuteReport(report.id)}
+                      >
+                        Mute
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.danger}
+                        disabled={busy}
+                        onClick={() => void onBlockReport(report.id)}
+                      >
+                        Block account
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+              {reports.length === 0 && (
+                <li className={styles.empty}>No reports in this filter.</li>
+              )}
+            </ul>
+          </section>
+        )}
 
         {stats && (
           <section className={styles.panel} aria-label="Invite codes">

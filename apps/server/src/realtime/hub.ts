@@ -1,7 +1,12 @@
 import type { WebSocket } from "ws";
 import type { WsServerMessage } from "@h4ck/shared";
 
-/** In-process presence map — fine for single-node alpha; Redis pub/sub later. */
+/** CHOICE: phone + desktop + a couple of stale reconnects. */
+export const WS_MAX_SOCKETS_PER_ACCOUNT = 5;
+/** CHOICE: chat JSON is tiny; 64 KiB stops huge frames. */
+export const WS_MAX_PAYLOAD_BYTES = 64 * 1024;
+
+/** In-process presence map: fine for single-node alpha; Redis pub/sub later. */
 const socketsByAccount = new Map<string, Set<WebSocket>>();
 
 export function registerSocket(accountId: string, socket: WebSocket): void {
@@ -9,6 +14,16 @@ export function registerSocket(accountId: string, socket: WebSocket): void {
   if (!set) {
     set = new Set();
     socketsByAccount.set(accountId, set);
+  }
+  while (set.size >= WS_MAX_SOCKETS_PER_ACCOUNT) {
+    const oldest = set.values().next().value;
+    if (!oldest) break;
+    set.delete(oldest);
+    try {
+      oldest.close(4000, "Too many connections");
+    } catch {
+      /* ignore */
+    }
   }
   set.add(socket);
 }

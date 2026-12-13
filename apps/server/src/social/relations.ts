@@ -1,7 +1,8 @@
 import type { ReportReason } from "@h4ck/shared";
-import { REPORT_REASONS } from "@h4ck/shared";
+import { REPORT_REASONS, sanitizePlayerText } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { isGamberoNick } from "../gambero/service.js";
+import { assertActionRateLimit } from "../security/actionRateLimit.js";
 import { SocialError } from "./errors.js";
 import { requireProfileByNick } from "./profile.js";
 
@@ -133,14 +134,16 @@ export async function reportNick(
   note = "",
   messageId?: string,
 ): Promise<{ id: string }> {
+  await assertActionRateLimit("report", reporterId);
   const target = await requireProfileByNick(nick);
   if (target.accountId === reporterId) {
     throw new SocialError("Cannot report yourself", 400, "SELF_REPORT");
   }
-  const trimmedNote = note.trim().slice(0, 500);
+  const trimmedNote = sanitizePlayerText(note, 500);
+  let snapshotBody = "";
   if (messageId) {
-    const { rows } = await pool.query(
-      `SELECT 1 FROM chat_messages WHERE id = $1 AND sender_id = $2`,
+    const { rows } = await pool.query<{ body: string }>(
+      `SELECT body FROM chat_messages WHERE id = $1 AND sender_id = $2`,
       [messageId, target.accountId],
     );
     if (rows.length === 0) {
@@ -150,13 +153,26 @@ export async function reportNick(
         "BAD_MESSAGE",
       );
     }
+    snapshotBody = sanitizePlayerText(rows[0]!.body, 500);
   }
+  const source = messageId ? "direct_message" : "userfaces";
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO userfaces_reports
-       (reporter_id, reported_id, reason, note, message_id)
-     VALUES ($1, $2, $3, $4, $5)
+       (reporter_id, reported_id, reason, note, message_id,
+        source, snapshot_body, snapshot_nick, source_message_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING id`,
-    [reporterId, target.accountId, reason, trimmedNote, messageId ?? null],
+    [
+      reporterId,
+      target.accountId,
+      reason,
+      trimmedNote,
+      messageId ?? null,
+      source,
+      snapshotBody,
+      target.nick.slice(0, 24),
+      messageId ?? null,
+    ],
   );
   return { id: rows[0]!.id };
 }

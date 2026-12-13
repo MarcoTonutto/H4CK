@@ -2,6 +2,10 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/session.js";
 import {
+  applyRateLimitReply,
+  assertActionRateLimit,
+} from "../security/actionRateLimit.js";
+import {
   cancelMarketBounty,
   createMarketBounty,
   fillMarketBounty,
@@ -34,6 +38,18 @@ function errorPayload(err: unknown, fallback: string) {
         ? (err as { code: string }).code
         : undefined,
   };
+}
+
+function sendCaught(
+  reply: {
+    status: (code: number) => { send: (body: unknown) => unknown };
+    header: (name: string, value: string) => unknown;
+  },
+  err: unknown,
+  fallback: string,
+) {
+  applyRateLimitReply(reply, err);
+  return reply.status(errorStatus(err)).send(errorPayload(err, fallback));
 }
 
 const targetKindSchema = z.enum(["npc", "player", "company", "state"]);
@@ -102,6 +118,7 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("marketOrder", user.id);
       const body = parsed.data;
       const listing =
         "packetId" in body
@@ -120,9 +137,7 @@ export async function marketRoutes(app: FastifyInstance) {
             );
       return { ok: true, listing };
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not create listing"));
+      return sendCaught(reply, err, "Could not create listing");
     }
   });
 
@@ -136,11 +151,10 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("marketOrder", user.id);
       return await cancelMarketListing(user.id, parsed.data.listingId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not cancel listing"));
+      return sendCaught(reply, err, "Could not cancel listing");
     }
   });
 
@@ -154,11 +168,10 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("marketOrder", user.id);
       return await attemptBuyData(user.id, parsed.data);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Buy data blocked"));
+      return sendCaught(reply, err, "Buy data blocked");
     }
   });
 
@@ -172,6 +185,7 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("marketOrder", user.id);
       const body = parsed.data;
       const result =
         "packetId" in body
@@ -184,9 +198,7 @@ export async function marketRoutes(app: FastifyInstance) {
             );
       return { ok: true, ...result };
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not sell data"));
+      return sendCaught(reply, err, "Could not sell data");
     }
   });
 
@@ -200,6 +212,7 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("marketOrder", user.id);
       const body = parsed.data;
       const bounty = await createMarketBounty(
         user.id,
@@ -210,9 +223,7 @@ export async function marketRoutes(app: FastifyInstance) {
       );
       return { ok: true, bounty };
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not create bounty"));
+      return sendCaught(reply, err, "Could not create bounty");
     }
   });
 
@@ -226,11 +237,10 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("marketOrder", user.id);
       return await cancelMarketBounty(user.id, parsed.data.bountyId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not cancel bounty"));
+      return sendCaught(reply, err, "Could not cancel bounty");
     }
   });
 
@@ -244,11 +254,10 @@ export async function marketRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("marketOrder", user.id);
       return await fillMarketBounty(user.id, parsed.data.bountyId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not fill bounty"));
+      return sendCaught(reply, err, "Could not fill bounty");
     }
   });
 }

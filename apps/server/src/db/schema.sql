@@ -38,6 +38,9 @@ CREATE INDEX IF NOT EXISTS accounts_blocked_at_idx
   ON accounts (blocked_at)
   WHERE blocked_at IS NOT NULL;
 
+CREATE INDEX IF NOT EXISTS accounts_created_idx
+  ON accounts (created_at DESC);
+
 -- Admin action audit (who, what, when). Actor may be null for CLI grants.
 CREATE TABLE IF NOT EXISTS admin_audit_log (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -250,6 +253,9 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS chat_messages_conversation_created_idx
   ON chat_messages (conversation_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS chat_messages_created_idx
+  ON chat_messages (created_at DESC);
+
 CREATE TABLE IF NOT EXISTS userfaces_mutes (
   account_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   muted_account_id  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -274,11 +280,34 @@ CREATE TABLE IF NOT EXISTS userfaces_reports (
   note             TEXT NOT NULL DEFAULT '',
   message_id       UUID REFERENCES chat_messages(id) ON DELETE SET NULL,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  status           TEXT NOT NULL DEFAULT 'pending',
+  source           TEXT NOT NULL DEFAULT 'userfaces',
+  snapshot_body    TEXT NOT NULL DEFAULT '',
+  snapshot_nick    TEXT NOT NULL DEFAULT '',
+  source_message_id UUID,
+  resolved_at      TIMESTAMPTZ,
+  resolved_by      UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  resolution_note  TEXT NOT NULL DEFAULT '',
   CONSTRAINT userfaces_reports_no_self CHECK (reporter_id <> reported_id),
   CONSTRAINT userfaces_reports_reason CHECK (
     reason IN ('spam', 'harassment', 'scam', 'other')
   ),
-  CONSTRAINT userfaces_reports_note_len CHECK (char_length(note) <= 500)
+  CONSTRAINT userfaces_reports_note_len CHECK (char_length(note) <= 500),
+  CONSTRAINT userfaces_reports_status_check CHECK (
+    status IN ('pending', 'ignored', 'warned', 'muted', 'blocked')
+  ),
+  CONSTRAINT userfaces_reports_source_check CHECK (
+    source IN ('userfaces', 'direct_message', 'syndicate_chat')
+  ),
+  CONSTRAINT userfaces_reports_snapshot_body_len CHECK (
+    char_length(snapshot_body) <= 500
+  ),
+  CONSTRAINT userfaces_reports_snapshot_nick_len CHECK (
+    char_length(snapshot_nick) <= 24
+  ),
+  CONSTRAINT userfaces_reports_resolution_note_len CHECK (
+    char_length(resolution_note) <= 500
+  )
 );
 
 -- One-way friends (direct add like mute/block; no request/accept).
@@ -309,6 +338,26 @@ CREATE INDEX IF NOT EXISTS userfaces_attack_targets_account_idx
 
 CREATE INDEX IF NOT EXISTS userfaces_reports_created_idx
   ON userfaces_reports (created_at DESC);
+CREATE INDEX IF NOT EXISTS userfaces_reports_status_created_idx
+  ON userfaces_reports (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS userfaces_reports_reported_idx
+  ON userfaces_reports (reported_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS userfaces_reports_reporter_idx
+  ON userfaces_reports (reporter_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS account_moderation (
+  account_id     UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  muted_until    TIMESTAMPTZ,
+  mute_reason    TEXT NOT NULL DEFAULT '',
+  warn_count     INTEGER NOT NULL DEFAULT 0 CHECK (warn_count >= 0),
+  last_warned_at TIMESTAMPTZ,
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT account_moderation_mute_reason_len CHECK (char_length(mute_reason) <= 500)
+);
+
+CREATE INDEX IF NOT EXISTS account_moderation_muted_until_idx
+  ON account_moderation (muted_until)
+  WHERE muted_until IS NOT NULL;
 
 -- H4CK: seeded world targets + persistent data packets + hack jobs
 CREATE TABLE IF NOT EXISTS world_targets (
@@ -866,6 +915,9 @@ CREATE INDEX IF NOT EXISTS figa_runs_ip_created_idx
 
 CREATE INDEX IF NOT EXISTS figa_runs_expires_idx
   ON figa_runs (expires_at);
+CREATE INDEX IF NOT EXISTS figa_runs_consumed_idx
+  ON figa_runs (consumed_at)
+  WHERE consumed_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS figa_audit_log (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1108,7 +1160,8 @@ ALTER TABLE os_notifications
     'company_chat_message',
     'syndicate_join_request',
     'syndicate_join_accepted',
-    'syndicate_join_rejected'
+    'syndicate_join_rejected',
+    'admin_warning'
   ));
 
 CREATE TABLE IF NOT EXISTS syndicates (
@@ -1295,22 +1348,32 @@ CREATE TABLE IF NOT EXISTS syndicate_chat_messages (
   syndicate_id  UUID NOT NULL REFERENCES syndicates(id) ON DELETE CASCADE,
   sender_id     UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   body          TEXT NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT syndicate_chat_messages_body_len CHECK (
+    char_length(body) BETWEEN 1 AND 500
+  )
 );
 
 CREATE INDEX IF NOT EXISTS syndicate_chat_messages_syndicate_created_idx
   ON syndicate_chat_messages (syndicate_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS syndicate_chat_messages_created_idx
+  ON syndicate_chat_messages (created_at DESC);
 
 CREATE TABLE IF NOT EXISTS company_chat_messages (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id    UUID NOT NULL REFERENCES player_companies(id) ON DELETE CASCADE,
   sender_id     UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   body          TEXT NOT NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT company_chat_messages_body_len CHECK (
+    char_length(body) BETWEEN 1 AND 500
+  )
 );
 
 CREATE INDEX IF NOT EXISTS company_chat_messages_company_created_idx
   ON company_chat_messages (company_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS company_chat_messages_created_idx
+  ON company_chat_messages (created_at DESC);
 
 CREATE TABLE IF NOT EXISTS syndicate_chat_mutes (
   syndicate_id       UUID NOT NULL REFERENCES syndicates(id) ON DELETE CASCADE,

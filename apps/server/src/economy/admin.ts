@@ -256,6 +256,7 @@ export async function getAdminGameStats(): Promise<AdminGameStats> {
     money_sum: string | null;
     session_count: string;
     installed_rows: string;
+    pending_reports: string;
   }>(
     `SELECT
        (SELECT COUNT(*)::text FROM accounts) AS player_count,
@@ -263,7 +264,8 @@ export async function getAdminGameStats(): Promise<AdminGameStats> {
        (SELECT COUNT(*)::text FROM accounts WHERE is_admin = TRUE) AS admin_count,
        (SELECT COALESCE(SUM(money), 0)::text FROM player_state) AS money_sum,
        (SELECT COUNT(*)::text FROM sessions WHERE expires_at > now()) AS session_count,
-       (SELECT COUNT(*)::text FROM installed_apps) AS installed_rows`,
+       (SELECT COUNT(*)::text FROM installed_apps) AS installed_rows,
+       (SELECT COUNT(*)::text FROM userfaces_reports WHERE status = 'pending') AS pending_reports`,
   );
   const row = rows[0]!;
   return {
@@ -273,6 +275,7 @@ export async function getAdminGameStats(): Promise<AdminGameStats> {
     moneyInCirculation: Number(row.money_sum ?? 0),
     activeSessionCount: Number(row.session_count),
     installedAppRows: Number(row.installed_rows),
+    pendingReportCount: Number(row.pending_reports),
   };
 }
 

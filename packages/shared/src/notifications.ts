@@ -31,6 +31,7 @@ export const OS_NOTIFICATION_KINDS = [
   "syndicate_join_request",
   "syndicate_join_accepted",
   "syndicate_join_rejected",
+  "admin_warning",
 ] as const;
 
 export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];

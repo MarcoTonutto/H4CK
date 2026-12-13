@@ -2,6 +2,10 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/session.js";
 import {
+  applyRateLimitReply,
+  assertActionRateLimit,
+} from "../security/actionRateLimit.js";
+import {
   acceptSyndicateInvite,
   acceptSyndicateJoinRequest,
   cancelSyndicateJoinRequest,
@@ -59,6 +63,18 @@ function errorPayload(err: unknown, fallback: string) {
   };
 }
 
+function sendCaught(
+  reply: {
+    status: (code: number) => { send: (body: unknown) => unknown };
+    header: (name: string, value: string) => unknown;
+  },
+  err: unknown,
+  fallback: string,
+) {
+  applyRateLimitReply(reply, err);
+  return reply.status(errorStatus(err)).send(errorPayload(err, fallback));
+}
+
 export async function syndicateRoutes(app: FastifyInstance) {
   app.get("/api/syndicate", async (request, reply) => {
     const user = await requireUser(request, reply);
@@ -66,9 +82,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await getSyndicateStatus(user.id);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not load Syndicate Coordinator"));
+      return sendCaught(reply, err, "Could not load Syndicate Coordinator");
     }
   });
 
@@ -84,9 +98,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await createSyndicate(user.id, parsed.data.name);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not create syndicate"));
+      return sendCaught(reply, err, "Could not create syndicate");
     }
   });
 
@@ -100,11 +112,10 @@ export async function syndicateRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: "nick required" });
     }
     try {
+      await assertActionRateLimit("syndicateInvite", user.id);
       return await inviteToSyndicate(user.id, parsed.data.nick);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not invite"));
+      return sendCaught(reply, err, "Could not invite");
     }
   });
 
@@ -119,9 +130,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
       const results = await searchActiveSyndicates(user.id, q);
       return { results };
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not search syndicates"));
+      return sendCaught(reply, err, "Could not search syndicates");
     }
   });
 
@@ -135,11 +144,10 @@ export async function syndicateRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: "syndicateId required" });
     }
     try {
+      await assertActionRateLimit("syndicateJoin", user.id);
       return await requestSyndicateJoin(user.id, parsed.data.syndicateId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not request join"));
+      return sendCaught(reply, err, "Could not request join");
     }
   });
 
@@ -155,9 +163,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await cancelSyndicateJoinRequest(user.id, parsed.data.requestId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not cancel join request"));
+      return sendCaught(reply, err, "Could not cancel join request");
     }
   });
 
@@ -173,9 +179,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await acceptSyndicateJoinRequest(user.id, parsed.data.requestId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not accept join request"));
+      return sendCaught(reply, err, "Could not accept join request");
     }
   });
 
@@ -191,9 +195,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await declineSyndicateJoinRequest(user.id, parsed.data.requestId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not decline join request"));
+      return sendCaught(reply, err, "Could not decline join request");
     }
   });
 
@@ -209,9 +211,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await acceptSyndicateInvite(user.id, parsed.data.inviteId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not accept invite"));
+      return sendCaught(reply, err, "Could not accept invite");
     }
   });
 
@@ -227,9 +227,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await declineSyndicateInvite(user.id, parsed.data.inviteId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not decline invite"));
+      return sendCaught(reply, err, "Could not decline invite");
     }
   });
 
@@ -239,9 +237,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await leaveSyndicate(user.id);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not leave syndicate"));
+      return sendCaught(reply, err, "Could not leave syndicate");
     }
   });
 
@@ -257,9 +253,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await kickSyndicateMember(user.id, parsed.data.accountId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not kick member"));
+      return sendCaught(reply, err, "Could not kick member");
     }
   });
 
@@ -275,9 +269,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await setSyndicateVice(user.id, parsed.data.accountId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not set Vice"));
+      return sendCaught(reply, err, "Could not set Vice");
     }
   });
 
@@ -293,9 +285,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await transferSyndicateLeadership(user.id, parsed.data.accountId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not transfer leadership"));
+      return sendCaught(reply, err, "Could not transfer leadership");
     }
   });
 
@@ -311,9 +301,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await depositToSyndicateVault(user.id, parsed.data.amount);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not deposit"));
+      return sendCaught(reply, err, "Could not deposit");
     }
   });
 
@@ -332,9 +320,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
         parsed.data.vaultLootSharePct,
       );
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not set loot share"));
+      return sendCaught(reply, err, "Could not set loot share");
     }
   });
 
@@ -344,9 +330,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await dissolveSyndicateAsLeader(user.id);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not dissolve syndicate"));
+      return sendCaught(reply, err, "Could not dissolve syndicate");
     }
   });
 
@@ -356,9 +340,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return { attacks: await listSyndicateGroupAttacks(user.id) };
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not list group attacks"));
+      return sendCaught(reply, err, "Could not list group attacks");
     }
   });
 
@@ -378,9 +360,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await createSyndicateGroupAttack(user.id, parsed.data);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not create group attack"));
+      return sendCaught(reply, err, "Could not create group attack");
     }
   });
 
@@ -396,9 +376,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await joinSyndicateGroupAttack(user.id, parsed.data.attackId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not join group attack"));
+      return sendCaught(reply, err, "Could not join group attack");
     }
   });
 
@@ -414,9 +392,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await leaveSyndicateGroupAttack(user.id, parsed.data.attackId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not leave group attack"));
+      return sendCaught(reply, err, "Could not leave group attack");
     }
   });
 
@@ -432,9 +408,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await cancelSyndicateGroupAttack(user.id, parsed.data.attackId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not cancel group attack"));
+      return sendCaught(reply, err, "Could not cancel group attack");
     }
   });
 
@@ -450,9 +424,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await buySyndicateUpgrade(user.id, parsed.data.upgradeId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not buy upgrade"));
+      return sendCaught(reply, err, "Could not buy upgrade");
     }
   });
 
@@ -472,9 +444,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await sellSyndicateInventory(user.id, parsed.data);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not sell shared data"));
+      return sendCaught(reply, err, "Could not sell shared data");
     }
   });
 
@@ -494,9 +464,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await listSyndicateChat(user.id, { before, limit });
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not load syndicate chat"));
+      return sendCaught(reply, err, "Could not load syndicate chat");
     }
   });
 
@@ -507,9 +475,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
       await markSyndicateChatRead(user.id);
       return { ok: true };
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not mark syndicate chat read"));
+      return sendCaught(reply, err, "Could not mark syndicate chat read");
     }
   });
 
@@ -517,7 +483,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     const user = await requireUser(request, reply);
     if (!user) return;
     const parsed = z
-      .object({ body: z.string().min(1).max(2000) })
+      .object({ body: z.string().min(1).max(500) })
       .safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({ error: "body required" });
@@ -536,9 +502,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
       await notifySyndicateChatRecipients(recipientIds, message);
       return { message };
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not send syndicate chat"));
+      return sendCaught(reply, err, "Could not send syndicate chat");
     }
   });
 
@@ -554,9 +518,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await muteSyndicateChatMember(user.id, parsed.data.accountId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not mute member"));
+      return sendCaught(reply, err, "Could not mute member");
     }
   });
 
@@ -572,9 +534,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
     try {
       return await unmuteSyndicateChatMember(user.id, parsed.data.accountId);
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not unmute member"));
+      return sendCaught(reply, err, "Could not unmute member");
     }
   });
 
@@ -599,9 +559,7 @@ export async function syndicateRoutes(app: FastifyInstance) {
         parsed.data.note ?? "",
       );
     } catch (err: unknown) {
-      return reply
-        .status(errorStatus(err))
-        .send(errorPayload(err, "Could not report message"));
+      return sendCaught(reply, err, "Could not report message");
     }
   });
 }

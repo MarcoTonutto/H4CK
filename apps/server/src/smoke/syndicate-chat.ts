@@ -84,7 +84,7 @@ async function main() {
   );
   assert(syndicateChatMuteMs(0) === 24 * 60 * 60 * 1000, "mute base 24h");
 
-  clearSyndicateChatRateLimitsForTests();
+  await clearSyndicateChatRateLimitsForTests();
   const leader = await makeAccount("L");
   const member = await makeAccount("M");
   const stamp = `${Date.now()}`.slice(-6);
@@ -135,7 +135,7 @@ async function main() {
     "unread cleared after mark read",
   );
 
-  clearSyndicateChatRateLimitsForTests();
+  await clearSyndicateChatRateLimitsForTests();
   await sendSyndicateChatMessage(member, "hi leader");
   const history = await listSyndicateChat(member);
   assert(history.messages.length === 2, "two messages");
@@ -149,7 +149,7 @@ async function main() {
   await muteSyndicateChatMember(leader, member);
   const mutedView = await listSyndicateChat(member);
   assert(mutedView.myMutedUntil !== null, "member sees mute");
-  clearSyndicateChatRateLimitsForTests();
+  await clearSyndicateChatRateLimitsForTests();
   let mutedBlocked = false;
   try {
     await sendSyndicateChatMessage(member, "should fail");
@@ -161,7 +161,7 @@ async function main() {
   assert(mutedBlocked, "muted member cannot send");
 
   await unmuteSyndicateChatMember(leader, member);
-  clearSyndicateChatRateLimitsForTests();
+  await clearSyndicateChatRateLimitsForTests();
   await sendSyndicateChatMessage(member, "unmuted ok");
 
   const report = await reportSyndicateChatMessage(

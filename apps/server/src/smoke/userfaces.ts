@@ -378,7 +378,7 @@ async function main() {
   );
 
   // DM chat
-  clearChatRateLimitsForTests();
+  await clearChatRateLimitsForTests();
   const conv = await openConversationWithNick(aliceId, bobNick);
   assert(conv.peerNick === bobNick, "open DM peer");
   const sent = await sendMessage(aliceId, conv.id, "Hello Bob");
@@ -398,7 +398,7 @@ async function main() {
   assert(rateLimited, "chat rate limit");
 
   await new Promise((r) => setTimeout(r, CHAT_SEND_MIN_INTERVAL_MS + 20));
-  clearChatRateLimitsForTests();
+  await clearChatRateLimitsForTests();
   await sendMessage(bobId, conv.id, "Hey Alice");
 
   const aliceMsgs = await listMessages(aliceId, conv.id);
@@ -406,7 +406,7 @@ async function main() {
 
   // Mute hides peer messages for muted viewer
   await muteNick(aliceId, bobNick);
-  clearChatRateLimitsForTests();
+  await clearChatRateLimitsForTests();
   await sendMessage(bobId, conv.id, "you should not see this");
   const mutedView = await listMessages(aliceId, conv.id);
   assert(
@@ -422,7 +422,7 @@ async function main() {
   // Block blocks messaging both ways
   await blockNick(aliceId, bobNick);
   assert(await isBlockedEitherWay(aliceId, bobId), "blocked either way");
-  clearChatRateLimitsForTests();
+  await clearChatRateLimitsForTests();
   let blockedSend = false;
   try {
     await sendMessage(bobId, conv.id, "blocked?");
@@ -469,7 +469,7 @@ async function main() {
     `DELETE FROM userfaces_blocks WHERE account_id = $1 AND blocked_account_id = $2`,
     [aliceId, bobId],
   );
-  clearChatRateLimitsForTests();
+  await clearChatRateLimitsForTests();
 
   const waitPromise = waitForMessage(
     bobClient,

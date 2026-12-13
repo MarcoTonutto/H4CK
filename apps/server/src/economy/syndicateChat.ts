@@ -4,8 +4,8 @@
 import {
   REPORT_REASONS,
   SYNDICATE_CHAT_MESSAGE_MAX,
-  SYNDICATE_CHAT_SEND_MIN_INTERVAL_MS,
   resolvePlayerAvatarUrl,
+  sanitizePlayerText,
   syndicateChatHistoryLimit,
   syndicateChatMuteMs,
   type ReportReason,
@@ -15,6 +15,11 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getProfileByAccountId } from "../social/profile.js";
+import {
+  assertActionRateLimit,
+  resetAllActionRateLimitsForTests,
+} from "../security/actionRateLimit.js";
+import { assertAccountCanSpeak } from "../security/moderation.js";
 import { syndicateInternal } from "./syndicate.js";
 
 const { membershipOf, requireInstalled } = syndicateInternal;
@@ -23,7 +28,6 @@ function fail(message: string, statusCode: number, code: string): never {
   throw Object.assign(new Error(message), { statusCode, code });
 }
 
-const lastSendAt = new Map<string, number>();
 
 interface MessageRow {
   id: string;
@@ -48,14 +52,6 @@ function toMessage(row: MessageRow): SyndicateChatMessage {
   };
 }
 
-function enforceRateLimit(accountId: string): void {
-  const now = Date.now();
-  const prev = lastSendAt.get(accountId) ?? 0;
-  if (now - prev < SYNDICATE_CHAT_SEND_MIN_INTERVAL_MS) {
-    fail("Slow down. Chat rate limited", 429, "RATE_LIMIT");
-  }
-  lastSendAt.set(accountId, now);
-}
 
 async function quietLevel(
   client: PoolClient,
@@ -187,9 +183,10 @@ export async function sendSyndicateChatMessage(
     );
   }
 
-  enforceRateLimit(accountId);
-  const body = bodyRaw.trim();
-  if (body.length < 1 || body.length > SYNDICATE_CHAT_MESSAGE_MAX) {
+  await assertAccountCanSpeak(accountId);
+  await assertActionRateLimit("chatSyndicate", accountId);
+  const body = sanitizePlayerText(bodyRaw, SYNDICATE_CHAT_MESSAGE_MAX);
+  if (body.length < 1) {
     fail(
       `Message must be 1 to ${SYNDICATE_CHAT_MESSAGE_MAX} characters`,
       400,
@@ -331,6 +328,7 @@ export async function reportSyndicateChatMessage(
   if (!(REPORT_REASONS as readonly string[]).includes(reason)) {
     fail("Invalid report reason", 400, "BAD_REASON");
   }
+  await assertActionRateLimit("report", reporterId);
   const client = await pool.connect();
   try {
     const me = await membershipOf(client, reporterId);
@@ -341,8 +339,9 @@ export async function reportSyndicateChatMessage(
       id: string;
       sender_id: string;
       syndicate_id: string;
+      body: string;
     }>(
-      `SELECT id, sender_id, syndicate_id FROM syndicate_chat_messages
+      `SELECT id, sender_id, syndicate_id, body FROM syndicate_chat_messages
        WHERE id = $1`,
       [messageId],
     );
@@ -354,18 +353,26 @@ export async function reportSyndicateChatMessage(
       fail("Cannot report yourself", 400, "SELF_REPORT");
     }
 
-    const trimmedNote = note.trim().slice(0, 500);
-    // message_id FK targets DM chat_messages; keep the syndicate id in the note.
-    const storedNote = `[syndicate_chat:${messageId}] ${trimmedNote}`.slice(
-      0,
-      500,
+    const trimmedNote = sanitizePlayerText(note, 500);
+    const nickRow = await client.query<{ nick: string }>(
+      `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+      [msg.sender_id],
     );
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO userfaces_reports
-         (reporter_id, reported_id, reason, note, message_id)
-       VALUES ($1, $2, $3, $4, NULL)
+         (reporter_id, reported_id, reason, note, message_id,
+          source, snapshot_body, snapshot_nick, source_message_id)
+       VALUES ($1, $2, $3, $4, NULL, 'syndicate_chat', $5, $6, $7)
        RETURNING id`,
-      [reporterId, msg.sender_id, reason, storedNote],
+      [
+        reporterId,
+        msg.sender_id,
+        reason,
+        trimmedNote,
+        sanitizePlayerText(msg.body, 500),
+        (nickRow.rows[0]?.nick ?? "").slice(0, 24),
+        messageId,
+      ],
     );
     return { id: inserted.rows[0]!.id };
   } finally {
@@ -427,7 +434,7 @@ export async function markSyndicateChatRead(accountId: string): Promise<void> {
   }
 }
 
-/** Test helper — clear in-memory rate map */
-export function clearSyndicateChatRateLimitsForTests(): void {
-  lastSendAt.clear();
+/** Test helper — clear Redis / memory action limits */
+export async function clearSyndicateChatRateLimitsForTests(): Promise<void> {
+  await resetAllActionRateLimitsForTests();
 }

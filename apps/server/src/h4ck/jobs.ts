@@ -1061,8 +1061,9 @@ export async function completeAllDueHackJobs(): Promise<number> {
     `SELECT id, attacker_id FROM hack_jobs
      WHERE status = 'running' AND ends_at <= now()
      ORDER BY ends_at
-     LIMIT 50`,
+     LIMIT 100`,
   );
+  // CHOICE: 100 due jobs per 15s tick (was 50) so a signup spike drains faster.
   let n = 0;
   for (const row of rows) {
     n += await completeDueJobsForAttacker(row.attacker_id);

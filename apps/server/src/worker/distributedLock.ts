@@ -18,17 +18,16 @@ export type LockLog = {
  * Run `fn` only if this process holds a Redis lock (SET NX + expiry).
  * Single-instance: always acquires when Redis is up → same tick cadence.
  * Multi-instance: only one runner executes the body per key.
- * If Redis is down, fail open and run (alpha single-node behaviour).
+ * If Redis is down, skip the tick (fail closed) so two processes cannot overlap.
  */
 export async function withDistributedLock(
   key: string,
   ttlMs: number,
   fn: () => Promise<void>,
   log?: LockLog,
-): Promise<"ran" | "skipped" | "ran_unlocked"> {
+): Promise<"ran" | "skipped"> {
   const token = randomUUID();
   let acquired = false;
-  let unlocked = false;
 
   try {
     const result = await redis.set(key, token, "PX", ttlMs, "NX");
@@ -37,13 +36,13 @@ export async function withDistributedLock(
     }
     acquired = true;
   } catch (err) {
-    unlocked = true;
-    log?.warn?.({ err, key }, "Distributed lock unavailable — running unlocked");
+    log?.warn?.({ err, key }, "Distributed lock unavailable, skipping tick");
+    return "skipped";
   }
 
   try {
     await fn();
-    return unlocked ? "ran_unlocked" : "ran";
+    return "ran";
   } finally {
     if (acquired) {
       try {

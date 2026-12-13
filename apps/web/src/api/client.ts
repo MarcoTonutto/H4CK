@@ -4,9 +4,13 @@ import type {
   AdminDeleteAccountRequest,
   AdminInviteCreatedResponse,
   AdminInviteListResponse,
+  AdminMuteRequest,
   AdminPlayerDetail,
   AdminPlayerListResponse,
+  AdminReportListResponse,
+  AdminReportStatus,
   AdminStatusResponse,
+  AdminWarnRequest,
   AdminUnlockAppRequest,
   AiAgentView,
   AiAgentsStatusResponse,
@@ -1101,6 +1105,52 @@ export function adminRevokeInvite(
   inviteId: string,
 ): Promise<{ id: string; status: string }> {
   return request(`/api/admin/invites/${encodeURIComponent(inviteId)}/revoke`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function adminFetchReports(
+  status: AdminReportStatus | "all" = "pending",
+): Promise<AdminReportListResponse> {
+  const params = new URLSearchParams();
+  params.set("status", status);
+  return request<AdminReportListResponse>(`/api/admin/reports?${params}`);
+}
+
+export function adminIgnoreReport(
+  reportId: string,
+): Promise<{ ok: true }> {
+  return request(`/api/admin/reports/${encodeURIComponent(reportId)}/ignore`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function adminWarnFromReport(
+  reportId: string,
+  body: AdminWarnRequest = {},
+): Promise<{ ok: true }> {
+  return request(`/api/admin/reports/${encodeURIComponent(reportId)}/warn`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function adminMuteFromReport(
+  reportId: string,
+  body: AdminMuteRequest,
+): Promise<{ ok: true; mutedUntil: string }> {
+  return request(`/api/admin/reports/${encodeURIComponent(reportId)}/mute`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function adminBlockFromReport(
+  reportId: string,
+): Promise<{ ok: true; sessionsClosed: number }> {
+  return request(`/api/admin/reports/${encodeURIComponent(reportId)}/block`, {
     method: "POST",
     body: JSON.stringify({}),
   });

@@ -25,6 +25,13 @@ import {
   listAdminPlayers,
   revokeAdminByNick,
 } from "../economy/admin.js";
+import {
+  adminIgnoreReport,
+  adminMuteFromReport,
+  listAdminReports,
+} from "../economy/adminReports.js";
+import { reportNick } from "../social/relations.js";
+import { resetAllActionRateLimitsForTests } from "../security/actionRateLimit.js";
 import { loginAccount } from "../auth/service.js";
 import { config } from "../config.js";
 
@@ -140,6 +147,10 @@ async function main() {
     Number.isFinite(stats.moneyInCirculation),
     "moneyInCirculation finite",
   );
+  assert(
+    Number.isFinite(stats.pendingReportCount),
+    "pendingReportCount finite",
+  );
 
   const listed = await listAdminPlayers(admin.id, playerNick);
   assert(listed.total >= 1, "search finds player");
@@ -167,6 +178,41 @@ async function main() {
     ),
     "recent actions include admin_adjust",
   );
+
+  await resetAllActionRateLimitsForTests();
+  const firstReport = await reportNick(
+    other.id,
+    playerNick,
+    "spam",
+    "queue smoke",
+  );
+  const pending = await listAdminReports(admin.id, "pending");
+  assert(
+    pending.reports.some((r) => r.id === firstReport.id),
+    "new report in moderation queue",
+  );
+  await adminIgnoreReport(admin.id, firstReport.id);
+  const afterIgnore = await listAdminReports(admin.id, "ignored");
+  assert(
+    afterIgnore.reports.some((r) => r.id === firstReport.id),
+    "ignored report listed",
+  );
+
+  await resetAllActionRateLimitsForTests();
+  const muteReport = await reportNick(
+    other.id,
+    playerNick,
+    "harassment",
+    "mute smoke",
+  );
+  const muted = await adminMuteFromReport(admin.id, muteReport.id, 1, "smoke mute");
+  assert(typeof muted.mutedUntil === "string", "mute until");
+  const { rows: muteRows } = await pool.query<{ muted_until: Date }>(
+    `SELECT muted_until FROM account_moderation
+     WHERE account_id = $1 AND muted_until > now()`,
+    [player.id],
+  );
+  assert(muteRows.length === 1, "global mute row");
 
   // Non-admin still cannot adjust money.
   refused = false;
@@ -245,6 +291,12 @@ async function main() {
   assert(actions.has("adjust_money"), "audit adjust_money");
   assert(actions.has("unlock_app"), "audit unlock_app");
   assert(actions.has("block_account"), "audit block_account");
+  const { rows: reportAudit } = await pool.query<{ action: string }>(
+    `SELECT action FROM admin_audit_log WHERE action LIKE 'report_%' LIMIT 10`,
+  );
+  const reportActions = new Set(reportAudit.map((r) => r.action));
+  assert(reportActions.has("report_ignore"), "audit report_ignore");
+  assert(reportActions.has("report_mute"), "audit report_mute");
 
   await revokeAdminByNick(adminNick);
   const { rows: revoked } = await pool.query<{ is_admin: boolean }>(

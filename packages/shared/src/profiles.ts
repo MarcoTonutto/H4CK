@@ -411,3 +411,19 @@ export function sanitizeProfileBio(raw: string | undefined | null): string {
   if (stripped.length <= PROFILE_BIO_MAX) return stripped;
   return stripped.slice(0, PROFILE_BIO_MAX);
 }
+
+/**
+ * Sanitize free-text from players (chat, report notes): strip tags and
+ * control characters, keep inner spaces, trim, slice to max.
+ */
+export function sanitizePlayerText(
+  raw: string | undefined | null,
+  max: number,
+): string {
+  const stripped = String(raw ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .trim();
+  if (stripped.length <= max) return stripped;
+  return stripped.slice(0, max);
+}
