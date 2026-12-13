@@ -428,6 +428,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "072_stock_holdings_avg_cost",
     resolveSql: () => migrationFile("072_stock_holdings_avg_cost.sql"),
   },
+  {
+    id: "073_stock_npc_price_rebase",
+    resolveSql: () => migrationFile("073_stock_npc_price_rebase.sql"),
+  },
 ];
 
 async function migrate() {

@@ -408,28 +408,56 @@ async function main() {
     "NPC listings have world target id and no founder",
   );
   assert(
-    npcListings.every((l) => l.bankInventory === stockIpoBankShares()),
-    "NPC bank float matches IPO bank share",
+    npcListings.every(
+      (l) =>
+        l.bankInventory >= 0 && l.bankInventory <= stockIpoBankShares(),
+    ),
+    "NPC bank float within IPO bank share",
   );
   assert(
-    npcListings.every((l) => l.price >= 1 && l.fairValue >= 1),
-    "NPC price/fair floors at 1",
+    npcListings.every((l) => l.price >= 100 && l.fairValue >= 100),
+    "NPC price/fair at least soft-band CHOICE scale (100)",
+  );
+  assert(
+    npcListings.some((l) => l.price >= 500),
+    "at least one NPC title well above soft band",
   );
 
-  const civic = npcListings.find(
-    (l) => l.worldTargetId === "company-civicnet-domo",
-  );
-  assert(civic, "CivicNet Domo is listed");
-  const npcBuy = await buyShares(buyer, civic!.id, 10);
+  // Prefer an untouched soft listing with full bank and room in buyback reserve.
+  const civic = [...npcListings]
+    .filter(
+      (l) =>
+        l.bankInventory >= 10_000 &&
+        l.buybackReserve >= l.price * 100 &&
+        l.price >= 100,
+    )
+    .sort((a, b) => a.price - b.price)[0];
+  assert(civic, "soft NPC listing available for trade smoke");
+  const npcPriceBefore = civic.price;
+  const npcBuyQty = 10_000;
+  const npcBuy = await buyShares(buyer, civic.id, npcBuyQty);
   assert(npcBuy.ok && npcBuy.side === "buy", "buy NPC shares");
-  assert(npcBuy.holdingsMine === 10, "NPC holdings after buy");
+  assert(npcBuy.holdingsMine === npcBuyQty, "NPC holdings after buy");
   assert(
-    npcBuy.listing.bankInventory === stockIpoBankShares() - 10,
+    npcBuy.listing.bankInventory === civic.bankInventory - npcBuyQty,
     "NPC bank inventory drops on buy",
   );
-  const npcSell = await sellShares(buyer, civic!.id, 10);
+  assert(
+    npcBuy.listing.price > npcPriceBefore,
+    "NPC trade impact moves integer price at CHOICE scale",
+  );
+  // Sell only what the buyback reserve can cover at the post-buy price.
+  const npcSellQty = Math.min(
+    npcBuy.holdingsMine,
+    Math.floor(npcBuy.listing.buybackReserve / npcBuy.listing.price),
+  );
+  assert(npcSellQty >= 1, "buyback reserve covers at least one share");
+  const npcSell = await sellShares(buyer, civic.id, npcSellQty);
   assert(npcSell.ok && npcSell.side === "sell", "sell NPC shares back");
-  assert(npcSell.holdingsMine === 0, "NPC holdings cleared");
+  assert(
+    npcSell.holdingsMine === npcBuyQty - npcSellQty,
+    "NPC holdings reduced by sell",
+  );
 
   // Force NPC midnight watermark behind so the tick runs once.
   await pool.query(

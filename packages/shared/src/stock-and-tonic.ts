@@ -30,6 +30,15 @@ export const STOCK_IPO_MIN_AGE_DAYS = 14;
 export const STOCK_IPO_TOTAL_SHARES = 1_000_000;
 
 /**
+ * CHOICE 2026-12-13 (Marco): NPC IPO / fair divisor.
+ * Player companies still use STOCK_IPO_TOTAL_SHARES (1 000 000).
+ * World-company cash is 100 000…1 000 000 → prices ≈ 100…1000 so a ±2%
+ * trade impact can move the integer price by at least 1 (at 50 the float
+ * tanh max still floors away the +1).
+ */
+export const STOCK_NPC_FAIR_VALUE_DIVISOR = 1_000;
+
+/**
  * Fraction of IPO shares placed in the game bank inventory (30%).
  * The locked bank buyback reserve at IPO uses the same fraction of company
  * cash (Marco 2026-12-08): if the bank share ever becomes variable, the
@@ -239,6 +248,30 @@ export function stockIpoInitialPrice(input: {
   netEma?: number;
 }): number {
   return stockFairValuePerShare({
+    cash: input.cash,
+    netEma: input.netEma ?? 0,
+  });
+}
+
+/** NPC / world-company fair and IPO price (CHOICE divisor, not share count). */
+export function stockNpcFairValuePerShare(input: {
+  cash: number;
+  netEma: number;
+  earningsMultipleDays?: number;
+}): number {
+  return stockFairValuePerShare({
+    cash: input.cash,
+    netEma: input.netEma,
+    totalShares: STOCK_NPC_FAIR_VALUE_DIVISOR,
+    earningsMultipleDays: input.earningsMultipleDays,
+  });
+}
+
+export function stockNpcIpoInitialPrice(input: {
+  cash: number;
+  netEma?: number;
+}): number {
+  return stockNpcFairValuePerShare({
     cash: input.cash,
     netEma: input.netEma ?? 0,
   });
