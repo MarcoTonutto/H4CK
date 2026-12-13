@@ -99,6 +99,7 @@ function migrationFile(name: string): string {
  * 075 rotates Gambero password hash (system account, not a player login).
  * 076 adds hashed one-time invite codes for new registration.
  * 077 F.I.G.A. anti-bot: run token, client IP, figa_audit_log.
+ * 078 moderation queue (report status, global mute, growth indexes).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -451,6 +452,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "077_figa_antibot",
     resolveSql: () => migrationFile("077_figa_antibot.sql"),
+  },
+  {
+    id: "078_moderation_queue",
+    resolveSql: () => migrationFile("078_moderation_queue.sql"),
   },
 ];
 

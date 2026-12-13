@@ -1,6 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { ADMIN_DELETE_CONFIRM_PHRASE } from "@h4ck/shared";
+import {
+  ADMIN_DELETE_CONFIRM_PHRASE,
+  ADMIN_MUTE_HOURS_MAX,
+  ADMIN_MUTE_HOURS_MIN,
+  isAdminReportStatus,
+} from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
 import {
   adminAdjustMoney,
@@ -21,6 +26,13 @@ import {
   getAdminPlayerDetail,
   listAdminPlayers,
 } from "../economy/admin.js";
+import {
+  adminBlockFromReport,
+  adminIgnoreReport,
+  adminMuteFromReport,
+  adminWarnFromReport,
+  listAdminReports,
+} from "../economy/adminReports.js";
 import { isStoreCatalogId } from "../economy/store.js";
 
 function errorStatus(err: unknown): number {
@@ -303,6 +315,114 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply
           .status(errorStatus(err))
           .send({ error: errorMessage(err, "Failed to revoke invite") });
+      }
+    },
+  );
+
+  app.get("/api/admin/reports", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const raw =
+      typeof (request.query as { status?: unknown }).status === "string"
+        ? (request.query as { status: string }).status
+        : "pending";
+    const status =
+      raw === "all" || isAdminReportStatus(raw) ? raw : "pending";
+    try {
+      return await listAdminReports(user.id, status);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send({ error: errorMessage(err, "Failed to list reports") });
+    }
+  });
+
+  app.post<{ Params: { reportId: string } }>(
+    "/api/admin/reports/:reportId/ignore",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await adminIgnoreReport(user.id, request.params.reportId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to ignore report") });
+      }
+    },
+  );
+
+  app.post<{ Params: { reportId: string } }>(
+    "/api/admin/reports/:reportId/warn",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = z
+        .object({ note: z.string().max(500).optional() })
+        .safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid warning note" });
+      }
+      try {
+        return await adminWarnFromReport(
+          user.id,
+          request.params.reportId,
+          parsed.data.note ?? "",
+        );
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to warn player") });
+      }
+    },
+  );
+
+  app.post<{ Params: { reportId: string } }>(
+    "/api/admin/reports/:reportId/mute",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = z
+        .object({
+          hours: z
+            .number()
+            .int()
+            .min(ADMIN_MUTE_HOURS_MIN)
+            .max(ADMIN_MUTE_HOURS_MAX),
+          note: z.string().max(500).optional(),
+        })
+        .safeParse(request.body ?? {});
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: `Mute duration must be a whole number of hours from ${ADMIN_MUTE_HOURS_MIN} to ${ADMIN_MUTE_HOURS_MAX}`,
+        });
+      }
+      try {
+        return await adminMuteFromReport(
+          user.id,
+          request.params.reportId,
+          parsed.data.hours,
+          parsed.data.note ?? "",
+        );
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to mute player") });
+      }
+    },
+  );
+
+  app.post<{ Params: { reportId: string } }>(
+    "/api/admin/reports/:reportId/block",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      try {
+        return await adminBlockFromReport(user.id, request.params.reportId);
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to block account") });
       }
     },
   );

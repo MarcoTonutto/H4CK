@@ -30,7 +30,34 @@ export const ADMIN_AUDIT_ACTIONS = [
   "create_invite",
   "consume_invite",
   "revoke_invite",
+  "report_ignore",
+  "report_warn",
+  "report_mute",
+  "report_block",
 ] as const;
+
+export const ADMIN_REPORT_STATUSES = [
+  "pending",
+  "ignored",
+  "warned",
+  "muted",
+  "blocked",
+] as const;
+
+export type AdminReportStatus = (typeof ADMIN_REPORT_STATUSES)[number];
+
+export const ADMIN_REPORT_SOURCES = [
+  "userfaces",
+  "direct_message",
+  "syndicate_chat",
+] as const;
+
+export type AdminReportSource = (typeof ADMIN_REPORT_SOURCES)[number];
+
+/** CHOICE: mute length presets in Admin. Custom hours still allowed 1 to 720. */
+export const ADMIN_MUTE_PRESET_HOURS = [1, 6, 24, 168, 720] as const;
+export const ADMIN_MUTE_HOURS_MIN = 1;
+export const ADMIN_MUTE_HOURS_MAX = 720;
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
 
@@ -41,6 +68,7 @@ export interface AdminGameStats {
   moneyInCirculation: number;
   activeSessionCount: number;
   installedAppRows: number;
+  pendingReportCount: number;
 }
 
 export interface AdminPlayerListItem {
@@ -179,6 +207,55 @@ export interface AdminInviteCreatedResponse {
     prefix: string;
     createdAt: string;
   };
+}
+
+export interface AdminReportListItem {
+  id: string;
+  status: AdminReportStatus;
+  source: AdminReportSource;
+  reason: string;
+  note: string;
+  snapshotBody: string;
+  snapshotNick: string;
+  reporterId: string;
+  reporterNick: string | null;
+  reporterEmail: string;
+  reportedId: string;
+  reportedNick: string | null;
+  reportedEmail: string;
+  messageId: string | null;
+  sourceMessageId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  resolutionNote: string;
+}
+
+export interface AdminReportListResponse {
+  reports: AdminReportListItem[];
+  total: number;
+  status: AdminReportStatus | "all";
+}
+
+export interface AdminMuteRequest {
+  hours: number;
+  note?: string;
+}
+
+export interface AdminWarnRequest {
+  note?: string;
+}
+
+export function isAdminReportStatus(value: string): value is AdminReportStatus {
+  return (ADMIN_REPORT_STATUSES as readonly string[]).includes(value);
+}
+
+export function isAdminMuteHours(value: number): boolean {
+  return (
+    Number.isInteger(value) &&
+    value >= ADMIN_MUTE_HOURS_MIN &&
+    value <= ADMIN_MUTE_HOURS_MAX
+  );
 }
 
 export function isAdminDeleteConfirmPhrase(value: string): boolean {

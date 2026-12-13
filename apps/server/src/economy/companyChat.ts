@@ -5,8 +5,8 @@
 import {
   COMPANY_CHAT_HISTORY_LIMIT,
   COMPANY_CHAT_MESSAGE_MAX,
-  COMPANY_CHAT_SEND_MIN_INTERVAL_MS,
   resolvePlayerAvatarUrl,
+  sanitizePlayerText,
   type CompanyChatHistoryResponse,
   type CompanyChatMessage,
   type CompanyChatStatusResponse,
@@ -14,12 +14,13 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getProfileByAccountId } from "../social/profile.js";
+import { assertActionRateLimit } from "../security/actionRateLimit.js";
+import { assertAccountCanSpeak } from "../security/moderation.js";
 
 function fail(message: string, statusCode: number, code: string): never {
   throw Object.assign(new Error(message), { statusCode, code });
 }
 
-const lastSendAt = new Map<string, number>();
 
 interface EmploymentRow {
   company_id: string;
@@ -51,14 +52,6 @@ function toMessage(row: MessageRow): CompanyChatMessage {
   };
 }
 
-function enforceRateLimit(accountId: string): void {
-  const now = Date.now();
-  const prev = lastSendAt.get(accountId) ?? 0;
-  if (now - prev < COMPANY_CHAT_SEND_MIN_INTERVAL_MS) {
-    fail("Slow down. Chat rate limited", 429, "RATE_LIMIT");
-  }
-  lastSendAt.set(accountId, now);
-}
 
 async function employmentOf(
   client: PoolClient,
@@ -212,9 +205,10 @@ export async function sendCompanyChatMessage(
     );
   }
 
-  enforceRateLimit(accountId);
-  const body = bodyRaw.trim();
-  if (body.length < 1 || body.length > COMPANY_CHAT_MESSAGE_MAX) {
+  await assertAccountCanSpeak(accountId);
+  await assertActionRateLimit("chatCompany", accountId);
+  const body = sanitizePlayerText(bodyRaw, COMPANY_CHAT_MESSAGE_MAX);
+  if (body.length < 1) {
     fail(
       `Message must be 1 to ${COMPANY_CHAT_MESSAGE_MAX} characters`,
       400,

@@ -1,6 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { requireUser } from "../auth/session.js";
+import {
+  applyRateLimitReply,
+  assertActionRateLimit,
+} from "../security/actionRateLimit.js";
 import { assertDevCheatsEnabled } from "../economy/devCheats.js";
 import { attemptStartAi } from "../economy/hooks.js";
 import {
@@ -139,6 +143,7 @@ export async function h4ckRoutes(app: FastifyInstance) {
     }
 
     try {
+      await assertActionRateLimit("h4ckSearch", user.id);
       const usableOnly =
         parsed.data.usableOnly === "1" || parsed.data.usableOnly === "true";
       return await searchTargetsFor(user.id, {
@@ -148,6 +153,7 @@ export async function h4ckRoutes(app: FastifyInstance) {
         limit: parsed.data.limit,
       });
     } catch (err: unknown) {
+      applyRateLimitReply(reply, err);
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not search targets"));

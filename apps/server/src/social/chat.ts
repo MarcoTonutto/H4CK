@@ -1,12 +1,17 @@
 import {
   CHAT_MESSAGE_MAX,
-  CHAT_SEND_MIN_INTERVAL_MS,
   resolvePlayerAvatarUrl,
+  sanitizePlayerText,
   type ChatConversationSummary,
   type ChatMessage,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
+import {
+  assertActionRateLimit,
+  resetAllActionRateLimitsForTests,
+} from "../security/actionRateLimit.js";
+import { assertAccountCanSpeak } from "../security/moderation.js";
 import {
   getProfileByAccountId,
   requireProfileByNick,
@@ -26,7 +31,6 @@ interface MessageRow {
   created_at: Date;
 }
 
-const lastSendAt = new Map<string, number>();
 
 function toMessage(row: MessageRow): ChatMessage {
   return {
@@ -272,15 +276,6 @@ export async function listMessages(
   return rows.map(toMessage).reverse();
 }
 
-function enforceRateLimit(accountId: string): void {
-  const now = Date.now();
-  const prev = lastSendAt.get(accountId) ?? 0;
-  if (now - prev < CHAT_SEND_MIN_INTERVAL_MS) {
-    throw new SocialError("Slow down. Chat rate limited", 429, "RATE_LIMIT");
-  }
-  lastSendAt.set(accountId, now);
-}
-
 export async function sendMessage(
   accountId: string,
   conversationId: string,
@@ -288,10 +283,11 @@ export async function sendMessage(
 ): Promise<{ message: ChatMessage; peerId: string; peerMutedSender: boolean }> {
   await requireOwnProfile(accountId);
   const { peerId } = await assertParticipant(conversationId, accountId);
-  enforceRateLimit(accountId);
+  await assertAccountCanSpeak(accountId);
+  await assertActionRateLimit("chatDm", accountId);
 
-  const body = bodyRaw.trim();
-  if (body.length < 1 || body.length > CHAT_MESSAGE_MAX) {
+  const body = sanitizePlayerText(bodyRaw, CHAT_MESSAGE_MAX);
+  if (body.length < 1) {
     throw new SocialError(
       `Message must be 1 to ${CHAT_MESSAGE_MAX} characters`,
       400,
@@ -316,7 +312,7 @@ export async function sendMessage(
   return { message, peerId, peerMutedSender };
 }
 
-/** Test helper — clear in-memory rate map */
-export function clearChatRateLimitsForTests(): void {
-  lastSendAt.clear();
+/** Test helper — clear Redis / memory action limits */
+export async function clearChatRateLimitsForTests(): Promise<void> {
+  await resetAllActionRateLimitsForTests();
 }

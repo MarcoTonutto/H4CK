@@ -90,7 +90,7 @@ async function main() {
   ).rows[0]!.id;
   await acceptSyndicateInvite(member, inviteId);
   await depositToSyndicateVault(leader, 12_000);
-  clearSyndicateChatRateLimitsForTests();
+  await clearSyndicateChatRateLimitsForTests();
   await sendSyndicateChatMessage(leader, "admin smoke line");
 
   const kicked = await adminKickFromSyndicate(adminId, member);
@@ -101,7 +101,7 @@ async function main() {
   );
   assert(stillMember.rows.length === 0, "member removed");
 
-  clearSyndicateChatRateLimitsForTests();
+  await clearSyndicateChatRateLimitsForTests();
   await sendSyndicateChatMessage(leader, "second line");
   const purged = await adminPurgeSyndicateChat(adminId, leader);
   assert(purged.deleted >= 1, "purged messages");

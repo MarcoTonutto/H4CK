@@ -10,6 +10,11 @@ import {
   USERFACES_NICK_MIN,
 } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
+import {
+  ActionRateLimitError,
+  applyRateLimitReply,
+  assertActionRateLimit,
+} from "../security/actionRateLimit.js";
 import { SocialError } from "../social/errors.js";
 import {
   listConversations,
@@ -50,10 +55,14 @@ import {
 } from "../gambero/service.js";
 
 function sendSocialError(
-  reply: { status: (code: number) => { send: (body: unknown) => unknown } },
+  reply: {
+    status: (code: number) => { send: (body: unknown) => unknown };
+    header: (name: string, value: string) => unknown;
+  },
   err: unknown,
 ) {
-  if (err instanceof SocialError) {
+  applyRateLimitReply(reply, err);
+  if (err instanceof SocialError || err instanceof ActionRateLimitError) {
     return reply.status(err.statusCode).send({
       error: err.message,
       code: err.code,
@@ -162,8 +171,13 @@ export async function userFacesRoutes(app: FastifyInstance) {
       typeof (request.query as { q?: string }).q === "string"
         ? (request.query as { q: string }).q
         : "";
-    const results = await searchPublicProfiles(q);
-    return { results };
+    try {
+      await assertActionRateLimit("userfacesSearch", user.id);
+      const results = await searchPublicProfiles(q);
+      return { results };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
   });
 
   app.get("/api/userfaces/profile/:nick", async (request, reply) => {

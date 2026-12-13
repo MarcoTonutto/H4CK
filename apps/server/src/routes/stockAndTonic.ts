@@ -3,6 +3,10 @@ import { z } from "zod";
 import { STOCK_MAX_TRADE_QTY } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
 import {
+  applyRateLimitReply,
+  assertActionRateLimit,
+} from "../security/actionRateLimit.js";
+import {
   buyShares,
   getStockAndTonicStatus,
   getStockListingDetail,
@@ -52,8 +56,10 @@ export async function stockAndTonicRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: "Invalid buy payload" });
     }
     try {
+      await assertActionRateLimit("stockTrade", user.id);
       return await buyShares(user.id, parsed.data.listingId, parsed.data.qty);
     } catch (err: unknown) {
+      applyRateLimitReply(reply, err);
       return reply
         .status(errorStatus(err))
         .send({ error: errorMessage(err, "Could not buy shares") });
@@ -68,8 +74,10 @@ export async function stockAndTonicRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: "Invalid sell payload" });
     }
     try {
+      await assertActionRateLimit("stockTrade", user.id);
       return await sellShares(user.id, parsed.data.listingId, parsed.data.qty);
     } catch (err: unknown) {
+      applyRateLimitReply(reply, err);
       return reply
         .status(errorStatus(err))
         .send({ error: errorMessage(err, "Could not sell shares") });

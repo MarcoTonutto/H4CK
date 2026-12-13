@@ -11,6 +11,7 @@ import {
   sendCompanyChatMessage,
 } from "../economy/companyChat.js";
 import { requireUser } from "../auth/session.js";
+import { applyRateLimitReply } from "../security/actionRateLimit.js";
 import { sendToAccount } from "../realtime/hub.js";
 
 function errorStatus(err: unknown): number {
@@ -103,6 +104,7 @@ export async function companyChatRoutes(app: FastifyInstance): Promise<void> {
       }
       return { message };
     } catch (err: unknown) {
+      applyRateLimitReply(reply, err);
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not send company chat"));

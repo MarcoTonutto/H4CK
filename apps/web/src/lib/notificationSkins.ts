@@ -39,6 +39,7 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   syndicate_join_request: "syndicatecoordinator",
   syndicate_join_accepted: "syndicatecoordinator",
   syndicate_join_rejected: "syndicatecoordinator",
+  admin_warning: "system",
 };
 
 /**
