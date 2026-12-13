@@ -74,12 +74,17 @@
 
 .body {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 12px 14px 24px;
   padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.body > * {
+  flex-shrink: 0;
 }
 
 .summary {
@@ -160,14 +165,14 @@
   gap: 0;
   border: 1px solid #243041;
   border-radius: 14px;
-  overflow: hidden;
+  overflow: visible;
   background: #121821;
 }
 
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1.2fr) 72px minmax(76px, auto);
+  gap: 8px;
   align-items: center;
   width: 100%;
   text-align: left;
@@ -491,25 +496,13 @@
 
 @media (max-width: 420px) {
   .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "main quote"
-      "spark quote";
-    gap: 6px 10px;
-  }
-
-  .rowMain {
-    grid-area: main;
+    grid-template-columns: minmax(0, 1fr) 64px minmax(70px, auto);
+    gap: 6px 8px;
   }
 
   .spark,
   .sparkEmpty {
-    grid-area: spark;
-  }
-
-  .rowQuote {
-    grid-area: quote;
-    align-self: center;
+    width: 64px;
   }
 
   .tradeRow .btnBuy,
