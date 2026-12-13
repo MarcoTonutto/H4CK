@@ -436,6 +436,26 @@ async function main() {
   assert(closed[0]?.email == null, "email removed");
   assert(closed[0]?.anonymized_at != null, "anonymized_at set");
   assert(closed[0]?.nick === "deleted" || closed[0]?.nick?.startsWith("deleted"), "public name is deleted");
+  const closedDetail = await getAdminPlayerDetail(admin.id, other.id);
+  assert(closedDetail.anonymizedAt != null, "detail anonymizedAt set");
+  assert(closedDetail.email == null, "detail email removed");
+
+  let selfCloseBlocked = false;
+  try {
+    await adminDeleteAccount(
+      admin.id,
+      admin.id,
+      adminNick,
+      ADMIN_DELETE_CONFIRM_PHRASE,
+    );
+  } catch (err: unknown) {
+    selfCloseBlocked =
+      !!err &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 400;
+  }
+  assert(selfCloseBlocked, "admin cannot anonymize self");
 
   const { rows: audit } = await pool.query<{ action: string }>(
     `SELECT action FROM admin_audit_log

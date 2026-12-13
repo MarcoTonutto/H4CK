@@ -376,7 +376,12 @@ export function App() {
       return <SyndicateCoordinatorApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "admin") {
-      return <AdminApp onClose={() => setOpenApp(null)} />;
+      return (
+        <AdminApp
+          onClose={() => setOpenApp(null)}
+          selfAccountId={user?.id ?? ""}
+        />
+      );
     }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
   }

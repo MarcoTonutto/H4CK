@@ -334,7 +334,7 @@ export async function adminRoutes(app: FastifyInstance) {
       const parsed = deleteSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.status(400).send({
-          error: `Deletion requires the player name and the word ${ADMIN_DELETE_CONFIRM_PHRASE}`,
+          error: `Closing an account requires the player name and the word ${ADMIN_DELETE_CONFIRM_PHRASE}`,
         });
       }
       try {

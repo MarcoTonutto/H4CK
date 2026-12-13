@@ -202,6 +202,7 @@ type ListRow = {
   email: string | null;
   is_admin: boolean;
   blocked_at: Date | null;
+  anonymized_at: Date | null;
   created_at: Date;
   nick: string | null;
   money: string | null;
@@ -265,6 +266,9 @@ function rowToListItem(row: ListRow): AdminPlayerListItem {
     blocked: row.blocked_at != null,
     muted,
     mutedUntil: muted ? mutedUntil!.toISOString() : null,
+    anonymizedAt: row.anonymized_at
+      ? row.anonymized_at.toISOString()
+      : null,
     reportCount: Number(row.report_count ?? 0),
     figaBestScore:
       row.figa_best_score && Number(row.figa_best_score) > 0
@@ -319,7 +323,7 @@ export async function queryAdminPlayerList(
   const orderBy = sortSql(sort, order);
 
   const { rows } = await pool.query<ListRow>(
-    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.created_at,
+    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.anonymized_at, a.created_at,
             p.nick, ps.money::text AS money,
             COALESCE(ps.memory_used, 0) AS memory_used,
             ${SERVER_LEVEL_SELECT},
@@ -435,7 +439,7 @@ export async function queryAdminPlayerDetail(
   }
 
   const { rows } = await pool.query<DetailRow>(
-    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.created_at,
+    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.anonymized_at, a.created_at,
             p.nick, ps.money::text AS money,
             COALESCE(ps.memory_used, 0) AS memory_used,
             ${SERVER_LEVEL_SELECT},
@@ -518,6 +522,7 @@ export async function queryAdminPlayerDetail(
     blockedAt: row.blocked_at ? row.blocked_at.toISOString() : null,
     muted: listBase.muted,
     mutedUntil: listBase.mutedUntil,
+    anonymizedAt: listBase.anonymizedAt,
     reportCount: listBase.reportCount,
     lastAccessAt: listBase.lastAccessAt,
     createdAt: listBase.createdAt,
