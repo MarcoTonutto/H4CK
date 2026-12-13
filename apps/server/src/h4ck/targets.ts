@@ -74,9 +74,11 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
     security_level: number;
     power_level: number;
     created_at: Date;
+    is_npc: boolean;
   }>(
     `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used,
-            ps.has_server, ps.security_level, ps.power_level, a.created_at
+            ps.has_server, ps.security_level, ps.power_level, a.created_at,
+            a.is_npc
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
      LEFT JOIN userfaces_profiles uf ON uf.account_id = ps.account_id
@@ -86,8 +88,8 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
   );
   const row = rows[0];
   if (!row) return null;
-  // System mentor account is not a PvP target (UserFaces persona is separate).
-  if (row.account_id === GAMBERO_ACCOUNT_ID) return null;
+  // NPC mailbox identities (Gambero) are never PvP targets.
+  if (row.is_npc || row.account_id === GAMBERO_ACCOUNT_ID) return null;
   return {
     accountId: row.account_id,
     label: row.nick ?? `player:${row.account_id.slice(0, 8)}`,
@@ -210,10 +212,10 @@ export async function listTargetsFor(
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
      WHERE uf.account_id <> $1
-       AND uf.account_id <> $2::uuid
+       AND a.is_npc = FALSE
      ORDER BY uf.nick_lower
      LIMIT 40`,
-    [accountId, GAMBERO_ACCOUNT_ID],
+    [accountId],
   );
 
   for (const p of players) {
@@ -558,11 +560,11 @@ export async function searchTargetsFor(
          JOIN player_state ps ON ps.account_id = uf.account_id
          JOIN accounts a ON a.id = uf.account_id
          WHERE uf.account_id <> $1
-           AND uf.account_id <> $4::uuid
+           AND a.is_npc = FALSE
            AND uf.nick_lower LIKE '%' || lower($2) || '%'
          ORDER BY uf.nick_lower
          LIMIT $3`,
-        [accountId, q, remaining, GAMBERO_ACCOUNT_ID],
+        [accountId, q, remaining],
       );
       for (const p of players) {
         const shield = isNewbieProtected({

@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   is_admin        BOOLEAN NOT NULL DEFAULT FALSE,
   -- When set, login and play are refused; sessions are cleared on block
   blocked_at      TIMESTAMPTZ,
+  -- Non-player mailbox identities (Gambero). Not counted as players.
+  is_npc          BOOLEAN NOT NULL DEFAULT FALSE,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -37,6 +39,10 @@ CREATE INDEX IF NOT EXISTS accounts_is_admin_idx
 CREATE INDEX IF NOT EXISTS accounts_blocked_at_idx
   ON accounts (blocked_at)
   WHERE blocked_at IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS accounts_is_npc_idx
+  ON accounts (is_npc)
+  WHERE is_npc = TRUE;
 
 CREATE INDEX IF NOT EXISTS accounts_created_idx
   ON accounts (created_at DESC);

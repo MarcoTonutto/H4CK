@@ -212,6 +212,7 @@ export async function searchProfiles(
   }>(
     `SELECT p.nick, p.bio, COALESCE(ps.fame, 0) AS fame
      FROM userfaces_profiles p
+     JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
      WHERE p.nick_lower LIKE '%' || lower($1) || '%'
      ORDER BY p.nick_lower

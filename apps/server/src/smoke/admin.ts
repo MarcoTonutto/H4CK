@@ -5,8 +5,11 @@
 import "dotenv/config";
 import {
   ADMIN_DELETE_CONFIRM_PHRASE,
+  GAMBERO_ACCOUNT_ID,
+  GAMBERO_NICK,
   STORE_CATALOG_IDS,
 } from "@h4ck/shared";
+import { ensureGamberoSeeded } from "../gambero/service.js";
 import { pool } from "../db/pool.js";
 import {
   createSessionToken,
@@ -158,6 +161,23 @@ async function main() {
     listed.players.some((p) => p.accountId === player.id),
     "player in list",
   );
+
+  await ensureGamberoSeeded();
+  const gamberoListed = await listAdminPlayers(admin.id, GAMBERO_NICK);
+  assert(
+    !gamberoListed.players.some((p) => p.accountId === GAMBERO_ACCOUNT_ID),
+    "Admin player list omits Gambero NPC mailbox",
+  );
+  let gamberoDetailBlocked = false;
+  try {
+    await getAdminPlayerDetail(admin.id, GAMBERO_ACCOUNT_ID);
+  } catch (err) {
+    gamberoDetailBlocked =
+      err instanceof Error &&
+      "statusCode" in err &&
+      (err as { statusCode: number }).statusCode === 404;
+  }
+  assert(gamberoDetailBlocked, "Admin detail refuses Gambero NPC mailbox");
 
   const before = await getAdminPlayerDetail(admin.id, player.id);
   assert(before.money === 500, `money before ${before.money}`);

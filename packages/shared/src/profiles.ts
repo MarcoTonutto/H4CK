@@ -3,7 +3,7 @@
  * Hidden intel (money / server upgrades / agents / data) is server-gated by spy unlock.
  */
 
-import { GAMBERO_NICK } from "./gambero.js";
+import { GAMBERO_NICK, GAMBERO_NPC_PERSONA_ID } from "./gambero.js";
 import {
   DUNA_THE_DOG_NPC_ID,
   DUNA_THE_DOG_NPC_LABEL,
@@ -356,7 +356,7 @@ export const NPC_PERSONA_PROFILES: readonly NpcPersonaProfile[] = [
     avatarFile: "industrial-plc.webp",
   },
   {
-    id: "npc-gambero",
+    id: GAMBERO_NPC_PERSONA_ID,
     nick: GAMBERO_NICK,
     bio: "Seafood-shaped mystery mentor. Drops money, missions, and unanswered questions.",
     avatarFile: "gambero.webp",

@@ -7,6 +7,7 @@ import {
   findNpcPersonaByNick,
   GAMBERO_ACCOUNT_ID,
   GAMBERO_NICK,
+  GAMBERO_NPC_PERSONA_ID,
   npcAvatarUrl,
   NPC_PERSONA_PROFILES,
   resolvePlayerAvatarUrl,
@@ -135,8 +136,8 @@ async function buildSpyOffer(
   if (opts.isSelf) {
     return { available: false, reason: "Cannot spy on yourself" };
   }
-  // Gambero / non-world NPC personas are not spy targets yet.
-  if (opts.kind === "npc" && opts.targetId === "npc-gambero") {
+  // Gambero is a world NPC persona, not a spy / attack target.
+  if (opts.kind === "npc" && opts.targetId === GAMBERO_NPC_PERSONA_ID) {
     return {
       available: false,
       reason: "Spy is not available on this profile yet",
@@ -145,7 +146,7 @@ async function buildSpyOffer(
   if (opts.kind === "player" && opts.targetId === GAMBERO_ACCOUNT_ID) {
     return {
       available: false,
-      reason: "System account is not attackable",
+      reason: "NPC guide is not attackable",
     };
   }
 
@@ -406,6 +407,7 @@ export async function searchPublicProfiles(
   }>(
     `SELECT p.account_id, p.nick, p.bio, p.avatar_id, COALESCE(ps.fame, 0) AS fame
      FROM userfaces_profiles p
+     JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
      WHERE p.nick_lower LIKE '%' || lower($1) || '%'
      ORDER BY p.nick_lower

@@ -6,6 +6,7 @@
 import {
   ADMIN_DELETE_CONFIRM_PHRASE,
   ADMIN_MONEY_LEDGER_KIND,
+  GAMBERO_ACCOUNT_ID,
   OS_APPS,
   STORE_CATALOG_IDS,
   isAdminDeleteConfirmPhrase,
@@ -34,6 +35,21 @@ const ADMIN_APP_ID: OsAppId = "admin";
 
 function httpError(message: string, statusCode: number): Error {
   return Object.assign(new Error(message), { statusCode });
+}
+
+/** Refuse Admin mutations on NPC mailbox rows (Gambero). */
+async function assertPlayerTarget(accountId: string): Promise<void> {
+  const { rows } = await pool.query<{ is_npc: boolean }>(
+    `SELECT is_npc FROM accounts WHERE id = $1`,
+    [accountId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw httpError("Player not found", 404);
+  }
+  if (row.is_npc || accountId === GAMBERO_ACCOUNT_ID) {
+    throw httpError("NPC accounts cannot be managed as players", 400);
+  }
 }
 
 export async function assertAdminAccount(accountId: string): Promise<void> {
@@ -102,6 +118,7 @@ async function findAccountByNick(
      FROM userfaces_profiles p
      JOIN accounts a ON a.id = p.account_id
      WHERE p.nick_lower = lower($1)
+       AND a.is_npc = FALSE
      LIMIT 1`,
     [normalized],
   );
@@ -259,12 +276,21 @@ export async function getAdminGameStats(): Promise<AdminGameStats> {
     pending_reports: string;
   }>(
     `SELECT
-       (SELECT COUNT(*)::text FROM accounts) AS player_count,
-       (SELECT COUNT(*)::text FROM accounts WHERE blocked_at IS NOT NULL) AS blocked_count,
-       (SELECT COUNT(*)::text FROM accounts WHERE is_admin = TRUE) AS admin_count,
-       (SELECT COALESCE(SUM(money), 0)::text FROM player_state) AS money_sum,
-       (SELECT COUNT(*)::text FROM sessions WHERE expires_at > now()) AS session_count,
-       (SELECT COUNT(*)::text FROM installed_apps) AS installed_rows,
+       (SELECT COUNT(*)::text FROM accounts WHERE is_npc = FALSE) AS player_count,
+       (SELECT COUNT(*)::text FROM accounts
+         WHERE is_npc = FALSE AND blocked_at IS NOT NULL) AS blocked_count,
+       (SELECT COUNT(*)::text FROM accounts
+         WHERE is_npc = FALSE AND is_admin = TRUE) AS admin_count,
+       (SELECT COALESCE(SUM(ps.money), 0)::text
+          FROM player_state ps
+          JOIN accounts a ON a.id = ps.account_id
+         WHERE a.is_npc = FALSE) AS money_sum,
+       (SELECT COUNT(*)::text FROM sessions s
+          JOIN accounts a ON a.id = s.account_id
+         WHERE a.is_npc = FALSE AND s.expires_at > now()) AS session_count,
+       (SELECT COUNT(*)::text FROM installed_apps ia
+          JOIN accounts a ON a.id = ia.account_id
+         WHERE a.is_npc = FALSE) AS installed_rows,
        (SELECT COUNT(*)::text FROM userfaces_reports WHERE status = 'pending') AS pending_reports`,
   );
   const row = rows[0]!;
@@ -289,14 +315,15 @@ export async function listAdminPlayers(
   const capped = Math.min(Math.max(1, limit), 100);
 
   const params: unknown[] = [];
-  let where = "";
+  const clauses = ["a.is_npc = FALSE"];
   if (q) {
     params.push(`%${q.toLowerCase()}%`);
-    where = `WHERE (
+    clauses.push(`(
       lower(a.email) LIKE $1
       OR (p.nick_lower IS NOT NULL AND p.nick_lower LIKE $1)
-    )`;
+    )`);
   }
+  const where = `WHERE ${clauses.join(" AND ")}`;
 
   const countRes = await pool.query<{ total: string }>(
     `SELECT COUNT(*)::text AS total
@@ -420,9 +447,10 @@ export async function getAdminPlayerDetail(
     created_at: Date;
     nick: string | null;
     money: string | null;
+    is_npc: boolean;
   }>(
     `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.created_at,
-            p.nick, ps.money::text AS money
+            p.nick, ps.money::text AS money, a.is_npc
      FROM accounts a
      LEFT JOIN userfaces_profiles p ON p.account_id = a.id
      LEFT JOIN player_state ps ON ps.account_id = a.id
@@ -430,7 +458,7 @@ export async function getAdminPlayerDetail(
     [targetAccountId],
   );
   const row = rows[0];
-  if (!row) {
+  if (!row || row.is_npc) {
     throw httpError("Player not found", 404);
   }
 
@@ -525,6 +553,7 @@ export async function adminAdjustMoney(
   memo?: string,
 ): Promise<{ balanceAfter: number }> {
   await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
 
   if (!Number.isInteger(amount) || amount === 0) {
     throw httpError("Amount must be a non-zero whole number", 400);
@@ -582,6 +611,7 @@ export async function adminUnlockApp(
   appId: string,
 ): Promise<{ appId: StoreCatalogId }> {
   await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
 
   if (!isStoreCatalogId(appId)) {
     throw httpError("That app cannot be unlocked this way", 400);
@@ -630,6 +660,7 @@ export async function adminBlockAccount(
   targetAccountId: string,
 ): Promise<{ sessionsClosed: number }> {
   await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
   if (actorAccountId === targetAccountId) {
     throw httpError("You cannot block your own account", 400);
   }
@@ -675,6 +706,7 @@ export async function adminUnblockAccount(
   targetAccountId: string,
 ): Promise<void> {
   await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
 
   const nick = await resolveNick(targetAccountId);
   const client = await pool.connect();
@@ -717,6 +749,7 @@ export async function adminDeleteAccount(
   confirmPhrase: string,
 ): Promise<void> {
   await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
   if (actorAccountId === targetAccountId) {
     throw httpError("You cannot delete your own account", 400);
   }
