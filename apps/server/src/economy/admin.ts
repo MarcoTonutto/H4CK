@@ -9,6 +9,8 @@ import {
   GAMBERO_ACCOUNT_ID,
   OS_APPS,
   isAdminDeleteConfirmPhrase,
+  isAdminMuteHours,
+  sanitizePlayerText,
   syndicateChatMuteMs,
   type AdminGameStats,
   type AdminPlayerDetail,
@@ -32,6 +34,10 @@ import {
   queryAdminPlayerList,
   type AdminPlayerListOpts,
 } from "./adminPlayers.js";
+import {
+  adminAdjustStockSharesInTx,
+  type AdminStockSide,
+} from "./adminStock.js";
 
 const ADMIN_APP_ID: OsAppId = "admin";
 
@@ -340,7 +346,7 @@ export async function adminAdjustMoney(
   actorAccountId: string,
   targetAccountId: string,
   amount: number,
-  memo?: string,
+  memo: string,
 ): Promise<{ balanceAfter: number }> {
   await assertAdminAccount(actorAccountId);
   await assertPlayerTarget(targetAccountId);
@@ -350,6 +356,10 @@ export async function adminAdjustMoney(
   }
   if (Math.abs(amount) > 1_000_000_000_000) {
     throw httpError("Amount too large", 400);
+  }
+  const cleanMemo = sanitizePlayerText(memo, 160);
+  if (!cleanMemo) {
+    throw httpError("A reason is required", 400);
   }
 
   const nick = await resolveNick(targetAccountId);
@@ -367,9 +377,6 @@ export async function adminAdjustMoney(
       `INSERT INTO player_state (account_id) VALUES ($1) ON CONFLICT DO NOTHING`,
       [targetAccountId],
     );
-    const cleanMemo =
-      (memo ?? "").trim().slice(0, 160) ||
-      (amount > 0 ? "Admin added money" : "Admin removed money");
     const result = await applyMoneyDelta(
       client,
       targetAccountId,
@@ -437,6 +444,169 @@ export async function adminUnlockApp(
     });
     await client.query("COMMIT");
     return { appId };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminMuteAccount(
+  actorAccountId: string,
+  targetAccountId: string,
+  hours: number,
+  reasonRaw: string,
+): Promise<{ mutedUntil: string }> {
+  await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
+  if (actorAccountId === targetAccountId) {
+    throw httpError("You cannot mute your own account", 400);
+  }
+  if (!isAdminMuteHours(hours)) {
+    throw httpError(
+      "Mute duration must be a whole number of hours from 1 to 720",
+      400,
+    );
+  }
+  const reason = sanitizePlayerText(reasonRaw, 500);
+  if (!reason) {
+    throw httpError("A reason is required", 400);
+  }
+  const mutedUntil = new Date(Date.now() + hours * 60 * 60 * 1000);
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO account_moderation (account_id, muted_until, mute_reason, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (account_id) DO UPDATE
+         SET muted_until = EXCLUDED.muted_until,
+             mute_reason = EXCLUDED.mute_reason,
+             updated_at = now()`,
+      [targetAccountId, mutedUntil, reason],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "mute_account",
+      targetAccountId,
+      targetNick: nick,
+      detail: {
+        hours,
+        mutedUntil: mutedUntil.toISOString(),
+        reason,
+      },
+    });
+    await client.query("COMMIT");
+    return { mutedUntil: mutedUntil.toISOString() };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminUnmuteAccount(
+  actorAccountId: string,
+  targetAccountId: string,
+  reasonRaw: string,
+): Promise<{ ok: true }> {
+  await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
+  const reason = sanitizePlayerText(reasonRaw, 500);
+  if (!reason) {
+    throw httpError("A reason is required", 400);
+  }
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO account_moderation (account_id, muted_until, mute_reason, updated_at)
+       VALUES ($1, NULL, $2, now())
+       ON CONFLICT (account_id) DO UPDATE
+         SET muted_until = NULL,
+             mute_reason = EXCLUDED.mute_reason,
+             updated_at = now()`,
+      [targetAccountId, reason],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "unmute_account",
+      targetAccountId,
+      targetNick: nick,
+      detail: { reason },
+    });
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function adminAdjustStockShares(
+  actorAccountId: string,
+  targetAccountId: string,
+  opts: {
+    listingId: string;
+    side: AdminStockSide;
+    qty: number;
+    reason: string;
+  },
+): Promise<{
+  listingId: string;
+  companyName: string;
+  side: AdminStockSide;
+  qty: number;
+  price: number;
+  sharesAfter: number;
+  avgCostAfter: number;
+  bankInventoryAfter: number;
+}> {
+  await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
+  const reason = sanitizePlayerText(opts.reason, 500);
+  if (!reason) {
+    throw httpError("A reason is required", 400);
+  }
+  const nick = await resolveNick(targetAccountId);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await adminAdjustStockSharesInTx(client, {
+      accountId: targetAccountId,
+      listingId: opts.listingId,
+      side: opts.side,
+      qty: opts.qty,
+      reason,
+    });
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: opts.side === "grant" ? "stock_grant" : "stock_revoke",
+      targetAccountId,
+      targetNick: nick,
+      detail: {
+        listingId: result.listingId,
+        companyName: result.companyName,
+        qty: result.qty,
+        price: result.price,
+        sharesAfter: result.sharesAfter,
+        avgCostAfter: result.avgCostAfter,
+        bankInventoryAfter: result.bankInventoryAfter,
+        reason,
+        marketPriceUnchanged: true,
+      },
+    });
+    await client.query("COMMIT");
+    return result;
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

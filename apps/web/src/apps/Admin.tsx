@@ -30,12 +30,16 @@ import {
   adminFetchStatus,
   adminIgnoreReport,
   adminMuteFromReport,
+  adminMutePlayer,
   adminRevokeInvite,
+  adminStockGrant,
+  adminStockRevoke,
   adminSyndicateDissolve,
   adminSyndicateKick,
   adminSyndicateMute,
   adminSyndicatePurgeChat,
   adminUnblockPlayer,
+  adminUnmutePlayer,
   adminUnlockApp,
   adminWarnFromReport,
 } from "../api/client";
@@ -193,6 +197,11 @@ export function AdminApp({ onClose }: Props) {
   const [moneyAmount, setMoneyAmount] = useState("1000");
   const [moneyMemo, setMoneyMemo] = useState("");
   const [unlockAppId, setUnlockAppId] = useState<StoreCatalogId | "">("");
+  const [cardMuteHours, setCardMuteHours] = useState<number>(24);
+  const [cardMuteReason, setCardMuteReason] = useState("");
+  const [stockListingId, setStockListingId] = useState("");
+  const [stockQty, setStockQty] = useState("10");
+  const [stockReason, setStockReason] = useState("");
   const [deleteIdentity, setDeleteIdentity] = useState("");
   const [deletePhrase, setDeletePhrase] = useState("");
   const [invites, setInvites] = useState<AdminInviteCodeListItem[]>([]);
@@ -236,6 +245,9 @@ export function AdminApp({ onClose }: Props) {
     } else {
       setUnlockAppId("");
     }
+    const firstListing =
+      next.stockHoldings[0]?.listingId ?? next.listedCompanies[0]?.listingId ?? "";
+    setStockListingId(firstListing);
   }, []);
 
   const reloadInvites = useCallback(async () => {
@@ -354,19 +366,107 @@ export function AdminApp({ onClose }: Props) {
       setError("Enter a whole number greater than zero");
       return;
     }
+    if (!moneyMemo.trim()) {
+      setError("A reason is required for money changes");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       await adminAdjustMoney(detail.accountId, {
         amount: sign * raw,
-        memo: moneyMemo.trim() || undefined,
+        memo: moneyMemo.trim(),
       });
+      setMoneyMemo("");
       await reloadDetail(detail.accountId);
       const status = await adminFetchStatus();
       setStats(status.stats);
       await reloadList(query, sort, order, listOffset);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Money change failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCardMute() {
+    if (!detail) return;
+    if (!cardMuteReason.trim()) {
+      setError("A reason is required to mute");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await adminMutePlayer(detail.accountId, {
+        hours: cardMuteHours,
+        reason: cardMuteReason.trim(),
+      });
+      setCardMuteReason("");
+      await reloadDetail(detail.accountId);
+      await reloadList(query, sort, order, listOffset);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mute failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCardUnmute() {
+    if (!detail) return;
+    if (!cardMuteReason.trim()) {
+      setError("A reason is required to unmute");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await adminUnmutePlayer(detail.accountId, {
+        reason: cardMuteReason.trim(),
+      });
+      setCardMuteReason("");
+      await reloadDetail(detail.accountId);
+      await reloadList(query, sort, order, listOffset);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unmute failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onStockAdjust(side: "grant" | "revoke") {
+    if (!detail) return;
+    const qty = Number(stockQty);
+    if (!Number.isInteger(qty) || qty <= 0) {
+      setError("Enter a whole share quantity greater than zero");
+      return;
+    }
+    if (!stockListingId) {
+      setError("Pick a listed company");
+      return;
+    }
+    if (!stockReason.trim()) {
+      setError("A reason is required for stock changes");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const body = {
+        listingId: stockListingId,
+        qty,
+        reason: stockReason.trim(),
+      };
+      if (side === "grant") {
+        await adminStockGrant(detail.accountId, body);
+      } else {
+        await adminStockRevoke(detail.accountId, body);
+      }
+      setStockReason("");
+      await reloadDetail(detail.accountId);
+      await reloadList(query, sort, order, listOffset);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Stock change failed");
     } finally {
       setBusy(false);
     }
@@ -1038,6 +1138,73 @@ export function AdminApp({ onClose }: Props) {
               {formatMoney(detail.stock.costBasis)} · P&amp;L{" "}
               {formatMoney(detail.stock.pnl)}
             </p>
+            {detail.stockHoldings.length > 0 ? (
+              <ul className={styles.actionList}>
+                {detail.stockHoldings.map((row) => (
+                  <li key={row.listingId}>
+                    {row.companyName} · {formatMoney(row.shares)} shares · avg{" "}
+                    {formatMoney(row.avgCost)} · last {formatMoney(row.price)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.meta}>No share holdings.</p>
+            )}
+            {detail.listedCompanies.length === 0 ? (
+              <p className={styles.meta}>
+                No listed companies available for grant or revoke.
+              </p>
+            ) : (
+              <>
+                <div className={styles.row}>
+                  <select
+                    className={styles.select}
+                    value={stockListingId}
+                    onChange={(e) => setStockListingId(e.target.value)}
+                    aria-label="Listed company"
+                  >
+                    {detail.listedCompanies.map((row) => (
+                      <option key={row.listingId} value={row.listingId}>
+                        {row.companyName} · last {formatMoney(row.price)} · bank{" "}
+                        {formatMoney(row.bankInventory)}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className={styles.inputNarrow}
+                    inputMode="numeric"
+                    value={stockQty}
+                    onChange={(e) => setStockQty(e.target.value)}
+                    aria-label="Share quantity"
+                  />
+                </div>
+                <input
+                  className={styles.input}
+                  value={stockReason}
+                  onChange={(e) => setStockReason(e.target.value)}
+                  placeholder="Required reason"
+                  aria-label="Stock change reason"
+                />
+                <div className={styles.row}>
+                  <button
+                    type="button"
+                    className={styles.primary}
+                    disabled={busy || !stockListingId}
+                    onClick={() => void onStockAdjust("grant")}
+                  >
+                    Grant shares
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={busy || !stockListingId}
+                    onClick={() => void onStockAdjust("revoke")}
+                  >
+                    Revoke shares
+                  </button>
+                </div>
+              </>
+            )}
 
             <h3 className={styles.subTitle}>Company</h3>
             {detail.company ? (
@@ -1130,8 +1297,8 @@ export function AdminApp({ onClose }: Props) {
                 className={styles.input}
                 value={moneyMemo}
                 onChange={(e) => setMoneyMemo(e.target.value)}
-                placeholder="Optional note"
-                aria-label="Optional note"
+                placeholder="Required reason"
+                aria-label="Money change reason"
               />
             </div>
             <div className={styles.row}>
@@ -1242,6 +1409,52 @@ export function AdminApp({ onClose }: Props) {
                 onClick={() => void onBlockToggle()}
               >
                 {detail.blocked ? "Unblock account" : "Block account"}
+              </button>
+            </div>
+            <p className={styles.meta}>
+              Global mute{" "}
+              {detail.mutedUntil
+                ? `until ${formatWhen(detail.mutedUntil)}`
+                : "not active"}
+              .
+            </p>
+            <div className={styles.row}>
+              <select
+                className={styles.select}
+                value={cardMuteHours}
+                onChange={(e) => setCardMuteHours(Number(e.target.value))}
+                aria-label="Mute duration"
+              >
+                {[1, 6, 24, 168, 720].map((hours) => (
+                  <option key={hours} value={hours}>
+                    Mute {muteHoursLabel(hours)}
+                  </option>
+                ))}
+              </select>
+              <input
+                className={styles.input}
+                value={cardMuteReason}
+                onChange={(e) => setCardMuteReason(e.target.value)}
+                placeholder="Required reason"
+                aria-label="Mute reason"
+              />
+            </div>
+            <div className={styles.row}>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={() => void onCardMute()}
+              >
+                Mute account
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy || !detail.mutedUntil}
+                onClick={() => void onCardUnmute()}
+              >
+                Unmute account
               </button>
             </div>
 

@@ -22,6 +22,10 @@ export const ADMIN_AUDIT_ACTIONS = [
   "block_account",
   "unblock_account",
   "delete_account",
+  "mute_account",
+  "unmute_account",
+  "stock_grant",
+  "stock_revoke",
   "syndicate_kick",
   "syndicate_dissolve",
   "syndicate_purge_chat",
@@ -112,6 +116,26 @@ export interface AdminPlayerStockSummary {
   marketValue: number;
   costBasis: number;
   pnl: number;
+}
+
+/** One listed holding row for Admin detail / stock edit. */
+export interface AdminPlayerStockHolding {
+  listingId: string;
+  companyName: string;
+  shares: number;
+  price: number;
+  avgCost: number;
+  marketValue: number;
+  costBasis: number;
+  pnl: number;
+}
+
+/** Listed company picker for Admin stock grant/revoke. */
+export interface AdminListedCompany {
+  listingId: string;
+  companyName: string;
+  price: number;
+  bankInventory: number;
 }
 
 export interface AdminPlayerCompanySummary {
@@ -230,6 +254,10 @@ export interface AdminPlayerDetail {
   playerLevel: number;
   serverLevels: AdminPlayerServerLevels;
   stock: AdminPlayerStockSummary;
+  /** Per-listing holdings (listed only). */
+  stockHoldings: AdminPlayerStockHolding[];
+  /** All listed companies (for grant/revoke picker). */
+  listedCompanies: AdminListedCompany[];
   isAdmin: boolean;
   blocked: boolean;
   blockedAt: string | null;
@@ -262,11 +290,29 @@ export function isAdminPlayerSortKey(value: string): value is AdminPlayerSortKey
 
 export interface AdminAdjustMoneyRequest {
   amount: number;
-  memo?: string;
+  /** Required note for the money ledger / audit. */
+  memo: string;
 }
 
 export interface AdminUnlockAppRequest {
   appId: StoreCatalogId;
+}
+
+export interface AdminMuteAccountRequest {
+  hours: number;
+  reason: string;
+}
+
+export interface AdminUnmuteAccountRequest {
+  reason: string;
+}
+
+export interface AdminStockAdjustRequest {
+  listingId: string;
+  /** Positive whole number of shares. */
+  qty: number;
+  /** Required admin reason (also stored in audit). */
+  reason: string;
 }
 
 export interface AdminDeleteAccountRequest {

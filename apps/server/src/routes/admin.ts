@@ -9,6 +9,7 @@ import {
 import { requireUser } from "../auth/session.js";
 import {
   adminAdjustMoney,
+  adminAdjustStockShares,
   adminBlockAccount,
   adminCreateInvite,
   adminDeleteAccount,
@@ -16,10 +17,12 @@ import {
   adminDissolveSyndicate,
   adminKickFromSyndicate,
   adminListInvites,
+  adminMuteAccount,
   adminMuteSyndicateChat,
   adminPurgeSyndicateChat,
   adminRevokeInvite,
   adminUnblockAccount,
+  adminUnmuteAccount,
   adminUnlockApp,
   assertAdminAccount,
   getAdminGameStats,
@@ -48,11 +51,26 @@ function errorMessage(err: unknown, fallback: string): string {
 
 const moneySchema = z.object({
   amount: z.number().int(),
-  memo: z.string().max(160).optional(),
+  memo: z.string().min(1).max(160),
 });
 
 const unlockSchema = z.object({
   appId: z.string().min(1).max(64),
+});
+
+const muteSchema = z.object({
+  hours: z.number().int().min(ADMIN_MUTE_HOURS_MIN).max(ADMIN_MUTE_HOURS_MAX),
+  reason: z.string().min(1).max(500),
+});
+
+const unmuteSchema = z.object({
+  reason: z.string().min(1).max(500),
+});
+
+const stockAdjustSchema = z.object({
+  listingId: z.string().uuid(),
+  qty: z.number().int().positive(),
+  reason: z.string().min(1).max(500),
 });
 
 const deleteSchema = z.object({
@@ -172,6 +190,103 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply
           .status(errorStatus(err))
           .send({ error: errorMessage(err, "Failed to unlock app") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/mute",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = muteSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid mute request" });
+      }
+      try {
+        const result = await adminMuteAccount(
+          user.id,
+          request.params.accountId,
+          parsed.data.hours,
+          parsed.data.reason,
+        );
+        return { ok: true, ...result };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to mute account") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/unmute",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = unmuteSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid unmute request" });
+      }
+      try {
+        await adminUnmuteAccount(
+          user.id,
+          request.params.accountId,
+          parsed.data.reason,
+        );
+        return { ok: true };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to unmute account") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/stock/grant",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = stockAdjustSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid stock grant" });
+      }
+      try {
+        const result = await adminAdjustStockShares(
+          user.id,
+          request.params.accountId,
+          { ...parsed.data, side: "grant" },
+        );
+        return { ok: true, ...result };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to grant shares") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/stock/revoke",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = stockAdjustSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid stock revoke" });
+      }
+      try {
+        const result = await adminAdjustStockShares(
+          user.id,
+          request.params.accountId,
+          { ...parsed.data, side: "revoke" },
+        );
+        return { ok: true, ...result };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to revoke shares") });
       }
     },
   );

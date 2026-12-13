@@ -18,8 +18,11 @@ import {
 } from "../auth/crypto.js";
 import {
   adminAdjustMoney,
+  adminAdjustStockShares,
   adminBlockAccount,
   adminDeleteAccount,
+  adminMuteAccount,
+  adminUnmuteAccount,
   adminUnlockApp,
   assertAdminAccount,
   getAdminGameStats,
@@ -33,6 +36,7 @@ import {
   adminMuteFromReport,
   listAdminReports,
 } from "../economy/adminReports.js";
+import { ensureNpcCompanyListings } from "../economy/stockAndTonic.js";
 import { reportNick } from "../social/relations.js";
 import { resetAllActionRateLimitsForTests } from "../security/actionRateLimit.js";
 import { loginAccount } from "../auth/service.js";
@@ -268,10 +272,99 @@ async function main() {
   );
   assert(muteRows.length === 1, "global mute row");
 
+  await adminUnmuteAccount(admin.id, player.id, "smoke unmute after report");
+  const cardMute = await adminMuteAccount(
+    admin.id,
+    player.id,
+    6,
+    "smoke card mute",
+  );
+  assert(typeof cardMute.mutedUntil === "string", "card mute until");
+  const mutedDetail = await getAdminPlayerDetail(admin.id, player.id);
+  assert(mutedDetail.muted === true, "detail shows muted");
+  assert(mutedDetail.mutedUntil != null, "detail mutedUntil set");
+  await adminUnmuteAccount(admin.id, player.id, "smoke card unmute");
+  const unmutedDetail = await getAdminPlayerDetail(admin.id, player.id);
+  assert(unmutedDetail.muted === false, "detail unmuted");
+
+  let moneyMemoRejected = false;
+  try {
+    await adminAdjustMoney(admin.id, player.id, 1, "   ");
+  } catch (err: unknown) {
+    moneyMemoRejected =
+      !!err &&
+      typeof err === "object" &&
+      "statusCode" in err &&
+      Number((err as { statusCode: number }).statusCode) === 400;
+  }
+  assert(moneyMemoRejected, "blank money reason must be 400");
+
+  await ensureNpcCompanyListings();
+  const detailForStock = await getAdminPlayerDetail(admin.id, player.id);
+  assert(
+    Array.isArray(detailForStock.stockHoldings),
+    "detail includes stockHoldings",
+  );
+  assert(
+    detailForStock.listedCompanies.length > 0,
+    "detail lists companies for stock edit",
+  );
+  const listing = detailForStock.listedCompanies.find(
+    (row) => row.bankInventory >= 25,
+  );
+  assert(listing, "need a listing with bank inventory");
+  const priceBefore = listing!.price;
+  const bankBefore = listing!.bankInventory;
+  const grant = await adminAdjustStockShares(admin.id, player.id, {
+    listingId: listing!.listingId,
+    side: "grant",
+    qty: 10,
+    reason: "smoke stock grant",
+  });
+  assert(grant.sharesAfter === 10, `grant sharesAfter ${grant.sharesAfter}`);
+  assert(grant.bankInventoryAfter === bankBefore - 10, "bank reduced on grant");
+  assert(grant.price === priceBefore, "grant does not move listing price");
+  const afterGrant = await getAdminPlayerDetail(admin.id, player.id);
+  assert(afterGrant.stock.shareCount === 10, "portfolio shareCount after grant");
+  assert(
+    afterGrant.stockHoldings.some(
+      (row) => row.listingId === listing!.listingId && row.shares === 10,
+    ),
+    "holding row after grant",
+  );
+  const { rows: priceRows } = await pool.query<{ price: string }>(
+    `SELECT price::text FROM stock_listings WHERE id = $1`,
+    [listing!.listingId],
+  );
+  assert(Number(priceRows[0]!.price) === priceBefore, "listing price unchanged");
+  const revoke = await adminAdjustStockShares(admin.id, player.id, {
+    listingId: listing!.listingId,
+    side: "revoke",
+    qty: 4,
+    reason: "smoke stock revoke",
+  });
+  assert(revoke.sharesAfter === 6, `revoke sharesAfter ${revoke.sharesAfter}`);
+  assert(
+    revoke.bankInventoryAfter === bankBefore - 6,
+    "bank restored on partial revoke",
+  );
+  const { rows: tradeFeeRows } = await pool.query<{ fee: string }>(
+    `SELECT fee::text FROM stock_trades
+     WHERE listing_id = $1 AND account_id = $2
+     ORDER BY created_at DESC
+     LIMIT 2`,
+    [listing!.listingId, player.id],
+  );
+  assert(tradeFeeRows.length === 2, "admin stock writes trade history");
+  assert(
+    tradeFeeRows.every((row) => Number(row.fee) === 0),
+    "admin stock trades are fee 0",
+  );
+
   // Non-admin still cannot adjust money.
   refused = false;
   try {
-    await adminAdjustMoney(player.id, other.id, 10);
+    await adminAdjustMoney(player.id, other.id, 10, "should fail");
   } catch (err: unknown) {
     refused =
       !!err &&
@@ -345,6 +438,10 @@ async function main() {
   assert(actions.has("adjust_money"), "audit adjust_money");
   assert(actions.has("unlock_app"), "audit unlock_app");
   assert(actions.has("block_account"), "audit block_account");
+  assert(actions.has("mute_account"), "audit mute_account");
+  assert(actions.has("unmute_account"), "audit unmute_account");
+  assert(actions.has("stock_grant"), "audit stock_grant");
+  assert(actions.has("stock_revoke"), "audit stock_revoke");
   const { rows: reportAudit } = await pool.query<{ action: string }>(
     `SELECT action FROM admin_audit_log WHERE action LIKE 'report_%' LIMIT 10`,
   );

@@ -18,6 +18,10 @@ import {
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { listInstalledAppIds } from "./store.js";
+import {
+  listHoldingsDetailForAdmin,
+  listListedCompaniesForAdmin,
+} from "./adminStock.js";
 
 export interface AdminPlayerListOpts {
   query: string;
@@ -465,6 +469,8 @@ export async function queryAdminPlayerDetail(
   const installedSet = new Set<string>(installedApps);
   const unlockableApps = STORE_CATALOG_IDS.filter((id) => !installedSet.has(id));
   const recentActions = await loadRecentActions(targetAccountId);
+  const stockHoldings = await listHoldingsDetailForAdmin(targetAccountId);
+  const listedCompanies = await listListedCompaniesForAdmin();
 
   let amarketAudit: AdminPlayerDetail["amarketAudit"] = [];
   try {
@@ -505,6 +511,8 @@ export async function queryAdminPlayerDetail(
     playerLevel: listBase.playerLevel,
     serverLevels: listBase.serverLevels,
     stock: listBase.stock,
+    stockHoldings,
+    listedCompanies,
     isAdmin: listBase.isAdmin,
     blocked: listBase.blocked,
     blockedAt: row.blocked_at ? row.blocked_at.toISOString() : null,
