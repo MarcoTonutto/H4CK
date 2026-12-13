@@ -1,9 +1,21 @@
 name: h4ck
 
+# CHOICE (Oracle 12 GB, 2 processori visibili): tetti sotto la RAM dell'host
+# cosi un contenitore impazzito non riempie il disco di log ne satura la macchina.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    mem_limit: 1536m
+    mem_reservation: 256m
+    cpus: "0.50"
+    logging: *default-logging
     # Tuned for a 2 GB VPS (beta). Raise shared_buffers / max_connections on 4 GB+.
     command:
       [
@@ -42,6 +54,10 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    mem_limit: 256m
+    mem_reservation: 64m
+    cpus: "0.20"
+    logging: *default-logging
     command:
       [
         "redis-server",
@@ -68,6 +84,10 @@ services:
       dockerfile: deploy/Dockerfile
       target: server
     restart: unless-stopped
+    mem_limit: 1024m
+    mem_reservation: 256m
+    cpus: "0.60"
+    logging: *default-logging
     env_file:
       - path: .env.production
         required: false
@@ -111,6 +131,10 @@ services:
       dockerfile: deploy/Dockerfile
       target: web
     restart: unless-stopped
+    mem_limit: 256m
+    mem_reservation: 64m
+    cpus: "0.20"
+    logging: *default-logging
     environment:
       DOMAIN: ${DOMAIN:?Set DOMAIN in .env.production}
     ports:

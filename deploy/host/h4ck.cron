@@ -1,0 +1,8 @@
+# H4CK host jobs. Times use Europe/Rome (winter = UTC+1).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CRON_TZ=Europe/Rome
+# CHOICE: daily database dump at 03:15 Europe/Rome, 14-day retention in backup-db.sh
+15 3 * * * ubuntu /opt/h4ck/deploy/scripts/backup-db.sh >> /opt/h4ck/deploy/logs/backup-cron.log 2>&1
+# CHOICE: snapshot every 5 minutes. Offsite copy is NOT scheduled.
+*/5 * * * * ubuntu /opt/h4ck/deploy/scripts/monitor.sh >> /opt/h4ck/deploy/logs/monitor.log 2>&1

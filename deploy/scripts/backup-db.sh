@@ -8,7 +8,10 @@ DEPLOY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-${DEPLOY_DIR}/docker-compose.yml}"
 ENV_FILE="${ENV_FILE:-${DEPLOY_DIR}/.env.production}"
 BACKUP_DIR="${BACKUP_DIR:-${DEPLOY_DIR}/backups}"
+# CHOICE: keep 14 days of gzip dumps on the host (about 1 MB each today).
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
+# CHOICE: abort if the backup filesystem has less than 2 GB free.
+MIN_FREE_MB="${MIN_FREE_MB:-2048}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT_NAME:-h4ck}"
 
 if [[ ! -f "${ENV_FILE}" ]]; then
@@ -25,6 +28,11 @@ POSTGRES_USER="${POSTGRES_USER:-h4ck}"
 POSTGRES_DB="${POSTGRES_DB:-h4ck}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "${BACKUP_DIR}"
+FREE_MB="$(df -Pm "${BACKUP_DIR}" | awk 'NR==2 {print $4}')"
+if [[ -z "${FREE_MB}" || "${FREE_MB}" -lt "${MIN_FREE_MB}" ]]; then
+  echo "Not enough free disk for backup: ${FREE_MB:-unknown} MB (need ${MIN_FREE_MB} MB)" >&2
+  exit 1
+fi
 OUT_FILE="${BACKUP_DIR}/h4ck-${STAMP}.sql.gz"
 
 echo "Writing backup to ${OUT_FILE}"
