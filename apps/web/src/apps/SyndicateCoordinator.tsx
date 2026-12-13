@@ -52,6 +52,7 @@ import {
   transferSyndicateLeadership,
   unmuteSyndicateChatMember,
 } from "../api/client";
+import { ChatMessageLine } from "../components/ChatMessageLine";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
 import {
@@ -150,15 +151,6 @@ function usePrepChargeProgress(
   }, [active, startedAt, endsAt]);
 
   return progress;
-}
-
-function formatChatTime(iso: string): string {
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return "";
-  return d.toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function roleClass(role: string): string {
@@ -1852,32 +1844,25 @@ function CipherChamber({
           </div>
         ) : (
           messages.map((m) => (
-            <div key={m.id} className={styles.cipherLine}>
-              <img
-                className={styles.cipherAvatar}
-                src={m.senderAvatarUrl}
-                alt=""
-                width={28}
-                height={28}
-              />
-              <div className={styles.cipherMeta}>
-                <span className={styles.cipherTime}>
-                  {formatChatTime(m.createdAt)}
-                </span>
-                <span className={styles.cipherNick}>
-                  <PlayerName nick={m.senderNick} />
-                </span>
-                <span className={styles.cipherBody}>{m.body}</span>
-              </div>
-              <button
-                type="button"
-                className={styles.linkish}
-                disabled={busy}
-                onClick={() => onReport(m.id, REPORT_REASONS[0]!)}
-              >
-                Report
-              </button>
-            </div>
+            <ChatMessageLine
+              key={m.id}
+              nick={m.senderNick}
+              avatarUrl={m.senderAvatarUrl}
+              createdAt={m.createdAt}
+              tone="syndicate"
+              trailing={
+                <button
+                  type="button"
+                  className={styles.linkish}
+                  disabled={busy}
+                  onClick={() => onReport(m.id, REPORT_REASONS[0]!)}
+                >
+                  Report
+                </button>
+              }
+            >
+              {m.body}
+            </ChatMessageLine>
           ))
         )}
       </div>

@@ -42,6 +42,7 @@ import {
   upsertUserFacesProfile,
   wsUrl,
 } from "../api/client";
+import { ChatMessageLine } from "../components/ChatMessageLine";
 import { CipherIntel } from "../components/CipherIntel";
 import { PlayerName } from "../components/PlayerName";
 import { BusyLabel, LoadingBlock, Skeleton, Spinner } from "../components/Loading";
@@ -1929,23 +1930,27 @@ export function UserFacesApp({
                 {threadPhase === "ready"
                   ? messages.map((m) => {
                       const mine = m.senderId === me?.profile?.accountId;
+                      const isGambero =
+                        m.senderNick.toLowerCase() ===
+                        GAMBERO_NICK.toLowerCase();
+                      const avatarUrl = mine
+                        ? me?.profile?.avatarUrl ||
+                          playerAvatarUrl(m.senderNick)
+                        : isGambero
+                          ? "/avatars/npc/gambero.webp"
+                          : playerAvatarUrl(m.senderNick);
                       return (
-                        <div
+                        <ChatMessageLine
                           key={m.id}
-                          className={styles.bubble}
-                          data-mine={mine ? "true" : "false"}
+                          nick={m.senderNick}
+                          avatarUrl={avatarUrl}
+                          createdAt={m.createdAt}
+                          tone="direct"
+                          namePrefix={mine ? "" : "@"}
+                          nameLabel={mine ? "You" : undefined}
                         >
-                          <p className={styles.bubbleBody}>
-                            {renderEntityRichText(m.body)}
-                          </p>
-                          <span className={styles.bubbleMeta}>
-                            {mine ? (
-                              "You"
-                            ) : (
-                              <PlayerName nick={m.senderNick} prefix="@" />
-                            )}
-                          </span>
-                        </div>
+                          {renderEntityRichText(m.body)}
+                        </ChatMessageLine>
                       );
                     })
                   : null}

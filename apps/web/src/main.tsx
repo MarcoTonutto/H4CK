@@ -67,6 +67,16 @@ async function boot() {
     return;
   }
 
+  if (smoke === "chat-layout") {
+    const { ChatLayoutSmoke } = await import("./apps/ChatLayoutSmoke");
+    createRoot(root!).render(
+      <StrictMode>
+        <ChatLayoutSmoke />
+      </StrictMode>,
+    );
+    return;
+  }
+
   if (smoke === "bitch-crawler") {
     const { BitchCrawlerVizSmoke } = await import("./apps/BitchCrawlerVizSmoke");
     createRoot(root!).render(
