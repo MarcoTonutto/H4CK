@@ -882,6 +882,8 @@ CREATE TABLE IF NOT EXISTS stock_holdings (
   listing_id    UUID NOT NULL REFERENCES stock_listings(id) ON DELETE CASCADE,
   account_id    UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   shares        BIGINT NOT NULL CHECK (shares >= 0),
+  -- Weighted average buy price (trade price; fees excluded). CHOICE 2026-12-13.
+  avg_cost      BIGINT NOT NULL DEFAULT 0 CHECK (avg_cost >= 0),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (listing_id, account_id)
 );

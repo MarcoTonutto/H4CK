@@ -11,6 +11,8 @@ import {
   STOCK_IPO_MIN_CASH,
   STOCK_IPO_TOTAL_SHARES,
   STOCK_PRICE_FLOOR,
+  STOCK_SPARKLINE_POINTS,
+  stockChartRangeDays,
   stockAndTonicBuyerTotal,
   stockAndTonicFee,
   stockAndTonicSellerPayout,
@@ -44,6 +46,12 @@ describe("stock-and-tonic constants", () => {
     assert.equal(stockCompanyCapitalForValuation(700_000, 300_000), 1_000_000);
     assert.equal(STOCK_FOUNDER_SELL_LOCK_DAYS, 30);
     assert.equal(stockDividendPeriodDays("weekly"), 7);
+    assert.equal(STOCK_SPARKLINE_POINTS, 14);
+    assert.equal(stockChartRangeDays("1D"), 1);
+    assert.equal(stockChartRangeDays("1W"), 7);
+    assert.equal(stockChartRangeDays("1M"), 30);
+    assert.equal(stockChartRangeDays("3M"), 90);
+    assert.equal(stockChartRangeDays("ALL"), null);
   });
 });
 

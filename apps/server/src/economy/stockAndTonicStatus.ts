@@ -1,6 +1,7 @@
 import {
   STOCK_AND_TONIC_FEE_RATE,
   STOCK_MAX_TRADE_QTY,
+  STOCK_SPARKLINE_POINTS,
   type StockAndTonicStatusResponse,
   type StockListingDetailResponse,
 } from "@h4ck/shared";
@@ -9,15 +10,27 @@ import { pool } from "../db/pool.js";
 import { isAppInstalled } from "./store.js";
 import { ensureNpcCompanyListings } from "./stockAndTonicNpcSeed.js";
 import {
+  attachSparklines,
   loadActiveListings,
   loadArchivedListings,
+  loadCompanyFactsForListing,
   loadDividendHistory,
+  loadHoldingAvgCost,
   loadHoldingShares,
   loadHoldingsForAccount,
   loadListingById,
   loadPriceHistory,
+  summarizePortfolio,
   tradeBlockReasons,
 } from "./stockAndTonicViews.js";
+
+const EMPTY_PORTFOLIO = {
+  totalMarketValue: 0,
+  totalCostBasis: 0,
+  totalPnl: 0,
+  totalPnlPct: null as number | null,
+  positionCount: 0,
+};
 
 export async function getStockAndTonicStatus(
   accountId: string,
@@ -39,6 +52,7 @@ export async function getStockAndTonicStatus(
       listings: [],
       archive: [],
       holdings: [],
+      portfolio: EMPTY_PORTFOLIO,
       gameDayUtc,
       note: "Install Stock&Tonic from the Store to trade shares.",
     };
@@ -46,10 +60,14 @@ export async function getStockAndTonicStatus(
 
   await ensureNpcCompanyListings();
 
-  const [listings, archive, holdings] = await Promise.all([
+  const [rawListings, rawArchive, holdings] = await Promise.all([
     loadActiveListings(),
     loadArchivedListings(),
     loadHoldingsForAccount(accountId),
+  ]);
+  const [listings, archive] = await Promise.all([
+    attachSparklines(rawListings),
+    attachSparklines(rawArchive),
   ]);
 
   return {
@@ -60,6 +78,7 @@ export async function getStockAndTonicStatus(
     listings,
     archive,
     holdings,
+    portfolio: summarizePortfolio(holdings),
     gameDayUtc,
     note: "Buy and sell player-company and world-company shares against the limited bank inventory. Delisted titles stay in the archive with charts.",
   };
@@ -81,6 +100,7 @@ export async function getStockListingDetail(
   }
   const gameDayUtc = getGlobalClock().gameDayUtc;
   const mine = await loadHoldingShares(listingId, accountId);
+  const avgCost = await loadHoldingAvgCost(listingId, accountId);
 
   const buyBlocks = tradeBlockReasons({
     listing,
@@ -99,14 +119,28 @@ export async function getStockListingDetail(
     gameDayUtc,
   });
 
-  const [priceHistory, dividendHistory] = await Promise.all([
+  const [priceHistory, dividendHistory, company] = await Promise.all([
     loadPriceHistory(listingId),
     loadDividendHistory(listingId),
+    loadCompanyFactsForListing(listing),
   ]);
 
+  const marketValue = mine * listing.price;
+  const costBasis = mine * avgCost;
+  const positionPnl = marketValue - costBasis;
+
   return {
-    listing,
+    listing: {
+      ...listing,
+      sparkline: priceHistory
+        .slice(-STOCK_SPARKLINE_POINTS)
+        .map((p) => p.price),
+    },
+    company,
     holdingsMine: mine,
+    avgCost,
+    positionPnl,
+    positionPnlPct: costBasis > 0 ? (positionPnl / costBasis) * 100 : null,
     priceHistory,
     dividendHistory,
     canBuy: buyBlocks.canBuy && listing.bankInventory > 0,

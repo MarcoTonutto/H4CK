@@ -58,24 +58,53 @@ async function requireStockApp(accountId: string): Promise<void> {
   }
 }
 
+/**
+ * Adjust holdings. On buy (delta > 0), tradePrice updates weighted avg_cost
+ * (CHOICE: cost basis = trade price, fees excluded). Sells keep avg_cost.
+ */
 async function upsertHoldingDelta(
   client: PoolClient,
   listingId: string,
   accountId: string,
   delta: number,
+  tradePrice?: number,
 ): Promise<number> {
   if (delta === 0) {
     return loadHoldingShares(listingId, accountId, client);
   }
   if (delta > 0) {
+    const unit = Math.max(1, Math.floor(tradePrice ?? 1));
+    const { rows: existing } = await client.query<{
+      shares: string;
+      avg_cost: string;
+    }>(
+      `SELECT shares::text, avg_cost::text FROM stock_holdings
+       WHERE listing_id = $1 AND account_id = $2
+       FOR UPDATE`,
+      [listingId, accountId],
+    );
+    if (!existing[0]) {
+      const { rows } = await client.query<{ shares: string }>(
+        `INSERT INTO stock_holdings (listing_id, account_id, shares, avg_cost)
+         VALUES ($1, $2, $3, $4)
+         RETURNING shares::text`,
+        [listingId, accountId, delta, unit],
+      );
+      return Number(rows[0]!.shares);
+    }
+    const oldShares = Number(existing[0].shares);
+    const oldAvg = Number(existing[0].avg_cost);
+    const newShares = oldShares + delta;
+    const newAvg =
+      newShares > 0
+        ? Math.floor((oldShares * oldAvg + delta * unit) / newShares)
+        : unit;
     const { rows } = await client.query<{ shares: string }>(
-      `INSERT INTO stock_holdings (listing_id, account_id, shares)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (listing_id, account_id) DO UPDATE
-         SET shares = stock_holdings.shares + EXCLUDED.shares,
-             updated_at = now()
+      `UPDATE stock_holdings
+       SET shares = $3, avg_cost = $4, updated_at = now()
+       WHERE listing_id = $1 AND account_id = $2
        RETURNING shares::text`,
-      [listingId, accountId, delta],
+      [listingId, accountId, newShares, newAvg],
     );
     return Number(rows[0]!.shares);
   }
@@ -242,6 +271,7 @@ export async function buyShares(
       listingId,
       accountId,
       qty,
+      price,
     );
 
     await client.query(
