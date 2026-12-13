@@ -97,6 +97,7 @@ function migrationFile(name: string): string {
  *     group attacks, group chat) plus leave cooldown on player_state.
  * 071 adds Stock&Tonic NPC (world company) listing columns + shape check.
  * 075 rotates Gambero password hash (system account, not a player login).
+ * 076 adds hashed one-time invite codes for new registration.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -441,6 +442,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "075_gambero_unusable_password",
     resolveSql: () => migrationFile("075_gambero_unusable_password.sql"),
+  },
+  {
+    id: "076_invite_codes",
+    resolveSql: () => migrationFile("076_invite_codes.sql"),
   },
 ];
 

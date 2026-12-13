@@ -83,6 +83,7 @@ services:
       SESSION_COOKIE_SAME_SITE: ${SESSION_COOKIE_SAME_SITE:-lax}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-1}
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}
     depends_on:
       postgres:
         condition: service_healthy

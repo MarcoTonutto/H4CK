@@ -1,4 +1,8 @@
 import "dotenv/config";
+import {
+  isRegistrationMode,
+  type RegistrationMode,
+} from "@h4ck/shared";
 import { filterPublicCorsOrigins } from "./auth/origin.js";
 
 function required(name: string, fallback?: string): string {
@@ -21,6 +25,27 @@ export function computeDevCheatsEnabled(env: {
   if (env.NODE_ENV === "production") return false;
   if (env.DEV_CHEATS === "1") return true;
   return (env.NODE_ENV ?? "development") === "development";
+}
+
+/**
+ * CHOICE: production defaults to invite so a missing env var cannot reopen
+ * signups. Non-production defaults to open so local smoke tests keep working.
+ * An explicit REGISTRATION_MODE always wins. Unknown values throw.
+ */
+export function computeRegistrationMode(env: {
+  NODE_ENV?: string;
+  REGISTRATION_MODE?: string;
+}): RegistrationMode {
+  const raw = (env.REGISTRATION_MODE ?? "").trim().toLowerCase();
+  if (raw.length > 0) {
+    if (!isRegistrationMode(raw)) {
+      throw new Error(
+        `Invalid REGISTRATION_MODE="${env.REGISTRATION_MODE}" (use invite or open)`,
+      );
+    }
+    return raw;
+  }
+  return env.NODE_ENV === "production" ? "invite" : "open";
 }
 
 export const config = {
@@ -63,5 +88,8 @@ export const config = {
   /** Explicit money grant helpers — never true in production builds */
   get devCheats(): boolean {
     return computeDevCheatsEnabled(process.env);
+  },
+  get registrationMode(): RegistrationMode {
+    return computeRegistrationMode(process.env);
   },
 };

@@ -24,6 +24,11 @@ import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { isStoreCatalogId, listInstalledAppIds } from "./store.js";
 import { syndicateInternal } from "./syndicate.js";
+import {
+  createInviteCode,
+  listInviteCodes,
+  revokeInviteCode,
+} from "../auth/invites.js";
 
 const ADMIN_APP_ID: OsAppId = "admin";
 
@@ -212,6 +217,35 @@ export async function revokeAdminByNick(nick: string): Promise<{
   } finally {
     client.release();
   }
+}
+
+export async function adminCreateInvite(actorAccountId: string): Promise<{
+  id: string;
+  code: string;
+  prefix: string;
+  createdAt: string;
+}> {
+  await assertAdminAccount(actorAccountId);
+  return createInviteCode({
+    actorAccountId,
+    actorLabel: "admin",
+  });
+}
+
+export async function adminListInvites(actorAccountId: string) {
+  await assertAdminAccount(actorAccountId);
+  return listInviteCodes();
+}
+
+export async function adminRevokeInvite(
+  actorAccountId: string,
+  inviteId: string,
+): Promise<{ id: string; status: "unused" | "used" | "revoked" }> {
+  await assertAdminAccount(actorAccountId);
+  return revokeInviteCode(inviteId, {
+    actorAccountId,
+    actorLabel: "admin",
+  });
 }
 
 export async function getAdminGameStats(): Promise<AdminGameStats> {

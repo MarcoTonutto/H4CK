@@ -2,6 +2,8 @@ import type {
   ActivateAiAgentRequest,
   AdminAdjustMoneyRequest,
   AdminDeleteAccountRequest,
+  AdminInviteCreatedResponse,
+  AdminInviteListResponse,
   AdminPlayerDetail,
   AdminPlayerListResponse,
   AdminStatusResponse,
@@ -38,6 +40,7 @@ import type {
   OsStatusResponse,
   PlayerCompanyView,
   RegisterRequest,
+  RegistrationModeResponse,
   ReportRequest,
   SearchProfilesResponse,
   ServerHubStatusResponse,
@@ -143,6 +146,10 @@ export function fetchMe(): Promise<MeResponse> {
 /** Interception bar (API field tracking) + police lock for shell chrome. */
 export function fetchOsStatus(): Promise<OsStatusResponse> {
   return request<OsStatusResponse>("/api/os/status");
+}
+
+export function fetchRegistrationMode(): Promise<RegistrationModeResponse> {
+  return request<RegistrationModeResponse>("/api/auth/registration");
 }
 
 export function register(body: RegisterRequest): Promise<AuthResponse> {
@@ -1076,6 +1083,26 @@ export function adminDeleteSyndicateChatMessage(
   return request("/api/admin/syndicate/chat/delete", {
     method: "POST",
     body: JSON.stringify({ messageId }),
+  });
+}
+
+export function adminFetchInvites(): Promise<AdminInviteListResponse> {
+  return request<AdminInviteListResponse>("/api/admin/invites");
+}
+
+export function adminCreateInvite(): Promise<AdminInviteCreatedResponse> {
+  return request<AdminInviteCreatedResponse>("/api/admin/invites", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function adminRevokeInvite(
+  inviteId: string,
+): Promise<{ id: string; status: string }> {
+  return request(`/api/admin/invites/${encodeURIComponent(inviteId)}/revoke`, {
+    method: "POST",
+    body: JSON.stringify({}),
   });
 }
 

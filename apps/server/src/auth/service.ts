@@ -1,13 +1,20 @@
 import type { AuthUserPublic } from "@h4ck/shared";
 import { GAMBERO_ACCOUNT_ID, GAMBERO_EMAIL } from "@h4ck/shared";
 import { config } from "../config.js";
-import { query } from "../db/pool.js";
+import { pool, query } from "../db/pool.js";
 import {
   createSessionToken,
   hashPassword,
   hashToken,
   verifyPassword,
 } from "./crypto.js";
+import {
+  assertInviteAttemptAllowed,
+  isInvalidInviteError,
+  lockUnusedInvite,
+  markInviteUsed,
+  recordInviteFailure,
+} from "./invites.js";
 
 export const AUTH_GENERIC_ERROR = "Invalid email or password";
 
@@ -52,6 +59,7 @@ function toPublic(
 export async function registerAccount(
   email: string,
   password: string,
+  opts?: { inviteCode?: string; clientIp?: string },
 ): Promise<{ user: AuthUserPublic; sessionToken: string }> {
   const normalized = email.trim().toLowerCase();
   if (
@@ -66,9 +74,23 @@ export async function registerAccount(
   }
 
   const passwordHash = await hashPassword(password);
+  const inviteRequired = config.registrationMode === "invite";
+  const clientIp = opts?.clientIp ?? "unknown";
 
+  if (inviteRequired) {
+    await assertInviteAttemptAllowed(clientIp);
+  }
+
+  const client = await pool.connect();
   try {
-    const { rows } = await query<AccountRow>(
+    await client.query("BEGIN");
+
+    let lockedInvite: { inviteId: string; prefix: string } | null = null;
+    if (inviteRequired) {
+      lockedInvite = await lockUnusedInvite(client, opts?.inviteCode);
+    }
+
+    const { rows } = await client.query<AccountRow>(
       `INSERT INTO accounts (email, password_hash)
        VALUES ($1, $2)
        RETURNING id, email, password_hash, created_at, is_admin, blocked_at`,
@@ -81,23 +103,47 @@ export async function registerAccount(
       });
     }
 
-    await query(
+    await client.query(
       `INSERT INTO player_state (account_id) VALUES ($1)
        ON CONFLICT DO NOTHING`,
       [account.id],
     );
 
     // UserFaces is preinstalled for every new account
-    await query(
+    await client.query(
       `INSERT INTO installed_apps (account_id, app_id, paid_price)
        VALUES ($1, 'userfaces', 0)
        ON CONFLICT DO NOTHING`,
       [account.id],
     );
 
-    const sessionToken = await createSession(account.id);
+    if (lockedInvite) {
+      await markInviteUsed(
+        client,
+        lockedInvite.inviteId,
+        account.id,
+        lockedInvite.prefix,
+      );
+    }
+
+    const sessionToken = createSessionToken();
+    const tokenHash = hashToken(sessionToken);
+    const expiresAt = new Date(
+      Date.now() + config.sessionTtlSeconds * 1000,
+    ).toISOString();
+    await client.query(
+      `INSERT INTO sessions (account_id, token_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [account.id, tokenHash, expiresAt],
+    );
+
+    await client.query("COMMIT");
     return { user: toPublic(account), sessionToken };
   } catch (err: unknown) {
+    await client.query("ROLLBACK");
+    if (inviteRequired && isInvalidInviteError(err)) {
+      await recordInviteFailure(clientIp);
+    }
     const code =
       err && typeof err === "object" && "code" in err
         ? String((err as { code: string }).code)
@@ -108,6 +154,8 @@ export async function registerAccount(
       });
     }
     throw err;
+  } finally {
+    client.release();
   }
 }
 

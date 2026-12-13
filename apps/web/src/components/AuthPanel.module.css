@@ -82,6 +82,11 @@
   outline-offset: 1px;
 }
 
+.inviteInput {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+}
+
 .error {
   margin: 0;
   color: #ff8d8d;

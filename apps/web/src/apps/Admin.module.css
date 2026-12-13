@@ -308,6 +308,73 @@
   color: #7a1f1f;
 }
 
+.inviteOnce {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #c45c26;
+  border-radius: 8px;
+  background: #fff7f1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inviteCode {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 8px;
+  background: #1b2430;
+  color: #f5f2ea;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  word-break: break-all;
+  min-height: var(--os-touch-min, 44px);
+}
+
+.inviteList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow: auto;
+}
+
+.inviteRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid #dde3eb;
+}
+
+.inviteMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.invitePrefix {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-weight: 650;
+}
+
+.inviteStatus {
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-transform: lowercase;
+  color: #1b2430;
+}
+
 @media (min-width: 640px) {
   .statGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
