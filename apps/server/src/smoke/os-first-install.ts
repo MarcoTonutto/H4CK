@@ -14,6 +14,7 @@ import {
   loginAccount,
   registerAccount,
 } from "../auth/service.js";
+import { parseRegisterBody } from "../auth/registerValidation.js";
 import { SocialError } from "../social/errors.js";
 import { getProfileByAccountId } from "../social/profile.js";
 import { ensureGamberoSeeded } from "../gambero/service.js";
@@ -144,6 +145,48 @@ async function main() {
     assert(
       Number(leftover.rows[0]?.n) === 0,
       "players with UserFaces profiles are stamped complete",
+    );
+
+    const spacedEmail = parseRegisterBody({
+      email: `  spaced-${stamp}@example.com  `,
+      password: "Sym Pass!9",
+      nick: "  SpaceNick  ",
+      acceptLegal: true,
+      avatarId: null,
+    });
+    assert(spacedEmail.ok, "spaced email/nick parse after trim");
+    if (spacedEmail.ok) {
+      assert(
+        spacedEmail.data.email === `spaced-${stamp}@example.com`,
+        "email trimmed",
+      );
+      assert(spacedEmail.data.nick === "SpaceNick", "nick trimmed");
+      assert(spacedEmail.data.password === "Sym Pass!9", "password kept");
+    }
+    const missingNick = parseRegisterBody({
+      email: `nonick-${stamp}@example.com`,
+      password: "smoketest-password",
+      acceptLegal: true,
+    });
+    assert(!missingNick.ok, "missing nick fails parse");
+    assert(
+      !missingNick.ok && missingNick.error !== AUTH_GENERIC_ERROR,
+      "missing nick is not masked as Invalid email or password",
+    );
+
+    const spacedCreated = await registerAccount(
+      `  spaced-${stamp}@example.com  `,
+      "Sym Pass!9",
+      {
+        acceptLegal: true,
+        nick: "SpaceNick",
+        avatarId: "office-01",
+      },
+    );
+    emails.push(`spaced-${stamp}@example.com`);
+    assert(
+      spacedCreated.user.email === `spaced-${stamp}@example.com`,
+      "register trims email in service too",
     );
 
     console.log("SMOKE OK os-first-install");
