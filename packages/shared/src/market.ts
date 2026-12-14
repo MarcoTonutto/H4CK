@@ -159,3 +159,36 @@ export interface CancelMarketBountyRequest {
 export interface FillMarketBountyRequest {
   bountyId: string;
 }
+
+/** One subject line in a bulk NPC sell selection. */
+export interface SellNpcBatchLineRequest {
+  subjectKind: TargetKind;
+  subjectId: string;
+  qty: number;
+}
+
+/** Body for selling several subjects to the NPC buyer in one call. */
+export interface SellNpcBatchRequest {
+  lines: SellNpcBatchLineRequest[];
+}
+
+/** One subject line in the bulk NPC sell result. */
+export interface SellNpcBatchLineResult {
+  subjectKind: TargetKind;
+  subjectId: string;
+  subjectLabel: string;
+  qty: number;
+  paid: number;
+}
+
+/**
+ * Bulk immediate NPC sale of a player-chosen selection (qty per subject).
+ * Counts as one marketOrder rate-limit action.
+ */
+export interface SellNpcBatchResponse {
+  ok: true;
+  paid: number;
+  balanceAfter: number;
+  qty: number;
+  lines: SellNpcBatchLineResult[];
+}

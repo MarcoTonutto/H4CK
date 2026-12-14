@@ -1,9 +1,16 @@
 /**
  * Immediate NPC data sale (100 × qty).
  * Gate: BigBlackMarket install (sale UI lives there, not H4CK).
- * Supports whole-packet sale or partial qty on a subject / packet.
+ * Supports whole-packet sale, partial qty on a subject / packet, or a
+ * multi-subject batch in one atomic credit (one rate-limit action).
  */
-import { npcSalePrice, type TargetKind } from "@h4ck/shared";
+import {
+  npcSalePrice,
+  type SellNpcBatchLineRequest,
+  type SellNpcBatchLineResult,
+  type SellNpcBatchResponse,
+  type TargetKind,
+} from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { isPacketListed } from "../economy/market.js";
@@ -11,8 +18,10 @@ import { isAppInstalled } from "../economy/store.js";
 import {
   consumeScamPacketsLocked,
   getPacketForOwner,
+  lockAllUsableScamPackets,
   lockUsableScamPacketsOnSubject,
   markPacketSold,
+  type PacketRow,
 } from "./packets.js";
 import { assertNotPoliceLocked, lockPlayer } from "./guards.js";
 
@@ -24,6 +33,10 @@ async function requireMarketInstalled(accountId: string): Promise<void> {
       { statusCode: 403, code: "MARKET_NOT_INSTALLED" },
     );
   }
+}
+
+function subjectKey(kind: TargetKind, id: string): string {
+  return `${kind}:${id}`;
 }
 
 /** Sell an entire packet (legacy) or a positive partial `qty` from it. */
@@ -190,6 +203,162 @@ export async function sellSubjectQtyToNpc(
 
     await client.query("COMMIT");
     return { paid, balanceAfter, qty: sellQty };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+const MAX_BATCH_LINES = 50;
+
+/**
+ * Sell a player-chosen selection (qty per subject) to the NPC buyer
+ * in one atomic credit. Duplicate subjects are rejected. Empty / invalid
+ * selection → 400. Counts as one rate-limit action at the route layer.
+ */
+export async function sellNpcBatch(
+  accountId: string,
+  lines: SellNpcBatchLineRequest[],
+): Promise<SellNpcBatchResponse> {
+  await requireMarketInstalled(accountId);
+
+  if (!Array.isArray(lines) || lines.length === 0) {
+    throw Object.assign(new Error("Pick at least one target to sell"), {
+      statusCode: 400,
+      code: "EMPTY_SELECTION",
+    });
+  }
+  if (lines.length > MAX_BATCH_LINES) {
+    throw Object.assign(
+      new Error(`At most ${MAX_BATCH_LINES} targets per sale`),
+      { statusCode: 400, code: "SELECTION_TOO_LARGE" },
+    );
+  }
+
+  const normalized: SellNpcBatchLineRequest[] = [];
+  const seen = new Set<string>();
+  for (const raw of lines) {
+    const subjectKind = raw.subjectKind;
+    const subjectId =
+      typeof raw.subjectId === "string" ? raw.subjectId.trim() : "";
+    const qty = Math.floor(Number(raw.qty));
+    if (
+      subjectKind !== "npc" &&
+      subjectKind !== "player" &&
+      subjectKind !== "company" &&
+      subjectKind !== "state"
+    ) {
+      throw Object.assign(new Error("Invalid target kind"), {
+        statusCode: 400,
+      });
+    }
+    if (!subjectId) {
+      throw Object.assign(new Error("Invalid target id"), { statusCode: 400 });
+    }
+    if (!Number.isInteger(qty) || qty <= 0) {
+      throw Object.assign(new Error("Quantity must be a positive integer"), {
+        statusCode: 400,
+      });
+    }
+    const key = subjectKey(subjectKind, subjectId);
+    if (seen.has(key)) {
+      throw Object.assign(
+        new Error("Each target can appear only once in a sale"),
+        { statusCode: 400, code: "DUPLICATE_TARGET" },
+      );
+    }
+    seen.add(key);
+    normalized.push({ subjectKind, subjectId, qty });
+  }
+  normalized.sort((a, b) =>
+    subjectKey(a.subjectKind, a.subjectId).localeCompare(
+      subjectKey(b.subjectKind, b.subjectId),
+    ),
+  );
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const player = await lockPlayer(client, accountId);
+    assertNotPoliceLocked(player);
+
+    const allPackets = await lockAllUsableScamPackets(client, accountId);
+    const bySubject = new Map<string, PacketRow[]>();
+    for (const packet of allPackets) {
+      const key = subjectKey(packet.subject_kind, packet.subject_id);
+      const cur = bySubject.get(key);
+      if (cur) cur.push(packet);
+      else bySubject.set(key, [packet]);
+    }
+
+    const resultLines: SellNpcBatchLineResult[] = [];
+    let totalQty = 0;
+    const consumePlan: { packets: PacketRow[]; qty: number }[] = [];
+
+    for (const line of normalized) {
+      const key = subjectKey(line.subjectKind, line.subjectId);
+      const packets = bySubject.get(key) ?? [];
+      const available = packets.reduce((sum, p) => sum + p.qty, 0);
+      if (available <= 0) {
+        throw Object.assign(new Error("Data not found"), {
+          statusCode: 404,
+          code: "DATA_NOT_FOUND",
+        });
+      }
+      if (line.qty > available) {
+        throw Object.assign(
+          new Error(
+            `Not enough data on ${packets[0]!.subject_label}. Need ${line.qty}, have ${available}`,
+          ),
+          { statusCode: 400, code: "INSUFFICIENT_DATA" },
+        );
+      }
+      const label = packets[0]!.subject_label;
+      totalQty += line.qty;
+      resultLines.push({
+        subjectKind: line.subjectKind,
+        subjectId: line.subjectId,
+        subjectLabel: label,
+        qty: line.qty,
+        paid: npcSalePrice(line.qty),
+      });
+      consumePlan.push({ packets, qty: line.qty });
+    }
+
+    const paid = npcSalePrice(totalQty);
+    const { balanceAfter } = await applyMoneyDelta(
+      client,
+      accountId,
+      paid,
+      "npc_data_sale",
+      `NPC buyer · batch ×${totalQty} (${resultLines.length} targets)`,
+    );
+
+    for (const plan of consumePlan) {
+      const consumed = await consumeScamPacketsLocked(
+        client,
+        accountId,
+        plan.packets,
+        plan.qty,
+      );
+      if (consumed !== plan.qty) {
+        throw Object.assign(
+          new Error("Could not sell the requested quantity"),
+          { statusCode: 500 },
+        );
+      }
+    }
+
+    await client.query("COMMIT");
+    return {
+      ok: true,
+      paid,
+      balanceAfter,
+      qty: totalQty,
+      lines: resultLines,
+    };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

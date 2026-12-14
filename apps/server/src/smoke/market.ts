@@ -23,6 +23,7 @@ import {
 import { setMemoryUsedForTests } from "../economy/memory.js";
 import { installStoreApp } from "../economy/store.js";
 import {
+  sellNpcBatch,
   sellPacketToNpc,
   sellSubjectQtyToNpc,
 } from "../h4ck/service.js";
@@ -71,14 +72,17 @@ async function makeAccount(tag: string): Promise<string> {
 async function seedPacket(
   accountId: string,
   qty: number,
+  subjectKind: "npc" | "player" | "company" | "state" = "npc",
+  subjectId = "npc-cafe-wifi",
+  subjectLabel = "CafeWiFi_NPC",
 ): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO data_packets (
        owner_account_id, subject_kind, subject_id, subject_label,
        qty, source, usable_for_scam_sale, still_occupies_memory
-     ) VALUES ($1, 'npc', 'npc-cafe-wifi', 'CafeWiFi_NPC', $2, 'steal', TRUE, TRUE)
+     ) VALUES ($1, $2, $3, $4, $5, 'steal', TRUE, TRUE)
      RETURNING id`,
-    [accountId, qty],
+    [accountId, subjectKind, subjectId, subjectLabel, qty],
   );
   await pool.query(
     `UPDATE player_state
@@ -334,11 +338,59 @@ async function main() {
   );
   assert(afterSplitNpc[0]!.qty === 7, "packet remainder after split NPC");
 
+  // Multi-subject NPC batch: one credit, per-line detail
+  const batchSeller = await makeAccount("F");
+  await fund(batchSeller, BIG_BLACK_MARKET_PRICE);
+  await installStoreApp(batchSeller, "bigblackmarket");
+  await seedPacket(batchSeller, 10, "npc", "npc-cafe-wifi", "Cafe Wifi");
+  await seedPacket(
+    batchSeller,
+    7,
+    "company",
+    "company-seed-a",
+    "Seed Co A",
+  );
+  const moneyBeforeBatch = Number(
+    (
+      await pool.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1`,
+        [batchSeller],
+      )
+    ).rows[0]!.money,
+  );
+  const batch = await sellNpcBatch(batchSeller, [
+    { subjectKind: "npc", subjectId: "npc-cafe-wifi", qty: 4 },
+    { subjectKind: "company", subjectId: "company-seed-a", qty: 7 },
+  ]);
+  assert(batch.qty === 11, "batch sold qty 11");
+  assert(batch.paid === 1100, "batch paid 100×11");
+  assert(batch.lines.length === 2, "batch two lines");
+  assert(
+    batch.balanceAfter === moneyBeforeBatch + 1100,
+    "batch credited once",
+  );
+  const cafeLine = batch.lines.find((l) => l.subjectId === "npc-cafe-wifi");
+  const coLine = batch.lines.find((l) => l.subjectId === "company-seed-a");
+  assert(cafeLine?.qty === 4 && cafeLine.paid === 400, "batch cafe line");
+  assert(coLine?.qty === 7 && coLine.paid === 700, "batch company line");
+  const { rows: cafeLeft } = await pool.query<{ qty: string }>(
+    `SELECT COALESCE(SUM(qty), 0)::text AS qty
+     FROM data_packets
+     WHERE owner_account_id = $1
+       AND subject_kind = 'npc'
+       AND subject_id = 'npc-cafe-wifi'
+       AND still_occupies_memory = TRUE`,
+    [batchSeller],
+  );
+  assert(Number(cafeLeft[0]!.qty) === 6, "cafe remainder after batch");
+
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
-    [sellerId, buyerId, noBmId, partialSeller, splitSeller],
+    [sellerId, buyerId, noBmId, partialSeller, splitSeller, batchSeller],
   ]);
 
-  console.log("SMOKE OK: bigblackmarket listing + buy + NPC sale + partial");
+  console.log(
+    "SMOKE OK: bigblackmarket listing + buy + NPC sale + partial + batch",
+  );
   console.log(
     JSON.stringify(
       {
@@ -348,6 +400,8 @@ async function main() {
         qty: bought.qty,
         partialNpcQty: partialNpc.qty,
         partialListQty: partialList.dataQty,
+        batchQty: batch.qty,
+        batchPaid: batch.paid,
       },
       null,
       2,

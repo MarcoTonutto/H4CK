@@ -18,6 +18,7 @@ import {
   getMarketStatus,
 } from "../economy/market.js";
 import {
+  sellNpcBatch,
   sellPacketToNpc,
   sellSubjectQtyToNpc,
 } from "../h4ck/sell.js";
@@ -87,6 +88,19 @@ const sellNpcSchema = z.union([
     qty: z.number().int().positive(),
   }),
 ]);
+
+const sellNpcBatchSchema = z.object({
+  lines: z
+    .array(
+      z.object({
+        subjectKind: targetKindSchema,
+        subjectId: z.string().min(1),
+        qty: z.number().int().positive(),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
 
 const bountySubjectKindSchema = z.enum(["player", "company", "state"]);
 
@@ -197,6 +211,24 @@ export async function marketRoutes(app: FastifyInstance) {
               body.qty,
             );
       return { ok: true, ...result };
+    } catch (err: unknown) {
+      return sendCaught(reply, err, "Could not sell data");
+    }
+  });
+
+  /** Multi-subject NPC sale: one rate-limit hit, one atomic credit. */
+  app.post("/api/market/sell-npc-batch", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = sellNpcBatchSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid sale selection" });
+    }
+
+    try {
+      await assertActionRateLimit("marketOrder", user.id);
+      return await sellNpcBatch(user.id, parsed.data.lines);
     } catch (err: unknown) {
       return sendCaught(reply, err, "Could not sell data");
     }
