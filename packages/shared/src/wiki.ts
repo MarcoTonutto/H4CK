@@ -1103,7 +1103,7 @@ export function buildGameWiki(): WikiSection[] {
           `${STEAL_QTY_MIN} to ${STEAL_QTY_MAX} units`,
           ["STEAL_QTY_MIN", "STEAL_QTY_MAX"],
           [STEAL_QTY_MIN, STEAL_QTY_MAX],
-          "Higher ServerHub Data Yield levels raise min/max with ceil(10×1.1^k) and ceil(20×1.2^k). Personal and AI Agents only; syndicate group steal keeps its own range.",
+          "Higher ServerHub Data Yield levels raise min/max with ceil(10×1.32^k) and ceil(20×1.32^k) (same growth). Personal and AI Agents only; syndicate group steal keeps its own range.",
         ),
         entry(
           "steal-loot-max",
