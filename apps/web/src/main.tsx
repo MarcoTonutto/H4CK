@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { registerSW } from "virtual:pwa-register";
 import { preloadAppIcons } from "./lib/appIcons";
 import "./styles/os.css";
 
@@ -7,6 +8,20 @@ const root = document.getElementById("root");
 if (!root) {
   throw new Error("Root element #root not found");
 }
+
+// Claim new service workers and reload so deploy fixes (first-access gates) apply.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (!registration) return;
+    window.setInterval(
+      () => {
+        void registration.update();
+      },
+      60 * 60 * 1000,
+    );
+  },
+});
 
 // Home/store glyphs are core chrome — fetch + decode once at boot and retain.
 void preloadAppIcons();
