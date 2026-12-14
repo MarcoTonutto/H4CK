@@ -313,17 +313,27 @@ export function ServerAxisViz({ axis, level, hasServer }: Props) {
   );
 }
 
-/** Data Yield stack params (presentation only). */
+/**
+ * Data Yield viz params (presentation only).
+ * Siphon packets + vault grid grow with level, same detail ceiling as other axes.
+ */
 export function dataYieldVizParams(level: number, online: boolean) {
   const axis: ServerAxisId = "loot";
   const e = vizEffectiveLevel(axis, level);
   const max = serverHubVizMaxLevel(axis);
   const t = max > 0 ? e / max : 0;
-  const stacks = online ? lerpInt(1, 8, t) : 0;
-  const height = online ? lerpInt(2, 10, t) : 0;
-  return { stacks, height, effective: e, max };
+  const cols = lerpInt(3, 8, t);
+  const rows = 3;
+  const capacity = cols * rows;
+  const filled = online
+    ? Math.min(capacity, lerpInt(2, capacity, Math.pow(t, 0.8)))
+    : 0;
+  const packets = online ? lerpInt(1, 5, t) : 0;
+  const flowSeconds = 2.5 - t * 1.1;
+  return { cols, rows, filled, capacity, packets, flowSeconds, effective: e, max };
 }
 
+/** Stolen-data siphon into a filling vault (Bandwidth motion + Disk fill). */
 function DataYieldViz({
   level,
   online,
@@ -331,26 +341,57 @@ function DataYieldViz({
   level: number;
   online: boolean;
 }) {
-  const { stacks, height } = dataYieldVizParams(level, online);
+  const { cols, rows, filled, packets, flowSeconds } = dataYieldVizParams(
+    level,
+    online,
+  );
+
   return (
     <div
-      className={styles.lootViz}
-      data-stacks={stacks}
-      style={
-        {
-          "--loot-stacks": stacks,
-          "--loot-height": height,
-        } as CSSProperties
-      }
+      className={styles.lootStage}
+      data-cols={cols}
+      data-online={online ? "true" : "false"}
     >
-      {Array.from({ length: Math.max(1, stacks) }, (_, i) => (
-        <span
-          key={i}
-          className={styles.lootStack}
-          style={{ height: `${Math.max(4, height + i)}px` }}
-          data-on={online ? "true" : "false"}
-        />
-      ))}
+      <div
+        className={styles.lootSiphon}
+        data-online={online ? "true" : "false"}
+      >
+        <span className={styles.lootChannel} />
+        {Array.from({ length: packets }, (_, p) => (
+          <span
+            key={p}
+            className={styles.lootPacket}
+            style={{
+              animationDelay: `${p * (0.9 / Math.max(1, packets))}s`,
+              animationDuration: `${flowSeconds}s`,
+            }}
+          />
+        ))}
+      </div>
+      <div
+        className={styles.lootGrid}
+        style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+        data-cols={cols}
+        data-rows={rows}
+      >
+        {Array.from({ length: cols * rows }, (_, i) => {
+          const on = i < filled;
+          return (
+            <span
+              key={i}
+              className={styles.lootCell}
+              data-on={on ? "true" : "false"}
+              style={
+                on
+                  ? {
+                      animationDelay: `${(i % cols) * 0.07 + Math.floor(i / cols) * 0.09}s`,
+                    }
+                  : undefined
+              }
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }
