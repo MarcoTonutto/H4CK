@@ -1,57 +1,53 @@
 import {
-  BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
   GAMBERO_FINAL_MISSION_REWARD,
   GAMBERO_MISSION_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_LABEL,
-  H4CK_PRICE,
   NPC_DATA_SALE_PRICE_PER_UNIT,
-  SERVERHUB_PRICE,
-  WORKWORKWORK_PRICE,
-  gamberoDailyObjectiveLabel,
-  type GamberoDailyObjective,
   type GamberoMessageKey,
 } from "@h4ck/shared";
 
-const SERVER_ONBOARDING_STIPEND = SERVERHUB_PRICE + FIRST_SERVER_COST;
-
 /**
- * EN placeholder copy; keys match docs/gambero-copy.md.
- * Entity names wrapped in **…** so the client can render them bold.
+ * EN tutorial copy. Keys match historical message ids.
+ * Live flow sends one message per step (the .01 of the next task, with a short
+ * congrats baked in). Legacy .02 keys stay for rows that already received them.
+ * Entity names and key actions use **…** for client bold (richText).
  */
 const EN: Record<GamberoMessageKey, string> = {
-  "onb.work.01": `Hi. Don't ask how I found you. The answer is boring and also classified (by me). I dropped ${WORKWORKWORK_PRICE} money in your wallet: enough to unlock WorkWorkWork, nothing else. Open Store, Get WorkWorkWork (${WORKWORKWORK_PRICE}), then take any job. A paycheck is the safe floor of this game: show up, get paid, stay boring on purpose.`,
+  "onb.work.01":
+    "Hi. I'm **Gambero**, your guide.\n\nOpen **Store**. Tap **Get** on **WorkWorkWork** (free from me). Open it and take any job.\n\nWhy: a paycheck is your safe money floor.",
   "onb.work.02":
-    "Congrats on your very legitimate career. Payday lands when you show up. Vanish for a day and the universe pays you in crumbs. I hate crumbs.",
-  "onb.server.01": `Before teeth, get a rack. I wired ${SERVER_ONBOARDING_STIPEND} money: enough to Store Get ServerHub (${SERVERHUB_PRICE}) and buy your first server node (${FIRST_SERVER_COST}), nothing more. That rack is Disk space and faster hacks. Without it you stay small and slow. Buy the node, then wait for my next ping.`,
+    "Nice. You have a job. Payday lands when you show up.",
+  "onb.server.01": `Good. You clocked in.\n\nOpen **Store**. Tap **Get** on **ServerHub** (free from me). Open **ServerHub** and buy your first server (${FIRST_SERVER_COST} money: I put that in your wallet).\n\nWhy: Disk space and faster hacks. Without a server you stay small.`,
   "onb.server.02":
-    "Hear that? That's the sound of harder targets starting to take you seriously. Also your electricity bill in another life.",
-  "onb.hack_app.01": `Cover is cute. Teeth cost ${H4CK_PRICE}. I paid that amount so you can unlock H4CK, nothing else. Store, then Get on H4CK. That app is where you steal and scam, one job at a time. Install it and wait for my next ping.`,
+    "Server online. Harder targets can take you seriously now.",
+  "onb.hack_app.01":
+    "Rack is up. Time for teeth.\n\nOpen **Store**. Tap **Get** on **H4CK** (free from me). Open it when it appears on your home.\n\nWhy: **H4CK** is where you Steal and Scam, one job at a time.",
   "onb.hack_app.02":
-    "Oh good, you clicked the spooky app because a stranger named after seafood told you to. We're going to get along weirdly. Wait for my next ping.",
-  "onb.steal.01": `First bite: Steal data on **${GAMBERO_STEAL_TARGET_LABEL}**. Softest soul on the map: ten seconds, a bark, then data lands on your Disk. One hack at a time. Yes, I'm watching. No, I won't say how.`,
+    "H4CK is installed. Wait for the next ping.",
+  "onb.steal.01": `Open **H4CK**. Start **Steal data** on **${GAMBERO_STEAL_TARGET_LABEL}**.\n\nWhy: softest target on the map. About ten seconds, then data lands on your Disk.`,
   "onb.steal.02":
-    "Data! It lives on your Disk now, like clingy roommates who also make you stronger. You do not sell it inside H4CK. Next stop is a quiet desk with bad lighting.",
-  "onb.market.01": `You have data. Data wants a buyer. I slipped ${BIG_BLACK_MARKET_PRICE} into your wallet: enough to Get BigBlackMarket, nothing else. Store, Get BigBlackMarket (${BIG_BLACK_MARKET_PRICE}). Sell now (${NPC_DATA_SALE_PRICE_PER_UNIT} per data) and the data becomes money while you free Disk space. Or list it for other players if you enjoy waiting and suspense. I enjoy suspense.`,
+    "Data is on your Disk. You do not sell it inside H4CK.",
+  "onb.market.01": `Data needs a buyer.\n\nOpen **Store**. Tap **Get** on **BigBlackMarket** (free from me). Open it and use **Sell** (${NPC_DATA_SALE_PRICE_PER_UNIT} per data), or list for other players.\n\nWhy: Sell turns data into money and frees Disk space. Keep a little data if you still plan to Scam.`,
   "onb.market.02":
-    "Nice alley. Sell now, or list for players. Either way: money moves, Disk breathes, I stay mysterious. Keep a little data if you still plan to Scam.",
-  "onb.scam.01": `Same sleepy dog: **${GAMBERO_STEAL_TARGET_LABEL}**. Run Scam with data you still hold. A tiny wallet jingles. Success spends that data. Rude and efficient, my favorite combo.`,
+    "Market unlocked. Sell now, or list for players.",
+  "onb.scam.01": `Back to **H4CK**. Run **Scam** on **${GAMBERO_STEAL_TARGET_LABEL}** with data you still hold.\n\nWhy: success pulls a slice of their wallet and spends that data. Rude and efficient.`,
   "onb.scam.02":
-    "Listen to that wallet jingle. An empty Disk is for people who trust strangers. Wait...",
+    "Wallet jingle. Empty Disk is for people who trust strangers.",
   // Legacy keys: kept for messages already delivered; mission step is auto-skipped.
-  "onb.mission.01": `Ambitious job: Steal data on **${GAMBERO_MISSION_TARGET_LABEL}**. Very hard without server upgrades: you bought one, and it's still a grind. Do this and you're not a tourist anymore.`,
+  "onb.mission.01": `Ambitious job: Steal data on **${GAMBERO_MISSION_TARGET_LABEL}**. Very hard without server upgrades.`,
   "onb.mission.02":
-    "Paid. From now on I drop one job a day. Good money. Mysterious sender. Slightly cursed vibes. Don't ghost the shrimp.",
+    "That gate is closed. Keep following the tutorial pings.",
   "onb.backup.01":
-    "Plot twist nobody likes: cops. Open ServerHub and tap Backup. Your first Backup is free. It is a safety copy of the data on your Disk right now, like insurance: a raid cannot take that frozen data. Fresh loot stays naked until you Backup again later (those cost money).{{backupNeed}}",
+    "Plot twist: cops.\n\nOpen **ServerHub** and tap **Backup**. Your first Backup is free.\n\nWhy: it freezes a safety copy of the data on your Disk. A raid cannot take that frozen copy. New loot stays unprotected until you Backup again (later ones cost money).{{backupNeed}}",
   "onb.backup.02":
-    'Snapshot hugged. New data? Still out in the rain. Don\'t confuse "I clicked Backup once" with immortality.',
+    "Snapshot saved. Fresh loot still needs a new Backup.",
   "onb.police.01":
-    "Fail enough and the Interception bar fills like a bad mood. Full means a police raid: they yoink unprotected data and lock your OS. Chat still works. Romantic, right? Clock keeps ticking. Cool off or enjoy the timeout.",
+    "Fail enough and the **Interception** bar fills. Full means a police raid: they take unprotected data and lock your OS. Chat still works. Cool off, or wait out the lock.",
   "onb.police.02":
-    "Map's yours so far: work, hack, sell in BigBlackMarket, don't paint yourself neon for the police. One last thing before I let you go...",
-  "onb.final.01": `This is how my daily jobs will look later. One whisper, one clear job, then I pay. Sample job now: Steal data on **${GAMBERO_STEAL_TARGET_LABEL}** again. Do it and I send ${GAMBERO_FINAL_MISSION_REWARD} money. Same shape as tomorrow's jobs, just a tutorial taste.`,
-  "onb.final.02": `Clean enough. ${GAMBERO_FINAL_MISSION_REWARD} money landed. From tomorrow I whisper one job a day: good money, mysterious sender, slightly cursed vibes. Don't ghost the shrimp. Sleep suspicious.`,
+    "You know the loop: work, hack, sell in BigBlackMarket, do not paint yourself neon for the police.",
+  "onb.final.01": `Backup done. One last job before I let go.\n\nFail enough and **Interception** fills: a raid can yoink unprotected data and lock your OS (chat still works).\n\nOpen **H4CK**. **Steal data** on **${GAMBERO_STEAL_TARGET_LABEL}** again. Do it and I send **${GAMBERO_FINAL_MISSION_REWARD}** money.`,
+  "onb.final.02": `Clean enough. **${GAMBERO_FINAL_MISSION_REWARD}** money landed.\n\nMap so far: work, hack, sell in **BigBlackMarket**, Backup before the cops bite. Explore the Store when you are ready. Don't ghost the shrimp.`,
 };
 
 export function gamberoMessage(
@@ -70,17 +66,5 @@ export function gamberoMessage(
 
 /** Extra nudge for Backup when the first free snapshot is still waiting. */
 export function gamberoBackupNeedLine(_money: number): string {
-  return " Open ServerHub and tap Backup. No money required this first time.";
-}
-
-export function gamberoDailyOfferMessage(opts: {
-  objective: GamberoDailyObjective;
-  targetLabel: string;
-}): string {
-  const objective = gamberoDailyObjectiveLabel(opts.objective);
-  return `Today's whisper: ${objective} on **${opts.targetLabel}**. Do the thing. I pay when it's done. Questions go unanswered on purpose.`;
-}
-
-export function gamberoDailyDoneMessage(rewardMoney: number): string {
-  return `Clean-ish. ${rewardMoney} money landed. Don't get heroic before midnight: heroes fill the police bar fast.`;
+  return " Open **ServerHub** and tap **Backup**. No money required this first time.";
 }

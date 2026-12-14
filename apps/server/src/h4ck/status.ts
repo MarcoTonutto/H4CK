@@ -29,11 +29,7 @@ import { config } from "../config.js";
 import { pool, query } from "../db/pool.js";
 import { memoryStatusFromRow } from "../economy/memory.js";
 import { applyTrackingDecay } from "../economy/police.js";
-import {
-  ensureDailyJob,
-  getActiveMissionTargetId,
-  getActiveDailyJob,
-} from "../gambero/service.js";
+import { getActiveMissionTargetId } from "../gambero/service.js";
 import { playDaysSince } from "./newbie.js";
 import { listPackets } from "./packets.js";
 import { requireH4ckInstalled } from "./guards.js";
@@ -179,15 +175,9 @@ export async function getH4ckStatus(
             : null,
       };
     })()),
-    ...(await (async () => {
-      await ensureDailyJob(accountId);
-      const daily = await getActiveDailyJob(accountId);
-      return {
-        gamberoDailyTargetId: daily?.targetId ?? null,
-        gamberoDailyTargetLabel: daily?.targetLabel ?? null,
-        gamberoDailyObjectiveLabel: daily?.objectiveLabel ?? null,
-      };
-    })()),
+    gamberoDailyTargetId: null,
+    gamberoDailyTargetLabel: null,
+    gamberoDailyObjectiveLabel: null,
     gameDayUtc: clock.gameDayUtc,
     playDays,
     ...(config.devCheats ? { devCheats: true as const } : {}),

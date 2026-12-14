@@ -31,6 +31,7 @@ import {
   tickSyndicateGroupAttacks,
 } from "../economy/syndicateGroupAttacks.js";
 import { upsertMyProfile } from "../social/profile.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -310,6 +311,7 @@ async function main() {
   }
   assert(memberSell, "only leader sells");
 
+  await markGamberoTutorialDone(leader);
   await installStoreApp(leader, "bigblackmarket");
   const sold = await sellSyndicateInventory(leader, {
     subjectKind: "company",

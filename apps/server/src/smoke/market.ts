@@ -26,6 +26,7 @@ import {
   sellPacketToNpc,
   sellSubjectQtyToNpc,
 } from "../h4ck/service.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -63,6 +64,7 @@ async function makeAccount(tag: string): Promise<string> {
      VALUES ($1, $2, $3, '')`,
     [accountId, nick, nick.toLowerCase()],
   );
+  await markGamberoTutorialDone(accountId);
   return accountId;
 }
 
@@ -93,12 +95,18 @@ async function main() {
   const sellerId = await makeAccount("A");
   const buyerId = await makeAccount("B");
 
-  // Unlock BigBlackMarket for both
-  await fund(sellerId, BIG_BLACK_MARKET_PRICE + H4CK_PRICE);
-  await fund(buyerId, BIG_BLACK_MARKET_PRICE + 5000);
+  // Unlock BigBlackMarket for both (Gambero tutorial Get is free after done)
+  await fund(buyerId, 5000);
   await installStoreApp(sellerId, "bigblackmarket");
   await installStoreApp(buyerId, "bigblackmarket");
   await installStoreApp(sellerId, "h4ck");
+  const sellerMoneyBeforeSale = await (async () => {
+    const { rows } = await pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [sellerId],
+    );
+    return Number(rows[0]!.money);
+  })();
 
   const packetId = await seedPacket(sellerId, 8);
   const locked = await getMarketStatus(sellerId);
@@ -181,7 +189,7 @@ async function main() {
     sellerId,
   ]);
   assert(
-    Number(sellerAfter[0]!.money) === sellerNet,
+    Number(sellerAfter[0]!.money) === sellerMoneyBeforeSale + sellerNet,
     "seller received price − 2% fee",
   );
   assert(sellerAfter[0]!.memory_used === 0, "seller memory freed");

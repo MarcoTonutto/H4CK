@@ -52,7 +52,7 @@ function kindLabel(kind: string): string {
   if (kind === "company_salary") return "Company salary";
   if (kind === "ai_agent_buy") return "AI Agents purchase";
   if (kind === "ai_agent_run") return "AI Agents run";
-  if (kind === "gambero_daily") return "Gambero daily reward";
+  if (kind === "gambero_daily") return "Gambero daily reward (legacy)";
   if (kind === "gambero_onboarding") return "Gambero guide reward";
   if (kind === "bitch_continuous_delete") return "B.I.T.C.H. continuous delete";
   if (kind === "bitch_continuous_delete_upgrade")

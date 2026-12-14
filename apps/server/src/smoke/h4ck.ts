@@ -105,6 +105,7 @@ import {
 } from "../h4ck/targets.js";
 import { isNewbieProtected, playDaysSince } from "../h4ck/newbie.js";
 import { ensureGamberoSeeded } from "../gambero/service.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -125,6 +126,7 @@ async function makeAccount(email: string): Promise<string> {
      VALUES ($1, 'userfaces', 0)`,
     [id],
   );
+  await markGamberoTutorialDone(id);
   return id;
 }
 

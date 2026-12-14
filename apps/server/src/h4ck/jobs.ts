@@ -52,7 +52,6 @@ import { upsertSpyIntelSnapshot } from "../social/intelUnlock.js";
 import {
   getActiveMissionTargetId,
   hookOnboardingSafe,
-  getActiveDailyJob,
   onHackFinished,
 } from "../gambero/service.js";
 import {
@@ -152,15 +151,12 @@ export async function startHack(
   const activeMission = agentId
     ? null
     : await getActiveMissionTargetId(accountId);
-  const activeDaily = agentId ? null : await getActiveDailyJob(accountId);
   const missionId = agentId
     ? null
     : (opts.missionId ??
       (activeMission && target.resolvedId === activeMission
         ? `gambero-onb-mission`
-        : activeDaily && target.resolvedId === activeDaily.targetId
-          ? `gambero-daily-${activeDaily.gameDay}`
-          : null));
+        : null));
 
   const client = await pool.connect();
   try {

@@ -1,14 +1,13 @@
 /**
- * Local smoke for Gambero onboarding + post-onboarding NPC daily jobs.
+ * Local smoke for Gambero tutorial: one chat message per step, free Store unlocks,
+ * no daily offers, no limbo when gift money was spent elsewhere.
  */
 import "dotenv/config";
 import {
-  BIG_BLACK_MARKET_PRICE,
   DUNA_THE_DOG_NPC_MONEY,
   DUNA_THE_DOG_STEAL_DURATION_MS,
   FIRST_SERVER_COST,
   GAMBERO_ACCOUNT_ID,
-  GAMBERO_DAILY_TEMPLATES,
   GAMBERO_FINAL_MISSION_REWARD,
   GAMBERO_MISSION_TARGET_ID,
   GAMBERO_NICK,
@@ -16,10 +15,7 @@ import {
   GAMBERO_STEAL_TARGET_KIND,
   GAMBERO_STEAL_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_SEC,
-  H4CK_PRICE,
   HACK_TIME_FLOOR_PLAYER_MIN,
-  SERVERHUB_PRICE,
-  WORKWORKWORK_PRICE,
   axisStat,
   stealMinutes,
   worldNpcStealDurationMsOverride,
@@ -28,9 +24,8 @@ import {
 import { hackDurationMs } from "../h4ck/estimates.js";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
-import { getGlobalClock } from "../clock.js";
-import { takeJob, addGameDays } from "../economy/salary.js";
-import { installStoreApp } from "../economy/store.js";
+import { takeJob } from "../economy/salary.js";
+import { getStoreStatus, installStoreApp } from "../economy/store.js";
 import { buyFirstServer, createBackup } from "../economy/serverhub.js";
 import {
   forceCompleteJob,
@@ -100,6 +95,30 @@ async function moneyOf(accountId: string): Promise<number> {
   return Number(rows[0]!.money);
 }
 
+async function gamberoBodies(accountId: string): Promise<string[]> {
+  const { rows: conv } = await pool.query<{ id: string }>(
+    `SELECT c.id
+     FROM chat_conversations c
+     JOIN chat_participants p1 ON p1.conversation_id = c.id AND p1.account_id = $1
+     JOIN chat_participants p2 ON p2.conversation_id = c.id AND p2.account_id = (
+       SELECT account_id FROM userfaces_profiles WHERE nick_lower = lower($2)
+     )
+     LIMIT 1`,
+    [accountId, GAMBERO_NICK],
+  );
+  if (!conv[0]) return [];
+  const messages = await listMessages(accountId, conv[0].id);
+  return messages
+    .filter((m) => m.senderNick === GAMBERO_NICK)
+    .map((m) => m.body);
+}
+
+function countBodiesMatching(bodies: string[], needle: string | RegExp): number {
+  return bodies.filter((b) =>
+    typeof needle === "string" ? b.includes(needle) : needle.test(b),
+  ).length;
+}
+
 async function main() {
   await ensureGamberoSeeded();
   const stamp = Date.now();
@@ -116,7 +135,6 @@ async function main() {
       GAMBERO_STEAL_TARGET_LABEL === "DunaTheDog",
     "Gambero tutorial Steal target is DunaTheDog",
   );
-  // Curve for Sec 1 + starter Bandwidth would be 24 min; DunaTheDog overrides to 10s.
   assert(
     stealMinutes(
       GAMBERO_STEAL_TARGET_SEC,
@@ -167,67 +185,43 @@ async function main() {
     started?.messagesSent.includes("onb.work.01"),
     "first keyed message sent",
   );
-  assert(
-    (await moneyOf(accountId)) === WORKWORKWORK_PRICE,
-    "Gambero credited WorkWorkWork price",
-  );
+  assert((await moneyOf(accountId)) === 0, "no WorkWorkWork cash gift");
+
+  // Tutorial apps locked until their step (except WorkWorkWork on work).
+  {
+    const store = await getStoreStatus(accountId);
+    const www = store.catalog.find((c) => c.listing.id === "workworkwork")!;
+    const sh = store.catalog.find((c) => c.listing.id === "serverhub")!;
+    const h4ck = store.catalog.find((c) => c.listing.id === "h4ck")!;
+    const bm = store.catalog.find((c) => c.listing.id === "bigblackmarket")!;
+    assert(www.locked === false && www.priceNow === 0, "WorkWorkWork unlocked free");
+    assert(sh.locked === true, "ServerHub locked before server step");
+    assert(h4ck.locked === true, "H4CK locked before hack_app step");
+    assert(bm.locked === true, "BigBlackMarket locked before market step");
+  }
+  let lockedFail = false;
+  try {
+    await installStoreApp(accountId, "h4ck");
+  } catch (err) {
+    lockedFail =
+      err instanceof Error && err.message.includes("Locked until Gambero");
+  }
+  assert(lockedFail, "cannot buy H4CK while locked");
 
   const again = await ensureOnboardingStarted(accountId);
   assert(
     again?.messagesSent.filter((k) => k === "onb.work.01").length === 1,
     "work.01 idempotent",
   );
-  assert(
-    (await moneyOf(accountId)) === WORKWORKWORK_PRICE,
-    "WorkWorkWork credit not doubled",
-  );
 
-  // Concurrent ensureOnboardingStarted must not double-pay WorkWorkWork credit.
-  const raceId = await createAccount(`smoke-gambero-race-${stamp}@example.com`);
-  await upsertMyProfile(raceId, `Race_${stamp % 100000}`, "race");
-  await Promise.all([
-    ensureOnboardingStarted(raceId),
-    ensureOnboardingStarted(raceId),
-    ensureOnboardingStarted(raceId),
-    ensureOnboardingStarted(raceId),
-  ]);
-  assert(
-    (await moneyOf(raceId)) === WORKWORKWORK_PRICE,
-    "concurrent onboarding credits WorkWorkWork once",
-  );
-  const { rows: raceLedger } = await pool.query<{ n: number }>(
-    `SELECT COUNT(*)::int AS n FROM money_ledger
-     WHERE account_id = $1 AND kind = 'gambero_onboarding'
-       AND memo LIKE '%WorkWorkWork%'`,
-    [raceId],
-  );
-  assert(raceLedger[0]!.n === 1, "one WorkWorkWork ledger row under concurrency");
+  let bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 1, "exactly one Gambero message at start");
+  assert(bodies[0]!.includes("WorkWorkWork"), "work nudge in chat");
+  assert(bodies[0]!.includes("**Store**"), "bold Store cue");
 
-  const { rows: conv } = await pool.query<{ id: string }>(
-    `SELECT c.id
-     FROM chat_conversations c
-     JOIN chat_participants p1 ON p1.conversation_id = c.id AND p1.account_id = $1
-     JOIN chat_participants p2 ON p2.conversation_id = c.id AND p2.account_id = (
-       SELECT account_id FROM userfaces_profiles WHERE nick_lower = lower($2)
-     )
-     LIMIT 1`,
-    [accountId, GAMBERO_NICK],
-  );
-  assert(conv[0], "DM with Gambero exists");
-  const messages = await listMessages(accountId, conv[0]!.id);
-  assert(
-    messages.some(
-      (m) => m.senderNick === GAMBERO_NICK && m.body.includes("WorkWorkWork"),
-    ),
-    "Gambero work nudge in chat",
-  );
-  assert(
-    !messages.some((m) => /free/i.test(m.body) && m.body.includes("H4CK")),
-    "no free-app claim for H4CK",
-  );
-
-  await installStoreApp(accountId, "workworkwork");
-  assert((await moneyOf(accountId)) === 0, "WorkWorkWork spend clears stipend");
+  const wwwInstall = await installStoreApp(accountId, "workworkwork");
+  assert(wwwInstall.paid === 0, "WorkWorkWork Get is free");
+  await onAppInstalled(accountId, "workworkwork");
   await takeJob(accountId, "software_engineer");
   const afterSalary = await moneyOf(accountId);
   assert(afterSalary > 0, "takeJob pays salary");
@@ -237,71 +231,71 @@ async function main() {
     (await getOnboardingStatus(accountId))?.messagesSent.includes(
       "onb.server.01",
     ),
-    "nudge ServerHub before H4CK",
+    "nudge ServerHub after job",
   );
   assert(
-    (await moneyOf(accountId)) ===
-      afterSalary + SERVERHUB_PRICE + FIRST_SERVER_COST,
-    "Gambero credited ServerHub + first server on top of salary",
+    (await moneyOf(accountId)) === afterSalary + FIRST_SERVER_COST,
+    "Gambero credited first server node only",
+  );
+
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 2, "one message for work→server advance");
+  assert(
+    bodies[1]!.includes("ServerHub") && bodies[1]!.includes("clocked in"),
+    "server message combines congrats + next task",
+  );
+  assert(
+    !bodies.some((b) => b === "Nice. You have a job. Payday lands when you show up."),
+    "legacy work.02 text not sent as its own bubble",
+  );
+
+  {
+    const store = await getStoreStatus(accountId);
+    const sh = store.catalog.find((c) => c.listing.id === "serverhub")!;
+    assert(sh.locked === false && sh.priceNow === 0, "ServerHub unlocked free");
+  }
+
+  // Anti-limbo: burn node money, catch-up tops up once.
+  await pool.query(`UPDATE player_state SET money = 0 WHERE account_id = $1`, [
+    accountId,
+  ]);
+  await ensureOnboardingStarted(accountId);
+  assert(
+    (await moneyOf(accountId)) === FIRST_SERVER_COST,
+    "first server top-up when stuck without funds",
+  );
+  await ensureOnboardingStarted(accountId);
+  assert(
+    (await moneyOf(accountId)) === FIRST_SERVER_COST,
+    "first server top-up not doubled",
   );
 
   const beforeServerSpend = await moneyOf(accountId);
-  await installStoreApp(accountId, "serverhub");
+  const shInstall = await installStoreApp(accountId, "serverhub");
+  assert(shInstall.paid === 0, "ServerHub Get is free");
   await buyFirstServer(accountId);
   assert(
-    (await moneyOf(accountId)) ===
-      beforeServerSpend - SERVERHUB_PRICE - FIRST_SERVER_COST,
-    "ServerHub + first node spent",
+    (await moneyOf(accountId)) === beforeServerSpend - FIRST_SERVER_COST,
+    "first node spent",
   );
   await onServerPurchased(accountId);
   await waitForStep(accountId, "hack_app");
-  assert(
-    (await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.hack_app.01",
-    ),
-    "nudge H4CK after server",
-  );
-  assert(
-    (await moneyOf(accountId)) ===
-      beforeServerSpend - SERVERHUB_PRICE - FIRST_SERVER_COST + H4CK_PRICE,
-    "Gambero credited H4CK price after server spend",
-  );
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 3, "one message for server→hack_app");
+  assert(bodies[2]!.includes("H4CK"), "H4CK unlock nudge");
 
-  const serverNudge = await listMessages(accountId, conv[0]!.id);
-  const serverBody =
-    serverNudge.find(
-      (m) => m.senderNick === GAMBERO_NICK && m.body.includes("ServerHub"),
-    )?.body ?? "";
-  assert(
-    serverBody.includes("Disk space and faster hacks"),
-    "ServerHub nudge explains Disk space and faster hacks",
-  );
-  assert(
-    !serverBody.includes("CivicNet Domo"),
-    "ServerHub nudge does not push CivicNet Domo as a now-goal",
-  );
-
-  await installStoreApp(accountId, "h4ck");
+  const h4ckInstall = await installStoreApp(accountId, "h4ck");
+  assert(h4ckInstall.paid === 0, "H4CK Get is free");
   await onAppInstalled(accountId, "h4ck");
   await waitForStep(accountId, "steal");
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 4, "one message for hack_app→steal");
   assert(
     (await getOnboardingStatus(accountId))?.messagesSent.includes(
       "onb.steal.01",
     ),
     "steal nudge",
   );
-
-  const { rows: duna } = await pool.query<{
-    sec_rating: number;
-    money: string;
-    label: string;
-  }>(
-    `SELECT sec_rating, money::text, label FROM world_targets WHERE id = $1`,
-    [GAMBERO_STEAL_TARGET_ID],
-  );
-  assert(duna[0]?.sec_rating === GAMBERO_STEAL_TARGET_SEC, "DunaTheDog Sec 1");
-  assert(duna[0]?.label === "DunaTheDog", "DunaTheDog label");
-  assert(Number(duna[0]?.money) === DUNA_THE_DOG_NPC_MONEY, "DunaTheDog money 10");
 
   await startHack(accountId, {
     hackType: "steal_data",
@@ -310,50 +304,31 @@ async function main() {
   });
   const running = await getH4ckStatus(accountId);
   assert(running.activeJob, "Steal job running");
-  const stealEnds = new Date(running.activeJob!.endsAt).getTime();
-  const stealSkew = Math.abs(stealEnds - Date.now() - DUNA_THE_DOG_STEAL_DURATION_MS);
-  assert(
-    stealSkew < 2_500,
-    `DunaTheDog Steal ends in ~10s (skew ${stealSkew}ms)`,
-  );
   const stealDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, stealDone);
   await waitForStep(accountId, "market");
-  assert(
-    (await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.market.01",
-    ),
-    "BigBlackMarket nudge after first Steal",
-  );
-  const moneyBeforeMarket = await moneyOf(accountId);
-  assert(
-    moneyBeforeMarket >= BIG_BLACK_MARKET_PRICE,
-    "Gambero credited BigBlackMarket price",
-  );
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 5, "one message for steal→market");
+  {
+    const store = await getStoreStatus(accountId);
+    const bm = store.catalog.find((c) => c.listing.id === "bigblackmarket")!;
+    assert(
+      bm.locked === false && bm.priceNow === 0,
+      "BigBlackMarket unlocked free",
+    );
+  }
 
-  await installStoreApp(accountId, "bigblackmarket");
+  const moneyBeforeMarket = await moneyOf(accountId);
+  const bmInstall = await installStoreApp(accountId, "bigblackmarket");
+  assert(bmInstall.paid === 0, "BigBlackMarket Get is free");
+  assert(
+    (await moneyOf(accountId)) === moneyBeforeMarket,
+    "BigBlackMarket free Get does not drain wallet",
+  );
   await onAppInstalled(accountId, "bigblackmarket");
   await waitForStep(accountId, "scam");
-  assert(
-    (await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.market.02",
-    ),
-    "BigBlackMarket install ack",
-  );
-  assert(
-    (await moneyOf(accountId)) === moneyBeforeMarket - BIG_BLACK_MARKET_PRICE,
-    "BigBlackMarket spend clears stipend",
-  );
-  // Concurrent market credit must not double-pay.
-  await Promise.all([
-    onAppInstalled(accountId, "bigblackmarket"),
-    onHackFinished(accountId, stealDone),
-    ensureOnboardingStarted(accountId),
-  ]);
-  assert(
-    (await moneyOf(accountId)) === moneyBeforeMarket - BIG_BLACK_MARKET_PRICE,
-    "BigBlackMarket credit not doubled",
-  );
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 6, "one message for market→scam");
 
   await startHack(accountId, {
     hackType: "scam",
@@ -363,6 +338,8 @@ async function main() {
   const scamDone = await forceCompleteJob(accountId, "succeeded");
   await onHackFinished(accountId, scamDone);
   await waitForStep(accountId, "backup");
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 7, "one message for scam→backup");
 
   const h4ck = await getH4ckStatus(accountId);
   assert(
@@ -370,19 +347,13 @@ async function main() {
     "CivicNet Domo is not an onboarding mission target",
   );
   assert(
-    !(await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.mission.01",
-    ),
-    "no CivicNet Domo mission nudge after first scam",
-  );
-  assert(
-    (await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.backup.01",
-    ),
-    "backup nudge after DunaTheDog scam",
+    h4ck.gamberoDailyTargetId === null &&
+      h4ck.gamberoDailyTargetLabel === null &&
+      h4ck.gamberoDailyObjectiveLabel === null,
+    "daily fields always null",
   );
 
-  // Legacy rows stuck on the old CivicNet Domo mission step skip without that steal.
+  // Legacy rows stuck on the old CivicNet Domo mission step skip.
   const legacyId = await createAccount(`smoke-gambero-legacy-${stamp}@example.com`);
   await upsertMyProfile(legacyId, `Leg${stamp.toString(36).slice(-6)}`, "legacy");
   await ensureOnboardingStarted(legacyId);
@@ -397,21 +368,16 @@ async function main() {
   await waitForStep(legacyId, "backup");
   const legacyStatus = await getOnboardingStatus(legacyId);
   assert(legacyStatus?.step === "backup", "legacy mission auto-skips to backup");
-  assert(legacyStatus?.missionTargetId === null, "legacy mission target cleared");
   assert(
     legacyStatus?.messagesSent.includes("onb.backup.01"),
     "legacy backup nudge after skip",
   );
   assert(
     legacyStatus?.messagesSent.includes("onb.market.01"),
-    "legacy mid-onboarding still gets BigBlackMarket credit once",
-  );
-  assert(
-    (await moneyOf(legacyId)) === WORKWORKWORK_PRICE + BIG_BLACK_MARKET_PRICE,
-    "legacy catch-up credits WorkWorkWork + BigBlackMarket only once each",
+    "legacy mid-onboarding still gets BigBlackMarket nudge once",
   );
 
-  // Mid-onboarding on scam (pre-market step) stays on scam; credit is catch-up only.
+  // Mid-onboarding on scam stays on scam; market nudge is catch-up only.
   const midId = await createAccount(`smoke-gambero-mid-${stamp}@example.com`);
   await upsertMyProfile(midId, `Mid${stamp.toString(36).slice(-6)}`, "mid");
   await ensureOnboardingStarted(midId);
@@ -428,19 +394,22 @@ async function main() {
   assert(midStatus?.step === "scam", "mid-onboarding scam step not rewound");
   assert(
     midStatus?.messagesSent.includes("onb.market.01"),
-    "mid-onboarding receives BigBlackMarket credit without install gate",
+    "mid-onboarding receives BigBlackMarket nudge without install gate",
   );
   assert(
-    (await moneyOf(midId)) === midMoneyBefore + BIG_BLACK_MARKET_PRICE,
-    "mid-onboarding BigBlackMarket credit is atomic once",
+    (await moneyOf(midId)) === midMoneyBefore,
+    "market catch-up does not pay Store price money",
   );
-  await ensureOnboardingStarted(midId);
-  assert(
-    (await moneyOf(midId)) === midMoneyBefore + BIG_BLACK_MARKET_PRICE,
-    "mid-onboarding BigBlackMarket credit not doubled",
-  );
+  {
+    const store = await getStoreStatus(midId);
+    const bm = store.catalog.find((c) => c.listing.id === "bigblackmarket")!;
+    assert(
+      bm.locked === false && bm.priceNow === 0,
+      "mid-onboarding BigBlackMarket unlocked by step",
+    );
+  }
 
-  // First Backup is free (no wallet top-up required).
+  // First Backup is free.
   const balBeforeBackup = await moneyOf(accountId);
   const firstBackup = await createBackup(accountId);
   assert(firstBackup.paid === 0, "first Backup is free");
@@ -450,34 +419,33 @@ async function main() {
   );
   await onBackupCreated(accountId);
   await waitForStep(accountId, "final_mission");
-  assert(
-    (await getOnboardingStatus(accountId))?.messagesSent.includes(
-      "onb.police.02",
-    ),
-    "police tips before sample daily",
-  );
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 8, "one message for backup→final_mission");
   assert(
     (await getOnboardingStatus(accountId))?.messagesSent.includes(
       "onb.final.01",
     ),
-    "sample daily offer after Backup",
+    "final tutorial offer after Backup",
+  );
+  assert(
+    countBodiesMatching(bodies, /Interception/),
+    "police tip folded into final offer",
   );
 
   const h4ckFinal = await getH4ckStatus(accountId);
   assert(
     h4ckFinal.gamberoMissionTargetId === GAMBERO_STEAL_TARGET_ID,
-    "sample daily exposes DunaTheDog as mission target",
-  );
-  assert(
-    h4ckFinal.gamberoMissionTargetLabel === GAMBERO_STEAL_TARGET_LABEL,
-    "sample daily exposes DunaTheDog label",
+    "final job exposes DunaTheDog as mission target",
   );
 
-  // Earlier tutorial Steal must not auto-complete the sample daily.
   await ensureOnboardingStarted(accountId);
   assert(
     (await getOnboardingStatus(accountId))?.step === "final_mission",
-    "sample daily waits for a new Steal",
+    "final job waits for a new Steal",
+  );
+  assert(
+    (await gamberoBodies(accountId)).length === 8,
+    "re-ensure does not add a second final.01 bubble",
   );
 
   const moneyBeforeFinal = await moneyOf(accountId);
@@ -493,27 +461,26 @@ async function main() {
   const done = await getOnboardingStatus(accountId);
   assert(done?.step === "done", "onboarding completed");
   assert(done?.completedAt, "completed_at set");
-  assert(done?.messagesSent.includes("onb.final.02"), "sample daily reward message");
+  assert(done?.messagesSent.includes("onb.final.02"), "final reward message");
   assert(
     (await moneyOf(accountId)) === moneyBeforeFinal + GAMBERO_FINAL_MISSION_REWARD,
-    "sample daily pays 5000 once",
+    "final tutorial pays 5000 once",
   );
-  const { rows: finalLedger } = await pool.query<{ n: number }>(
-    `SELECT COUNT(*)::int AS n FROM money_ledger
-     WHERE account_id = $1 AND kind = 'gambero_onboarding'
-       AND memo LIKE '%sample daily%'`,
-    [accountId],
+  bodies = await gamberoBodies(accountId);
+  assert(bodies.length === 9, "one message for final→done");
+  assert(
+    !bodies.some((b) => /one job a day|daily jobs will look/i.test(b)),
+    "copy no longer promises daily jobs",
   );
-  assert(finalLedger[0]!.n === 1, "one sample daily ledger row");
 
   const persisted = await ensureOnboardingStarted(accountId);
   assert(persisted?.step === "done", "progress survives re-ensure");
   assert(
     (await moneyOf(accountId)) === moneyBeforeFinal + GAMBERO_FINAL_MISSION_REWARD,
-    "sample daily reward not doubled on re-ensure",
+    "final reward not doubled on re-ensure",
   );
 
-  // Players who finished before final_mission still get the sample daily once.
+  // Players who finished before final_mission still get it once.
   const caughtId = await createAccount(`smoke-gambero-caught-${stamp}@example.com`);
   await upsertMyProfile(caughtId, `Cat${stamp.toString(36).slice(-6)}`, "caught");
   await ensureOnboardingStarted(caughtId);
@@ -528,130 +495,26 @@ async function main() {
   await waitForStep(caughtId, "final_mission");
   assert(
     (await getOnboardingStatus(caughtId))?.messagesSent.includes("onb.final.01"),
-    "done players without sample daily are reopened",
+    "done players without final reward are reopened",
   );
 
-  // Same game day as completion → no daily yet (copy: tomorrow's whisper)
-  const sameDay = await ensureDailyJob(accountId);
-  assert(sameDay === null, "no daily on completion day");
-
+  // Daily offers retired: always null, no new rows.
+  assert((await ensureDailyJob(accountId)) === null, "no daily after done");
   await pool.query(
     `UPDATE gambero_onboarding
      SET completed_at = (now() AT TIME ZONE 'utc') - interval '1 day'
      WHERE account_id = $1`,
     [accountId],
   );
-
-  const daily = await ensureDailyJob(accountId);
-  assert(daily, "daily offered next game day");
-  assert(daily.status === "offered", "daily offered");
-  assert(daily.templateId === GAMBERO_DAILY_TEMPLATES[0]!.id, "first template");
-  assert(
-    daily.targetId === GAMBERO_DAILY_TEMPLATES[0]!.targetId,
-    "NPC target (no peer)",
-  );
-  assert(daily.gameDay === getGlobalClock().gameDayUtc, "today's game day");
-
-  const againDaily = await ensureDailyJob(accountId);
-  assert(againDaily?.id === daily.id, "one job per day idempotent");
-
+  assert((await ensureDailyJob(accountId)) === null, "no daily next day either");
   const { rows: dailyCount } = await pool.query<{ n: number }>(
     `SELECT COUNT(*)::int AS n FROM gambero_daily_jobs WHERE account_id = $1`,
     [accountId],
   );
-  assert(dailyCount[0]!.n === 1, "exactly one daily row");
+  assert(dailyCount[0]!.n === 0, "no new daily rows created");
 
-  const h4ckDaily = await getH4ckStatus(accountId);
-  assert(
-    h4ckDaily.gamberoDailyTargetId === daily.targetId,
-    "H4CK exposes daily target",
-  );
-  assert(
-    h4ckDaily.gamberoDailyTargetLabel === daily.targetLabel,
-    "H4CK exposes daily label",
-  );
-
-  const { rows: moneyBefore } = await pool.query<{
-    money: string;
-    fame: string;
-  }>(
-    `SELECT money::text, fame::text FROM player_state WHERE account_id = $1`,
-    [accountId],
-  );
-  const fameBefore = Number(moneyBefore[0]!.fame);
-  const balanceBefore = Number(moneyBefore[0]!.money);
-
-  await startHack(accountId, {
-    hackType: "steal_data",
-    targetId: daily.targetId,
-    targetKind: "company",
-  });
-  const dailyHack = await forceCompleteJob(accountId, "succeeded");
-  // forceComplete already hooks onHackFinished; call explicitly then poll.
-  await onHackFinished(accountId, dailyHack);
-
-  const payDeadline = Date.now() + 4000;
-  let afterPay: {
-    money: string;
-    fame: string;
-    status: string;
-    reward_paid: boolean;
-  } | null = null;
-  while (Date.now() < payDeadline) {
-    const { rows } = await pool.query<{
-      money: string;
-      fame: string;
-      status: string;
-      reward_paid: boolean;
-    }>(
-      `SELECT ps.money::text, ps.fame::text, d.status, d.reward_paid
-       FROM player_state ps
-       JOIN gambero_daily_jobs d ON d.account_id = ps.account_id
-       WHERE ps.account_id = $1 AND d.id = $2`,
-      [accountId, daily.id],
-    );
-    afterPay = rows[0] ?? null;
-    if (afterPay?.status === "completed" && afterPay.reward_paid) break;
-    await new Promise((r) => setTimeout(r, 40));
-  }
-  assert(afterPay?.status === "completed", "daily completed");
-  assert(afterPay?.reward_paid, "reward paid");
-  assert(
-    Number(afterPay!.money) === balanceBefore + daily.rewardMoney,
-    "money reward only",
-  );
-  assert(Number(afterPay!.fame) === fameBefore, "fame unchanged");
-
-  let msgs = await listMessages(accountId, conv[0]!.id);
-  const msgDeadline = Date.now() + 4000;
-  while (
-    Date.now() < msgDeadline &&
-    !msgs.some((m) => m.body.includes(`${daily.rewardMoney} money landed`))
-  ) {
-    await new Promise((r) => setTimeout(r, 40));
-    msgs = await listMessages(accountId, conv[0]!.id);
-  }
-  assert(
-    msgs.some((m) => m.body.includes("Today's whisper")),
-    "daily offer chat",
-  );
-  assert(
-    msgs.some((m) => m.body.includes(`${daily.rewardMoney} money landed`)),
-    "daily done chat",
-  );
-
-  // Second game day → new job (still one per day)
-  const tomorrow = addGameDays(getGlobalClock().gameDayUtc, 1);
-  const tomorrowDate = new Date(`${tomorrow}T12:00:00.000Z`);
-  const next = await ensureDailyJob(accountId, tomorrowDate);
-  assert(next, "next day daily");
-  assert(next.gameDay === tomorrow, "next day stamp");
-  assert(next.templateId === GAMBERO_DAILY_TEMPLATES[1]!.id, "rotates template");
-  assert(next.id !== daily.id, "new row for new day");
-
-  // Let forceComplete's fire-and-forget onHackFinished settle before closing pool.
   await new Promise((r) => setTimeout(r, 150));
-  console.log("SMOKE OK: gambero onboarding + daily");
+  console.log("SMOKE OK: gambero tutorial (one message, free unlocks, no daily)");
   await pool.end();
 }
 

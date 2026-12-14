@@ -38,9 +38,10 @@ function renderAtNicks(text: string, keyBase: string): ReactNode[] {
 }
 
 /**
- * Renders plain chat/copy with `**entity**` segments as bold {@link EntityName}
- * (NPC/target labels from Gambero, etc.) and `@Nick` as clickable {@link PlayerName}.
- * Unmatched text stays as plain strings. No general markdown.
+ * Renders plain chat/copy with `**…**` segments as bold {@link EntityName}
+ * (safe React text nodes: entity labels, app names, and key actions from Gambero)
+ * and `@Nick` as clickable {@link PlayerName}.
+ * Unmatched text stays as plain strings. No HTML, no general markdown.
  */
 export function renderEntityRichText(text: string): ReactNode[] {
   const parts: ReactNode[] = [];

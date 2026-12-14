@@ -4,10 +4,13 @@ import {
   STORE_CATALOG,
   STORE_CATALOG_IDS,
   STORE_CATALOG_LIST,
+  gamberoTutorialAppUnlocked,
   homeItemKey,
+  isGamberoTutorialStoreApp,
   purchasePrice,
   resolveHomeLayout,
   sanitizeHomeLayoutKeys,
+  type GamberoOnboardingStep,
   type HomeActiveHackView,
   type HomeLayoutItem,
   type OsAppId,
@@ -20,6 +23,16 @@ import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
 import { getMemoryStatus } from "./memory.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
+
+async function loadGamberoOnboardingStep(
+  accountId: string,
+): Promise<GamberoOnboardingStep | null> {
+  const { rows } = await pool.query<{ step: GamberoOnboardingStep }>(
+    `SELECT step FROM gambero_onboarding WHERE account_id = $1`,
+    [accountId],
+  );
+  return rows[0]?.step ?? null;
+}
 
 const PREINSTALLED_APPS: readonly OsAppId[] = ["userfaces"];
 
@@ -171,6 +184,7 @@ export async function getStoreStatus(
     accountId,
     installedSet.has("h4ck"),
   );
+  const gamberoStep = await loadGamberoOnboardingStep(accountId);
 
   // Apps in the order they appear on the home (widgets skipped).
   const installedAppIds = homeLayout
@@ -178,11 +192,22 @@ export async function getStoreStatus(
     .map((item) => item.id);
 
   return {
-    catalog: STORE_CATALOG_LIST.map((listing) => ({
-      listing,
-      installed: installedSet.has(listing.id),
-      priceNow: purchasePrice(listing.price, accountantDiscount),
-    })),
+    catalog: STORE_CATALOG_LIST.map((listing) => {
+      const installed = installedSet.has(listing.id);
+      const unlocked = gamberoTutorialAppUnlocked(gamberoStep, listing.id);
+      const locked =
+        isGamberoTutorialStoreApp(listing.id) && !installed && !unlocked;
+      const gamberoFree =
+        isGamberoTutorialStoreApp(listing.id) && unlocked && !installed;
+      return {
+        listing,
+        installed,
+        locked,
+        priceNow: gamberoFree
+          ? 0
+          : purchasePrice(listing.price, accountantDiscount),
+      };
+    }),
     installedAppIds,
     homeLayout,
     money,
@@ -246,7 +271,23 @@ export async function installStoreApp(
     }
 
     const accountantDiscount = state.active_job_id === "accountant";
-    const price = purchasePrice(listing.price, accountantDiscount);
+    const { rows: onboardingRows } = await client.query<{
+      step: GamberoOnboardingStep;
+    }>(`SELECT step FROM gambero_onboarding WHERE account_id = $1`, [
+      accountId,
+    ]);
+    const gamberoStep = onboardingRows[0]?.step ?? null;
+    const unlocked = gamberoTutorialAppUnlocked(gamberoStep, appId);
+    if (isGamberoTutorialStoreApp(appId) && !unlocked) {
+      throw Object.assign(
+        new Error("Locked until Gambero unlocks this app"),
+        { statusCode: 403, code: "GAMBERO_APP_LOCKED" },
+      );
+    }
+    const gamberoFree = isGamberoTutorialStoreApp(appId) && unlocked;
+    const price = gamberoFree
+      ? 0
+      : purchasePrice(listing.price, accountantDiscount);
     let balanceAfter = Number(state.money);
 
     if (price > 0) {

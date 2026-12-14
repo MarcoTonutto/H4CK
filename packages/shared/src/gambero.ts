@@ -1,5 +1,7 @@
 /**
- * Gambero onboarding steps, daily job templates, and related API types.
+ * Gambero onboarding steps and related API types.
+ * Daily job templates remain for historical ledger / DB rows only;
+ * the live daily offer loop is retired (2026-12-14).
  */
 
 /** Gambero world NPC (UserFaces nick — same EN/IT) */
@@ -26,8 +28,8 @@ export const GAMBERO_STEAL_TARGET_KIND = "npc" as const;
 export const GAMBERO_STEAL_TARGET_SEC = 1;
 
 /**
- * Hard company seed (security rating 100). Flavor in early Gambero copy and
- * optional daily.01 only — not an onboarding gate (Marco 2026-12-05).
+ * Hard company seed (security rating 100). Flavor in early Gambero copy only —
+ * not an onboarding gate (Marco 2026-12-05).
  * `mission` remains a legacy step value for rows already mid-progress.
  */
 export const GAMBERO_MISSION_TARGET_ID = "company-civicnet-domo";
@@ -36,7 +38,7 @@ export const GAMBERO_MISSION_TARGET_KIND = "company" as const;
 
 /**
  * Work → ServerHub (+ first node) → H4CK → Steal → BigBlackMarket → Scam →
- * backup → police → final_mission (sample daily) → done.
+ * backup → police → final_mission (last tutorial job) → done.
  * `mission` is legacy only (auto-skipped; was CivicNet Domo).
  */
 export const GAMBERO_ONBOARDING_STEPS = [
@@ -53,10 +55,62 @@ export const GAMBERO_ONBOARDING_STEPS = [
   "done",
 ] as const;
 
-/** One-time reward for the tutorial's last sample-daily mission (Marco 2026-12-06). */
+/** One-time reward for the tutorial's last job (Marco 2026-12-06). */
 export const GAMBERO_FINAL_MISSION_REWARD = 5_000;
 
 export type GamberoOnboardingStep = (typeof GAMBERO_ONBOARDING_STEPS)[number];
+
+/**
+ * Store apps Gambero introduces. Locked in Store until that tutorial step;
+ * then Get is free (no Store price). Catalog list prices stay as Sink truth.
+ */
+export const GAMBERO_TUTORIAL_STORE_APPS = [
+  "workworkwork",
+  "serverhub",
+  "h4ck",
+  "bigblackmarket",
+] as const;
+
+export type GamberoTutorialStoreApp =
+  (typeof GAMBERO_TUTORIAL_STORE_APPS)[number];
+
+/** First step at which Gambero unlocks each tutorial Store app. */
+export const GAMBERO_TUTORIAL_APP_UNLOCK_STEP: Record<
+  GamberoTutorialStoreApp,
+  GamberoOnboardingStep
+> = {
+  workworkwork: "work",
+  serverhub: "server",
+  h4ck: "hack_app",
+  bigblackmarket: "market",
+};
+
+export function isGamberoTutorialStoreApp(
+  appId: string,
+): appId is GamberoTutorialStoreApp {
+  return (GAMBERO_TUTORIAL_STORE_APPS as readonly string[]).includes(appId);
+}
+
+export function gamberoOnboardingStepIndex(
+  step: GamberoOnboardingStep,
+): number {
+  return GAMBERO_ONBOARDING_STEPS.indexOf(step);
+}
+
+/**
+ * Whether a tutorial Store app is unlocked for this onboarding step.
+ * Non-tutorial apps are never gated here (always "unlocked" by this helper).
+ * No progress row → tutorial apps stay locked.
+ */
+export function gamberoTutorialAppUnlocked(
+  step: GamberoOnboardingStep | null | undefined,
+  appId: string,
+): boolean {
+  if (!isGamberoTutorialStoreApp(appId)) return true;
+  if (!step) return false;
+  const need = GAMBERO_TUTORIAL_APP_UNLOCK_STEP[appId];
+  return gamberoOnboardingStepIndex(step) >= gamberoOnboardingStepIndex(need);
+}
 
 /** Message keys from docs/gambero-copy.md (EN day-1) */
 export const GAMBERO_MESSAGE_KEYS = [
@@ -93,7 +147,10 @@ export interface GamberoOnboardingStatus {
   completedAt: string | null;
 }
 
-/** Post-onboarding daily job objectives (NPC-only; no peer matching). */
+/**
+ * Historical daily job objectives (NPC-only). Live offers retired 2026-12-14;
+ * kept so old `gambero_daily_jobs` rows and ledger kinds still type-check.
+ */
 export const GAMBERO_DAILY_OBJECTIVES = ["steal", "steal_then_scam"] as const;
 export type GamberoDailyObjective = (typeof GAMBERO_DAILY_OBJECTIVES)[number];
 
@@ -103,15 +160,11 @@ export interface GamberoDailyTemplate {
   targetLabel: string;
   objective: GamberoDailyObjective;
   rewardMoney: number;
-  /** Short EN brief (chat flavor; envelope uses objective + target) */
+  /** Short EN brief (historical chat flavor) */
   brief: string;
 }
 
-/**
- * Rotating NPC daily jobs from docs/gambero-copy.md.
- * Fame rewards intentionally omitted (fame on hold).
- * daily.04 uses the Hillcroft NPC fallback — no peer 80–120% matching.
- */
+/** Historical rotating NPC daily templates (no longer offered). */
 export const GAMBERO_DAILY_TEMPLATES: readonly GamberoDailyTemplate[] = [
   {
     id: "daily.01",
