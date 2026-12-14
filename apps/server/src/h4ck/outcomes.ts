@@ -330,9 +330,15 @@ export async function applyStealSuccess(
     };
   }
 
-  // Yield is flat random [STEAL_QTY_MIN, STEAL_QTY_MAX] — not seed data_stock / band.
-  // AI Agents use the same qty as manual (no per-slot decay).
-  const desiredQty = rollStealPacketQty();
+  // Yield from ServerHub Data Yield level — not seed data_stock / band.
+  // AI Agents use the same qty curve as manual (no per-slot decay).
+  // Syndicate group steal uses its own roll and never calls this path.
+  const { rows: lootRows } = await client.query<{ loot_level: number }>(
+    `SELECT loot_level FROM player_state WHERE account_id = $1`,
+    [job.attacker_id],
+  );
+  const lootLevel = Number(lootRows[0]?.loot_level ?? 0);
+  const desiredQty = rollStealPacketQty(lootLevel);
   const qty = Math.min(desiredQty, free);
 
   const packet = await insertStolenPacket(client, {

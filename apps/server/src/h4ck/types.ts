@@ -11,6 +11,7 @@ export interface PlayerHackRow {
   power_level: number;
   speed_level: number;
   security_level: number;
+  loot_level: number;
   tracking: number;
   tracking_updated_at: Date;
   active_job_id: string | null;

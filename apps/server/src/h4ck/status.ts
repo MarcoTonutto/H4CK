@@ -59,7 +59,7 @@ export async function getH4ckStatus(
     const { rows } = await decayClient.query<PlayerHackRow>(
       `SELECT ps.money::text, ps.memory_cap, ps.memory_used, ps.has_server,
               ps.memory_level, ps.power_level, ps.speed_level, ps.security_level,
-              ps.tracking, ps.tracking_updated_at, ps.active_job_id,
+              ps.loot_level, ps.tracking, ps.tracking_updated_at, ps.active_job_id,
               ps.parallel_threads_level, ps.police_lock_until, a.created_at
        FROM player_state ps
        JOIN accounts a ON a.id = ps.account_id
@@ -98,6 +98,7 @@ export async function getH4ckStatus(
     powerLevel: row.power_level,
     speedLevel: row.speed_level,
     securityLevel: row.security_level,
+    lootLevel: row.loot_level ?? 0,
   };
   const stats = serverAxesStats(row.has_server, levels);
 

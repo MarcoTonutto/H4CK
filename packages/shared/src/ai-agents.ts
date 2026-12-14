@@ -7,16 +7,16 @@ import type { MemoryStatus } from "./serverhub.js";
 
 /**
  * Hard roster cap per player (slot_index 1..10). Purchase cost for slot n≥2
- * is 100k×10^(n−2); buying past this cap is refused.
+ * is 100k×3^(n−2); buying past this cap is refused.
  */
 export const AI_AGENT_MAX_OWNED = 10;
 /**
  * Cost of the 2nd agent. 1st is free with app unlock; n≥2 → base × radix^(n−2)
- * → 100k, 1M, 10M, 100M, …
+ * → 100k, 300k, 900k, … up to slot 10 = 656.1M.
  */
 export const AI_AGENT_BASE_COST = 100_000;
-/** Purchase cost growth radix for n≥2 (100k × 10^(n−2)) */
-export const AI_AGENT_COST_RADIX = 10;
+/** Purchase cost growth radix for n≥2 (100k × 3^(n−2)) */
+export const AI_AGENT_COST_RADIX = 3;
 /** Prepaid run duration bounds (game/UTC days) */
 export const AI_AGENT_RUN_DAYS_MIN = 1;
 export const AI_AGENT_RUN_DAYS_MAX = 30;
@@ -56,7 +56,7 @@ export interface AiAgentHistoryEntry {
 
 /**
  * Cost of the nth owned agent (1-indexed).
- * Slot 1 = 0 (included with AI Agents unlock). Slot n≥2 = 100k × 10^(n−2).
+ * Slot 1 = 0 (included with AI Agents unlock). Slot n≥2 = 100k × 3^(n−2).
  * Throws when n &lt; 1 or when n exceeds AI_AGENT_MAX_OWNED.
  */
 export function aiAgentPurchaseCost(nth: number): number {

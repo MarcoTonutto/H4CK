@@ -5,13 +5,20 @@ import {
 import { ServerAxisViz } from "./ServerAxisViz";
 import styles from "./ServerHub.module.css";
 
-const AXES: ServerAxisId[] = ["memory", "power", "speed", "security"];
+const AXES: ServerAxisId[] = [
+  "memory",
+  "power",
+  "speed",
+  "security",
+  "loot",
+];
 
 const LABELS: Record<ServerAxisId, string> = {
   memory: "Disk",
   power: "CPU",
   speed: "Bandwidth",
   security: "Firewall",
+  loot: "Data Yield",
 };
 
 function bandLevel(

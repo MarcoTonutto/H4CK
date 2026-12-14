@@ -97,6 +97,7 @@ function serverLevelsLine(levels: AdminPlayerServerLevels): string {
     `${SERVER_AXIS_LABELS.power} ${levels.powerLevel}`,
     `${SERVER_AXIS_LABELS.speed} ${levels.speedLevel}`,
     `${SERVER_AXIS_LABELS.security} ${levels.securityLevel}`,
+    `${SERVER_AXIS_LABELS.loot} ${levels.lootLevel}`,
   ].join(" · ");
   return levels.hasServer ? `Server on · ${axes}` : `No server · ${axes}`;
 }

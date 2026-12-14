@@ -41,6 +41,7 @@ function mapServerLevels(row: {
   power_level: number | null;
   speed_level: number | null;
   security_level: number | null;
+  loot_level: number | null;
   parallel_threads_level: number | null;
   dead_drop_quiet_keys_level: number | null;
   dead_drop_bot_blanket_level: number | null;
@@ -54,6 +55,7 @@ function mapServerLevels(row: {
     powerLevel: Number(row.power_level ?? 0),
     speedLevel: Number(row.speed_level ?? 0),
     securityLevel: Number(row.security_level ?? 0),
+    lootLevel: Number(row.loot_level ?? 0),
     parallelThreadsLevel: Number(row.parallel_threads_level ?? 0),
     deadDropQuietKeysLevel: Number(row.dead_drop_quiet_keys_level ?? 0),
     deadDropBotBlanketLevel: Number(row.dead_drop_bot_blanket_level ?? 0),
@@ -99,6 +101,7 @@ const SERVER_LEVEL_SELECT = `
   COALESCE(ps.power_level, 0) AS power_level,
   COALESCE(ps.speed_level, 0) AS speed_level,
   COALESCE(ps.security_level, 0) AS security_level,
+  COALESCE(ps.loot_level, 0) AS loot_level,
   COALESCE(ps.parallel_threads_level, 0) AS parallel_threads_level,
   COALESCE(ps.dead_drop_quiet_keys_level, 0) AS dead_drop_quiet_keys_level,
   COALESCE(ps.dead_drop_bot_blanket_level, 0) AS dead_drop_bot_blanket_level,
@@ -212,6 +215,7 @@ type ListRow = {
   power_level: number | null;
   speed_level: number | null;
   security_level: number | null;
+  loot_level: number | null;
   parallel_threads_level: number | null;
   dead_drop_quiet_keys_level: number | null;
   dead_drop_bot_blanket_level: number | null;

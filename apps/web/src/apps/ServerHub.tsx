@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ServerAxisId, ServerHubStatusResponse } from "@h4ck/shared";
+import {
+  lootAxisDisplayValue,
+  STEAL_LOOT_MAX_LEVEL,
+  type ServerAxisId,
+  type ServerHubStatusResponse,
+} from "@h4ck/shared";
 import {
   createBackup,
   fetchServerHub,
@@ -184,8 +189,8 @@ export function ServerHubApp({ onClose }: Props) {
             <section className={styles.axes} aria-label="Server axes">
               <h2 className={styles.axesTitle}>Upgrades</h2>
               <p className={styles.axesLead}>
-                Buy Disk first. CPU, Bandwidth, and Firewall open after your
-                server is online.
+                Buy Disk first. CPU, Bandwidth, Firewall, and Data Yield open
+                after your server is online.
               </p>
               <ul className={styles.axisList}>
                 {data.axes.map((axis) => {
@@ -204,7 +209,13 @@ export function ServerHubApp({ onClose }: Props) {
                           Level {axis.level}
                           {axis.id === "memory"
                             ? ` · Disk ${formatStat(axis.value)}`
-                            : ` · ${formatStat(axis.value)}`}
+                            : axis.id === "loot"
+                              ? ` · ${lootAxisDisplayValue(axis.level)} data${
+                                  axis.level >= STEAL_LOOT_MAX_LEVEL
+                                    ? " · max"
+                                    : ""
+                                }`
+                              : ` · ${formatStat(axis.value)}`}
                         </span>
                       </div>
                       <p className={styles.axisBlurb}>{axis.blurb}</p>
@@ -227,7 +238,10 @@ export function ServerHubApp({ onClose }: Props) {
                               ? label
                               : axis.id === "memory"
                                 ? "Disk at max"
-                                : "Needs server online"
+                                : axis.id === "loot" &&
+                                    axis.level >= STEAL_LOOT_MAX_LEVEL
+                                  ? "Data Yield at max"
+                                  : "Needs server online"
                           }
                           pending="Upgrading…"
                         />

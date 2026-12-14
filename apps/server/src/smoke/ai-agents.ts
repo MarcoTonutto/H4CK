@@ -70,12 +70,12 @@ async function main() {
   assert(AI_AGENT_MAX_OWNED === 10, "roster max 10");
   assert(aiAgentPurchaseCost(1) === 0, "1st agent free");
   assert(aiAgentPurchaseCost(2) === 100_000, "2nd agent 100k");
-  assert(aiAgentPurchaseCost(3) === 1_000_000, "3rd agent 1M");
-  assert(aiAgentPurchaseCost(4) === 10_000_000, "4th agent 10M");
-  assert(aiAgentPurchaseCost(5) === 100_000_000, "5th agent 100M");
+  assert(aiAgentPurchaseCost(3) === 300_000, "3rd agent 300k");
+  assert(aiAgentPurchaseCost(4) === 900_000, "4th agent 900k");
+  assert(aiAgentPurchaseCost(5) === 2_700_000, "5th agent 2.7M");
   assert(
     aiAgentPurchaseCost(AI_AGENT_MAX_OWNED) ===
-      100_000 * 10 ** (AI_AGENT_MAX_OWNED - 2),
+      100_000 * 3 ** (AI_AGENT_MAX_OWNED - 2),
     "max-slot cost",
   );
   let capped = false;

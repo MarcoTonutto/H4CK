@@ -272,7 +272,7 @@ export function buyServer(): Promise<{
 }
 
 export function upgradeServerAxis(
-  axis: "memory" | "power" | "speed" | "security",
+  axis: "memory" | "power" | "speed" | "security" | "loot",
 ): Promise<{
   ok: boolean;
   paid: number;

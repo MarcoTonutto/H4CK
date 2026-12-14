@@ -84,11 +84,27 @@ describe("costo upgrade ServerHub", () => {
 
 describe("tetto visuale ServerHub a 1 miliardo", () => {
   it("deriva il livello tetto dalle funzioni di costo reali (niente livelli fissi)", () => {
-    const axes: ServerAxisId[] = ["memory", "power", "speed", "security"];
+    const axes: ServerAxisId[] = [
+      "memory",
+      "power",
+      "speed",
+      "security",
+      "loot",
+    ];
 
     for (const axis of axes) {
       const maxLevel = serverHubVizMaxLevel(axis);
       assert.ok(Number.isInteger(maxLevel) && maxLevel >= 0, axis);
+
+      if (axis === "loot") {
+        // Data Yield has a hard max of 20; viz ceiling matches that cap.
+        assert.equal(maxLevel, 20, "loot viz max = STEAL_LOOT_MAX_LEVEL");
+        assert.equal(
+          serverHubNextUpgradeCost(axis, maxLevel),
+          Number.POSITIVE_INFINITY,
+        );
+        continue;
+      }
 
       // Independent scan of the same cost functions: first level at/above the cap.
       let derived = -1;

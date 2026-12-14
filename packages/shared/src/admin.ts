@@ -100,6 +100,8 @@ export interface AdminPlayerServerLevels {
   powerLevel: number;
   speedLevel: number;
   securityLevel: number;
+  /** ServerHub Data Yield (steal qty for personal / AI Agents). */
+  lootLevel: number;
   parallelThreadsLevel: number;
   deadDropQuietKeysLevel: number;
   deadDropBotBlanketLevel: number;

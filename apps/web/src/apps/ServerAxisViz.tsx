@@ -306,6 +306,51 @@ export function ServerAxisViz({ axis, level, hasServer }: Props) {
       {axis === "security" ? (
         <FirewallViz level={level} online={hasServer} />
       ) : null}
+      {axis === "loot" ? (
+        <DataYieldViz level={level} online={hasServer} />
+      ) : null}
+    </div>
+  );
+}
+
+/** Data Yield stack params (presentation only). */
+export function dataYieldVizParams(level: number, online: boolean) {
+  const axis: ServerAxisId = "loot";
+  const e = vizEffectiveLevel(axis, level);
+  const max = serverHubVizMaxLevel(axis);
+  const t = max > 0 ? e / max : 0;
+  const stacks = online ? lerpInt(1, 8, t) : 0;
+  const height = online ? lerpInt(2, 10, t) : 0;
+  return { stacks, height, effective: e, max };
+}
+
+function DataYieldViz({
+  level,
+  online,
+}: {
+  level: number;
+  online: boolean;
+}) {
+  const { stacks, height } = dataYieldVizParams(level, online);
+  return (
+    <div
+      className={styles.lootViz}
+      data-stacks={stacks}
+      style={
+        {
+          "--loot-stacks": stacks,
+          "--loot-height": height,
+        } as CSSProperties
+      }
+    >
+      {Array.from({ length: Math.max(1, stacks) }, (_, i) => (
+        <span
+          key={i}
+          className={styles.lootStack}
+          style={{ height: `${Math.max(4, height + i)}px` }}
+          data-on={online ? "true" : "false"}
+        />
+      ))}
     </div>
   );
 }

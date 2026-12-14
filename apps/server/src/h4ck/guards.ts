@@ -22,7 +22,7 @@ export async function lockPlayer(
   const { rows } = await client.query<PlayerHackRow>(
     `SELECT money::text, memory_cap, memory_used, has_server,
             memory_level, power_level, speed_level, security_level,
-            tracking, tracking_updated_at, active_job_id,
+            loot_level, tracking, tracking_updated_at, active_job_id,
             parallel_threads_level, police_lock_until,
             a.created_at
      FROM player_state ps

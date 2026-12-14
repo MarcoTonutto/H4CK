@@ -76,8 +76,9 @@ describe("durata e bottino furto", () => {
       assert.ok(q >= 10 && q <= 20, `qty=${q}`);
       seen.add(q);
     }
+    assert.equal(rollStealPacketQty(0, () => 0), 10);
+    assert.equal(rollStealPacketQty(0, () => 0.999999), 20);
     assert.equal(rollStealPacketQty(() => 0), 10);
-    assert.equal(rollStealPacketQty(() => 0.999999), 20);
     assert.ok(seen.size >= 2, "span copre più valori");
   });
 });

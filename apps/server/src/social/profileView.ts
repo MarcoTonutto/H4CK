@@ -52,10 +52,12 @@ export async function loadPlayerHiddenIntel(
     power_level: number;
     speed_level: number;
     security_level: number;
+    loot_level: number;
     agent_count: string;
   }>(
     `SELECT ps.money::text, ps.has_server, ps.memory_used,
             ps.memory_level, ps.power_level, ps.speed_level, ps.security_level,
+            ps.loot_level,
             (SELECT COUNT(*)::text FROM ai_agents a WHERE a.account_id = ps.account_id) AS agent_count
      FROM player_state ps
      WHERE ps.account_id = $1`,
@@ -71,6 +73,7 @@ export async function loadPlayerHiddenIntel(
         powerLevel: 0,
         speedLevel: 0,
         securityLevel: 0,
+        lootLevel: 0,
       }),
       agentCount: 0,
       dataQty: 0,
@@ -85,6 +88,7 @@ export async function loadPlayerHiddenIntel(
       powerLevel: row.power_level,
       speedLevel: row.speed_level,
       securityLevel: row.security_level,
+      lootLevel: row.loot_level ?? 0,
     }),
     agentCount: Number(row.agent_count) || 0,
     dataQty: Math.max(0, Number(row.memory_used) || 0),

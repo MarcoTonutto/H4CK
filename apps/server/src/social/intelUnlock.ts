@@ -55,12 +55,13 @@ export async function getProfileIntelUnlock(
     power_level: number | null;
     speed_level: number | null;
     security_level: number | null;
+    loot_level: number | null;
     agent_count: number | null;
     data_qty: number | null;
   }>(
     `SELECT target_kind, target_id, unlocked_at, snapped_at,
             money::text, has_server, memory_level, power_level, speed_level,
-            security_level, agent_count, data_qty
+            security_level, loot_level, agent_count, data_qty
      FROM profile_intel_unlocks
      WHERE observer_account_id = $1
        AND target_kind = $2
@@ -75,7 +76,8 @@ export async function getProfileIntelUnlock(
     row.memory_level != null ||
     row.power_level != null ||
     row.speed_level != null ||
-    row.security_level != null;
+    row.security_level != null ||
+    row.loot_level != null;
   let serverUpgrades: ProfileHiddenIntel["serverUpgrades"] = null;
   if (row.has_server == null && !hasLevelColumns) {
     serverUpgrades = null;
@@ -85,6 +87,7 @@ export async function getProfileIntelUnlock(
       powerLevel: levelOrZero(row.power_level),
       speedLevel: levelOrZero(row.speed_level),
       securityLevel: levelOrZero(row.security_level),
+      lootLevel: levelOrZero(row.loot_level),
     });
   } else {
     // Legacy Spy snapshots only stored has_server; levels unknown until refresh.
@@ -93,6 +96,7 @@ export async function getProfileIntelUnlock(
       powerLevel: 0,
       speedLevel: 0,
       securityLevel: 0,
+      lootLevel: 0,
     });
   }
   return {
@@ -128,12 +132,13 @@ export async function upsertSpyIntelSnapshot(
   const firewall = values.serverUpgrades?.find(
     (u) => u.id === "security",
   )?.level;
+  const loot = values.serverUpgrades?.find((u) => u.id === "loot")?.level;
   await db.query(
     `INSERT INTO profile_intel_unlocks (
        observer_account_id, target_kind, target_id,
        money, has_server, memory_level, power_level, speed_level, security_level,
-       agent_count, data_qty, snapped_at, unlocked_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
+       loot_level, agent_count, data_qty, snapped_at, unlocked_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
      ON CONFLICT (observer_account_id, target_kind, target_id) DO UPDATE
        SET money = EXCLUDED.money,
            has_server = EXCLUDED.has_server,
@@ -141,6 +146,7 @@ export async function upsertSpyIntelSnapshot(
            power_level = EXCLUDED.power_level,
            speed_level = EXCLUDED.speed_level,
            security_level = EXCLUDED.security_level,
+           loot_level = EXCLUDED.loot_level,
            agent_count = EXCLUDED.agent_count,
            data_qty = EXCLUDED.data_qty,
            snapped_at = EXCLUDED.snapped_at`,
@@ -154,6 +160,7 @@ export async function upsertSpyIntelSnapshot(
       cpu ?? null,
       bandwidth ?? null,
       firewall ?? null,
+      loot ?? null,
       values.agentCount,
       values.dataQty,
     ],

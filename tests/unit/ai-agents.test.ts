@@ -99,26 +99,25 @@ describe("fasce agenti per percentuale di successo", () => {
 });
 
 describe("prezzi agenti", () => {
-  it("1° gratis, 2° = 100000, poi ×10 fino allo slot 10", () => {
+  it("1° gratis, 2° = 100000, poi ×3 fino allo slot 10", () => {
     assert.equal(aiAgentPurchaseCost(1), 0);
     assert.equal(aiAgentPurchaseCost(2), 100_000);
-    assert.equal(aiAgentPurchaseCost(3), 1_000_000);
-    assert.equal(aiAgentPurchaseCost(4), 10_000_000);
-    assert.equal(aiAgentPurchaseCost(5), 100_000_000);
-    // Formula documentata: 100000 × 10^(n−2) per n≥2
+    assert.equal(aiAgentPurchaseCost(3), 300_000);
+    assert.equal(aiAgentPurchaseCost(4), 900_000);
+    assert.equal(aiAgentPurchaseCost(5), 2_700_000);
+    // Formula: 100000 × 3^(n−2) per n≥2
     for (let n = 2; n <= 10; n++) {
-      const expected = Math.floor(100_000 * 10 ** (n - 2));
+      const expected = Math.floor(100_000 * 3 ** (n - 2));
       assert.equal(aiAgentPurchaseCost(n), expected, `slot ${n}`);
     }
-    // Prossimo costo con 0 posseduti = primo gratis
     assert.equal(aiAgentNextPurchaseCost(0), 0);
     assert.equal(aiAgentNextPurchaseCost(1), 100_000);
-    assert.equal(aiAgentNextPurchaseCost(9), 100_000 * 10 ** 8);
+    assert.equal(aiAgentNextPurchaseCost(9), 656_100_000);
     assert.equal(aiAgentNextPurchaseCost(10), null);
   });
 
   it("l'11° agente è rifiutato; i primi 10 restano acquistabili ai prezzi attuali", () => {
-    assert.equal(aiAgentPurchaseCost(10), 100_000 * 10 ** 8);
+    assert.equal(aiAgentPurchaseCost(10), 656_100_000);
     assert.equal(Number.isSafeInteger(aiAgentPurchaseCost(10)), true);
     assert.throws(() => aiAgentPurchaseCost(11));
     assert.throws(() => aiAgentPurchaseCost(12));
