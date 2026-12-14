@@ -315,25 +315,26 @@ export function ServerAxisViz({ axis, level, hasServer }: Props) {
 
 /**
  * Data Yield viz params (presentation only).
- * Siphon packets + vault grid grow with level, same detail ceiling as other axes.
+ * Expanding min…max yield span + floating stolen-data diamonds (unique to loot).
  */
 export function dataYieldVizParams(level: number, online: boolean) {
   const axis: ServerAxisId = "loot";
   const e = vizEffectiveLevel(axis, level);
   const max = serverHubVizMaxLevel(axis);
   const t = max > 0 ? e / max : 0;
-  const cols = lerpInt(3, 8, t);
-  const rows = 3;
-  const capacity = cols * rows;
-  const filled = online
-    ? Math.min(capacity, lerpInt(2, capacity, Math.pow(t, 0.8)))
-    : 0;
-  const packets = online ? lerpInt(1, 5, t) : 0;
-  const flowSeconds = 2.5 - t * 1.1;
-  return { cols, rows, filled, capacity, packets, flowSeconds, effective: e, max };
+  // Span width grows with level so the range visibly widens.
+  const spanPct = online ? 34 + Math.round(58 * Math.pow(t, 0.75)) : 28;
+  const shards = online ? lerpInt(2, 14, Math.pow(t, 0.7)) : 0;
+  const bobSeconds = 2.6 - t * 0.9;
+  const shardSize = lerpInt(5, 9, t);
+  return { spanPct, shards, bobSeconds, shardSize, effective: e, max, t };
 }
 
-/** Stolen-data siphon into a filling vault (Bandwidth motion + Disk fill). */
+/**
+ * Unique Data Yield viz: brackets for steal qty min/max drift apart with level;
+ * diamond shards of stolen data bob inside the widening span.
+ * Not a grid (Disk), not lanes/packets (Bandwidth), not rings (Firewall).
+ */
 function DataYieldViz({
   level,
   online,
@@ -341,52 +342,42 @@ function DataYieldViz({
   level: number;
   online: boolean;
 }) {
-  const { cols, rows, filled, packets, flowSeconds } = dataYieldVizParams(
+  const { spanPct, shards, bobSeconds, shardSize } = dataYieldVizParams(
     level,
     online,
   );
 
   return (
     <div
-      className={styles.lootStage}
-      data-cols={cols}
+      className={styles.yieldStage}
       data-online={online ? "true" : "false"}
+      data-shards={shards}
     >
       <div
-        className={styles.lootSiphon}
+        className={styles.yieldSpan}
+        style={{ width: `${spanPct}%` }}
         data-online={online ? "true" : "false"}
       >
-        <span className={styles.lootChannel} />
-        {Array.from({ length: packets }, (_, p) => (
-          <span
-            key={p}
-            className={styles.lootPacket}
-            style={{
-              animationDelay: `${p * (0.9 / Math.max(1, packets))}s`,
-              animationDuration: `${flowSeconds}s`,
-            }}
-          />
-        ))}
-      </div>
-      <div
-        className={styles.lootGrid}
-        style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
-        data-cols={cols}
-        data-rows={rows}
-      >
-        {Array.from({ length: cols * rows }, (_, i) => {
-          const on = i < filled;
+        <span className={styles.yieldBracket} data-side="min" />
+        <span className={styles.yieldBracket} data-side="max" />
+        <span className={styles.yieldBeam} data-on={online ? "true" : "false"} />
+        {Array.from({ length: shards }, (_, i) => {
+          const x = shards <= 1 ? 50 : 12 + (i * 76) / (shards - 1);
+          const phase = (i % 5) * 0.22;
+          const amp = 4 + (i % 3) * 2;
           return (
             <span
               key={i}
-              className={styles.lootCell}
-              data-on={on ? "true" : "false"}
+              className={styles.yieldShard}
               style={
-                on
-                  ? {
-                      animationDelay: `${(i % cols) * 0.07 + Math.floor(i / cols) * 0.09}s`,
-                    }
-                  : undefined
+                {
+                  left: `${x}%`,
+                  width: `${shardSize}px`,
+                  height: `${shardSize}px`,
+                  animationDelay: `${phase}s`,
+                  animationDuration: `${bobSeconds + (i % 3) * 0.18}s`,
+                  ["--yield-amp"]: `${amp}px`,
+                } as CSSProperties
               }
             />
           );
