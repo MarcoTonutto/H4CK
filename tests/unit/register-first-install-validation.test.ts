@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { USERFACES_NICK_INVALID_MESSAGE } from "../../packages/shared/src/userfaces.ts";
 import { parseRegisterBody } from "../../apps/server/src/auth/registerValidation.ts";
 
 describe("first-install register body validation", () => {
@@ -73,14 +74,15 @@ describe("first-install register body validation", () => {
     });
     assert.equal(missing.ok, false);
     if (!missing.ok) {
-      assert.match(missing.error, /Nick must be/i);
+      assert.equal(missing.error, USERFACES_NICK_INVALID_MESSAGE);
       assert.notEqual(missing.error, "Invalid email or password");
+      assert.doesNotMatch(missing.error, /\bchars?\b/i);
     }
 
     const short = parseRegisterBody({ ...base, nick: "ab" });
     assert.equal(short.ok, false);
     if (!short.ok) {
-      assert.match(short.error, /Nick must be/i);
+      assert.equal(short.error, USERFACES_NICK_INVALID_MESSAGE);
     }
   });
 
@@ -91,8 +93,9 @@ describe("first-install register body validation", () => {
     });
     assert.equal(parsed.ok, false);
     if (!parsed.ok) {
-      assert.match(parsed.error, /Nick must be/i);
+      assert.equal(parsed.error, USERFACES_NICK_INVALID_MESSAGE);
       assert.notEqual(parsed.error, "Invalid email or password");
+      assert.doesNotMatch(parsed.error, /\bchars?\b/i);
     }
   });
 

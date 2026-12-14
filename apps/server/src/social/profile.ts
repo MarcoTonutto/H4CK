@@ -2,6 +2,7 @@ import {
   isPlayerAvatarGalleryId,
   sanitizeProfileBio,
   USERFACES_BIO_MAX,
+  USERFACES_NICK_INVALID_MESSAGE,
   USERFACES_NICK_MAX,
   USERFACES_NICK_MIN,
   USERFACES_NICK_PATTERN,
@@ -55,11 +56,7 @@ export function validateNick(nick: string): string {
     value.length > USERFACES_NICK_MAX ||
     !USERFACES_NICK_PATTERN.test(value)
   ) {
-    throw new SocialError(
-      `Nick must be ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} chars: letters, numbers, underscore`,
-      400,
-      "INVALID_NICK",
-    );
+    throw new SocialError(USERFACES_NICK_INVALID_MESSAGE, 400, "INVALID_NICK");
   }
   if (isGamberoNick(value) || /^deleted\d*$/i.test(value)) {
     throw new SocialError("Nick already taken", 409, "NICK_TAKEN");

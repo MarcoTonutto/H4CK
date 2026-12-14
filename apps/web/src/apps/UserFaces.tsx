@@ -11,6 +11,9 @@ import type {
 import {
   GAMBERO_NICK,
   REPORT_REASONS,
+  USERFACES_NICK_HINT,
+  USERFACES_NICK_LABEL,
+  USERFACES_NICK_MAX,
   playerAvatarUrl,
   type AvatarGalleryResponse,
 } from "@h4ck/shared";
@@ -1223,20 +1226,19 @@ export function UserFacesApp({
             <div className={styles.claimMark} aria-hidden="true">
               UF
             </div>
-            <h2 className={styles.claimTitle}>Pick your nick</h2>
+            <h2 className={styles.claimTitle}>Pick your public name</h2>
             <p className={styles.claimCopy}>
-              Unique on UserFaces. Letters, numbers, underscore. 3 to 24 chars.
-              No feed posts in this alpha.
+              {USERFACES_NICK_HINT} No feed posts in this alpha.
             </p>
             <form className={styles.form} onSubmit={(e) => void onSaveProfile(e)}>
               <label className={styles.label}>
-                Nick
+                {USERFACES_NICK_LABEL}
                 <input
                   className={styles.input}
                   value={nickDraft}
                   onChange={(e) => setNickDraft(e.target.value)}
-                  autoComplete="username"
-                  maxLength={24}
+                  autoComplete="nickname"
+                  maxLength={USERFACES_NICK_MAX}
                   required
                   disabled={busy}
                 />
@@ -1254,7 +1256,11 @@ export function UserFacesApp({
               </label>
               {error ? <p className={styles.error}>{error}</p> : null}
               <button type="submit" className={styles.primary} disabled={busy}>
-                <BusyLabel busy={busy} idle="Claim nick" pending="Saving…" />
+                <BusyLabel
+                  busy={busy}
+                  idle="Save public name"
+                  pending="Saving…"
+                />
               </button>
             </form>
           </section>

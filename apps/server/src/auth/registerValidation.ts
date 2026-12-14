@@ -1,14 +1,13 @@
 import { z } from "zod";
 import {
   USERFACES_BIO_MAX,
+  USERFACES_NICK_INVALID_MESSAGE,
   USERFACES_NICK_MAX,
   USERFACES_NICK_MIN,
   USERFACES_NICK_PATTERN,
 } from "@h4ck/shared";
 /** Same opaque copy as auth/service AUTH_GENERIC_ERROR (avoid importing the service graph in unit tests). */
 const AUTH_GENERIC_ERROR = "Invalid email or password";
-
-const NICK_RULE_MESSAGE = `Nick must be ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} chars: letters, numbers, underscore`;
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -22,7 +21,7 @@ export const registerBodySchema = credentialsSchema.extend({
     .string()
     .min(USERFACES_NICK_MIN)
     .max(USERFACES_NICK_MAX)
-    .regex(USERFACES_NICK_PATTERN, NICK_RULE_MESSAGE),
+    .regex(USERFACES_NICK_PATTERN, USERFACES_NICK_INVALID_MESSAGE),
   bio: z.string().max(USERFACES_BIO_MAX).optional(),
   avatarId: z.string().max(64).nullable().optional(),
 });
@@ -55,7 +54,7 @@ export function registerValidationError(
   const path = issue?.path[0];
   if (path === "nick") {
     // Zod uses "Required" / min length copy; always show the UserFaces rule.
-    return NICK_RULE_MESSAGE;
+    return USERFACES_NICK_INVALID_MESSAGE;
   }
   if (path === "email") {
     return "Enter a valid email address.";
