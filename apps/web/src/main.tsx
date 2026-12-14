@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { preloadAppIcons } from "./lib/appIcons";
+import { startClientUpdateWatcher } from "./lib/clientUpdate";
 import "./styles/os.css";
 
 const root = document.getElementById("root");
@@ -9,19 +10,22 @@ if (!root) {
   throw new Error("Root element #root not found");
 }
 
-// Claim new service workers and reload so deploy fixes (first-access gates) apply.
-registerSW({
-  immediate: true,
-  onRegisteredSW(_url, registration) {
-    if (!registration) return;
-    window.setInterval(
-      () => {
-        void registration.update();
-      },
-      60 * 60 * 1000,
-    );
-  },
-});
+// autoUpdate → skipWaiting + clients.claim + reload on activated.
+// Watcher polls /version.json + registration.update() every minute and on
+// foreground so a deploy is picked up without a manual cache clear.
+if (!("serviceWorker" in navigator)) {
+  startClientUpdateWatcher(undefined);
+} else {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_url, registration) {
+      startClientUpdateWatcher(registration);
+    },
+    onRegisterError() {
+      startClientUpdateWatcher(undefined);
+    },
+  });
+}
 
 // Home/store glyphs are core chrome — fetch + decode once at boot and retain.
 void preloadAppIcons();

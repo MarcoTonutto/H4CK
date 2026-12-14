@@ -36,6 +36,9 @@ RUN npm run build -w @h4ck/shared \
 # at Capacitor build time instead.
 ARG VITE_API_URL=
 ENV VITE_API_URL=${VITE_API_URL}
+# Optional stamp for /version.json + client __H4CK_BUILD_ID__ (defaults in Vite plugin).
+ARG H4CK_BUILD_ID=
+ENV H4CK_BUILD_ID=${H4CK_BUILD_ID}
 RUN npm run build -w @h4ck/web
 
 # -----------------------------------------------------------------------------

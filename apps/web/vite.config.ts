@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -31,10 +33,51 @@ function cacheAppIcons(): Plugin {
   };
 }
 
+/**
+ * Stable per-build id baked into the client and written as /version.json so
+ * long-lived PWA tabs can detect a deploy without waiting for the SW hour tick.
+ */
+function buildIdPlugin(): Plugin {
+  const buildId =
+    process.env.H4CK_BUILD_ID?.trim() ||
+    `b${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    name: "h4ck-build-id",
+    config() {
+      return {
+        define: {
+          __H4CK_BUILD_ID__: JSON.stringify(buildId),
+        },
+      };
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split("?")[0] === "/version.json") {
+          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          res.end(JSON.stringify({ buildId }));
+          return;
+        }
+        next();
+      });
+    },
+    writeBundle(outputOptions) {
+      const dir = outputOptions.dir;
+      if (!dir) return;
+      writeFileSync(
+        join(dir, "version.json"),
+        `${JSON.stringify({ buildId }, null, 0)}\n`,
+        "utf8",
+      );
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     cacheAppIcons(),
+    buildIdPlugin(),
     VitePWA({
       // Reloads the page when a new service worker claims the client so
       // players do not keep a stale shell after deploy (first-access gates).
@@ -65,8 +108,18 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Shell/assets only — game state always from network/server
+        // Explicit: new SW takes over immediately (also set by autoUpdate).
+        skipWaiting: true,
+        clientsClaim: true,
+        // Shell/assets only — game state always from network/server.
+        // Hashed /assets/* stay immutable; index/sw/version stay network-fresh.
         navigateFallback: "/index.html",
+        navigateFallbackDenylist: [
+          /^\/api\//,
+          /^\/health$/,
+          /^\/ws$/,
+          /^\/version\.json$/,
+        ],
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
       },
     }),

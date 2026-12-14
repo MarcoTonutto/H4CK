@@ -25,6 +25,14 @@
 		reverse_proxy server:3001
 	}
 
+	# Build stamp: network-only, never fall back to the SPA shell.
+	handle /version.json {
+		root * /srv/web
+		header Cache-Control "no-cache, no-store, must-revalidate"
+		header Content-Type application/json
+		file_server
+	}
+
 	# SPA shell + service worker: always revalidate so deploys are not stuck.
 	@spa_shell path / /index.html /sw.js /registerSW.js /manifest.webmanifest
 	handle @spa_shell {
