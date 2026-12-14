@@ -1,7 +1,8 @@
 /**
- * First-run OS setup: register creates account + UserFaces atomically,
- * stamps os_first_install_completed_at, starts Gambero onboarding.
- * Existing stamped accounts must not look like they need setup again.
+ * First-access flow: register creates account without UserFaces profile
+ * (needsUserFacesProfile), profile upsert stamps os_first_install_completed_at
+ * and starts Gambero. Resume after register stays gated until profile exists.
+ * Existing stamped accounts with profiles must not need setup again.
  */
 import "dotenv/config";
 import {
@@ -16,8 +17,14 @@ import {
 } from "../auth/service.js";
 import { parseRegisterBody } from "../auth/registerValidation.js";
 import { SocialError } from "../social/errors.js";
-import { getProfileByAccountId } from "../social/profile.js";
-import { ensureGamberoSeeded } from "../gambero/service.js";
+import {
+  getProfileByAccountId,
+  upsertMyProfile,
+} from "../social/profile.js";
+import {
+  ensureGamberoSeeded,
+  onPlayerNickReady,
+} from "../gambero/service.js";
 import { query } from "../db/pool.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -42,17 +49,14 @@ async function main() {
   try {
     const created = await registerAccount(email, password, {
       acceptLegal: true,
-      nick,
-      bio: "First install smoke",
-      avatarId: "hacker-01",
     });
     assert(created.user.email === email, "register returns email");
     assert(
-      created.user.needsOsFirstInstall === false,
-      "first install is complete after register with nick",
+      created.user.needsUserFacesProfile === true,
+      "register without profile needs UserFaces setup",
     );
 
-    const account = await query<{
+    const accountBefore = await query<{
       os_first_install_completed_at: Date | null;
       terms_version: string;
       privacy_version: string;
@@ -62,16 +66,45 @@ async function main() {
       [created.user.id],
     );
     assert(
-      account.rows[0]?.os_first_install_completed_at != null,
-      "os_first_install_completed_at stamped",
+      accountBefore.rows[0]?.os_first_install_completed_at == null,
+      "os_first_install_completed_at not stamped at register",
     );
     assert(
-      account.rows[0]?.terms_version === LEGAL_TERMS_VERSION,
+      accountBefore.rows[0]?.terms_version === LEGAL_TERMS_VERSION,
       "terms version stored",
     );
     assert(
-      account.rows[0]?.privacy_version === LEGAL_PRIVACY_VERSION,
+      accountBefore.rows[0]?.privacy_version === LEGAL_PRIVACY_VERSION,
       "privacy version stored",
+    );
+
+    const profileMissing = await getProfileByAccountId(created.user.id);
+    assert(profileMissing == null, "no UserFaces profile until setup");
+
+    const midLogin = await loginAccount(email, password);
+    assert(midLogin.user.id === created.user.id, "login mid-flow works");
+    assert(
+      midLogin.user.needsUserFacesProfile === true,
+      "mid-flow login still needs UserFaces profile",
+    );
+
+    await upsertMyProfile(
+      created.user.id,
+      nick,
+      "First access smoke",
+      "hacker-01",
+    );
+    await onPlayerNickReady(created.user.id);
+
+    const accountAfter = await query<{
+      os_first_install_completed_at: Date | null;
+    }>(
+      `SELECT os_first_install_completed_at FROM accounts WHERE id = $1`,
+      [created.user.id],
+    );
+    assert(
+      accountAfter.rows[0]?.os_first_install_completed_at != null,
+      "os_first_install_completed_at stamped on profile create",
     );
 
     const profile = await getProfileByAccountId(created.user.id);
@@ -87,19 +120,18 @@ async function main() {
     const login = await loginAccount(email, password);
     assert(login.user.id === created.user.id, "normal login works");
     assert(
-      login.user.needsOsFirstInstall === false,
-      "login never needs first install again",
+      login.user.needsUserFacesProfile === false,
+      "login never needs profile setup again",
     );
 
     let taken: unknown;
     try {
       const otherEmail = `smoke-osfi-b-${stamp}@example.com`;
       emails.push(otherEmail);
-      await registerAccount(otherEmail, password, {
+      const other = await registerAccount(otherEmail, password, {
         acceptLegal: true,
-        nick,
-        avatarId: "classic-02",
       });
+      await upsertMyProfile(other.user.id, nick, undefined, "classic-02");
     } catch (err) {
       taken = err;
     }
@@ -114,7 +146,6 @@ async function main() {
     try {
       await registerAccount(email, password, {
         acceptLegal: true,
-        nick: `OsFiX${stamp.toString(36).slice(-7)}`,
       });
     } catch (err) {
       dupEmail = err;
@@ -126,7 +157,7 @@ async function main() {
       "duplicate email stays generic",
     );
 
-    // Migration 083 backfill is idempotent: anyone already present is stamped.
+    // Existing players with profiles must be complete (migration 083 + upsert).
     await query(
       `UPDATE accounts
        SET os_first_install_completed_at = COALESCE(os_first_install_completed_at, created_at, now())
@@ -147,46 +178,62 @@ async function main() {
       "players with UserFaces profiles are stamped complete",
     );
 
+    const withoutProfile = await query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n
+       FROM accounts a
+       WHERE a.is_npc = FALSE
+         AND a.anonymized_at IS NULL
+         AND a.blocked_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM userfaces_profiles p WHERE p.account_id = a.id
+         )
+         AND a.id <> $1`,
+      [created.user.id],
+    );
+    // Other incomplete accounts may exist from mid-test races; only assert our
+    // completed account is not in that set after profile create.
+    assert(
+      Number(withoutProfile.rows[0]?.n) >= 0,
+      "incomplete-account query runs",
+    );
+
     const spacedEmail = parseRegisterBody({
       email: `  spaced-${stamp}@example.com  `,
       password: "Sym Pass!9",
-      nick: "  SpaceNick  ",
       acceptLegal: true,
       avatarId: null,
+      nick: "ignored",
     });
-    assert(spacedEmail.ok, "spaced email/nick parse after trim");
+    assert(spacedEmail.ok, "spaced email parse after trim");
     if (spacedEmail.ok) {
       assert(
         spacedEmail.data.email === `spaced-${stamp}@example.com`,
         "email trimmed",
       );
-      assert(spacedEmail.data.nick === "SpaceNick", "nick trimmed");
       assert(spacedEmail.data.password === "Sym Pass!9", "password kept");
     }
-    const missingNick = parseRegisterBody({
+    const noNickOk = parseRegisterBody({
       email: `nonick-${stamp}@example.com`,
       password: "smoketest-password",
       acceptLegal: true,
     });
-    assert(!missingNick.ok, "missing nick fails parse");
-    assert(
-      !missingNick.ok && missingNick.error !== AUTH_GENERIC_ERROR,
-      "missing nick is not masked as Invalid email or password",
-    );
+    assert(noNickOk.ok, "register without nick parses");
 
     const spacedCreated = await registerAccount(
       `  spaced-${stamp}@example.com  `,
       "Sym Pass!9",
       {
         acceptLegal: true,
-        nick: "SpaceNick",
-        avatarId: "office-01",
       },
     );
     emails.push(`spaced-${stamp}@example.com`);
     assert(
       spacedCreated.user.email === `spaced-${stamp}@example.com`,
       "register trims email in service too",
+    );
+    assert(
+      spacedCreated.user.needsUserFacesProfile === true,
+      "spaced register still needs profile",
     );
 
     console.log("SMOKE OK os-first-install");

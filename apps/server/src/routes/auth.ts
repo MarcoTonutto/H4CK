@@ -32,7 +32,6 @@ import {
 import { config } from "../config.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
 import { requireUser } from "../auth/session.js";
-import { SocialError } from "../social/errors.js";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -89,9 +88,6 @@ export async function authRoutes(app: FastifyInstance) {
           inviteCode: parsed.data.inviteCode,
           clientIp: request.ip,
           acceptLegal: true,
-          nick: parsed.data.nick,
-          bio: parsed.data.bio,
-          avatarId: parsed.data.avatarId,
         },
       );
       setSessionCookie(reply, sessionToken);
@@ -105,9 +101,6 @@ export async function authRoutes(app: FastifyInstance) {
         return reply
           .status(400)
           .send({ error: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE });
-      }
-      if (err instanceof SocialError) {
-        return reply.status(err.statusCode).send({ error: err.message });
       }
       const status =
         err && typeof err === "object" && "statusCode" in err

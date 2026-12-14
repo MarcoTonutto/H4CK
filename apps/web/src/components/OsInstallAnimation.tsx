@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "./OsInstallAnimation.module.css";
 
-const INSTALL_LINES = [
-  "Mounting rootfs…",
-  "Seeding entropy pool…",
+const BOOT_LINES = [
+  "Powering on…",
+  "Checking firmware…",
+  "Loading kernel…",
+  "Mounting volumes…",
+  "Starting services…",
+  "Desktop ready.",
+] as const;
+
+const LAUNCH_LINES = [
   "Linking UserFaces identity…",
   "Wiring session cookie…",
   "Patching kernel modules…",
@@ -12,13 +19,17 @@ const INSTALL_LINES = [
   "OS ready.",
 ] as const;
 
-const TOTAL_MS = 4200;
+const TOTAL_MS = 3600;
+
+export type OsInstallAnimationMode = "boot" | "firstLaunch";
 
 interface OsInstallAnimationProps {
+  mode: OsInstallAnimationMode;
   onDone: () => void;
 }
 
-export function OsInstallAnimation({ onDone }: OsInstallAnimationProps) {
+export function OsInstallAnimation({ mode, onDone }: OsInstallAnimationProps) {
+  const lines = mode === "boot" ? BOOT_LINES : LAUNCH_LINES;
   const [progress, setProgress] = useState(0);
   const [lineIndex, setLineIndex] = useState(0);
   const doneRef = useRef(false);
@@ -27,13 +38,17 @@ export function OsInstallAnimation({ onDone }: OsInstallAnimationProps) {
   onDoneRef.current = onDone;
 
   useEffect(() => {
+    doneRef.current = false;
+    startedAt.current = Date.now();
+    setProgress(0);
+    setLineIndex(0);
     const tick = window.setInterval(() => {
       const elapsed = Date.now() - startedAt.current;
       const next = Math.min(100, Math.round((elapsed / TOTAL_MS) * 100));
       setProgress(next);
       const idx = Math.min(
-        INSTALL_LINES.length - 1,
-        Math.floor((elapsed / TOTAL_MS) * INSTALL_LINES.length),
+        lines.length - 1,
+        Math.floor((elapsed / TOTAL_MS) * lines.length),
       );
       setLineIndex(idx);
       if (elapsed >= TOTAL_MS) {
@@ -45,13 +60,13 @@ export function OsInstallAnimation({ onDone }: OsInstallAnimationProps) {
       }
     }, 50);
     return () => window.clearInterval(tick);
-  }, []);
+  }, [mode, lines.length]);
 
   function skip() {
     if (doneRef.current) return;
     doneRef.current = true;
     setProgress(100);
-    setLineIndex(INSTALL_LINES.length - 1);
+    setLineIndex(lines.length - 1);
     onDoneRef.current();
   }
 
@@ -60,12 +75,20 @@ export function OsInstallAnimation({ onDone }: OsInstallAnimationProps) {
       type="button"
       className={styles.overlay}
       onClick={skip}
-      aria-label="Skip installation animation"
+      aria-label={
+        mode === "boot"
+          ? "Skip OS boot animation"
+          : "Skip first launch animation"
+      }
     >
       <div className={styles.panel} aria-live="polite">
-        <p className={styles.eyebrow}>Installing OS</p>
-        <h2 className={styles.title}>First boot</h2>
-        <p className={styles.line}>{INSTALL_LINES[lineIndex]}</p>
+        <p className={styles.eyebrow}>
+          {mode === "boot" ? "Booting OS" : "First launch"}
+        </p>
+        <h2 className={styles.title}>
+          {mode === "boot" ? "System start" : "Installing home"}
+        </h2>
+        <p className={styles.line}>{lines[lineIndex]}</p>
         <div
           className={styles.track}
           role="progressbar"

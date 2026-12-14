@@ -8,9 +8,6 @@ import {
 } from "@h4ck/shared";
 import { config } from "../config.js";
 import { pool, query } from "../db/pool.js";
-import { onPlayerNickReady } from "../gambero/service.js";
-import { SocialError } from "../social/errors.js";
-import { upsertProfileWithClient } from "../social/profile.js";
 import {
   createSessionToken,
   hashPassword,
@@ -63,14 +60,24 @@ interface AccountRow {
 
 const ACCOUNT_RETURNING = `id, email, password_hash, created_at, is_admin, blocked_at, is_npc, alpha_welcome_dismissed_at, os_first_install_completed_at, anonymized_at`;
 
-function toPublic(row: AccountRow): AuthUserPublic {
+async function accountHasUserFacesProfile(accountId: string): Promise<boolean> {
+  const { rows } = await query<{ ok: number }>(
+    `SELECT 1 AS ok FROM userfaces_profiles WHERE account_id = $1 LIMIT 1`,
+    [accountId],
+  );
+  return rows.length > 0;
+}
+
+async function toPublic(row: AccountRow): Promise<AuthUserPublic> {
+  const hasProfile = await accountHasUserFacesProfile(row.id);
   return {
     id: row.id,
     email: row.email ?? "",
     createdAt: row.created_at.toISOString(),
     isAdmin: Boolean(row.is_admin),
     showAlphaWelcome: row.alpha_welcome_dismissed_at == null,
-    needsOsFirstInstall: row.os_first_install_completed_at == null,
+    // CHOICE: no userfaces_profiles row until after OS boot + profile setup.
+    needsUserFacesProfile: !hasProfile,
   };
 }
 
@@ -78,15 +85,12 @@ export type RegisterAccountOpts = {
   inviteCode?: string;
   clientIp?: string;
   acceptLegal?: boolean;
-  /**
-   * CHOICE: when set, UserFaces profile is created in the same transaction
-   * as the account (no half-created players). Public register requires this.
-   */
-  nick?: string;
-  bio?: string;
-  avatarId?: string | null;
 };
 
+/**
+ * Create account + session + legal + invite. Does not create a UserFaces
+ * profile (public name comes after OS boot on the client).
+ */
 export async function registerAccount(
   email: string,
   password: string,
@@ -113,15 +117,12 @@ export async function registerAccount(
   const passwordHash = await hashPassword(password);
   const inviteRequired = config.registrationMode === "invite";
   const clientIp = opts?.clientIp ?? "unknown";
-  const createProfile = typeof opts?.nick === "string" && opts.nick.trim().length > 0;
 
   if (inviteRequired) {
     await assertInviteAttemptAllowed(clientIp);
   }
 
   const client = await pool.connect();
-  let createdAccountId: string | null = null;
-  let startedOnboarding = false;
   try {
     await client.query("BEGIN");
 
@@ -133,21 +134,11 @@ export async function registerAccount(
     const { rows } = await client.query<AccountRow>(
       `INSERT INTO accounts (
          email, password_hash, is_npc,
-         terms_accepted_at, terms_version, privacy_version,
-         os_first_install_completed_at
+         terms_accepted_at, terms_version, privacy_version
        )
-       VALUES (
-         $1, $2, FALSE, now(), $3, $4,
-         CASE WHEN $5::boolean THEN now() ELSE NULL END
-       )
+       VALUES ($1, $2, FALSE, now(), $3, $4)
        RETURNING ${ACCOUNT_RETURNING}`,
-      [
-        normalized,
-        passwordHash,
-        LEGAL_TERMS_VERSION,
-        LEGAL_PRIVACY_VERSION,
-        createProfile,
-      ],
+      [normalized, passwordHash, LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION],
     );
     const account = rows[0];
     if (!account) {
@@ -155,7 +146,6 @@ export async function registerAccount(
         statusCode: 500,
       });
     }
-    createdAccountId = account.id;
 
     await client.query(
       `INSERT INTO player_state (account_id) VALUES ($1)
@@ -163,23 +153,13 @@ export async function registerAccount(
       [account.id],
     );
 
-    // UserFaces is preinstalled for every new account
+    // UserFaces app is preinstalled; the public profile is created later.
     await client.query(
       `INSERT INTO installed_apps (account_id, app_id, paid_price)
        VALUES ($1, 'userfaces', 0)
        ON CONFLICT DO NOTHING`,
       [account.id],
     );
-
-    if (createProfile) {
-      await upsertProfileWithClient(
-        client,
-        account.id,
-        opts!.nick!,
-        opts?.bio,
-        opts?.avatarId,
-      );
-    }
 
     if (lockedInvite) {
       await markInviteUsed(
@@ -202,24 +182,11 @@ export async function registerAccount(
     );
 
     await client.query("COMMIT");
-    startedOnboarding = createProfile;
-
-    if (startedOnboarding && createdAccountId) {
-      try {
-        await onPlayerNickReady(createdAccountId);
-      } catch {
-        /* Tutorial catch-up retries from UserFaces / gambero routes. */
-      }
-    }
-
-    return { user: toPublic(account), sessionToken };
+    return { user: await toPublic(account), sessionToken };
   } catch (err: unknown) {
     await client.query("ROLLBACK");
     if (inviteRequired && isInvalidInviteError(err)) {
       await recordInviteFailure(clientIp);
-    }
-    if (err instanceof SocialError) {
-      throw err;
     }
     const code =
       err && typeof err === "object" && "code" in err
@@ -268,7 +235,7 @@ export async function loginAccount(
   }
 
   const sessionToken = await createSession(account.id);
-  return { user: toPublic(account), sessionToken };
+  return { user: await toPublic(account), sessionToken };
 }
 
 async function createSession(accountId: string): Promise<string> {
@@ -318,8 +285,10 @@ export async function getUserBySessionToken(
     await query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash]);
     return null;
   }
-  return toPublic(account);
+  return await toPublic(account);
 }
+
+export { accountHasUserFacesProfile };
 
 /**
  * Manual password change. No email is sent. Existing sessions are closed.

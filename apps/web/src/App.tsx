@@ -33,8 +33,8 @@ import { PoliceLockOverlay } from "./components/PoliceLockOverlay";
 import { HomeGrid } from "./components/HomeGrid";
 import { AppStub } from "./components/AppStub";
 import { AuthPanel } from "./components/AuthPanel";
-import { OsFirstInstallSetup } from "./components/OsFirstInstallSetup";
 import { OsInstallAnimation } from "./components/OsInstallAnimation";
+import { OsUserFacesSetup } from "./components/OsUserFacesSetup";
 import { WorkWorkWorkApp } from "./apps/WorkWorkWork";
 import { MoneyBankApp } from "./apps/MoneyBank";
 import { StoreApp } from "./apps/Store";
@@ -82,8 +82,13 @@ export function App() {
   const [user, setUser] = useState<AuthUserPublic | null>(null);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
-  const [authView, setAuthView] = useState<"login" | "firstInstall">("login");
-  const [osInstalling, setOsInstalling] = useState(false);
+  /**
+   * Resume-safe first-access phases after register/login without a profile:
+   * boot → UserFaces setup → short first-launch animation → home.
+   */
+  const [firstAccessPhase, setFirstAccessPhase] = useState<
+    "boot" | "profile" | "launch" | null
+  >(null);
   const [wikiOpen, setWikiOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [legalPage, setLegalPage] = useState<LegalKind | null>(null);
@@ -110,10 +115,11 @@ export function App() {
     setEntreHomeName((prev) => randomEntrepeniourSpelling(prev));
   }, [openApp]);
 
-  const notifications = useOsNotifications(Boolean(user));
-  const osStatus = useOsStatus(Boolean(user));
-  const cipherTray = useSyndicateCipherTray(Boolean(user));
-  const companyTray = useCompanyChatTray(Boolean(user));
+  const gameReady = Boolean(user) && !firstAccessPhase;
+  const notifications = useOsNotifications(gameReady);
+  const osStatus = useOsStatus(gameReady);
+  const cipherTray = useSyndicateCipherTray(gameReady);
+  const companyTray = useCompanyChatTray(gameReady);
 
   useEffect(() => {
     if (openApp === "syndicatecoordinator") return;
@@ -155,7 +161,15 @@ export function App() {
       .then(async (res) => {
         if (cancelled) return;
         setUser(res.user);
+        if (res.user?.needsUserFacesProfile) {
+          setFirstAccessPhase("boot");
+          setHomeItems(DEFAULT_HOME);
+          setHomeMoney(null);
+          setActiveHacks([]);
+          return;
+        }
         if (res.user) {
+          setFirstAccessPhase(null);
           try {
             await refreshHome();
           } catch {
@@ -177,7 +191,7 @@ export function App() {
   }, [refreshHome]);
 
   useEffect(() => {
-    if (!user || openApp) return;
+    if (!user || openApp || firstAccessPhase) return;
     let cancelled = false;
     // Refresh as soon as the player returns to home (widgets stay live).
     void refreshHome().catch(() => {
@@ -193,7 +207,7 @@ export function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [user, openApp, refreshHome]);
+  }, [user, openApp, firstAccessPhase, refreshHome]);
 
   async function handleLogout() {
     if (logoutBusy) return;
@@ -202,6 +216,7 @@ export function App() {
       await logout();
     } finally {
       setUser(null);
+      setFirstAccessPhase(null);
       setOpenApp(null);
       setAccountOpen(false);
       setLegalPage(null);
@@ -216,7 +231,14 @@ export function App() {
 
   async function handleAuthed(next: AuthUserPublic) {
     setUser(next);
-    setAuthView("login");
+    if (next.needsUserFacesProfile) {
+      setFirstAccessPhase("boot");
+      setHomeItems(DEFAULT_HOME);
+      setHomeMoney(null);
+      setActiveHacks([]);
+      return;
+    }
+    setFirstAccessPhase(null);
     try {
       await refreshHome();
     } catch {
@@ -226,15 +248,24 @@ export function App() {
     }
   }
 
-  async function handleFirstInstallComplete(next: AuthUserPublic) {
-    setOsInstalling(true);
-    await handleAuthed(next);
-  }
-
-  function finishOsInstallAnimation() {
-    setOsInstalling(false);
+  function finishFirstLaunchAnimation() {
+    setFirstAccessPhase(null);
     setUfDeepLink({ peerNick: GAMBERO_NICK });
     setOpenApp("userfaces");
+  }
+
+  async function handleUserFacesSetupComplete() {
+    setUser((current) =>
+      current ? { ...current, needsUserFacesProfile: false } : current,
+    );
+    setFirstAccessPhase("launch");
+    try {
+      await refreshHome();
+    } catch {
+      setHomeItems(DEFAULT_HOME);
+      setHomeMoney(null);
+      setActiveHacks([]);
+    }
   }
 
   useEffect(() => {
@@ -428,25 +459,33 @@ export function App() {
         user={user}
         onLogout={() => void handleLogout()}
         logoutBusy={logoutBusy}
-        onOpenWiki={() => {
-          setOpenApp(null);
-          setAccountOpen(false);
-          setLegalPage(null);
-          setUfDeepLink(null);
-          setH4ckDeepLink(null);
-          setWikiOpen(true);
-        }}
-        onOpenAccount={() => {
-          closeHeaderTrays();
-          setOpenApp(null);
-          setWikiOpen(false);
-          setUfDeepLink(null);
-          setH4ckDeepLink(null);
-          setLegalPage(null);
-          setAccountOpen(true);
-        }}
+        onOpenWiki={
+          gameReady
+            ? () => {
+                setOpenApp(null);
+                setAccountOpen(false);
+                setLegalPage(null);
+                setUfDeepLink(null);
+                setH4ckDeepLink(null);
+                setWikiOpen(true);
+              }
+            : undefined
+        }
+        onOpenAccount={
+          gameReady
+            ? () => {
+                closeHeaderTrays();
+                setOpenApp(null);
+                setWikiOpen(false);
+                setUfDeepLink(null);
+                setH4ckDeepLink(null);
+                setLegalPage(null);
+                setAccountOpen(true);
+              }
+            : undefined
+        }
         trailingStart={
-          user ? (
+          gameReady ? (
             <>
               {cipherTray.inSyndicate ? (
                 <SyndicateChatBell
@@ -528,7 +567,7 @@ export function App() {
         }
       />
 
-      {user?.showAlphaWelcome && !osInstalling ? (
+      {user?.showAlphaWelcome && gameReady ? (
         <AlphaWelcome
           busy={welcomeBusy}
           onDismiss={() => {
@@ -557,8 +596,17 @@ export function App() {
         />
       ) : null}
 
-      {osInstalling ? (
-        <OsInstallAnimation onDone={finishOsInstallAnimation} />
+      {firstAccessPhase === "boot" ? (
+        <OsInstallAnimation
+          mode="boot"
+          onDone={() => setFirstAccessPhase("profile")}
+        />
+      ) : null}
+      {firstAccessPhase === "launch" ? (
+        <OsInstallAnimation
+          mode="firstLaunch"
+          onDone={finishFirstLaunchAnimation}
+        />
       ) : null}
 
       <NotificationBanner
@@ -567,7 +615,7 @@ export function App() {
         onDismiss={notifications.dismissBanner}
       />
 
-      {user && osStatus.policeLocked && osStatus.policeLockUntil ? (
+      {gameReady && osStatus.policeLocked && osStatus.policeLockUntil ? (
         <PoliceLockOverlay lockUntil={osStatus.policeLockUntil} />
       ) : null}
 
@@ -575,17 +623,13 @@ export function App() {
         {!bootstrapped ? (
           <p className={styles.loading}>Booting OS…</p>
         ) : !user ? (
-          authView === "firstInstall" ? (
-            <OsFirstInstallSetup
-              onComplete={(u) => void handleFirstInstallComplete(u)}
-              onBackToLogin={() => setAuthView("login")}
-            />
-          ) : (
-            <AuthPanel
-              onAuthed={(u) => void handleAuthed(u)}
-              onStartFirstInstall={() => setAuthView("firstInstall")}
-            />
-          )
+          <AuthPanel onAuthed={(u) => void handleAuthed(u)} />
+        ) : firstAccessPhase === "profile" ? (
+          <OsUserFacesSetup
+            onComplete={() => void handleUserFacesSetupComplete()}
+          />
+        ) : firstAccessPhase ? (
+          <p className={styles.loading}>Preparing OS…</p>
         ) : (
           <>
             {legalPage ? (
