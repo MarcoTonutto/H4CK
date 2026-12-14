@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  GAMBERO_NICK,
   homeItemKey,
   randomEntrepeniourSpelling,
   type AuthUserPublic,
@@ -32,6 +33,8 @@ import { PoliceLockOverlay } from "./components/PoliceLockOverlay";
 import { HomeGrid } from "./components/HomeGrid";
 import { AppStub } from "./components/AppStub";
 import { AuthPanel } from "./components/AuthPanel";
+import { OsFirstInstallSetup } from "./components/OsFirstInstallSetup";
+import { OsInstallAnimation } from "./components/OsInstallAnimation";
 import { WorkWorkWorkApp } from "./apps/WorkWorkWork";
 import { MoneyBankApp } from "./apps/MoneyBank";
 import { StoreApp } from "./apps/Store";
@@ -79,6 +82,8 @@ export function App() {
   const [user, setUser] = useState<AuthUserPublic | null>(null);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [authView, setAuthView] = useState<"login" | "firstInstall">("login");
+  const [osInstalling, setOsInstalling] = useState(false);
   const [wikiOpen, setWikiOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [legalPage, setLegalPage] = useState<LegalKind | null>(null);
@@ -211,6 +216,7 @@ export function App() {
 
   async function handleAuthed(next: AuthUserPublic) {
     setUser(next);
+    setAuthView("login");
     try {
       await refreshHome();
     } catch {
@@ -218,6 +224,17 @@ export function App() {
       setHomeMoney(null);
       setActiveHacks([]);
     }
+  }
+
+  async function handleFirstInstallComplete(next: AuthUserPublic) {
+    setOsInstalling(true);
+    await handleAuthed(next);
+  }
+
+  function finishOsInstallAnimation() {
+    setOsInstalling(false);
+    setUfDeepLink({ peerNick: GAMBERO_NICK });
+    setOpenApp("userfaces");
   }
 
   useEffect(() => {
@@ -511,7 +528,7 @@ export function App() {
         }
       />
 
-      {user?.showAlphaWelcome ? (
+      {user?.showAlphaWelcome && !osInstalling ? (
         <AlphaWelcome
           busy={welcomeBusy}
           onDismiss={() => {
@@ -540,6 +557,10 @@ export function App() {
         />
       ) : null}
 
+      {osInstalling ? (
+        <OsInstallAnimation onDone={finishOsInstallAnimation} />
+      ) : null}
+
       <NotificationBanner
         notification={notifications.banner}
         onActivate={openFromNotification}
@@ -554,7 +575,17 @@ export function App() {
         {!bootstrapped ? (
           <p className={styles.loading}>Booting OS…</p>
         ) : !user ? (
-          <AuthPanel onAuthed={(u) => void handleAuthed(u)} />
+          authView === "firstInstall" ? (
+            <OsFirstInstallSetup
+              onComplete={(u) => void handleFirstInstallComplete(u)}
+              onBackToLogin={() => setAuthView("login")}
+            />
+          ) : (
+            <AuthPanel
+              onAuthed={(u) => void handleAuthed(u)}
+              onStartFirstInstall={() => setAuthView("firstInstall")}
+            />
+          )
         ) : (
           <>
             {legalPage ? (

@@ -477,6 +477,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "082_gambero_tutorial_unlock",
     resolveSql: () => migrationFile("082_gambero_tutorial_unlock.sql"),
   },
+  {
+    id: "083_os_first_install",
+    resolveSql: () => migrationFile("083_os_first_install.sql"),
+  },
 ];
 
 async function migrate() {

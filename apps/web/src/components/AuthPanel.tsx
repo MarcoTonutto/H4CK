@@ -1,37 +1,19 @@
-import { useEffect, useState, type FormEvent } from "react";
-import type { AuthUserPublic, RegistrationMode } from "@h4ck/shared";
-import { fetchRegistrationMode, login, register } from "../api/client";
+import { useState, type FormEvent } from "react";
+import type { AuthUserPublic } from "@h4ck/shared";
+import { login } from "../api/client";
 import { BusyLabel } from "./Loading";
 import styles from "./AuthPanel.module.css";
 
 interface AuthPanelProps {
   onAuthed: (user: AuthUserPublic) => void;
+  onStartFirstInstall: () => void;
 }
 
-export function AuthPanel({ onAuthed }: AuthPanelProps) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+export function AuthPanel({ onAuthed, onStartFirstInstall }: AuthPanelProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
-  const [acceptLegal, setAcceptLegal] = useState(false);
-  const [registrationMode, setRegistrationMode] =
-    useState<RegistrationMode>("invite");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchRegistrationMode()
-      .then((result) => {
-        if (!cancelled) setRegistrationMode(result.registrationMode);
-      })
-      .catch(() => {
-        /* Safer default: keep invite required until the server answers. */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -39,24 +21,8 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
     setBusy(true);
     setError(null);
     try {
-      if (mode === "login") {
-        const { user } = await login({ email, password });
-        onAuthed(user);
-      } else {
-        if (!acceptLegal) {
-          setError(
-            "Confirm that you are at least 16 and that you accept the Terms and Privacy Policy.",
-          );
-          return;
-        }
-        const { user } = await register({
-          email,
-          password,
-          inviteCode: inviteCode.trim() || undefined,
-          acceptLegal: true,
-        });
-        onAuthed(user);
-      }
+      const { user } = await login({ email, password });
+      onAuthed(user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Auth failed");
     } finally {
@@ -64,22 +30,12 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
     }
   }
 
-  const inviteRequired = registrationMode === "invite";
-
   return (
     <div className={styles.wrap}>
       <div className={styles.card}>
         <p className={styles.eyebrow}>Future Hackers</p>
-        <h1 className={styles.title}>
-          {mode === "login" ? "Sign in to your OS" : "Create your OS account"}
-        </h1>
-        <p className={styles.sub}>
-          {mode === "login"
-            ? "Sign in with email and password."
-            : inviteRequired
-              ? "New accounts need a one-time invite code."
-              : "Sign up with email and password."}
-        </p>
+        <h1 className={styles.title}>Sign in to your OS</h1>
+        <p className={styles.sub}>Sign in with email and password.</p>
 
         <form className={styles.form} onSubmit={onSubmit}>
           <label className={styles.label}>
@@ -99,9 +55,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
             <input
               className={styles.input}
               type="password"
-              autoComplete={
-                mode === "login" ? "current-password" : "new-password"
-              }
+              autoComplete="current-password"
               required
               minLength={8}
               value={password}
@@ -109,43 +63,6 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               disabled={busy}
             />
           </label>
-          {mode === "register" ? (
-            <label className={styles.label}>
-              Invite code
-              <input
-                className={`${styles.input} ${styles.inviteInput}`}
-                type="text"
-                name="inviteCode"
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                required={inviteRequired}
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-                disabled={busy}
-                inputMode="text"
-              />
-            </label>
-          ) : null}
-          {mode === "register" ? (
-            <div className={styles.legalCheck}>
-              <input
-                id="accept-legal"
-                className={styles.checkbox}
-                type="checkbox"
-                checked={acceptLegal}
-                onChange={(e) => setAcceptLegal(e.target.checked)}
-                disabled={busy}
-                required
-              />
-              <label className={styles.legalLabel} htmlFor="accept-legal">
-                I am at least 16 years old and I accept the{" "}
-                <a href="/terms">Terms</a> and{" "}
-                <a href="/privacy">Privacy Policy</a>
-              </label>
-            </div>
-          ) : null}
 
           {error ? <p className={styles.error}>{error}</p> : null}
 
@@ -155,11 +72,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
             disabled={busy}
             aria-busy={busy}
           >
-            <BusyLabel
-              busy={busy}
-              idle={mode === "login" ? "Log in" : "Create account"}
-              pending="Working…"
-            />
+            <BusyLabel busy={busy} idle="Log in" pending="Working…" />
           </button>
         </form>
 
@@ -172,13 +85,9 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
           type="button"
           className={styles.switch}
           disabled={busy}
-          onClick={() =>
-            setMode((m) => (m === "login" ? "register" : "login"))
-          }
+          onClick={onStartFirstInstall}
         >
-          {mode === "login"
-            ? "Need an account? Register"
-            : "Already registered? Log in"}
+          Need an account? First installation
         </button>
       </div>
     </div>
