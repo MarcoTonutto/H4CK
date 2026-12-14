@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   terms_version   TEXT,
   privacy_version TEXT,
   alpha_welcome_dismissed_at TIMESTAMPTZ,
+  -- Set when first-run OS setup finished (UserFaces profile created with the account)
+  os_first_install_completed_at TIMESTAMPTZ,
   -- Set when the account is closed and personal data is wiped
   anonymized_at   TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),

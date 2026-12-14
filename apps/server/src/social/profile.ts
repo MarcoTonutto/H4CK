@@ -9,6 +9,7 @@ import {
   type UserFacesProfile,
   resolvePlayerAvatarUrl,
 } from "@h4ck/shared";
+import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
 import { isGamberoNick } from "../gambero/service.js";
@@ -121,35 +122,37 @@ export async function requireProfileByNick(
   return profile;
 }
 
-export async function upsertMyProfile(
+/**
+ * Insert or update a UserFaces profile inside an open transaction.
+ * Used by first-run register so account + profile commit together.
+ */
+export async function upsertProfileWithClient(
+  client: PoolClient,
   accountId: string,
   nickRaw: string,
   bioRaw?: string,
   avatarIdRaw?: string | null,
-): Promise<UserFacesProfile> {
+): Promise<{ nick: string; bio: string; avatarId: string | null }> {
   const nick = validateNick(nickRaw);
   const bio = validateBio(bioRaw);
   const avatarId = validateAvatarId(avatarIdRaw);
   const nickLower = nick.toLowerCase();
+  const resolvedAvatar = avatarId === undefined ? null : avatarId;
 
   try {
     if (avatarId === undefined) {
-      const { rows } = await pool.query<ProfileRow>(
+      await client.query(
         `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (account_id) DO UPDATE
            SET nick = EXCLUDED.nick,
                nick_lower = EXCLUDED.nick_lower,
                bio = EXCLUDED.bio,
-               updated_at = now()
-         RETURNING account_id, nick, bio, avatar_id, created_at, updated_at, 0::bigint AS fame`,
+               updated_at = now()`,
         [accountId, nick, nickLower, bio],
       );
-      if (!rows[0]) {
-        throw new SocialError("Failed to save profile", 500, "PROFILE_SAVE");
-      }
     } else {
-      const { rows } = await pool.query<ProfileRow>(
+      await client.query(
         `INSERT INTO userfaces_profiles (account_id, nick, nick_lower, bio, avatar_id)
          VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (account_id) DO UPDATE
@@ -157,19 +160,11 @@ export async function upsertMyProfile(
                nick_lower = EXCLUDED.nick_lower,
                bio = EXCLUDED.bio,
                avatar_id = EXCLUDED.avatar_id,
-               updated_at = now()
-         RETURNING account_id, nick, bio, avatar_id, created_at, updated_at, 0::bigint AS fame`,
+               updated_at = now()`,
         [accountId, nick, nickLower, bio, avatarId],
       );
-      if (!rows[0]) {
-        throw new SocialError("Failed to save profile", 500, "PROFILE_SAVE");
-      }
     }
-    const full = await getProfileByAccountId(accountId);
-    if (!full) {
-      throw new SocialError("Failed to load profile", 500, "PROFILE_LOAD");
-    }
-    return full;
+    return { nick, bio, avatarId: resolvedAvatar };
   } catch (err: unknown) {
     const code =
       err && typeof err === "object" && "code" in err
@@ -181,6 +176,36 @@ export async function upsertMyProfile(
     if (err instanceof SocialError) throw err;
     throw err;
   }
+}
+
+export async function upsertMyProfile(
+  accountId: string,
+  nickRaw: string,
+  bioRaw?: string,
+  avatarIdRaw?: string | null,
+): Promise<UserFacesProfile> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await upsertProfileWithClient(
+      client,
+      accountId,
+      nickRaw,
+      bioRaw,
+      avatarIdRaw,
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  const full = await getProfileByAccountId(accountId);
+  if (!full) {
+    throw new SocialError("Failed to load profile", 500, "PROFILE_LOAD");
+  }
+  return full;
 }
 
 export async function getMeStatus(

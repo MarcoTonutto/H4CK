@@ -4,6 +4,9 @@ import {
   ACCOUNT_DELETE_CONFIRM_PHRASE,
   INVALID_INVITE_CODE_MESSAGE,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
+  USERFACES_BIO_MAX,
+  USERFACES_NICK_MAX,
+  USERFACES_NICK_MIN,
 } from "@h4ck/shared";
 import { deleteOwnAccount } from "../auth/anonymize.js";
 import {
@@ -31,6 +34,7 @@ import {
 import { config } from "../config.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
 import { requireUser } from "../auth/session.js";
+import { SocialError } from "../social/errors.js";
 
 const credentialsSchema = z.object({
   email: z.string().email(),
@@ -40,6 +44,9 @@ const credentialsSchema = z.object({
 const registerSchema = credentialsSchema.extend({
   inviteCode: z.string().max(256).optional(),
   acceptLegal: z.boolean().optional(),
+  nick: z.string().min(USERFACES_NICK_MIN).max(USERFACES_NICK_MAX),
+  bio: z.string().max(USERFACES_BIO_MAX).optional(),
+  avatarId: z.string().max(64).nullable().optional(),
 });
 
 function isLegalAcceptanceError(err: unknown): boolean {
@@ -92,6 +99,9 @@ export async function authRoutes(app: FastifyInstance) {
           inviteCode: parsed.data.inviteCode,
           clientIp: request.ip,
           acceptLegal: true,
+          nick: parsed.data.nick,
+          bio: parsed.data.bio,
+          avatarId: parsed.data.avatarId,
         },
       );
       setSessionCookie(reply, sessionToken);
@@ -105,6 +115,9 @@ export async function authRoutes(app: FastifyInstance) {
         return reply
           .status(400)
           .send({ error: LEGAL_ACCEPTANCE_REQUIRED_MESSAGE });
+      }
+      if (err instanceof SocialError) {
+        return reply.status(err.statusCode).send({ error: err.message });
       }
       const status =
         err && typeof err === "object" && "statusCode" in err

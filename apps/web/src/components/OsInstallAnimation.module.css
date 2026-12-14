@@ -1,0 +1,93 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  border: none;
+  background: color-mix(in srgb, #040b14 88%, transparent);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  animation: fadeIn 280ms ease both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.panel {
+  width: min(100%, 360px);
+  padding: 28px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--os-chrome-line);
+  background: color-mix(in srgb, var(--os-chrome) 94%, transparent);
+  pointer-events: none;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--os-accent);
+  font-weight: 700;
+}
+
+.title {
+  margin: 0 0 16px;
+  font-size: 1.35rem;
+}
+
+.line {
+  margin: 0 0 14px;
+  min-height: 1.4em;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  color: var(--os-text);
+  letter-spacing: 0.01em;
+}
+
+.track {
+  height: 10px;
+  border-radius: 999px;
+  background: #0a1422;
+  border: 1px solid var(--os-chrome-line);
+  overflow: hidden;
+}
+
+.bar {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--os-accent) 70%, #1a3a2a),
+    var(--os-accent)
+  );
+  transition: width 80ms linear;
+}
+
+.hint {
+  margin: 14px 0 0;
+  font-size: 0.78rem;
+  color: var(--os-muted);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay {
+    animation: none;
+  }
+
+  .bar {
+    transition: none;
+  }
+}
