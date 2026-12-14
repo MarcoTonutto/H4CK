@@ -4,6 +4,9 @@ import {
   PLAYER_AVATAR_GALLERY_SERIES,
   PLAYER_AVATAR_GALLERY_SERIES_LABELS,
   USERFACES_BIO_MAX,
+  USERFACES_NICK_HINT,
+  USERFACES_NICK_INVALID_MESSAGE,
+  USERFACES_NICK_LABEL,
   USERFACES_NICK_MAX,
   USERFACES_NICK_MIN,
   USERFACES_NICK_PATTERN,
@@ -89,9 +92,7 @@ export function OsFirstInstallSetup({
       nickValue.length > USERFACES_NICK_MAX ||
       !USERFACES_NICK_PATTERN.test(nickValue)
     ) {
-      setError(
-        `Nick must be ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} chars: letters, numbers, underscore`,
-      );
+      setError(USERFACES_NICK_INVALID_MESSAGE);
       return;
     }
     if (!emailValue || !emailValue.includes("@")) {
@@ -138,7 +139,8 @@ export function OsFirstInstallSetup({
         <p className={styles.eyebrow}>First installation</p>
         <h1 className={styles.title}>Prepare your UserFaces account</h1>
         <p className={styles.sub}>
-          Choose your public nick and face. Then we install your OS.
+          Pick your public name and face for the game. Then we install your OS.
+          You still sign in with email and password.
         </p>
 
         <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
@@ -153,11 +155,11 @@ export function OsFirstInstallSetup({
                 )}
               </div>
               <p className={styles.previewNick}>
-                {nick.trim() ? `@${nick.trim()}` : "@your_nick"}
+                {nick.trim() ? `@${nick.trim()}` : "@your_public_name"}
               </p>
             </div>
             <label className={styles.label}>
-              Nick
+              {USERFACES_NICK_LABEL}
               <input
                 className={styles.input}
                 value={nick}
@@ -171,10 +173,11 @@ export function OsFirstInstallSetup({
                 autoCapitalize="off"
                 autoCorrect="off"
                 inputMode="text"
+                aria-describedby="public-name-hint"
               />
             </label>
-            <p className={styles.hint}>
-              Letters, numbers, underscore. 3 to 24 characters. Unique.
+            <p className={styles.hint} id="public-name-hint">
+              {USERFACES_NICK_HINT}
             </p>
             <label className={styles.label}>
               Bio (optional)

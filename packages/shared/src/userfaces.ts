@@ -7,6 +7,18 @@ export const USERFACES_NICK_MIN = 3;
 export const USERFACES_NICK_MAX = 24;
 export const USERFACES_NICK_PATTERN = /^[A-Za-z0-9_]+$/;
 export const USERFACES_BIO_MAX = 160;
+
+/** Form label for the public UserFaces name (not the login email). */
+export const USERFACES_NICK_LABEL = "Public name";
+
+/**
+ * Shown under the field before any error. Explains that this is the in-game
+ * public name; login stays email + password.
+ */
+export const USERFACES_NICK_HINT = `Your public name in the game, ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} characters. Letters, numbers, and underscore only. It must be unique. You sign in with email, not with this name.`;
+
+/** Validation / API error when the public name breaks the rules above. */
+export const USERFACES_NICK_INVALID_MESSAGE = `Your public name must be ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} characters. Use only letters, numbers, and underscore.`;
 export const CHAT_MESSAGE_MAX = 500;
 /** Soft client/server rate: one outbound chat message per second */
 export const CHAT_SEND_MIN_INTERVAL_MS = 1000;
