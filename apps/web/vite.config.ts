@@ -36,7 +36,11 @@ export default defineConfig({
     react(),
     cacheAppIcons(),
     VitePWA({
+      // Reloads the page when a new service worker claims the client so
+      // players do not keep a stale shell after deploy (first-access gates).
       registerType: "autoUpdate",
+      // Registration lives in main.tsx (virtual:pwa-register) so updates reload.
+      injectRegister: false,
       includeAssets: ["favicon.svg"],
       manifest: {
         name: "Future Hackers",

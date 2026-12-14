@@ -98,6 +98,8 @@ export function App() {
   const [homeMoney, setHomeMoney] = useState<number | null>(null);
   const [activeHacks, setActiveHacks] = useState<HomeActiveHackView[]>([]);
   const homeSaveTimer = useRef(0);
+  /** Bumps so an in-flight /api/auth/me cannot clobber a newer register/login. */
+  const meFetchGen = useRef(0);
   const [entreHomeName, setEntreHomeName] = useState(() =>
     randomEntrepeniourSpelling(),
   );
@@ -115,11 +117,26 @@ export function App() {
     setEntreHomeName((prev) => randomEntrepeniourSpelling(prev));
   }, [openApp]);
 
-  const gameReady = Boolean(user) && !firstAccessPhase;
+  /**
+   * Never enter the game shell while the account still needs a public profile.
+   * Derives boot if phase was cleared by a stale fetch or a cached older shell.
+   */
+  const needsProfileSetup = user?.needsUserFacesProfile === true;
+  const accessPhase: "boot" | "profile" | "launch" | null = needsProfileSetup
+    ? (firstAccessPhase ?? "boot")
+    : firstAccessPhase === "launch"
+      ? "launch"
+      : null;
+  const gameReady = Boolean(user) && !accessPhase;
   const notifications = useOsNotifications(gameReady);
   const osStatus = useOsStatus(gameReady);
   const cipherTray = useSyndicateCipherTray(gameReady);
   const companyTray = useCompanyChatTray(gameReady);
+
+  useEffect(() => {
+    if (!needsProfileSetup) return;
+    setFirstAccessPhase((prev) => prev ?? "boot");
+  }, [needsProfileSetup, user?.id]);
 
   useEffect(() => {
     if (openApp === "syndicatecoordinator") return;
@@ -157,33 +174,44 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
+    const bootGen = ++meFetchGen.current;
     fetchMe()
       .then(async (res) => {
-        if (cancelled) return;
+        if (cancelled || bootGen !== meFetchGen.current) return;
+        // Stale /me with null must not wipe a session created while it was in flight.
+        if (!res.user) {
+          setUser((current) => {
+            if (current) return current;
+            return null;
+          });
+          return;
+        }
         setUser(res.user);
-        if (res.user?.needsUserFacesProfile) {
-          setFirstAccessPhase("boot");
+        if (res.user.needsUserFacesProfile) {
+          setFirstAccessPhase((prev) => prev ?? "boot");
           setHomeItems(DEFAULT_HOME);
           setHomeMoney(null);
           setActiveHacks([]);
           return;
         }
-        if (res.user) {
-          setFirstAccessPhase(null);
-          try {
-            await refreshHome();
-          } catch {
-            setHomeItems(DEFAULT_HOME);
-            setHomeMoney(null);
-            setActiveHacks([]);
-          }
+        setFirstAccessPhase((prev) => (prev === "launch" ? prev : null));
+        try {
+          await refreshHome();
+        } catch {
+          setHomeItems(DEFAULT_HOME);
+          setHomeMoney(null);
+          setActiveHacks([]);
         }
       })
       .catch(() => {
-        if (!cancelled) setUser(null);
+        if (!cancelled && bootGen === meFetchGen.current) {
+          setUser((current) => current ?? null);
+        }
       })
       .finally(() => {
-        if (!cancelled) setBootstrapped(true);
+        if (!cancelled && bootGen === meFetchGen.current) {
+          setBootstrapped(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -191,7 +219,7 @@ export function App() {
   }, [refreshHome]);
 
   useEffect(() => {
-    if (!user || openApp || firstAccessPhase) return;
+    if (!user || openApp || accessPhase) return;
     let cancelled = false;
     // Refresh as soon as the player returns to home (widgets stay live).
     void refreshHome().catch(() => {
@@ -207,11 +235,12 @@ export function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [user, openApp, firstAccessPhase, refreshHome]);
+  }, [user, openApp, accessPhase, refreshHome]);
 
   async function handleLogout() {
     if (logoutBusy) return;
     setLogoutBusy(true);
+    meFetchGen.current += 1;
     try {
       await logout();
     } finally {
@@ -230,12 +259,25 @@ export function App() {
   }
 
   async function handleAuthed(next: AuthUserPublic) {
+    meFetchGen.current += 1;
     setUser(next);
-    if (next.needsUserFacesProfile) {
+    if (next.needsUserFacesProfile === true) {
       setFirstAccessPhase("boot");
       setHomeItems(DEFAULT_HOME);
       setHomeMoney(null);
       setActiveHacks([]);
+      // Confirm flag from server (guards against a stale client response shape).
+      void fetchMe()
+        .then((res) => {
+          if (!res.user) return;
+          setUser(res.user);
+          if (res.user.needsUserFacesProfile === true) {
+            setFirstAccessPhase((prev) => prev ?? "boot");
+          }
+        })
+        .catch(() => {
+          /* keep optimistic session from register/login */
+        });
       return;
     }
     setFirstAccessPhase(null);
@@ -596,13 +638,13 @@ export function App() {
         />
       ) : null}
 
-      {firstAccessPhase === "boot" ? (
+      {accessPhase === "boot" ? (
         <OsInstallAnimation
           mode="boot"
           onDone={() => setFirstAccessPhase("profile")}
         />
       ) : null}
-      {firstAccessPhase === "launch" ? (
+      {accessPhase === "launch" ? (
         <OsInstallAnimation
           mode="firstLaunch"
           onDone={finishFirstLaunchAnimation}
@@ -624,11 +666,11 @@ export function App() {
           <p className={styles.loading}>Booting OS…</p>
         ) : !user ? (
           <AuthPanel onAuthed={(u) => void handleAuthed(u)} />
-        ) : firstAccessPhase === "profile" ? (
+        ) : accessPhase === "profile" ? (
           <OsUserFacesSetup
             onComplete={() => void handleUserFacesSetupComplete()}
           />
-        ) : firstAccessPhase ? (
+        ) : accessPhase ? (
           <p className={styles.loading}>Preparing OS…</p>
         ) : (
           <>
