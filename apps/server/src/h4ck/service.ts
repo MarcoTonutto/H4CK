@@ -10,7 +10,11 @@ export {
   forceCompleteJob,
 } from "./jobs.js";
 export { buyParallelThreads } from "./parallelThreads.js";
-export { sellPacketToNpc, sellSubjectQtyToNpc } from "./sell.js";
+export {
+  sellPacketToNpc,
+  sellSubjectQtyToNpc,
+  sellNpcBatch,
+} from "./sell.js";
 export { attemptStartAi } from "./aiGate.js";
 export { packetToView } from "./packets.js";
 export {

@@ -25,7 +25,7 @@ import {
   fetchMarket,
   fillMarketBounty,
   searchH4ckTargets,
-  sellPacketNpc,
+  sellPacketNpcBatch,
 } from "../api/client";
 import { PlayerName } from "../components/PlayerName";
 import { SubjectName } from "../components/SubjectName";
@@ -268,6 +268,10 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [groupKeySelected, setGroupKeySelected] = useState("");
   const [qty, setQty] = useState(1);
+  /** NPC multi-sell: selected targets and qty per group key. */
+  const [npcSelection, setNpcSelection] = useState<
+    Record<string, { on: boolean; qty: number }>
+  >({});
   const [pricePerUnit, setPricePerUnit] = useState("130");
   const [sellToPlayers, setSellToPlayers] = useState(false);
   const [tab, setTab] = useState<"browse" | "sell" | "bounty">("browse");
@@ -329,6 +333,22 @@ export function BigBlackMarketApp({ onClose }: Props) {
       return prev;
     });
   }, [selectedGroup]);
+
+  // Keep NPC multi-select in sync with available groups.
+  useEffect(() => {
+    setNpcSelection((prev) => {
+      const next: Record<string, { on: boolean; qty: number }> = {};
+      for (const g of groups) {
+        const old = prev[g.key];
+        const qtyKept = old ? Math.min(Math.max(1, old.qty), g.qty) : g.qty;
+        next[g.key] = {
+          on: old?.on ?? false,
+          qty: qtyKept,
+        };
+      }
+      return next;
+    });
+  }, [groups]);
 
   useEffect(() => {
     setBountyTarget(null);
@@ -498,17 +518,20 @@ export function BigBlackMarketApp({ onClose }: Props) {
   }
 
   async function onSell() {
-    if (!selectedGroup) {
-      setError("Pick a target to sell data on");
-      return;
-    }
-    const sellQty = Math.floor(qty);
-    if (!Number.isInteger(sellQty) || sellQty < 1 || sellQty > selectedGroup.qty) {
-      setError(`Choose how many data to sell (1 to ${selectedGroup.qty})`);
-      return;
-    }
-
     if (sellToPlayers) {
+      if (!selectedGroup) {
+        setError("Pick a target to sell data on");
+        return;
+      }
+      const sellQty = Math.floor(qty);
+      if (
+        !Number.isInteger(sellQty) ||
+        sellQty < 1 ||
+        sellQty > selectedGroup.qty
+      ) {
+        setError(`Choose how many data to sell (1 to ${selectedGroup.qty})`);
+        return;
+      }
       const perUnit = Number(pricePerUnit);
       if (!Number.isInteger(perUnit) || perUnit < 0) {
         setError("Price per data must be a whole number of 0 or more");
@@ -534,17 +557,48 @@ export function BigBlackMarketApp({ onClose }: Props) {
       return;
     }
 
+    const lines = groups
+      .filter((g) => npcSelection[g.key]?.on)
+      .map((g) => {
+        const sel = npcSelection[g.key]!;
+        return {
+          subjectKind: g.subjectKind,
+          subjectId: g.subjectId,
+          qty: Math.floor(sel.qty),
+          max: g.qty,
+          label: g.subjectLabel,
+        };
+      });
+    if (lines.length === 0) {
+      setError("Select at least one target to sell");
+      return;
+    }
+    for (const line of lines) {
+      if (
+        !Number.isInteger(line.qty) ||
+        line.qty < 1 ||
+        line.qty > line.max
+      ) {
+        setError(
+          `Choose how many data to sell on ${line.label} (1 to ${line.max})`,
+        );
+        return;
+      }
+    }
+
     setBusy("sell");
     setError(null);
     try {
-      await sellPacketNpc({
-        subjectKind: selectedGroup.subjectKind,
-        subjectId: selectedGroup.subjectId,
-        qty: sellQty,
+      await sellPacketNpcBatch({
+        lines: lines.map((line) => ({
+          subjectKind: line.subjectKind,
+          subjectId: line.subjectId,
+          qty: line.qty,
+        })),
       });
       await reload();
     } catch (err) {
-        setError(err instanceof Error ? err.message : "Sale failed");
+      setError(err instanceof Error ? err.message : "Sale failed");
     } finally {
       setBusy(null);
     }
@@ -560,9 +614,21 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const maxQty = selectedGroup?.qty ?? 1;
   const perUnitParsed = Number(pricePerUnit);
   const perUnitOk = Number.isInteger(perUnitParsed) && perUnitParsed >= 0;
-  const npcQuote = selectedGroup ? npcSalePrice(qty) : 0;
   const listTotal =
     selectedGroup && perUnitOk ? perUnitParsed * qty : 0;
+  const npcBatchLines = groups
+    .filter((g) => npcSelection[g.key]?.on)
+    .map((g) => {
+      const selQty = Math.floor(npcSelection[g.key]?.qty ?? 0);
+      return {
+        key: g.key,
+        label: g.subjectLabel,
+        qty: selQty,
+        paid: npcSalePrice(Math.max(0, selQty)),
+      };
+    });
+  const npcBatchQty = npcBatchLines.reduce((sum, line) => sum + line.qty, 0);
+  const npcBatchPaid = npcSalePrice(npcBatchQty);
   const bountyPerUnitParsed = Number(bountyPricePerUnit);
   const bountyPerUnitOk =
     Number.isInteger(bountyPerUnitParsed) && bountyPerUnitParsed >= 0;
@@ -741,9 +807,11 @@ export function BigBlackMarketApp({ onClose }: Props) {
               <section className={styles.panel}>
                 <h2 className={styles.panelTitle}>Sell data</h2>
                 <p className={styles.hint}>
-                  {selectedGroup
-                    ? `Sell ${qty} of your ${maxQty} data on ${selectedGroup.subjectLabel}.`
-                    : "Choose a target, how much data to sell, then sell now or list for players."}
+                  {sellToPlayers
+                    ? selectedGroup
+                      ? `List ${qty} of your ${maxQty} data on ${selectedGroup.subjectLabel}.`
+                      : "Choose a target and how much data to list for players."
+                    : "Select targets and how much data on each, then sell in one sale."}
                 </p>
                 {groups.length === 0 ? (
                   <p className={styles.empty}>
@@ -752,50 +820,6 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   </p>
                 ) : (
                   <>
-                    <div className={styles.label}>
-                      <span id="bbm-group-label">Target</span>
-                      <GroupPicker
-                        groups={groups}
-                        value={selectedGroup?.key ?? ""}
-                        onChange={setGroupKeySelected}
-                        disabled={busy !== null}
-                      />
-                    </div>
-
-                    <div className={styles.label}>
-                      <span id="bbm-qty-label">
-                        How many data · {qty} of {maxQty}
-                      </span>
-                      <div className={styles.qtyRow}>
-                        <input
-                          className={styles.range}
-                          type="range"
-                          min={1}
-                          max={maxQty}
-                          step={1}
-                          value={Math.min(qty, maxQty)}
-                          disabled={busy !== null}
-                          aria-labelledby="bbm-qty-label"
-                          onChange={(e) => setQty(Number(e.target.value))}
-                        />
-                        <input
-                          className={styles.qtyInput}
-                          type="number"
-                          min={1}
-                          max={maxQty}
-                          step={1}
-                          value={qty}
-                          disabled={busy !== null}
-                          aria-label="How many data"
-                          onChange={(e) => {
-                            const next = Number(e.target.value);
-                            if (!Number.isFinite(next)) return;
-                            setQty(Math.floor(next));
-                          }}
-                        />
-                      </div>
-                    </div>
-
                     <div className={styles.switchRow}>
                       <div className={styles.switchCopy}>
                         <p className={styles.switchTitle}>Sell to players</p>
@@ -815,6 +839,50 @@ export function BigBlackMarketApp({ onClose }: Props) {
 
                     {sellToPlayers ? (
                       <>
+                        <div className={styles.label}>
+                          <span id="bbm-group-label">Target</span>
+                          <GroupPicker
+                            groups={groups}
+                            value={selectedGroup?.key ?? ""}
+                            onChange={setGroupKeySelected}
+                            disabled={busy !== null}
+                          />
+                        </div>
+
+                        <div className={styles.label}>
+                          <span id="bbm-qty-label">
+                            How many data · {qty} of {maxQty}
+                          </span>
+                          <div className={styles.qtyRow}>
+                            <input
+                              className={styles.range}
+                              type="range"
+                              min={1}
+                              max={maxQty}
+                              step={1}
+                              value={Math.min(qty, maxQty)}
+                              disabled={busy !== null}
+                              aria-labelledby="bbm-qty-label"
+                              onChange={(e) => setQty(Number(e.target.value))}
+                            />
+                            <input
+                              className={styles.qtyInput}
+                              type="number"
+                              min={1}
+                              max={maxQty}
+                              step={1}
+                              value={qty}
+                              disabled={busy !== null}
+                              aria-label="How many data"
+                              onChange={(e) => {
+                                const next = Number(e.target.value);
+                                if (!Number.isFinite(next)) return;
+                                setQty(Math.floor(next));
+                              }}
+                            />
+                          </div>
+                        </div>
+
                         <label className={styles.label}>
                           Price per data
                           <input
@@ -835,36 +903,140 @@ export function BigBlackMarketApp({ onClose }: Props) {
                           )}
                           % fee when it sells.
                         </p>
+
+                        <button
+                          type="button"
+                          className={styles.primary}
+                          disabled={
+                            busy !== null ||
+                            !selectedGroup ||
+                            qty < 1 ||
+                            qty > maxQty ||
+                            !perUnitOk
+                          }
+                          aria-busy={busy === "sell"}
+                          onClick={() => void onSell()}
+                        >
+                          <BusyLabel
+                            busy={busy === "sell"}
+                            idle={`List for players · ${formatMoney(listTotal)}`}
+                            pending="Listing…"
+                          />
+                        </button>
                       </>
                     ) : (
-                      <p className={styles.meta}>
-                        You get {formatMoney(npcQuote)} now
-                      </p>
-                    )}
+                      <>
+                        <ul className={styles.npcSelectList} aria-label="Data to sell">
+                          {groups.map((g) => {
+                            const sel = npcSelection[g.key] ?? {
+                              on: false,
+                              qty: g.qty,
+                            };
+                            const lineQty = Math.min(
+                              Math.max(1, Math.floor(sel.qty)),
+                              g.qty,
+                            );
+                            return (
+                              <li key={g.key} className={styles.npcSelectRow}>
+                                <label className={styles.npcSelectCheck}>
+                                  <input
+                                    type="checkbox"
+                                    checked={sel.on}
+                                    disabled={busy !== null}
+                                    onChange={(e) => {
+                                      const on = e.target.checked;
+                                      setNpcSelection((prev) => ({
+                                        ...prev,
+                                        [g.key]: {
+                                          on,
+                                          qty: prev[g.key]?.qty ?? g.qty,
+                                        },
+                                      }));
+                                    }}
+                                  />
+                                  <span className={styles.npcSelectName}>
+                                    <SubjectName
+                                      label={g.subjectLabel}
+                                      kind={g.subjectKind}
+                                    />
+                                    <span className={styles.npcSelectMeta}>
+                                      {g.qty} held ·{" "}
+                                      {subjectKindLabel(g.subjectKind)}
+                                    </span>
+                                  </span>
+                                </label>
+                                <div className={styles.npcSelectQty}>
+                                  <input
+                                    className={styles.qtyInput}
+                                    type="number"
+                                    min={1}
+                                    max={g.qty}
+                                    step={1}
+                                    value={lineQty}
+                                    disabled={busy !== null || !sel.on}
+                                    aria-label={`How many data on ${g.subjectLabel}`}
+                                    onChange={(e) => {
+                                      const next = Number(e.target.value);
+                                      if (!Number.isFinite(next)) return;
+                                      setNpcSelection((prev) => ({
+                                        ...prev,
+                                        [g.key]: {
+                                          on: prev[g.key]?.on ?? false,
+                                          qty: Math.floor(next),
+                                        },
+                                      }));
+                                    }}
+                                  />
+                                  <span className={styles.npcSelectLinePay}>
+                                    {formatMoney(npcSalePrice(lineQty))}
+                                  </span>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
 
-                    <button
-                      type="button"
-                      className={styles.primary}
-                      disabled={
-                        busy !== null ||
-                        !selectedGroup ||
-                        qty < 1 ||
-                        qty > maxQty ||
-                        (sellToPlayers && !perUnitOk)
-                      }
-                      aria-busy={busy === "sell"}
-                      onClick={() => void onSell()}
-                    >
-                      <BusyLabel
-                        busy={busy === "sell"}
-                        idle={
-                          sellToPlayers
-                            ? `List for players · ${formatMoney(listTotal)}`
-                            : `Sell now · ${formatMoney(npcQuote)}`
-                        }
-                        pending={sellToPlayers ? "Listing…" : "Selling…"}
-                      />
-                    </button>
+                        <div className={styles.npcBatchSummary}>
+                          <p className={styles.meta}>
+                            {npcBatchLines.length === 0
+                              ? "Nothing selected."
+                              : `${npcBatchLines.length} target${
+                                  npcBatchLines.length === 1 ? "" : "s"
+                                } · ${npcBatchQty} data · you get ${formatMoney(
+                                  npcBatchPaid,
+                                )}`}
+                          </p>
+                          {npcBatchLines.length > 0 ? (
+                            <ul className={styles.npcBatchLines}>
+                              {npcBatchLines.map((line) => (
+                                <li key={line.key}>
+                                  {line.label} · {line.qty} ·{" "}
+                                  {formatMoney(line.paid)}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+
+                        <button
+                          type="button"
+                          className={styles.primary}
+                          disabled={
+                            busy !== null ||
+                            npcBatchLines.length === 0 ||
+                            npcBatchQty < 1
+                          }
+                          aria-busy={busy === "sell"}
+                          onClick={() => void onSell()}
+                        >
+                          <BusyLabel
+                            busy={busy === "sell"}
+                            idle={`Sell now · ${formatMoney(npcBatchPaid)}`}
+                            pending="Selling…"
+                          />
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </section>

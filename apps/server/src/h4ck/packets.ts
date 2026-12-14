@@ -204,6 +204,26 @@ export async function lockUsableScamPacketsOnSubject(
 }
 
 /**
+ * Lock every free usable packet for an account (all subjects).
+ * Same filters as {@link lockUsableScamPacketsOnSubject}.
+ */
+export async function lockAllUsableScamPackets(
+  client: PoolClient,
+  accountId: string,
+): Promise<PacketRow[]> {
+  const { rows } = await client.query<PacketRow>(
+    `SELECT dp.*
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND ${USABLE_FREE_SQL}
+     ORDER BY dp.obtained_at ASC, dp.id ASC
+     FOR UPDATE OF dp`,
+    [accountId],
+  );
+  return rows;
+}
+
+/**
  * Consume up to `consumeQty` usable packets on a subject (FIFO).
  * Frees memory and deletes empty rows. Caller must hold packet locks.
  * Returns qty actually removed.

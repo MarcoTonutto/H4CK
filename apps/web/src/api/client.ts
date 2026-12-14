@@ -424,6 +424,31 @@ export function sellPacketNpc(body: {
   });
 }
 
+export function sellPacketNpcBatch(body: {
+  lines: Array<{
+    subjectKind: MarketStatusResponse["listablePackets"][number]["subjectKind"];
+    subjectId: string;
+    qty: number;
+  }>;
+}): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  qty: number;
+  lines: Array<{
+    subjectKind: MarketStatusResponse["listablePackets"][number]["subjectKind"];
+    subjectId: string;
+    subjectLabel: string;
+    qty: number;
+    paid: number;
+  }>;
+}> {
+  return request("/api/market/sell-npc-batch", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function createMarketBounty(body: {
   subjectKind: "player" | "company" | "state";
   subjectId: string;
