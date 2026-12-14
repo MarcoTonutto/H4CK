@@ -596,6 +596,13 @@ export function BigBlackMarketApp({ onClose }: Props) {
           qty: line.qty,
         })),
       });
+      setNpcSelection((prev) => {
+        const next: Record<string, { on: boolean; qty: number }> = {};
+        for (const [key, val] of Object.entries(prev)) {
+          next[key] = { on: false, qty: val.qty };
+        }
+        return next;
+      });
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sale failed");
