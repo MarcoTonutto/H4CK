@@ -19,6 +19,7 @@ import {
 } from "../economy/bounty.js";
 import { getMarketStatus } from "../economy/market.js";
 import { installStoreApp } from "../economy/store.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -64,6 +65,7 @@ async function makeAccount(tag: string): Promise<string> {
      VALUES ($1, $2, $3, '')`,
     [accountId, nick, nick.toLowerCase()],
   );
+  await markGamberoTutorialDone(accountId);
   return accountId;
 }
 

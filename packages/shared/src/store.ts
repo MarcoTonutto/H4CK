@@ -66,11 +66,11 @@ export const BITCH_DELETE_UPGRADE_MAX_BONUS = 15;
 /** Prepaid continuous-delete duration slider bounds (hours) */
 export const BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS = 1;
 export const BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS = 168;
-/** Store unlock — WorkWorkWork (Gambero funds this in onboarding) */
+/** Store unlock — WorkWorkWork (Gambero unlocks free in tutorial; catalog price remains) */
 export const WORKWORKWORK_PRICE = 50;
-/** Store unlock — H4CK (Gambero funds this in onboarding) */
+/** Store unlock — H4CK (Gambero unlocks free in tutorial; catalog price remains) */
 export const H4CK_PRICE = 200;
-/** Store unlock — ServerHub (Gambero funds this in onboarding) */
+/** Store unlock — ServerHub (Gambero unlocks free in tutorial; catalog price remains) */
 export const SERVERHUB_PRICE = 100;
 /** Store unlock — GlobalNews23 (free; download from Store like MoneyBank) */
 export const GLOBALNEWS23_PRICE = 0;
@@ -194,8 +194,13 @@ export const STORE_CATALOG_LIST: StoreListing[] = STORE_CATALOG_IDS.map(
 export interface StoreAppStatus {
   listing: StoreListing;
   installed: boolean;
-  /** Price after Accountant discount (if any) */
+  /** Price after Accountant discount (if any). 0 when Gambero unlocked a tutorial app. */
   priceNow: number;
+  /**
+   * Tutorial apps start locked until Gambero reaches that step.
+   * Locked apps cannot be installed (even with money).
+   */
+  locked: boolean;
 }
 
 export interface StoreStatusResponse {

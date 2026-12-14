@@ -25,6 +25,7 @@ import {
   forceCompleteJob,
   startHack,
 } from "../h4ck/service.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -40,6 +41,7 @@ async function makeAccount(email: string): Promise<string> {
   );
   const id = rows[0]!.id;
   await pool.query(`INSERT INTO player_state (account_id) VALUES ($1)`, [id]);
+  await markGamberoTutorialDone(id);
   return id;
 }
 

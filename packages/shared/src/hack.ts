@@ -542,13 +542,14 @@ export interface H4ckStatusResponse {
     policeLockBaseMs: number;
     policeLockCapMs: number;
   };
-  /** Active onboarding mission target (sample daily / legacy CivicNet Domo) */
+  /** Active onboarding mission target (final tutorial job / legacy CivicNet Domo) */
   gamberoMissionTargetId: string | null;
   gamberoMissionTargetLabel: string | null;
-  /** Active post-onboarding daily job target (NPC), if any */
+  /** @deprecated Daily offers retired 2026-12-14; always null. */
   gamberoDailyTargetId: string | null;
+  /** @deprecated Daily offers retired 2026-12-14; always null. */
   gamberoDailyTargetLabel: string | null;
-  /** EN objective text for the active daily, e.g. "Steal data" */
+  /** @deprecated Daily offers retired 2026-12-14; always null. */
   gamberoDailyObjectiveLabel: string | null;
   gameDayUtc: string;
   playDays: number;

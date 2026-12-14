@@ -1710,21 +1710,14 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     return `About ${formatHours(data.approxEasyHackHours)}. `;
                   })()}
                   Keeps running if you close the app.
-                  {data.gamberoDailyTargetLabel ? (
+                  {data.gamberoMissionTargetLabel ? (
                     <>
                       {" "}
-                      Gambero daily:{" "}
-                      {data.gamberoDailyObjectiveLabel ?? "Steal data"} on{" "}
-                      <EntityName>{data.gamberoDailyTargetLabel}</EntityName>.
-                    </>
-                  ) : data.gamberoMissionTargetLabel ? (
-                    <>
-                      {" "}
-                      Gambero sample job (like a daily): Steal data on{" "}
+                      Gambero tutorial: Steal data on{" "}
                       <EntityName>{data.gamberoMissionTargetLabel}</EntityName>.
                     </>
                   ) : (
-                    " Pick any target. Gambero jobs arrive in UserFaces chat."
+                    " Pick any target. Gambero tips arrive in UserFaces chat."
                   )}
                 </p>
                 {hackType === "scam" || hackType === "sabotage" ? (

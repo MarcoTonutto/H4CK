@@ -1,5 +1,4 @@
 import {
-  BIG_BLACK_MARKET_PRICE,
   FIRST_SERVER_COST,
   GAMBERO_ACCOUNT_ID,
   GAMBERO_EMAIL,
@@ -7,13 +6,12 @@ import {
   GAMBERO_MESSAGE_KEYS,
   GAMBERO_NICK,
   GAMBERO_STEAL_TARGET_ID,
-  H4CK_PRICE,
-  SERVERHUB_PRICE,
-  WORKWORKWORK_PRICE,
+  gamberoTutorialAppUnlocked,
   type GamberoMessageKey,
   type GamberoOnboardingStatus,
   type GamberoOnboardingStep,
   type HackJobView,
+  type StoreCatalogId,
 } from "@h4ck/shared";
 import { randomBytes } from "node:crypto";
 import { hashPassword } from "../auth/crypto.js";
@@ -35,29 +33,21 @@ interface ProgressRow {
 
 const advancing = new Set<string>();
 
-/** Explicit wallet credits tied to the first delivery of each nudge. */
+/**
+ * Wallet credits tied to first delivery of a keyed nudge.
+ * CHOICE 2026-12-14: tutorial Store apps unlock free (no app-price stipend).
+ * Only the first server node stipend and the final tutorial reward remain.
+ */
 const ONBOARDING_CREDITS: Partial<
   Record<GamberoMessageKey, { amount: number; memo: string }>
 > = {
-  "onb.work.01": {
-    amount: WORKWORKWORK_PRICE,
-    memo: "Gambero onboarding: WorkWorkWork unlock",
-  },
   "onb.server.01": {
-    amount: SERVERHUB_PRICE + FIRST_SERVER_COST,
-    memo: "Gambero onboarding: ServerHub unlock + first server",
-  },
-  "onb.hack_app.01": {
-    amount: H4CK_PRICE,
-    memo: "Gambero onboarding: H4CK unlock",
-  },
-  "onb.market.01": {
-    amount: BIG_BLACK_MARKET_PRICE,
-    memo: "Gambero onboarding: BigBlackMarket unlock",
+    amount: FIRST_SERVER_COST,
+    memo: "Gambero onboarding: first server node",
   },
   "onb.final.02": {
     amount: GAMBERO_FINAL_MISSION_REWARD,
-    memo: "Gambero onboarding: sample daily reward",
+    memo: "Gambero onboarding: final tutorial reward",
   },
 };
 
@@ -138,9 +128,26 @@ export async function getOnboardingStatus(
   return row ? toStatus(row) : null;
 }
 
+/** Onboarding step for Store lock/unlock (null = no progress → tutorial apps locked). */
+export async function getOnboardingStepForStore(
+  accountId: string,
+): Promise<GamberoOnboardingStep | null> {
+  const row = await getProgress(accountId);
+  return row?.step ?? null;
+}
+
+/** Whether a Store catalog app is unlocked for this player (Gambero gate). */
+export async function isStoreAppUnlockedByGambero(
+  accountId: string,
+  appId: StoreCatalogId | string,
+): Promise<boolean> {
+  const step = await getOnboardingStepForStore(accountId);
+  return gamberoTutorialAppUnlocked(step, appId);
+}
+
 /**
  * Active onboarding mission target for H4CK hints.
- * `final_mission` uses DunaTheDog (sample daily). Legacy `mission` is CivicNet Domo.
+ * `final_mission` uses DunaTheDog (last tutorial job). Legacy `mission` is CivicNet Domo.
  */
 export async function getActiveMissionTargetId(
   accountId: string,
@@ -208,8 +215,10 @@ async function deliverMessage(
   playerId: string,
   key: GamberoMessageKey,
   vars?: { target?: string; backupNeed?: string },
+  opts?: { chat?: boolean },
 ): Promise<boolean> {
   const credit = ONBOARDING_CREDITS[key];
+  const sendChat = opts?.chat !== false;
   const client = await pool.connect();
   let delivered = false;
   let moneyAfterCredit: number | null = null;
@@ -268,7 +277,7 @@ async function deliverMessage(
     client.release();
   }
 
-  if (delivered) {
+  if (delivered && sendChat) {
     const messageVars =
       key === "onb.backup.01"
         ? {
@@ -279,6 +288,55 @@ async function deliverMessage(
     await deliverGamberoBody(playerId, gamberoMessage(key, messageVars));
   }
   return delivered;
+}
+
+/**
+ * Anti-limbo: stuck on server step without a node and without enough money.
+ * Tops up the shortfall once (ledger memo), without clawing prior gifts.
+ */
+async function ensureFirstServerAffordable(accountId: string): Promise<void> {
+  const progress = await getProgress(accountId);
+  if (!progress || progress.step !== "server") return;
+  if (await hasServer(accountId)) return;
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    const money = Number(rows[0]?.money ?? 0);
+    if (money >= FIRST_SERVER_COST) {
+      await client.query("ROLLBACK");
+      return;
+    }
+    const { rows: prior } = await client.query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM money_ledger
+       WHERE account_id = $1
+         AND kind = 'gambero_onboarding'
+         AND memo = 'Gambero onboarding: first server top-up'`,
+      [accountId],
+    );
+    if ((prior[0]?.n ?? 0) > 0) {
+      await client.query("ROLLBACK");
+      return;
+    }
+    const shortfall = FIRST_SERVER_COST - money;
+    await applyMoneyDelta(
+      client,
+      accountId,
+      shortfall,
+      "gambero_onboarding",
+      "Gambero onboarding: first server top-up",
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function hasActiveJob(accountId: string): Promise<boolean> {
@@ -308,7 +366,7 @@ async function hasBigBlackMarketInstalled(accountId: string): Promise<boolean> {
 
 /**
  * Mid-onboarding / completed players who already passed Steal before the
- * BigBlackMarket step existed still get the keyed credit once (no double pay).
+ * BigBlackMarket step existed still get the keyed market nudge once.
  * Does not force them back onto the market step.
  */
 async function deliverMarketCatchUp(accountId: string): Promise<void> {
@@ -333,9 +391,6 @@ async function deliverMarketCatchUp(accountId: string): Promise<void> {
     }
   }
   await deliverMessage(accountId, "onb.market.01");
-  if (await hasBigBlackMarketInstalled(accountId)) {
-    await deliverMessage(accountId, "onb.market.02");
-  }
 }
 
 async function hasSucceededHack(
@@ -362,8 +417,8 @@ async function hasSucceededHack(
 }
 
 /**
- * True when a succeeded hack finished after `since` (used for the sample daily,
- * so the earlier tutorial Steal on the same target does not auto-complete it).
+ * True when a succeeded hack finished after `since` (used for the final tutorial
+ * job, so the earlier tutorial Steal on the same target does not auto-complete it).
  */
 async function hasSucceededHackSince(
   accountId: string,
@@ -435,7 +490,6 @@ export async function ensureOnboardingStarted(
     await deliverMessage(accountId, "onb.work.01");
   });
   await catchUpProgress(accountId);
-  await ensureDailyJob(accountId);
   const latest = await getProgress(accountId);
   return latest ? toStatus(latest) : null;
 }
@@ -453,7 +507,10 @@ async function withAdvanceLock(
   }
 }
 
-/** Reconcile step with world state (job/install/hacks already done). */
+/**
+ * Reconcile step with world state (job/install/hacks already done).
+ * One chat message per advance: congrats + next task in the next step's .01.
+ */
 async function catchUpProgress(accountId: string): Promise<void> {
   await withAdvanceLock(accountId, async () => {
     let guard = 0;
@@ -461,7 +518,7 @@ async function catchUpProgress(accountId: string): Promise<void> {
       const progress = await getProgress(accountId);
       if (!progress) return;
 
-      // Existing players past Steal (incl. done) get BigBlackMarket credit once.
+      // Existing players past Steal (incl. done) get BigBlackMarket nudge once.
       if (
         progress.step !== "work" &&
         progress.step !== "server" &&
@@ -472,7 +529,7 @@ async function catchUpProgress(accountId: string): Promise<void> {
 
       const sent = asMessageKeys(progress.messages_sent);
 
-      // Players who finished before the sample-daily step still see it once.
+      // Players who finished before the final tutorial job still see it once.
       if (progress.step === "done" && !sent.includes("onb.final.02")) {
         await setProgress(accountId, {
           step: "final_mission",
@@ -486,15 +543,21 @@ async function catchUpProgress(accountId: string): Promise<void> {
 
       if (progress.step === "work") {
         if (!(await hasActiveJob(accountId))) return;
-        await deliverMessage(accountId, "onb.work.02");
+        // Mark legacy congrats key without a second chat bubble.
+        await deliverMessage(accountId, "onb.work.02", undefined, {
+          chat: false,
+        });
         await deliverMessage(accountId, "onb.server.01");
         await setProgress(accountId, { step: "server" });
         continue;
       }
 
       if (progress.step === "server") {
+        await ensureFirstServerAffordable(accountId);
         if (!(await hasServer(accountId))) return;
-        await deliverMessage(accountId, "onb.server.02");
+        await deliverMessage(accountId, "onb.server.02", undefined, {
+          chat: false,
+        });
         await deliverMessage(accountId, "onb.hack_app.01");
         await setProgress(accountId, { step: "hack_app" });
         continue;
@@ -502,7 +565,9 @@ async function catchUpProgress(accountId: string): Promise<void> {
 
       if (progress.step === "hack_app") {
         if (!(await hasH4ckInstalled(accountId))) return;
-        await deliverMessage(accountId, "onb.hack_app.02");
+        await deliverMessage(accountId, "onb.hack_app.02", undefined, {
+          chat: false,
+        });
         await deliverMessage(accountId, "onb.steal.01");
         await setProgress(accountId, { step: "steal" });
         continue;
@@ -518,7 +583,9 @@ async function catchUpProgress(accountId: string): Promise<void> {
         ) {
           return;
         }
-        await deliverMessage(accountId, "onb.steal.02");
+        await deliverMessage(accountId, "onb.steal.02", undefined, {
+          chat: false,
+        });
         await deliverMessage(accountId, "onb.market.01");
         await setProgress(accountId, { step: "market" });
         continue;
@@ -526,7 +593,9 @@ async function catchUpProgress(accountId: string): Promise<void> {
 
       if (progress.step === "market") {
         if (!(await hasBigBlackMarketInstalled(accountId))) return;
-        await deliverMessage(accountId, "onb.market.02");
+        await deliverMessage(accountId, "onb.market.02", undefined, {
+          chat: false,
+        });
         await deliverMessage(accountId, "onb.scam.01");
         await setProgress(accountId, { step: "scam" });
         continue;
@@ -538,7 +607,9 @@ async function catchUpProgress(accountId: string): Promise<void> {
         ) {
           return;
         }
-        await deliverMessage(accountId, "onb.scam.02");
+        await deliverMessage(accountId, "onb.scam.02", undefined, {
+          chat: false,
+        });
         await deliverMessage(accountId, "onb.backup.01");
         await setProgress(accountId, {
           step: "backup",
@@ -549,7 +620,9 @@ async function catchUpProgress(accountId: string): Promise<void> {
 
       // Legacy gate: CivicNet Domo was mandatory; skip without requiring that steal.
       if (progress.step === "mission") {
-        await deliverMessage(accountId, "onb.mission.02");
+        await deliverMessage(accountId, "onb.mission.02", undefined, {
+          chat: false,
+        });
         await deliverMessage(accountId, "onb.backup.01");
         await setProgress(accountId, {
           step: "backup",
@@ -560,9 +633,15 @@ async function catchUpProgress(accountId: string): Promise<void> {
 
       if (progress.step === "backup") {
         if (!(await hasBackup(accountId))) return;
-        await deliverMessage(accountId, "onb.backup.02");
-        await deliverMessage(accountId, "onb.police.01");
-        await deliverMessage(accountId, "onb.police.02");
+        await deliverMessage(accountId, "onb.backup.02", undefined, {
+          chat: false,
+        });
+        await deliverMessage(accountId, "onb.police.01", undefined, {
+          chat: false,
+        });
+        await deliverMessage(accountId, "onb.police.02", undefined, {
+          chat: false,
+        });
         await setProgress(accountId, {
           step: "final_mission",
           missionTargetId: GAMBERO_STEAL_TARGET_ID,
@@ -571,8 +650,12 @@ async function catchUpProgress(accountId: string): Promise<void> {
       }
 
       if (progress.step === "police") {
-        await deliverMessage(accountId, "onb.police.01");
-        await deliverMessage(accountId, "onb.police.02");
+        await deliverMessage(accountId, "onb.police.01", undefined, {
+          chat: false,
+        });
+        await deliverMessage(accountId, "onb.police.02", undefined, {
+          chat: false,
+        });
         await setProgress(accountId, {
           step: "final_mission",
           missionTargetId: GAMBERO_STEAL_TARGET_ID,
@@ -637,7 +720,6 @@ export async function onPlayerNickReady(accountId: string): Promise<void> {
 export async function onJobTaken(accountId: string): Promise<void> {
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
-  await ensureDailyJob(accountId);
 }
 
 export async function onAppInstalled(
@@ -654,7 +736,6 @@ export async function onAppInstalled(
   }
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
-  await ensureDailyJob(accountId);
 }
 
 export async function onHackFinished(
@@ -670,13 +751,11 @@ export async function onHackFinished(
 export async function onServerPurchased(accountId: string): Promise<void> {
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
-  await ensureDailyJob(accountId);
 }
 
 export async function onBackupCreated(accountId: string): Promise<void> {
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
-  await ensureDailyJob(accountId);
 }
 
 export {

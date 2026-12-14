@@ -28,6 +28,7 @@ import {
 import { foundCompany } from "../economy/entrepeniour.js";
 import { installStoreApp } from "../economy/store.js";
 import { forceCompleteJob, getH4ckStatus, startHack } from "../h4ck/service.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -59,6 +60,7 @@ async function makeAccount(tag: string): Promise<string> {
      VALUES ($1, 'userfaces', 0)`,
     [accountId],
   );
+  await markGamberoTutorialDone(accountId);
   return accountId;
 }
 

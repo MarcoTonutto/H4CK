@@ -24,6 +24,7 @@ import {
 } from "../social/chat.js";
 import { upsertMyProfile } from "../social/profile.js";
 import { registerSocket, unregisterSocket } from "../realtime/hub.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -229,6 +230,7 @@ async function main() {
     `UPDATE player_state SET money = 5000 WHERE account_id = $1`,
     [a],
   );
+  await markGamberoTutorialDone(a);
   await installStoreApp(a, "h4ck");
   await installStoreApp(a, "moneybank");
   const job = await startHack(a, {
@@ -262,12 +264,12 @@ async function main() {
     "salary not duplicated as money_move",
   );
 
-  // --- Store spend → money_move alert ---
+  // --- Store spend → money_move alert (paid non-tutorial app) ---
   await pool.query(
-    `UPDATE player_state SET money = money + 500 WHERE account_id = $1`,
+    `UPDATE player_state SET money = money + 25000 WHERE account_id = $1`,
     [a],
   );
-  await installStoreApp(a, "serverhub");
+  await installStoreApp(a, "amarket");
   const afterStore = await listNotifications(a, 40, "alerts");
   assert(
     afterStore.notifications.some(

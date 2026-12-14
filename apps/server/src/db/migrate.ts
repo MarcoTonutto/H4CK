@@ -473,6 +473,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "081_account_legal",
     resolveSql: () => migrationFile("081_account_legal.sql"),
   },
+  {
+    id: "082_gambero_tutorial_unlock",
+    resolveSql: () => migrationFile("082_gambero_tutorial_unlock.sql"),
+  },
 ];
 
 async function migrate() {

@@ -15,6 +15,7 @@ import {
   MEMORY_CAP_NO_SERVER,
   MEMORY_COST_MULT,
   SERVERHUB_PRICE,
+  STORE_CATALOG,
   WORKWORKWORK_PRICE,
   SERVER_AXIS_LABELS,
   SPEED_UPGRADE_COST_MULT,
@@ -128,6 +129,15 @@ async function main() {
      VALUES ($1, 'userfaces', 0)`,
     [accountId],
   );
+  // Tutorial Store apps are gated by Gambero; mark onboarding done so this
+  // smoke can exercise Store/ServerHub install paths (free Get after unlock).
+  await pool.query(
+    `INSERT INTO gambero_onboarding (account_id, step, completed_at)
+     VALUES ($1, 'done', now())
+     ON CONFLICT (account_id) DO UPDATE
+       SET step = 'done', completed_at = COALESCE(gambero_onboarding.completed_at, now())`,
+    [accountId],
+  );
 
   // Fresh account: UserFaces + Store on home; no server; cap 100
   {
@@ -153,7 +163,8 @@ async function main() {
     assert(rows[0]!.power_level === 0, "power level 0");
   }
 
-  // MoneyBank and F.I.G.A. stay free (not preinstalled); WorkWorkWork / H4CK / ServerHub are paid
+  // MoneyBank and F.I.G.A. stay free; tutorial apps Get free after Gambero unlock
+  // (catalog list prices stay as economy truth).
   await installStoreApp(accountId, "moneybank");
   {
     const figaInstall = await installStoreApp(accountId, "figa");
@@ -163,8 +174,10 @@ async function main() {
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
     [accountId, WORKWORKWORK_PRICE + H4CK_PRICE],
   );
-  await installStoreApp(accountId, "workworkwork");
-  await installStoreApp(accountId, "h4ck");
+  const www = await installStoreApp(accountId, "workworkwork");
+  assert(www.paid === 0, "WorkWorkWork is free after Gambero unlock");
+  const h4ckInstall = await installStoreApp(accountId, "h4ck");
+  assert(h4ckInstall.paid === 0, "H4CK is free after Gambero unlock");
   {
     const store = await getStoreStatus(accountId);
     assert(
@@ -243,14 +256,14 @@ async function main() {
     );
   }
 
-  // Paid unlocks: ServerHub / Entrepeniour
+  // ServerHub free after Gambero unlock; Entrepeniour still paid
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
-    [accountId, SERVERHUB_PRICE + ENTREPENIOUR_PRICE],
+    [accountId, ENTREPENIOUR_PRICE],
   );
   {
     const sh = await installStoreApp(accountId, "serverhub");
-    assert(sh.paid === SERVERHUB_PRICE, `ServerHub paid ${sh.paid}`);
+    assert(sh.paid === 0, `ServerHub paid ${sh.paid} (Gambero unlock)`);
   }
   {
     const ep = await installStoreApp(accountId, "entrepeniour");
@@ -285,26 +298,24 @@ async function main() {
     );
   }
 
-  // BigBlackMarket gate
-  await pool.query(
-    `UPDATE player_state SET money = $2 WHERE account_id = $1`,
-    [accountId, BIG_BLACK_MARKET_PRICE - 1],
-  );
-  let bmBlocked = false;
-  try {
-    await installStoreApp(accountId, "bigblackmarket");
-  } catch (err) {
-    bmBlocked = err instanceof Error && err.message.includes("Insufficient");
-  }
-  assert(bmBlocked, "BigBlackMarket install should fail under unlock price");
-
-  await pool.query(
-    `UPDATE player_state SET money = $2 WHERE account_id = $1`,
-    [accountId, BIG_BLACK_MARKET_PRICE],
-  );
+  // BigBlackMarket: after Gambero unlock, Get is free (catalog price stays).
+  const moneyBeforeBm = (
+    await pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [accountId],
+    )
+  ).rows[0]!.money;
   const bm = await installStoreApp(accountId, "bigblackmarket");
-  assert(bm.paid === BIG_BLACK_MARKET_PRICE, `BM paid ${bm.paid}`);
-  assert(bm.balanceAfter === 0, "BM should drain wallet");
+  assert(bm.paid === 0, `BM paid ${bm.paid} (Gambero unlock)`);
+  assert(
+    String(bm.balanceAfter) === moneyBeforeBm ||
+      bm.balanceAfter === Number(moneyBeforeBm),
+    "BM free Get does not drain wallet",
+  );
+  assert(
+    STORE_CATALOG.bigblackmarket.price === BIG_BLACK_MARKET_PRICE,
+    "BigBlackMarket catalog price unchanged",
+  );
 
   // Fund for server + power upgrade + backup
   await pool.query(

@@ -121,6 +121,26 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+function catalogPriceLabel(item: {
+  locked: boolean;
+  priceNow: number;
+  listing: { price: number; free: boolean };
+}): string {
+  if (item.locked) return "Locked";
+  if (item.listing.free || item.priceNow === 0) return "Free";
+  return formatMoney(item.priceNow);
+}
+
+function catalogActionIdle(item: {
+  locked: boolean;
+  priceNow: number;
+  listing: { price: number; free: boolean };
+}): string {
+  if (item.locked) return "Locked";
+  if (item.listing.free || item.priceNow === 0) return "Get";
+  return formatMoney(item.priceNow);
+}
+
 type StoreScreen = "home" | "see-all-free" | "see-all-paid";
 
 function CatalogIcon({
@@ -286,6 +306,8 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
 
   async function onInstall(appId: string) {
     if (isBusy(appId)) return;
+    const catalogRow = data?.catalog.find((c) => c.listing.id === appId);
+    if (catalogRow?.locked) return;
     setBusyIds((prev) => {
       const next = new Set(prev);
       next.add(appId);
@@ -387,8 +409,10 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                         <p className={styles.rowBlurb}>{item.listing.blurb}</p>
                         {paidView ? (
                           <p className={styles.rowPrice}>
-                            {formatMoney(item.priceNow)}
-                            {item.priceNow !== item.listing.price
+                            {catalogPriceLabel(item)}
+                            {!item.locked &&
+                            item.priceNow !== item.listing.price &&
+                            item.listing.price > 0
                               ? ` (was ${formatMoney(item.listing.price)})`
                               : ""}
                           </p>
@@ -406,16 +430,25 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                         ) : (
                           <button
                             type="button"
-                            className={paidView ? styles.buy : styles.get}
-                            disabled={busy}
+                            className={
+                              item.locked
+                                ? styles.installed
+                                : paidView && item.priceNow > 0
+                                  ? styles.buy
+                                  : styles.get
+                            }
+                            disabled={busy || item.locked}
                             aria-busy={busy}
+                            title={
+                              item.locked
+                                ? "Gambero unlocks this app in the tutorial"
+                                : undefined
+                            }
                             onClick={() => void onInstall(item.listing.id)}
                           >
                             <BusyLabel
                               busy={busy}
-                              idle={
-                                paidView ? formatMoney(item.priceNow) : "Get"
-                              }
+                              idle={catalogActionIdle(item)}
                               pending="…"
                             />
                           </button>
@@ -507,9 +540,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                               {item.listing.name}
                             </span>
                             <span className={styles.miniSub}>
-                              {item.listing.free
-                                ? "Free"
-                                : formatMoney(item.priceNow)}
+                              {catalogPriceLabel(item)}
                             </span>
                           </div>
                           {item.installed ? (
@@ -523,16 +554,25 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                           ) : (
                             <button
                               type="button"
-                              className={paid ? styles.buy : styles.get}
-                              disabled={busy}
+                              className={
+                                item.locked
+                                  ? styles.installed
+                                  : paid && item.priceNow > 0
+                                    ? styles.buy
+                                    : styles.get
+                              }
+                              disabled={busy || item.locked}
                               aria-busy={busy}
+                              title={
+                                item.locked
+                                  ? "Gambero unlocks this app in the tutorial"
+                                  : undefined
+                              }
                               onClick={() => void onInstall(item.listing.id)}
                             >
                               <BusyLabel
                                 busy={busy}
-                                idle={
-                                  paid ? formatMoney(item.priceNow) : "Get"
-                                }
+                                idle={catalogActionIdle(item)}
                                 pending="…"
                               />
                             </button>
@@ -635,13 +675,18 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                       <button
                         type="button"
                         className={styles.get}
-                        disabled={isBusy(item.listing.id)}
+                        disabled={isBusy(item.listing.id) || item.locked}
                         aria-busy={isBusy(item.listing.id)}
+                        title={
+                          item.locked
+                            ? "Gambero unlocks this app in the tutorial"
+                            : undefined
+                        }
                         onClick={() => void onInstall(item.listing.id)}
                       >
                         <BusyLabel
                           busy={isBusy(item.listing.id)}
-                          idle="Get"
+                          idle={catalogActionIdle(item)}
                           pending="…"
                         />
                       </button>
@@ -683,8 +728,10 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                     <h3 className={styles.rowName}>{item.listing.name}</h3>
                     <p className={styles.rowBlurb}>{item.listing.blurb}</p>
                     <p className={styles.rowPrice}>
-                      {formatMoney(item.priceNow)}
-                      {item.priceNow !== item.listing.price
+                      {catalogPriceLabel(item)}
+                      {!item.locked &&
+                      item.priceNow !== item.listing.price &&
+                      item.listing.price > 0
                         ? ` (was ${formatMoney(item.listing.price)})`
                         : ""}
                     </p>
@@ -701,14 +748,25 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                     ) : (
                       <button
                         type="button"
-                        className={styles.buy}
-                        disabled={isBusy(item.listing.id)}
+                        className={
+                          item.locked
+                            ? styles.installed
+                            : item.priceNow > 0
+                              ? styles.buy
+                              : styles.get
+                        }
+                        disabled={isBusy(item.listing.id) || item.locked}
                         aria-busy={isBusy(item.listing.id)}
+                        title={
+                          item.locked
+                            ? "Gambero unlocks this app in the tutorial"
+                            : undefined
+                        }
                         onClick={() => void onInstall(item.listing.id)}
                       >
                         <BusyLabel
                           busy={isBusy(item.listing.id)}
-                          idle={formatMoney(item.priceNow)}
+                          idle={catalogActionIdle(item)}
                           pending="…"
                         />
                       </button>
