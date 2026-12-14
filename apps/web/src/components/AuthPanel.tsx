@@ -15,7 +15,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
   const [inviteCode, setInviteCode] = useState("");
   const [acceptLegal, setAcceptLegal] = useState(false);
   const [registrationMode, setRegistrationMode] =
-    useState<RegistrationMode>("invite");
+    useState<RegistrationMode>("open");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -26,7 +26,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
         if (!cancelled) setRegistrationMode(result.registrationMode);
       })
       .catch(() => {
-        /* Safer default: keep invite required until the server answers. */
+        /* Default stays open until the server answers. */
       });
     return () => {
       cancelled = true;
@@ -114,7 +114,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               disabled={busy}
             />
           </label>
-          {mode === "register" ? (
+          {mode === "register" && inviteRequired ? (
             <label className={styles.label}>
               Invite code
               <input
@@ -125,7 +125,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
-                required={inviteRequired}
+                required
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
                 disabled={busy}

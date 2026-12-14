@@ -49,7 +49,7 @@ export const INVITE_RATE_LIMIT_MESSAGE =
 export interface RegisterRequest {
   email: string;
   password: string;
-  /** Required when registration mode is invite; ignored when open. */
+  /** Only used when registration mode is invite; ignored when open. */
   inviteCode?: string;
   /** Must be true. The server stores the time and the text versions. */
   acceptLegal: boolean;

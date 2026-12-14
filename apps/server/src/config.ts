@@ -28,9 +28,9 @@ export function computeDevCheatsEnabled(env: {
 }
 
 /**
- * CHOICE: production defaults to invite so a missing env var cannot reopen
- * signups. Non-production defaults to open so local smoke tests keep working.
- * An explicit REGISTRATION_MODE always wins. Unknown values throw.
+ * CHOICE (2026-12-14): default open so new accounts do not need a one-time
+ * invite. Set REGISTRATION_MODE=invite to close signups again. An explicit
+ * REGISTRATION_MODE always wins. Unknown values throw.
  */
 export function computeRegistrationMode(env: {
   NODE_ENV?: string;
@@ -45,7 +45,7 @@ export function computeRegistrationMode(env: {
     }
     return raw;
   }
-  return env.NODE_ENV === "production" ? "invite" : "open";
+  return "open";
 }
 
 export const config = {

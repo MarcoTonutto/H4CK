@@ -14,14 +14,11 @@ import {
 import { computeRegistrationMode } from "../../apps/server/src/config.ts";
 
 describe("registration mode", () => {
-  it("production defaults to invite when unset", () => {
+  it("defaults to open when unset (production and local)", () => {
     assert.equal(
       computeRegistrationMode({ NODE_ENV: "production" }),
-      "invite",
+      "open",
     );
-  });
-
-  it("non-production defaults to open when unset", () => {
     assert.equal(computeRegistrationMode({ NODE_ENV: "development" }), "open");
     assert.equal(computeRegistrationMode({ NODE_ENV: "test" }), "open");
     assert.equal(computeRegistrationMode({}), "open");

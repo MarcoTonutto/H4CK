@@ -877,8 +877,8 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
           <section className={styles.panel} aria-label="Invite codes">
             <h2 className={styles.sectionTitle}>Invite codes</h2>
             <p className={styles.meta}>
-              New accounts need a one-time invite. Existing accounts keep
-              working without one.
+              Registration is open without a code. Keep these tools if you set
+              registration mode back to invite.
             </p>
             <div className={styles.row}>
               <button
