@@ -14,10 +14,11 @@ export interface AuthUserPublic {
    */
   showAlphaWelcome?: boolean;
   /**
-   * True until first-run OS setup finished (account + UserFaces in one step).
-   * Existing accounts are stamped by migration so they never see setup again.
+   * True until the player finishes UserFaces public-name setup after register.
+   * CHOICE: accounts may exist without a userfaces_profiles row; the game shell
+   * stays gated until a profile exists. Existing players already have a profile.
    */
-  needsOsFirstInstall?: boolean;
+  needsUserFacesProfile?: boolean;
 }
 
 /** How new accounts are accepted. Existing accounts always keep logging in. */
@@ -52,15 +53,6 @@ export interface RegisterRequest {
   inviteCode?: string;
   /** Must be true. The server stores the time and the text versions. */
   acceptLegal: boolean;
-  /**
-   * UserFaces nick created in the same transaction as the account
-   * (first-run OS setup). Required on the public register route.
-   */
-  nick: string;
-  /** Optional UserFaces bio (same rules as profile edit). */
-  bio?: string;
-  /** Free gallery avatar id, or omit for nick-hash fallback. */
-  avatarId?: string | null;
 }
 
 export interface LoginRequest {

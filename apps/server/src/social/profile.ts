@@ -191,6 +191,14 @@ export async function upsertMyProfile(
       bioRaw,
       avatarIdRaw,
     );
+    // Marks first-access profile setup complete (idempotent for later edits).
+    await client.query(
+      `UPDATE accounts
+       SET os_first_install_completed_at = COALESCE(os_first_install_completed_at, now()),
+           updated_at = now()
+       WHERE id = $1`,
+      [accountId],
+    );
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
