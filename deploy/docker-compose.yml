@@ -83,6 +83,9 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: server
+      args:
+        # Same stamp as caddy so parallel image builds share one web layer.
+        H4CK_BUILD_ID: ${H4CK_BUILD_ID:-}
     restart: unless-stopped
     mem_limit: 1024m
     mem_reservation: 256m
