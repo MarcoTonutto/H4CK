@@ -6,6 +6,7 @@
   --cpu: #5ec8ff;
   --bw: #7ad4ff;
   --fw: #ff8a4a;
+  --loot: #c8ff6a;
   --cpu-pulse: 1.6s;
   position: relative;
   height: 64px;
@@ -26,8 +27,47 @@
 .viz[data-live="false"] .bwPacket,
 .viz[data-live="false"] .fwRing,
 .viz[data-live="false"] .fwSpark,
-.viz[data-live="false"] .fwCore {
+.viz[data-live="false"] .fwCore,
+.viz[data-live="false"] .lootStack {
   animation-play-state: paused !important;
+}
+
+/* —— Data Yield: growing packet stacks —— */
+.lootViz {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 10px 12px 8px;
+}
+
+.lootStack {
+  width: 8px;
+  min-height: 4px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, var(--loot) 0%, #6a9a20 100%);
+  opacity: 0.35;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--loot) 40%, transparent);
+}
+
+.lootStack[data-on="true"] {
+  opacity: 0.95;
+  animation: lootPulse 2.2s ease-in-out infinite;
+}
+
+.lootStack:nth-child(odd) {
+  animation-delay: 0.15s;
+}
+
+@keyframes lootPulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.25);
+  }
 }
 
 /* —— Disk: filling storage blocks —— */

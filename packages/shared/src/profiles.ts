@@ -138,6 +138,7 @@ export const PROFILE_SERVER_UPGRADE_IDS = [
   "power",
   "speed",
   "security",
+  "loot",
 ] as const satisfies readonly ServerAxisId[];
 
 /** Build the profile server-upgrade list from ServerHub axis levels. */
@@ -152,7 +153,9 @@ export function profileServerUpgradeLevels(
           ? levels.powerLevel
           : id === "speed"
             ? levels.speedLevel
-            : levels.securityLevel;
+            : id === "loot"
+              ? levels.lootLevel
+              : levels.securityLevel;
     return {
       id,
       name: SERVER_AXIS_LABELS[id],

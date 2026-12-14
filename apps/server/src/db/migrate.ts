@@ -84,6 +84,7 @@ function migrationFile(name: string): string {
  * 051–053 add Stock&Tonic listings, archive, and buyback reserve.
  * 054 adds H4CK operation history log.
  * 055 adds ServerHub axis levels on profile_intel_unlocks Spy snapshots.
+ * 084 adds ServerHub Data Yield (`loot_level` on player_state + spy snapshots).
  * 056 reserves data packets for running Scam/Sabotage jobs.
  * 057–058 F.I.G.A. score numeric / linear reconvert.
  * 059 adds Amarket collectible cards.
@@ -480,6 +481,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "083_os_first_install",
     resolveSql: () => migrationFile("083_os_first_install.sql"),
+  },
+  {
+    id: "084_serverhub_steal_loot",
+    resolveSql: () => migrationFile("084_serverhub_steal_loot.sql"),
   },
 ];
 

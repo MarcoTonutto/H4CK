@@ -2,10 +2,17 @@
  * ServerHub axes (Disk/CPU/Bandwidth/Firewall): caps, upgrade costs, upkeep, target Sec helpers, and status API.
  */
 
+import {
+  STEAL_LOOT_MAX_LEVEL,
+  stealLootUpgradeCost,
+  stealQtyMaxForLevel,
+  stealQtyMinForLevel,
+} from "./steal-loot.js";
+
 /**
- * ServerHub economy — four axes.
- * API/DB ids: memory | power | speed | security.
- * EN UI labels (Marco 2026-12-02): Disk | CPU | Bandwidth | Firewall.
+ * ServerHub economy — five axes.
+ * API/DB ids: memory | power | speed | security | loot.
+ * EN UI labels: Disk | CPU | Bandwidth | Firewall | Data Yield.
  */
 export const MEMORY_CAP_NO_SERVER = 100;
 export const MEMORY_CAP_FIRST_SERVER = 1000;
@@ -32,14 +39,20 @@ export const NO_SERVER_AXIS_STAT = 1;
 export const SERVER_UPKEEP_BASE = 45;
 export const SERVER_UPKEEP_GROWTH = 1.2;
 
-export type ServerAxisId = "memory" | "power" | "speed" | "security";
+export type ServerAxisId =
+  | "memory"
+  | "power"
+  | "speed"
+  | "security"
+  | "loot";
 
-/** EN display names for ServerHub tracks (ids stay memory/power/speed/security). */
+/** EN display names for ServerHub tracks. */
 export const SERVER_AXIS_LABELS = {
   memory: "Disk",
   power: "CPU",
   speed: "Bandwidth",
   security: "Firewall",
+  loot: "Data Yield",
 } as const satisfies Record<ServerAxisId, string>;
 
 export interface ServerAxesLevels {
@@ -47,6 +60,8 @@ export interface ServerAxesLevels {
   powerLevel: number;
   speedLevel: number;
   securityLevel: number;
+  /** Data Yield: widens personal / AI Agents steal qty (not syndicate group). */
+  lootLevel: number;
 }
 
 export interface ServerAxesStats {
@@ -97,7 +112,8 @@ export function axisUpgradeCost(
 }
 
 /**
- * Cost of the next upgrade on any ServerHub axis (Disk uses memory curve).
+ * Cost of the next upgrade on any ServerHub axis (Disk uses memory curve;
+ * Data Yield uses {@link stealLootUpgradeCost} and may be null at max).
  * Presentation helpers (upgrade viz) use this; it does not change balance.
  */
 export function serverHubNextUpgradeCost(
@@ -105,6 +121,9 @@ export function serverHubNextUpgradeCost(
   currentLevel: number,
 ): number {
   if (axis === "memory") return memoryUpgradeCost(currentLevel);
+  if (axis === "loot") {
+    return stealLootUpgradeCost(currentLevel) ?? Number.POSITIVE_INFINITY;
+  }
   return axisUpgradeCost(currentLevel, axis);
 }
 
@@ -119,12 +138,29 @@ export const SERVERHUB_VIZ_COST_CAP = 1_000_000_000;
  * Beyond this level the compact upgrade viz keeps the same detail.
  */
 export function serverHubVizMaxLevel(axis: ServerAxisId): number {
+  if (axis === "loot") return STEAL_LOOT_MAX_LEVEL;
   for (let level = 0; level < 256; level++) {
     if (serverHubNextUpgradeCost(axis, level) >= SERVERHUB_VIZ_COST_CAP) {
       return level;
     }
   }
   return 255;
+}
+
+/** Short EN blurb for each ServerHub track. */
+export const SERVER_AXIS_BLURBS: Record<ServerAxisId, string> = {
+  memory: "Hold more data.",
+  power: "Higher chance to succeed on hacks.",
+  speed: "Hacks finish faster.",
+  security: "Defend against attacks on you.",
+  loot: "Steal more data per successful hack (you and your AI Agents).",
+};
+
+/** Display value for Data Yield axis (current steal qty range as text helper). */
+export function lootAxisDisplayValue(lootLevel: number): string {
+  const min = stealQtyMinForLevel(lootLevel);
+  const max = stealQtyMaxForLevel(lootLevel);
+  return `${min}-${max}`;
 }
 
 /**

@@ -11,6 +11,7 @@ export * from "./market.js";
 export * from "./serverhub.js";
 export * from "./security-bands.js";
 export * from "./hack-types.js";
+export * from "./steal-loot.js";
 export * from "./hack.js";
 export * from "./hack-estimate-bands.js";
 export * from "./parallel-threads.js";

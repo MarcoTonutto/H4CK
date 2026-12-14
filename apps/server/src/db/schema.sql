@@ -148,6 +148,9 @@ CREATE TABLE IF NOT EXISTS player_state (
   power_level     INT NOT NULL DEFAULT 0 CHECK (power_level >= 0),
   speed_level     INT NOT NULL DEFAULT 0 CHECK (speed_level >= 0),
   security_level  INT NOT NULL DEFAULT 0 CHECK (security_level >= 0),
+  -- Data Yield: widens personal / AI Agents steal qty (0…20)
+  loot_level      INT NOT NULL DEFAULT 0
+    CHECK (loot_level >= 0 AND loot_level <= 20),
   police_lock_until TIMESTAMPTZ,
   active_job_id   TEXT,
   -- Parallel Threads: 0 = 1 manual hack; each level adds one concurrent slot
@@ -258,6 +261,7 @@ CREATE TABLE IF NOT EXISTS profile_intel_unlocks (
   power_level         INT,
   speed_level         INT,
   security_level      INT,
+  loot_level          INT,
   agent_count         INT,
   data_qty            INT,
   snapped_at          TIMESTAMPTZ,

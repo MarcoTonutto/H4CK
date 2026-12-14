@@ -13,7 +13,7 @@ import {
   onServerPurchased,
 } from "../gambero/service.js";
 
-const AXIS_IDS = ["memory", "power", "speed", "security"] as const;
+const AXIS_IDS = ["memory", "power", "speed", "security", "loot"] as const;
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -64,7 +64,7 @@ export async function serverHubRoutes(app: FastifyInstance) {
       .safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({
-        error: "axis must be memory | power | speed | security",
+        error: "axis must be memory | power | speed | security | loot",
       });
     }
 

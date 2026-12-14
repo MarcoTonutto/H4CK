@@ -1,14 +1,18 @@
 import {
   BACKUP_COST,
   FIRST_SERVER_COST,
+  SERVER_AXIS_BLURBS,
   SERVER_AXIS_LABELS,
+  STEAL_LOOT_MAX_LEVEL,
   approxHackHours,
   axisUpgradeCost,
+  lootAxisDisplayValue,
   memoryCapForLevel,
   memoryUpgradeCost,
   purchasePrice,
   serverAxesStats,
   serverDailyUpkeep,
+  stealLootUpgradeCost,
   type ServerAxisId,
   type ServerAxisTrackView,
   type ServerAxesLevels,
@@ -41,6 +45,7 @@ interface ServerHubRow {
   power_level: number;
   speed_level: number;
   security_level: number;
+  loot_level: number;
   active_job_id: string | null;
   last_backup_at: Date | null;
 }
@@ -50,12 +55,14 @@ function levelsFromRow(row: {
   power_level: number;
   speed_level: number;
   security_level: number;
+  loot_level: number;
 }): ServerAxesLevels {
   return {
     memoryLevel: row.memory_level,
     powerLevel: row.power_level,
     speedLevel: row.speed_level,
     securityLevel: row.security_level,
+    lootLevel: row.loot_level,
   };
 }
 
@@ -78,6 +85,9 @@ function buildAxisTracks(
   const securityNext = hasServer
     ? axisUpgradeCost(levels.securityLevel, "security")
     : null;
+  const lootNext = hasServer
+    ? stealLootUpgradeCost(levels.lootLevel)
+    : null;
 
   const tracks: Array<{
     id: ServerAxisId;
@@ -93,7 +103,7 @@ function buildAxisTracks(
       level: levels.memoryLevel,
       value: storedMemoryCap,
       nextCost: memoryNext,
-      blurb: "Hold more data.",
+      blurb: SERVER_AXIS_BLURBS.memory,
     },
     {
       id: "power",
@@ -101,7 +111,7 @@ function buildAxisTracks(
       level: levels.powerLevel,
       value: stats.power,
       nextCost: powerNext,
-      blurb: "Higher chance to succeed on hacks.",
+      blurb: SERVER_AXIS_BLURBS.power,
     },
     {
       id: "speed",
@@ -109,7 +119,7 @@ function buildAxisTracks(
       level: levels.speedLevel,
       value: stats.speed,
       nextCost: speedNext,
-      blurb: "Hacks finish faster.",
+      blurb: SERVER_AXIS_BLURBS.speed,
     },
     {
       id: "security",
@@ -117,7 +127,15 @@ function buildAxisTracks(
       level: levels.securityLevel,
       value: stats.security,
       nextCost: securityNext,
-      blurb: "Defend against attacks on you.",
+      blurb: SERVER_AXIS_BLURBS.security,
+    },
+    {
+      id: "loot",
+      label: SERVER_AXIS_LABELS.loot,
+      level: levels.lootLevel,
+      value: levels.lootLevel,
+      nextCost: lootNext,
+      blurb: `${SERVER_AXIS_BLURBS.loot} Now ${lootAxisDisplayValue(levels.lootLevel)} data per steal.`,
     },
   ];
 
@@ -148,7 +166,7 @@ export async function getServerHubStatus(
   const { rows } = await pool.query<ServerHubRow>(
     `SELECT money::text, memory_cap, memory_used, has_server,
             memory_level, power_level, speed_level, security_level,
-            active_job_id, last_backup_at
+            loot_level, active_job_id, last_backup_at
      FROM player_state WHERE account_id = $1`,
     [accountId],
   );
@@ -231,11 +249,13 @@ export async function upgradeServerAxis(
       power_level: number;
       speed_level: number;
       security_level: number;
+      loot_level: number;
       active_job_id: string | null;
       police_lock_until: Date | null;
     }>(
       `SELECT money::text, has_server, memory_level, memory_used, power_level,
-              speed_level, security_level, active_job_id, police_lock_until
+              speed_level, security_level, loot_level, active_job_id,
+              police_lock_until
        FROM player_state WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
@@ -250,7 +270,7 @@ export async function upgradeServerAxis(
     if (axis !== "memory" && !row.has_server) {
       throw Object.assign(
         new Error(
-          "Buy a server (Disk) before upgrading CPU / Bandwidth / Firewall",
+          "Buy a server (Disk) before upgrading CPU / Bandwidth / Firewall / Data Yield",
         ),
         { statusCode: 400, code: "SERVER_REQUIRED" },
       );
@@ -274,6 +294,22 @@ export async function upgradeServerAxis(
     } else if (axis === "speed") {
       listPrice = axisUpgradeCost(row.speed_level, "speed");
       levelAfter = row.speed_level + 1;
+    } else if (axis === "loot") {
+      if (row.loot_level >= STEAL_LOOT_MAX_LEVEL) {
+        throw Object.assign(
+          new Error(`Data Yield is already at max level ${STEAL_LOOT_MAX_LEVEL}`),
+          { statusCode: 400, code: "LOOT_MAX" },
+        );
+      }
+      const lootPrice = stealLootUpgradeCost(row.loot_level);
+      if (lootPrice == null) {
+        throw Object.assign(
+          new Error(`Data Yield is already at max level ${STEAL_LOOT_MAX_LEVEL}`),
+          { statusCode: 400, code: "LOOT_MAX" },
+        );
+      }
+      listPrice = lootPrice;
+      levelAfter = row.loot_level + 1;
     } else {
       listPrice = axisUpgradeCost(row.security_level, "security");
       levelAfter = row.security_level + 1;
@@ -320,6 +356,13 @@ export async function upgradeServerAxis(
       await client.query(
         `UPDATE player_state
          SET speed_level = $2, updated_at = now()
+         WHERE account_id = $1`,
+        [accountId, levelAfter],
+      );
+    } else if (axis === "loot") {
+      await client.query(
+        `UPDATE player_state
+         SET loot_level = $2, updated_at = now()
          WHERE account_id = $1`,
         [accountId, levelAfter],
       );
