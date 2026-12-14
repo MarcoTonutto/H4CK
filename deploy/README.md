@@ -63,10 +63,11 @@ nano deploy/.env.production
 
 Compila almeno:
 
-- `DOMAIN`: hostname pubblico senza schema (`play.example.com`)
+- `DOMAIN`: hostname pubblico senza schema (`futureh4ck.duckdns.org`). Lista separata da virgole se tieni anche un fallback (`futureh4ck.duckdns.org,130-110-17-158.sslip.io`)
 - `POSTGRES_PASSWORD`: password forte; allineala in `DATABASE_URL`
 - `SESSION_SECRET`: stringa lunga casuale
-- `CORS_ORIGIN`: solo `https://TUO_DOMINIO` (niente `localhost` / Capacitor sulla macchina pubblica)
+- `CORS_ORIGIN`: una o più origini `https://…` allineate a `DOMAIN` (niente `localhost` / Capacitor sulla macchina pubblica)
+- DuckDNS (opzionale): sul VPS solo, `deploy/.env.duckdns` + cron su `deploy/scripts/duckdns-update.sh` (token mai in git)
 - `SESSION_COOKIE_SAME_SITE=lax` e `SESSION_COOKIE_SECURE=1`: cookie di sessione per il sito web. Capacitor non è in questo branch: se torna un’app nativa, `ALLOW_NATIVE_APP_ORIGINS=1` e `SESSION_COOKIE_SAME_SITE=none`
 - `TRUST_PROXY=1`: il server è dietro Caddy
 - `REGISTRATION_MODE=invite`: nuove iscrizioni solo con codice invito (default produzione). Imposta `open` per riaprire le iscrizioni senza codice. Gli account gia esistenti continuano ad accedere senza invito.
@@ -78,7 +79,7 @@ docker compose --env-file .env.production up -d --build
 
 # 4) Verifica
 docker compose --env-file .env.production ps
-curl -fsS "https://$(grep ^DOMAIN= .env.production | cut -d= -f2)/health"
+curl -fsS "https://$(grep ^DOMAIN= .env.production | cut -d= -f2 | cut -d, -f1 | tr -d '[:space:]')/health"
 # atteso: {"status":"ok"}
 ```
 

@@ -40,13 +40,14 @@ DOMAIN=""
 POSTGRES_USER="h4ck"
 POSTGRES_DB="h4ck"
 if [[ -f "${ENV_FILE}" ]]; then
-  DOMAIN="$(awk -F= '/^DOMAIN=/{print $2; exit}' "${ENV_FILE}")"
+  # First hostname only when DOMAIN is a comma-separated Caddy list.
+  DOMAIN="$(awk -F= '/^DOMAIN=/{print $2; exit}' "${ENV_FILE}" | cut -d, -f1 | tr -d '[:space:]')"
   POSTGRES_USER="$(awk -F= '/^POSTGRES_USER=/{print $2; exit}' "${ENV_FILE}")"
   POSTGRES_DB="$(awk -F= '/^POSTGRES_DB=/{print $2; exit}' "${ENV_FILE}")"
   POSTGRES_USER="${POSTGRES_USER:-h4ck}"
   POSTGRES_DB="${POSTGRES_DB:-h4ck}"
 fi
-DOMAIN="${DOMAIN:-130-110-17-158.sslip.io}"
+DOMAIN="${DOMAIN:-futureh4ck.duckdns.org}"
 
 HEALTH_BODY=""
 HEALTH_CODE="000"

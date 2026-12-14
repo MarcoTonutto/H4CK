@@ -5,6 +5,7 @@ build/
 .env.local
 .env.production
 deploy/.env.production
+deploy/.env.duckdns
 deploy/backups/
 deploy/logs/
 *.log
