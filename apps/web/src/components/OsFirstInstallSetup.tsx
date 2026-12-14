@@ -5,6 +5,8 @@ import {
   PLAYER_AVATAR_GALLERY_SERIES_LABELS,
   USERFACES_BIO_MAX,
   USERFACES_NICK_MAX,
+  USERFACES_NICK_MIN,
+  USERFACES_NICK_PATTERN,
   type AuthUserPublic,
   type RegistrationMode,
 } from "@h4ck/shared";
@@ -79,14 +81,36 @@ export function OsFirstInstallSetup({
       return;
     }
 
+    const nickValue = nick.trim();
+    const emailValue = email.trim();
+    const passwordValue = password;
+    if (
+      nickValue.length < USERFACES_NICK_MIN ||
+      nickValue.length > USERFACES_NICK_MAX ||
+      !USERFACES_NICK_PATTERN.test(nickValue)
+    ) {
+      setError(
+        `Nick must be ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} chars: letters, numbers, underscore`,
+      );
+      return;
+    }
+    if (!emailValue || !emailValue.includes("@")) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    if (passwordValue.length < 8 || passwordValue.length > 128) {
+      setError("Password must be 8 to 128 characters.");
+      return;
+    }
+
     setBusy(true);
     try {
       const { user } = await register({
-        email,
-        password,
+        email: emailValue,
+        password: passwordValue,
         inviteCode: inviteCode.trim() || undefined,
         acceptLegal: true,
-        nick: nick.trim(),
+        nick: nickValue,
         bio: bio.trim() || undefined,
         avatarId,
       });
@@ -138,13 +162,15 @@ export function OsFirstInstallSetup({
                 className={styles.input}
                 value={nick}
                 onChange={(e) => setNick(e.target.value)}
-                autoComplete="username"
+                name="nick"
+                autoComplete="nickname"
                 maxLength={USERFACES_NICK_MAX}
                 required
                 disabled={busy}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
+                inputMode="text"
               />
             </label>
             <p className={styles.hint}>
@@ -207,6 +233,7 @@ export function OsFirstInstallSetup({
               <input
                 className={styles.input}
                 type="email"
+                name="email"
                 autoComplete="email"
                 required
                 value={email}
@@ -219,6 +246,7 @@ export function OsFirstInstallSetup({
               <input
                 className={styles.input}
                 type="password"
+                name="password"
                 autoComplete="new-password"
                 required
                 minLength={8}

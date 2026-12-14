@@ -4,11 +4,9 @@ import {
   ACCOUNT_DELETE_CONFIRM_PHRASE,
   INVALID_INVITE_CODE_MESSAGE,
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
-  USERFACES_BIO_MAX,
-  USERFACES_NICK_MAX,
-  USERFACES_NICK_MIN,
 } from "@h4ck/shared";
 import { deleteOwnAccount } from "../auth/anonymize.js";
+import { parseRegisterBody } from "../auth/registerValidation.js";
 import {
   AUTH_GENERIC_ERROR,
   destroySession,
@@ -41,14 +39,6 @@ const credentialsSchema = z.object({
   password: z.string().min(8).max(128),
 });
 
-const registerSchema = credentialsSchema.extend({
-  inviteCode: z.string().max(256).optional(),
-  acceptLegal: z.boolean().optional(),
-  nick: z.string().min(USERFACES_NICK_MIN).max(USERFACES_NICK_MAX),
-  bio: z.string().max(USERFACES_BIO_MAX).optional(),
-  avatarId: z.string().max(64).nullable().optional(),
-});
-
 function isLegalAcceptanceError(err: unknown): boolean {
   return (
     err instanceof Error &&
@@ -72,8 +62,8 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/auth/register", async (request, reply) => {
-    const parsed = registerSchema.safeParse(request.body);
-    const email = parsed.success ? parsed.data.email : "";
+    const parsed = parseRegisterBody(request.body);
+    const email = parsed.ok ? parsed.data.email : "";
     try {
       await assertRegisterNotLimited(request.ip, email);
     } catch (err) {
@@ -82,8 +72,8 @@ export async function authRoutes(app: FastifyInstance) {
       }
       throw err;
     }
-    if (!parsed.success) {
-      return reply.status(400).send({ error: AUTH_GENERIC_ERROR });
+    if (!parsed.ok) {
+      return reply.status(400).send({ error: parsed.error });
     }
     if (parsed.data.acceptLegal !== true) {
       return reply
@@ -138,7 +128,17 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/auth/login", async (request, reply) => {
-    const parsed = credentialsSchema.safeParse(request.body);
+    const rawBody =
+      request.body && typeof request.body === "object"
+        ? {
+            ...(request.body as Record<string, unknown>),
+            email:
+              typeof (request.body as { email?: unknown }).email === "string"
+                ? (request.body as { email: string }).email.trim()
+                : (request.body as { email?: unknown }).email,
+          }
+        : request.body;
+    const parsed = credentialsSchema.safeParse(rawBody);
     const email = parsed.success ? parsed.data.email : "";
     try {
       await assertLoginNotLimited(request.ip, email);
