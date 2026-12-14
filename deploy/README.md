@@ -63,7 +63,7 @@ nano deploy/.env.production
 
 Compila almeno:
 
-- `DOMAIN`: hostname pubblico senza schema (`futureh4ck.duckdns.org`). Lista separata da virgole se tieni anche un fallback (`futureh4ck.duckdns.org,130-110-17-158.sslip.io`)
+- `DOMAIN`: hostname pubblico senza schema (`futureh4ck.duckdns.org`). Lista separata da virgole **con spazio dopo la virgola** se tieni anche un fallback (`futureh4ck.duckdns.org, 130-110-17-158.sslip.io`)
 - `POSTGRES_PASSWORD`: password forte; allineala in `DATABASE_URL`
 - `SESSION_SECRET`: stringa lunga casuale
 - `CORS_ORIGIN`: una o più origini `https://…` allineate a `DOMAIN` (niente `localhost` / Capacitor sulla macchina pubblica)

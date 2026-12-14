@@ -1,6 +1,7 @@
 # Production reverse proxy: HTTPS (Let's Encrypt) + static web + API/WebSocket.
 # Set DOMAIN in .env.production to one hostname, or a comma-separated list
-# (example: futureh4ck.duckdns.org,130-110-17-158.sslip.io).
+# with a space after each comma
+# (example: futureh4ck.duckdns.org, 130-110-17-158.sslip.io).
 
 {$DOMAIN} {
 	encode zstd gzip
