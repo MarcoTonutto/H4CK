@@ -1234,6 +1234,7 @@ export function buildGameWiki(): WikiSection[] {
           `Under ${NEWBIE_DATA_THRESHOLD} total data`,
           ["NEWBIE_DATA_THRESHOLD"],
           [NEWBIE_DATA_THRESHOLD],
+          "Once any exit condition fires, the shield never returns (even if data drops again).",
         ),
         entry(
           "newbie-days",
@@ -1241,6 +1242,7 @@ export function buildGameWiki(): WikiSection[] {
           `${NEWBIE_PROTECTION_DAYS} play days`,
           ["NEWBIE_PROTECTION_DAYS"],
           [NEWBIE_PROTECTION_DAYS],
+          "Once lost, gone for good.",
         ),
         entry(
           "newbie-cpu-exit",
@@ -1248,6 +1250,7 @@ export function buildGameWiki(): WikiSection[] {
           String(NEWBIE_POWER_LEVEL_EXIT),
           ["NEWBIE_POWER_LEVEL_EXIT"],
           [NEWBIE_POWER_LEVEL_EXIT],
+          "Once lost, gone for good.",
         ),
       ],
     },

@@ -297,8 +297,10 @@ export const NETWORK_TECH_SUCCESS_BONUS = 0.02;
 export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
 /**
  * Newbie PvP shield: qualified while total data &lt; {@link NEWBIE_DATA_THRESHOLD}.
- * Ends at the first of: {@link NEWBIE_PROTECTION_DAYS} play days from registration,
+ * Ends at the first of: data at/above the threshold,
+ * {@link NEWBIE_PROTECTION_DAYS} play days from registration,
  * or ServerHub CPU ({@link NEWBIE_POWER_LEVEL_EXIT}+ on `power_level`).
+ * Once ended, stays ended forever (server stores `newbie_shield_ended`).
  */
 export const NEWBIE_DATA_THRESHOLD = 50;
 /** Two weeks of UTC play days from account creation. */

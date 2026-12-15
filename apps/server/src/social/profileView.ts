@@ -25,7 +25,7 @@ import { pool } from "../db/pool.js";
 import { getOnboardingStepForStore } from "../gambero/service.js";
 import { isAppInstalled } from "../economy/store.js";
 import { hackDurationMs, successChance } from "../h4ck/estimates.js";
-import { isNewbieProtected } from "../h4ck/newbie.js";
+import { resolveNewbieShield } from "../h4ck/newbie.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { SocialError } from "./errors.js";
 import { getProfileIntelUnlock } from "./intelUnlock.js";
@@ -165,9 +165,10 @@ async function buildSpyOffer(
     const { rows: shieldRows } = await pool.query<{
       memory_used: number;
       power_level: number;
+      newbie_shield_ended: boolean;
       created_at: Date;
     }>(
-      `SELECT ps.memory_used, ps.power_level, a.created_at
+      `SELECT ps.memory_used, ps.power_level, ps.newbie_shield_ended, a.created_at
        FROM player_state ps
        JOIN accounts a ON a.id = ps.account_id
        WHERE ps.account_id = $1`,
@@ -175,10 +176,11 @@ async function buildSpyOffer(
     );
     const shieldRow = shieldRows[0];
     if (shieldRow) {
-      const shield = isNewbieProtected({
+      const shield = await resolveNewbieShield(opts.targetId, {
         totalData: shieldRow.memory_used,
         accountCreatedAt: shieldRow.created_at,
         powerLevel: shieldRow.power_level,
+        shieldEnded: shieldRow.newbie_shield_ended,
         now: new Date(getGlobalClock().nowUtc),
       });
       if (shield.protected) {

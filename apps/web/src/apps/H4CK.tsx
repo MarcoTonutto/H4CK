@@ -1851,8 +1851,9 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             Play day {data?.playDays ?? "-"} of{" "}
             {data?.constants.newbieProtectionDays ?? 14}. Early shield: under{" "}
             {data?.constants.newbieDataThreshold ?? 50} data until then, or until
-            CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Disinfo needs
-            nation data and shows on the public map.
+            CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Once lost,
+            gone for good. Disinfo needs nation data and shows on the public
+            map.
           </p>
         </details>
           </>

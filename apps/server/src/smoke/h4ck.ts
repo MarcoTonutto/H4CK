@@ -103,7 +103,11 @@ import {
   assertTargetAttackable,
   resolvePlayerTarget,
 } from "../h4ck/targets.js";
-import { isNewbieProtected, playDaysSince } from "../h4ck/newbie.js";
+import {
+  isNewbieProtected,
+  playDaysSince,
+  resolveNewbieShield,
+} from "../h4ck/newbie.js";
 import { ensureGamberoSeeded } from "../gambero/service.js";
 import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
@@ -313,10 +317,21 @@ async function main() {
       now,
     });
     assert(aged.protected === false, "after 14 play days always vulnerable");
+    assert(aged.shouldMarkEnded === true, "day exit should persist");
     assert(
       playDaysSince(old, now) >= NEWBIE_PROTECTION_DAYS,
       "play days count UTC boundaries",
     );
+
+    const endedFlag = isNewbieProtected({
+      totalData: 5,
+      accountCreatedAt: now,
+      powerLevel: 0,
+      shieldEnded: true,
+      now,
+    });
+    assert(endedFlag.protected === false, "permanent flag blocks shield");
+    assert(endedFlag.shouldMarkEnded === false, "already ended needs no write");
   }
 
   // Fresh victim has 0 data → protected
@@ -335,6 +350,71 @@ async function main() {
         (err as { code: string }).code === "NEWBIE_PROTECTED";
     }
     assert(blocked, "cannot steal from newbie <50 data");
+  }
+
+  // Once data hits the threshold, selling back under it must not restore the shield.
+  {
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = $2, newbie_shield_ended = FALSE
+       WHERE account_id = $1`,
+      [victimId, NEWBIE_DATA_THRESHOLD],
+    );
+    const afterThreshold = await resolveNewbieShield(victimId, {
+      totalData: NEWBIE_DATA_THRESHOLD,
+      accountCreatedAt: new Date(),
+      powerLevel: 0,
+      shieldEnded: false,
+      now: new Date(),
+    });
+    assert(afterThreshold.protected === false, "threshold ends shield");
+
+    const { rows: flagRows } = await pool.query<{
+      newbie_shield_ended: boolean;
+    }>(`SELECT newbie_shield_ended FROM player_state WHERE account_id = $1`, [
+      victimId,
+    ]);
+    assert(
+      flagRows[0]?.newbie_shield_ended === true,
+      "permanent end flag stored after threshold",
+    );
+
+    await pool.query(
+      `UPDATE player_state SET memory_used = 5 WHERE account_id = $1`,
+      [victimId],
+    );
+    const { rows: afterSell } = await pool.query<{
+      memory_used: number;
+      newbie_shield_ended: boolean;
+      power_level: number;
+      created_at: Date;
+    }>(
+      `SELECT ps.memory_used, ps.newbie_shield_ended, ps.power_level, a.created_at
+       FROM player_state ps
+       JOIN accounts a ON a.id = ps.account_id
+       WHERE ps.account_id = $1`,
+      [victimId],
+    );
+    const row = afterSell[0]!;
+    const restored = isNewbieProtected({
+      totalData: row.memory_used,
+      accountCreatedAt: row.created_at,
+      powerLevel: row.power_level,
+      shieldEnded: row.newbie_shield_ended,
+      now: new Date(),
+    });
+    assert(
+      restored.protected === false,
+      "selling data under threshold must not restore newbie shield",
+    );
+
+    // Leave victim unprotected for later smoke steps that attack them.
+    await pool.query(
+      `UPDATE player_state
+       SET memory_used = $2, newbie_shield_ended = TRUE
+       WHERE account_id = $1`,
+      [victimId, NEWBIE_DATA_THRESHOLD],
+    );
   }
 
   // Gambero system account must never resolve as a player H4CK target.
