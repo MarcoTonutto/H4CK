@@ -86,6 +86,11 @@ export type AttackerPreview = {
   speed: number;
   activeJobId: string | null;
   hasServer: boolean;
+  /**
+   * True while Gambero onboarding step is not `done`.
+   * Gates DunaTheDog's short Steal duration in estimates.
+   */
+  tutorialInProgress: boolean;
 };
 
 export interface FinishJobOutcome {

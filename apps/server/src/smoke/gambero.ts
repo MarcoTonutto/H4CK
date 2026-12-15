@@ -144,9 +144,16 @@ async function main() {
     "Sec-1 curve still 24 min without override",
   );
   assert(
-    worldNpcStealDurationMsOverride(GAMBERO_STEAL_TARGET_ID) ===
-      DUNA_THE_DOG_STEAL_DURATION_MS,
-    "DunaTheDog Steal override = 10s",
+    worldNpcStealDurationMsOverride(GAMBERO_STEAL_TARGET_ID, {
+      tutorialInProgress: true,
+    }) === DUNA_THE_DOG_STEAL_DURATION_MS,
+    "DunaTheDog Steal override = 10s during tutorial",
+  );
+  assert(
+    worldNpcStealDurationMsOverride(GAMBERO_STEAL_TARGET_ID, {
+      tutorialInProgress: false,
+    }) === null,
+    "DunaTheDog Steal override off after tutorial",
   );
   assert(
     hackDurationMs({
@@ -156,8 +163,29 @@ async function main() {
       targetKind: "npc",
       activeJobId: "software_engineer",
       targetId: GAMBERO_STEAL_TARGET_ID,
+      tutorialInProgress: true,
     }) === DUNA_THE_DOG_STEAL_DURATION_MS,
-    "DunaTheDog Steal stays 10s even with Software Engineer time factor",
+    "DunaTheDog Steal stays 10s in tutorial even with Software Engineer time factor",
+  );
+  assert(
+    hackDurationMs({
+      hackType: "steal_data",
+      secTarget: GAMBERO_STEAL_TARGET_SEC,
+      speed: axisStat(true, 0),
+      targetKind: "npc",
+      activeJobId: null,
+      targetId: GAMBERO_STEAL_TARGET_ID,
+      tutorialInProgress: false,
+    }) ===
+      Math.round(
+        stealMinutes(
+          GAMBERO_STEAL_TARGET_SEC,
+          axisStat(true, 0),
+          HACK_TIME_FLOOR_PLAYER_MIN,
+        ) *
+          60_000,
+      ),
+    "After tutorial DunaTheDog uses normal person Steal floor (24 min at base server)",
   );
   assert(
     worldNpcTargetAvailableMoney(
