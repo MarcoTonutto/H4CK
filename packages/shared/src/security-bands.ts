@@ -71,15 +71,19 @@ export const HARDENED_RACK_NPC_MONEY = 500_000;
 
 /**
  * Softest tutorial person NPC (Gambero first Steal/Scam). Absolute Sec 1
- * (soft band floor). Steal duration is a fixed 10 seconds for this id
- * (ignores floors and job time multipliers). Scam money fixed at 10,
- * non-depletable like other person NPCs.
+ * (soft band floor). During an unfinished Gambero tutorial, Steal (and Steal
+ * duration curve hacks) on this id use a fixed 10 seconds; after tutorial
+ * `done`, normal person floors apply. Scam money fixed at 10, non-depletable
+ * like other person NPCs.
  */
 export const DUNA_THE_DOG_NPC_ID = "npc-duna-the-dog";
 export const DUNA_THE_DOG_NPC_LABEL = "DunaTheDog";
 export const DUNA_THE_DOG_NPC_SEC = 1;
 export const DUNA_THE_DOG_NPC_MONEY = 10;
-/** Fixed Steal duration for {@link DUNA_THE_DOG_NPC_ID} (milliseconds). */
+/**
+ * Fixed Steal duration for {@link DUNA_THE_DOG_NPC_ID} while Gambero tutorial
+ * is in progress (milliseconds). Not used after onboarding step `done`.
+ */
 export const DUNA_THE_DOG_STEAL_DURATION_MS = 10_000;
 
 /** Per-id money overrides for seeded person NPCs (skip Sec lerp). */
@@ -88,17 +92,29 @@ export const WORLD_NPC_MONEY_OVERRIDES: Readonly<Record<string, number>> = {
   [DUNA_THE_DOG_NPC_ID]: DUNA_THE_DOG_NPC_MONEY,
 };
 
-/** Per-id Steal duration overrides (ms). Applied after job multipliers. */
+/**
+ * Per-id Steal duration overrides (ms) for Gambero tutorial only.
+ * Callers must pass `tutorialInProgress: true` (see
+ * {@link worldNpcStealDurationMsOverride}).
+ */
 export const WORLD_NPC_STEAL_DURATION_MS_OVERRIDES: Readonly<
   Record<string, number>
 > = {
   [DUNA_THE_DOG_NPC_ID]: DUNA_THE_DOG_STEAL_DURATION_MS,
 };
 
-/** Fixed Steal duration in ms for a world target id, or null if normal curve. */
+/**
+ * Fixed Steal duration in ms for a world target id during Gambero tutorial,
+ * or null if the normal Steal curve / person floor applies.
+ * After tutorial `done` (or without `tutorialInProgress`), always null.
+ * Running jobs keep the `ends_at` baked at start; this only affects new jobs
+ * and estimates.
+ */
 export function worldNpcStealDurationMsOverride(
   targetId: string | undefined | null,
+  opts?: { tutorialInProgress?: boolean },
 ): number | null {
+  if (!opts?.tutorialInProgress) return null;
   if (!targetId) return null;
   const ms = WORLD_NPC_STEAL_DURATION_MS_OVERRIDES[targetId];
   if (typeof ms === "number" && Number.isFinite(ms) && ms >= 1) {

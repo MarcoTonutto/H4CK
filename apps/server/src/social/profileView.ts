@@ -8,6 +8,7 @@ import {
   GAMBERO_ACCOUNT_ID,
   GAMBERO_NICK,
   GAMBERO_NPC_PERSONA_ID,
+  gamberoTutorialInProgress,
   npcAvatarUrl,
   NPC_PERSONA_PROFILES,
   resolvePlayerAvatarUrl,
@@ -21,6 +22,7 @@ import {
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
+import { getOnboardingStepForStore } from "../gambero/service.js";
 import { isAppInstalled } from "../economy/store.js";
 import { hackDurationMs, successChance } from "../h4ck/estimates.js";
 import { isNewbieProtected } from "../h4ck/newbie.js";
@@ -254,6 +256,9 @@ async function buildSpyOffer(
     "steal_data",
   );
   const chance = spySuccessChanceFromSteal(stealChance);
+  const tutorialInProgress = gamberoTutorialInProgress(
+    await getOnboardingStepForStore(viewerAccountId),
+  );
   const durationMs = hackDurationMs({
     hackType: "spy",
     secTarget,
@@ -261,6 +266,7 @@ async function buildSpyOffer(
     targetKind: opts.kind,
     activeJobId: attacker.active_job_id,
     targetId: opts.targetId,
+    tutorialInProgress,
   });
 
   return {

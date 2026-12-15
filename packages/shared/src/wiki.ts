@@ -1076,18 +1076,20 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "defense-duna",
           DUNA_THE_DOG_NPC_LABEL,
-          `Security ${DUNA_THE_DOG_NPC_SEC}, available money ${money(DUNA_THE_DOG_NPC_MONEY)}, Steal duration ${DUNA_THE_DOG_STEAL_DURATION_MS / 1000} seconds`,
+          `Security ${DUNA_THE_DOG_NPC_SEC}, available money ${money(DUNA_THE_DOG_NPC_MONEY)}, Steal ${DUNA_THE_DOG_STEAL_DURATION_MS / 1000}s during Gambero tutorial then normal person floor (${HACK_TIME_FLOOR_PLAYER_MIN} min minimum)`,
           [
             "DUNA_THE_DOG_NPC_SEC",
             "DUNA_THE_DOG_NPC_MONEY",
             "DUNA_THE_DOG_STEAL_DURATION_MS",
+            "HACK_TIME_FLOOR_PLAYER_MIN",
           ],
           [
             DUNA_THE_DOG_NPC_SEC,
             DUNA_THE_DOG_NPC_MONEY,
             DUNA_THE_DOG_STEAL_DURATION_MS,
+            HACK_TIME_FLOOR_PLAYER_MIN,
           ],
-          "Tutorial person target from Gambero.",
+          "Tutorial person target from Gambero. Short Steal only while onboarding is unfinished.",
         ),
       ],
     },

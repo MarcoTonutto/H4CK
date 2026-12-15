@@ -20,6 +20,7 @@ import {
   type HackJobView,
   type HackType,
   type IndustrySectorId,
+  gamberoTutorialInProgress,
   interceptionFailBumpForAttacker,
   type LedgerKind,
   type TargetKind,
@@ -51,6 +52,7 @@ import {
 import { upsertSpyIntelSnapshot } from "../social/intelUnlock.js";
 import {
   getActiveMissionTargetId,
+  getOnboardingStepForStore,
   hookOnboardingSafe,
   onHackFinished,
 } from "../gambero/service.js";
@@ -494,6 +496,12 @@ export async function startHack(
       } catch {
         /* no syndicate */
       }
+      // DunaTheDog short Steal only for manual hacks while Gambero tutorial
+      // is unfinished. AI Agents and post-tutorial always use the person floor.
+      // In-flight jobs keep ends_at from start; this gate is for new jobs only.
+      const tutorialInProgress =
+        !agentId &&
+        gamberoTutorialInProgress(await getOnboardingStepForStore(accountId));
       const baseDurationMs = hackDurationMs({
         hackType: opts.hackType,
         secTarget: target.secTarget,
@@ -501,6 +509,7 @@ export async function startHack(
         targetKind: opts.targetKind,
         activeJobId: player.active_job_id,
         targetId: target.resolvedId,
+        tutorialInProgress,
         syndicateDurationMult: synDuration,
       });
       const chanceSec =

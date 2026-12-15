@@ -2,6 +2,7 @@
 import {
   axisStat,
   GAMBERO_ACCOUNT_ID,
+  gamberoTutorialInProgress,
   nationIdFromStateTargetId,
   statePowerFromSeed,
   worldCompanyAvailableMoney,
@@ -10,9 +11,11 @@ import {
   type HackTargetCategory,
   type H4ckTargetSearchResponse,
   type TargetKind,
+  type TemporaryEffectView,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import { query } from "../db/pool.js";
+import { getOnboardingStepForStore } from "../gambero/service.js";
 import { isNewbieProtected } from "./newbie.js";
 import { listPackets } from "./packets.js";
 import {
@@ -28,7 +31,6 @@ import {
   temporaryEffectSubjectKey,
 } from "./temporaryEffects.js";
 import type { AttackerPreview, WorldTargetRow } from "./types.js";
-import type { TemporaryEffectView } from "@h4ck/shared";
 
 function effectsForSubject(
   map: Map<string, TemporaryEffectView[]>,
@@ -269,12 +271,14 @@ async function loadAttackerPreview(
   if (!row) {
     throw Object.assign(new Error("Player state missing"), { statusCode: 500 });
   }
+  const step = await getOnboardingStepForStore(accountId);
   return {
     accountId,
     power: axisStat(row.has_server, row.power_level),
     speed: axisStat(row.has_server, row.speed_level),
     activeJobId: row.active_job_id,
     hasServer: row.has_server,
+    tutorialInProgress: gamberoTutorialInProgress(step),
   };
 }
 

@@ -50,8 +50,13 @@ export function hackDurationMs(opts: {
   speed: number;
   targetKind: TargetKind;
   activeJobId: string | null;
-  /** When set, Steal may use a per-target fixed duration (e.g. DunaTheDog). */
+  /** When set, Steal may use a tutorial-only fixed duration (e.g. DunaTheDog). */
   targetId?: string | null;
+  /**
+   * True while the attacker's Gambero tutorial is unfinished.
+   * Required for DunaTheDog's short Steal; false/omitted → normal person floor.
+   */
+  tutorialInProgress?: boolean;
   /** Combined Bandwidth keep-factor (1 = no change). */
   syndicateDurationMult?: number;
 }): number {
@@ -62,7 +67,9 @@ export function hackDurationMs(opts: {
     opts.hackType === "sabotage" ||
     opts.hackType === "block_services"
   ) {
-    const fixed = worldNpcStealDurationMsOverride(opts.targetId);
+    const fixed = worldNpcStealDurationMsOverride(opts.targetId, {
+      tutorialInProgress: opts.tutorialInProgress === true,
+    });
     if (fixed != null) return fixed;
   }
   let minutes = hackDurationMinutes({
@@ -145,6 +152,7 @@ export function estimateForTarget(
         targetKind,
         activeJobId: attacker.activeJobId,
         targetId: opts?.targetId,
+        tutorialInProgress: attacker.tutorialInProgress,
       }),
     },
     attacker,
@@ -165,6 +173,7 @@ export function estimateForTarget(
         targetKind,
         activeJobId: attacker.activeJobId,
         targetId: opts?.targetId,
+        tutorialInProgress: attacker.tutorialInProgress,
       }),
     },
     attacker,
@@ -190,6 +199,7 @@ export function estimateForTarget(
         targetKind,
         activeJobId: attacker.activeJobId,
         targetId: opts?.targetId,
+        tutorialInProgress: attacker.tutorialInProgress,
       }),
     },
     attacker,
@@ -210,6 +220,7 @@ export function estimateForTarget(
         targetKind,
         activeJobId: attacker.activeJobId,
         targetId: opts?.targetId,
+        tutorialInProgress: attacker.tutorialInProgress,
       }),
     },
     attacker,
@@ -252,6 +263,7 @@ export function estimateForTarget(
           targetKind,
           activeJobId: attacker.activeJobId,
           targetId: opts?.targetId,
+          tutorialInProgress: attacker.tutorialInProgress,
         }),
       },
       attacker,
@@ -278,6 +290,7 @@ export function estimateForTarget(
           targetKind,
           activeJobId: attacker.activeJobId,
           targetId: opts.targetId,
+          tutorialInProgress: attacker.tutorialInProgress,
         }),
       },
       attacker,

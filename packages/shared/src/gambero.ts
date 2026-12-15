@@ -19,7 +19,9 @@ export const GAMBERO_NPC_PERSONA_ID = "npc-gambero";
 
 /**
  * Early onboarding Steal/Scam target: DunaTheDog (security rating 1).
- * Steal duration is fixed at 10 seconds for this id (see security-bands).
+ * While tutorial is in progress, Steal duration on this id is fixed
+ * (see DUNA_THE_DOG_STEAL_DURATION_MS in security-bands); after
+ * step `done`, normal person Steal floor applies.
  */
 export const GAMBERO_STEAL_TARGET_ID = "npc-duna-the-dog";
 export const GAMBERO_STEAL_TARGET_LABEL = "DunaTheDog";
@@ -59,6 +61,16 @@ export const GAMBERO_ONBOARDING_STEPS = [
 export const GAMBERO_FINAL_MISSION_REWARD = 5_000;
 
 export type GamberoOnboardingStep = (typeof GAMBERO_ONBOARDING_STEPS)[number];
+
+/**
+ * True while Gambero onboarding is unfinished (any step except `done`).
+ * Gates the DunaTheDog short Steal duration for new jobs and estimates.
+ */
+export function gamberoTutorialInProgress(
+  step: GamberoOnboardingStep | null | undefined,
+): boolean {
+  return step != null && step !== "done";
+}
 
 /**
  * Store apps Gambero introduces. Locked in Store until that tutorial step;

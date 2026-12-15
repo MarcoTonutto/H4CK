@@ -19,6 +19,7 @@ import {
   INTERCEPTION_FAIL_PERSON_MIN,
   TRACKING_DECAY_MS,
   approxHackHours,
+  gamberoTutorialInProgress,
   parallelThreadsManualSlotCap,
   parallelThreadsNextCost,
   serverAxesStats,
@@ -29,7 +30,10 @@ import { config } from "../config.js";
 import { pool, query } from "../db/pool.js";
 import { memoryStatusFromRow } from "../economy/memory.js";
 import { applyTrackingDecay } from "../economy/police.js";
-import { getActiveMissionTargetId } from "../gambero/service.js";
+import {
+  getActiveMissionTargetId,
+  getOnboardingStepForStore,
+} from "../gambero/service.js";
 import { playDaysSince } from "./newbie.js";
 import { listPackets } from "./packets.js";
 import { requireH4ckInstalled } from "./guards.js";
@@ -131,6 +135,9 @@ export async function getH4ckStatus(
       speed: stats.speed,
       activeJobId: row.active_job_id,
       hasServer: row.has_server,
+      tutorialInProgress: gamberoTutorialInProgress(
+        await getOnboardingStepForStore(accountId),
+      ),
     }),
     constants: {
       npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
