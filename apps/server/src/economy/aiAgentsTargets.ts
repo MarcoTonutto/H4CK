@@ -20,7 +20,10 @@ import {
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import { query } from "../db/pool.js";
-import { isNewbieProtected } from "../h4ck/newbie.js";
+import {
+  isNewbieProtected,
+  markNewbieShieldEndedMany,
+} from "../h4ck/newbie.js";
 import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import type { AttackerCombatStats, WorldPickRow } from "./aiAgentsTypes.js";
@@ -128,9 +131,11 @@ export async function collectAiAgentTargetPool(
     has_server: boolean;
     security_level: number;
     power_level: number;
+    newbie_shield_ended: boolean;
   }>(
     `SELECT uf.account_id::text AS account_id, uf.nick, ps.memory_used,
-            a.created_at, ps.has_server, ps.security_level, ps.power_level
+            a.created_at, ps.has_server, ps.security_level, ps.power_level,
+            ps.newbie_shield_ended
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
@@ -138,13 +143,16 @@ export async function collectAiAgentTargetPool(
        AND a.is_npc = FALSE`,
     [accountId],
   );
+  const endShieldIds: string[] = [];
   for (const p of players) {
     const shield = isNewbieProtected({
       totalData: p.memory_used,
       accountCreatedAt: p.created_at,
       powerLevel: p.power_level,
+      shieldEnded: p.newbie_shield_ended,
       now,
     });
+    if (shield.shouldMarkEnded) endShieldIds.push(p.account_id);
     if (shield.protected) continue;
     const sec = await resolveTargetSecurity({
       targetKind: "player",
@@ -162,6 +170,7 @@ export async function collectAiAgentTargetPool(
       considerOpts,
     );
   }
+  await markNewbieShieldEndedMany(endShieldIds);
 
   // Player-founded companies (outside world_targets); never own company.
   const playerCompanies = await listPlayerCompanyTargets({

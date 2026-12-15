@@ -105,6 +105,7 @@ function migrationFile(name: string): string {
  * 080 Admin player list indexes (sessions last access, money sort).
  * 081 stores Terms and Privacy acceptance (time and text versions)
  *     and a one-time alpha welcome dismissal.
+ * 085 adds player_state.newbie_shield_ended (once lost, forever).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -485,6 +486,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "084_serverhub_steal_loot",
     resolveSql: () => migrationFile("084_serverhub_steal_loot.sql"),
+  },
+  {
+    id: "085_newbie_shield_ended",
+    resolveSql: () => migrationFile("085_newbie_shield_ended.sql"),
   },
 ];
 

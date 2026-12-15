@@ -151,6 +151,8 @@ CREATE TABLE IF NOT EXISTS player_state (
   -- Data Yield: widens personal / AI Agents steal qty (0…20)
   loot_level      INT NOT NULL DEFAULT 0
     CHECK (loot_level >= 0 AND loot_level <= 20),
+  -- Newbie PvP shield: once any exit condition fires, stays ended
+  newbie_shield_ended BOOLEAN NOT NULL DEFAULT FALSE,
   police_lock_until TIMESTAMPTZ,
   active_job_id   TEXT,
   -- Parallel Threads: 0 = 1 manual hack; each level adds one concurrent slot
