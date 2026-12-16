@@ -6,8 +6,10 @@ import {
   PLAYER_AVATAR_GALLERY_SERIES_LABELS,
   REPORT_REASONS,
   USERFACES_BIO_MAX,
+  USERFACES_LOOKUP_NICK_PATTERN,
   USERFACES_NICK_MAX,
   USERFACES_NICK_MIN,
+  USERFACES_NICK_PATTERN,
 } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
 import {
@@ -75,7 +77,13 @@ const nickSchema = z
   .string()
   .min(USERFACES_NICK_MIN)
   .max(USERFACES_NICK_MAX)
-  .regex(/^[A-Za-z0-9_]+$/);
+  .regex(USERFACES_NICK_PATTERN);
+
+const lookupNickSchema = z
+  .string()
+  .min(USERFACES_NICK_MIN)
+  .max(USERFACES_NICK_MAX)
+  .regex(USERFACES_LOOKUP_NICK_PATTERN);
 
 const upsertSchema = z.object({
   nick: nickSchema,
@@ -84,7 +92,7 @@ const upsertSchema = z.object({
 });
 
 const openChatSchema = z.object({
-  nick: nickSchema,
+  nick: lookupNickSchema,
 });
 
 const sendSchema = z.object({
@@ -92,11 +100,11 @@ const sendSchema = z.object({
 });
 
 const nickBodySchema = z.object({
-  nick: nickSchema,
+  nick: lookupNickSchema,
 });
 
 const reportSchema = z.object({
-  nick: nickSchema,
+  nick: lookupNickSchema,
   reason: z.enum(REPORT_REASONS),
   note: z.string().max(500).optional(),
   messageId: z.string().uuid().optional(),

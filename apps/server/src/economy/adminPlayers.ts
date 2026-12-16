@@ -206,6 +206,8 @@ type ListRow = {
   is_admin: boolean;
   blocked_at: Date | null;
   anonymized_at: Date | null;
+  is_bot: boolean;
+  bot_enabled: boolean | null;
   created_at: Date;
   nick: string | null;
   money: string | null;
@@ -273,6 +275,8 @@ function rowToListItem(row: ListRow): AdminPlayerListItem {
     anonymizedAt: row.anonymized_at
       ? row.anonymized_at.toISOString()
       : null,
+    isBot: Boolean(row.is_bot),
+    botEnabled: row.is_bot ? Boolean(row.bot_enabled) : null,
     reportCount: Number(row.report_count ?? 0),
     figaBestScore:
       row.figa_best_score && Number(row.figa_best_score) > 0
@@ -327,7 +331,8 @@ export async function queryAdminPlayerList(
   const orderBy = sortSql(sort, order);
 
   const { rows } = await pool.query<ListRow>(
-    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.anonymized_at, a.created_at,
+    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.anonymized_at, a.is_bot,
+            bot.enabled AS bot_enabled, a.created_at,
             p.nick, ps.money::text AS money,
             COALESCE(ps.memory_used, 0) AS memory_used,
             ${SERVER_LEVEL_SELECT},
@@ -343,6 +348,7 @@ export async function queryAdminPlayerList(
      FROM accounts a
      LEFT JOIN userfaces_profiles p ON p.account_id = a.id
      LEFT JOIN player_state ps ON ps.account_id = a.id
+     LEFT JOIN player_bots bot ON bot.account_id = a.id
      ${STOCK_LATERAL}
      ${COMPANY_JOINS}
      ${SYNDICATE_LATERAL}
@@ -443,7 +449,8 @@ export async function queryAdminPlayerDetail(
   }
 
   const { rows } = await pool.query<DetailRow>(
-    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.anonymized_at, a.created_at,
+    `SELECT a.id, a.email, a.is_admin, a.blocked_at, a.anonymized_at, a.is_bot,
+            bot.enabled AS bot_enabled, a.created_at,
             p.nick, ps.money::text AS money,
             COALESCE(ps.memory_used, 0) AS memory_used,
             ${SERVER_LEVEL_SELECT},
@@ -460,6 +467,7 @@ export async function queryAdminPlayerDetail(
      FROM accounts a
      LEFT JOIN userfaces_profiles p ON p.account_id = a.id
      LEFT JOIN player_state ps ON ps.account_id = a.id
+     LEFT JOIN player_bots bot ON bot.account_id = a.id
      ${STOCK_LATERAL}
      ${COMPANY_JOINS}
      ${SYNDICATE_LATERAL}
@@ -527,6 +535,8 @@ export async function queryAdminPlayerDetail(
     muted: listBase.muted,
     mutedUntil: listBase.mutedUntil,
     anonymizedAt: listBase.anonymizedAt,
+    isBot: listBase.isBot,
+    botEnabled: listBase.botEnabled,
     reportCount: listBase.reportCount,
     lastAccessAt: listBase.lastAccessAt,
     createdAt: listBase.createdAt,

@@ -6,6 +6,11 @@
 export const USERFACES_NICK_MIN = 3;
 export const USERFACES_NICK_MAX = 24;
 export const USERFACES_NICK_PATTERN = /^[A-Za-z0-9_]+$/;
+/**
+ * Opening a profile, chat, mute, block, or report: also accepts labeled
+ * bot names that end in `-bot`. Creating or renaming a human name does not.
+ */
+export const USERFACES_LOOKUP_NICK_PATTERN = /^[A-Za-z0-9_-]+$/;
 export const USERFACES_BIO_MAX = 160;
 
 /** Form label for the public UserFaces name (not the login email). */

@@ -31,7 +31,9 @@ import {
   adminIgnoreReport,
   adminMuteFromReport,
   adminMutePlayer,
+  adminRenamePlayer,
   adminRevokeInvite,
+  adminSetPlayerBotEnabled,
   adminStockGrant,
   adminStockRevoke,
   adminSyndicateDissolve,
@@ -108,12 +110,17 @@ function statusBits(player: {
   isAdmin: boolean;
   figaHasSuspectRuns: boolean;
   anonymizedAt?: string | null;
+  isBot?: boolean;
+  botEnabled?: boolean | null;
 }): string {
   const bits: string[] = [];
   if (player.anonymizedAt) bits.push("closed");
   if (player.blocked) bits.push("blocked");
   if (player.muted) bits.push("muted");
   if (player.isAdmin) bits.push("admin");
+  if (player.isBot) {
+    bits.push(player.botEnabled === false ? "bot off" : "bot");
+  }
   if (player.figaHasSuspectRuns) bits.push("F.I.G.A. suspect");
   return bits.length ? bits.join(" · ") : "active";
 }
@@ -209,6 +216,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
   const [stockReason, setStockReason] = useState("");
   const [deleteIdentity, setDeleteIdentity] = useState("");
   const [deletePhrase, setDeletePhrase] = useState("");
+  const [renameNick, setRenameNick] = useState("");
   const [invites, setInvites] = useState<AdminInviteCodeListItem[]>([]);
   const [freshInviteCode, setFreshInviteCode] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -245,6 +253,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
   const reloadDetail = useCallback(async (accountId: string) => {
     const next = await adminFetchPlayer(accountId);
     setDetail(next);
+    setRenameNick(next.nick ?? "");
     if (next.unlockableApps[0]) {
       setUnlockAppId(next.unlockableApps[0]);
     } else {
@@ -389,6 +398,41 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
       await reloadList(query, sort, order, listOffset);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Money change failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCardRename() {
+    if (!detail) return;
+    const nick = renameNick.trim();
+    if (!nick) {
+      setError("A public name is required");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await adminRenamePlayer(detail.accountId, { nick });
+      await reloadDetail(detail.accountId);
+      await reloadList(query, sort, order, listOffset);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Rename failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onBotEnabledToggle() {
+    if (!detail?.isBot) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await adminSetPlayerBotEnabled(detail.accountId, detail.botEnabled === false);
+      await reloadDetail(detail.accountId);
+      await reloadList(query, sort, order, listOffset);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bot update failed");
     } finally {
       setBusy(false);
     }
@@ -1406,6 +1450,41 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
             </ul>
 
             <h3 className={styles.subTitle}>Account controls</h3>
+            <p className={styles.meta}>
+              Public name uses the same length and uniqueness rules as
+              UserFaces. Labeled bots must keep the -bot suffix.
+            </p>
+            <div className={styles.row}>
+              <input
+                className={styles.input}
+                value={renameNick}
+                maxLength={24}
+                onChange={(e) => setRenameNick(e.target.value)}
+                aria-label="New public name"
+              />
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy || Boolean(detail.anonymizedAt)}
+                onClick={() => void onCardRename()}
+              >
+                Rename
+              </button>
+            </div>
+            {detail.isBot ? (
+              <div className={styles.row}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={busy || Boolean(detail.anonymizedAt)}
+                  onClick={() => void onBotEnabledToggle()}
+                >
+                  {detail.botEnabled === false
+                    ? "Turn bot activity on"
+                    : "Turn bot activity off"}
+                </button>
+              </div>
+            ) : null}
             <div className={styles.row}>
               <button
                 type="button"

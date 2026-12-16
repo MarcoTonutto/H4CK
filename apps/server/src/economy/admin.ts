@@ -30,6 +30,13 @@ import {
   revokeInviteCode,
 } from "../auth/invites.js";
 import { anonymizeAccount } from "../auth/anonymize.js";
+import { SocialError } from "../social/errors.js";
+import {
+  getProfileByAccountId,
+  validateNick,
+  validatePlayerBotNick,
+} from "../social/profile.js";
+import { sendToAccount } from "../realtime/hub.js";
 import {
   queryAdminPlayerDetail,
   queryAdminPlayerList,
@@ -995,4 +1002,104 @@ export async function adminMuteSyndicateChat(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Change a living player's or labeled bot's UserFaces name.
+ * Players keep the normal nick rules. Bots must keep the `-bot` suffix.
+ */
+export async function adminRenameNick(
+  actorAccountId: string,
+  targetAccountId: string,
+  nickRaw: string,
+): Promise<{ nick: string }> {
+  await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
+
+  const { rows: accRows } = await pool.query<{
+    anonymized_at: Date | null;
+    is_bot: boolean;
+  }>(
+    `SELECT anonymized_at, is_bot FROM accounts WHERE id = $1`,
+    [targetAccountId],
+  );
+  const acc = accRows[0];
+  if (!acc) {
+    throw httpError("Player not found", 404);
+  }
+  if (acc.anonymized_at) {
+    throw httpError("Closed accounts cannot be renamed", 400);
+  }
+
+  let nick: string;
+  try {
+    nick = acc.is_bot
+      ? validatePlayerBotNick(nickRaw)
+      : validateNick(nickRaw);
+  } catch (err) {
+    if (err instanceof SocialError) {
+      throw httpError(err.message, err.statusCode);
+    }
+    throw err;
+  }
+
+  const previous = await resolveNick(targetAccountId);
+  if (!previous) {
+    throw httpError("Player has no UserFaces profile", 400);
+  }
+  if (previous === nick) {
+    return { nick };
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows: taken } = await client.query<{ account_id: string }>(
+      `SELECT account_id FROM userfaces_profiles
+       WHERE nick_lower = lower($1) AND account_id <> $2
+       FOR UPDATE`,
+      [nick, targetAccountId],
+    );
+    if (taken.length > 0) {
+      throw httpError("Nick already taken", 409);
+    }
+    await client.query(
+      `UPDATE userfaces_profiles
+       SET nick = $2, nick_lower = lower($2), updated_at = now()
+       WHERE account_id = $1`,
+      [targetAccountId, nick],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "rename_nick",
+      targetAccountId,
+      targetNick: nick,
+      detail: { previousNick: previous, nick },
+    });
+    await client.query("COMMIT");
+  } catch (err: unknown) {
+    await client.query("ROLLBACK");
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code: string }).code)
+        : "";
+    if (code === "23505") {
+      throw httpError("Nick already taken", 409);
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  const profile = await getProfileByAccountId(targetAccountId);
+  if (profile) {
+    sendToAccount(targetAccountId, {
+      type: "userfaces.profile",
+      nick: profile.nick,
+      avatarUrl: profile.avatarUrl ?? "",
+      avatarId: profile.avatarId ?? null,
+    });
+  }
+  return { nick };
 }

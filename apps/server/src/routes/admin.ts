@@ -18,6 +18,7 @@ import {
   adminKickFromSyndicate,
   adminListInvites,
   adminMuteAccount,
+  adminRenameNick,
   adminMuteSyndicateChat,
   adminPurgeSyndicateChat,
   adminRevokeInvite,
@@ -29,6 +30,7 @@ import {
   getAdminPlayerDetail,
   listAdminPlayers,
 } from "../economy/admin.js";
+import { setPlayerBotEnabledByAccount } from "../economy/playerBots.js";
 import {
   adminBlockFromReport,
   adminIgnoreReport,
@@ -76,6 +78,14 @@ const stockAdjustSchema = z.object({
 const deleteSchema = z.object({
   confirmIdentity: z.string().min(1).max(320),
   confirmPhrase: z.string().min(1).max(32),
+});
+
+const renameSchema = z.object({
+  nick: z.string().min(1).max(24),
+});
+
+const botEnabledSchema = z.object({
+  enabled: z.boolean(),
 });
 
 export async function adminRoutes(app: FastifyInstance) {
@@ -215,6 +225,55 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply
           .status(errorStatus(err))
           .send({ error: errorMessage(err, "Failed to mute account") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/rename",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = renameSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid rename request" });
+      }
+      try {
+        const result = await adminRenameNick(
+          user.id,
+          request.params.accountId,
+          parsed.data.nick,
+        );
+        return { ok: true, ...result };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to rename player") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/bot-enabled",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = botEnabledSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid bot toggle" });
+      }
+      try {
+        await assertAdminAccount(user.id);
+        await setPlayerBotEnabledByAccount(
+          request.params.accountId,
+          parsed.data.enabled,
+          user.id,
+        );
+        return { ok: true, enabled: parsed.data.enabled };
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to update bot") });
       }
     },
   );

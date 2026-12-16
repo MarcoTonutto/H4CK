@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   blocked_at      TIMESTAMPTZ,
   -- Non-player mailbox identities (Gambero). Not counted as players.
   is_npc          BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Labeled player bot. Public name ends in -bot. Admin-only flag.
+  is_bot          BOOLEAN NOT NULL DEFAULT FALSE,
   -- Set together when the player accepts Terms and Privacy at registration
   terms_accepted_at TIMESTAMPTZ,
   terms_version   TEXT,
@@ -58,6 +60,10 @@ CREATE INDEX IF NOT EXISTS accounts_blocked_at_idx
 CREATE INDEX IF NOT EXISTS accounts_is_npc_idx
   ON accounts (is_npc)
   WHERE is_npc = TRUE;
+
+CREATE INDEX IF NOT EXISTS accounts_is_bot_idx
+  ON accounts (is_bot)
+  WHERE is_bot = TRUE;
 
 CREATE INDEX IF NOT EXISTS accounts_created_idx
   ON accounts (created_at DESC);
@@ -237,7 +243,10 @@ CREATE TABLE IF NOT EXISTS userfaces_profiles (
   updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT userfaces_nick_format CHECK (
     char_length(nick) BETWEEN 3 AND 24
-    AND nick ~ '^[A-Za-z0-9_]+$'
+    AND (
+      nick ~ '^[A-Za-z0-9_]+$'
+      OR nick ~ '^[A-Za-z0-9_]+-bot$'
+    )
   ),
   CONSTRAINT userfaces_bio_len CHECK (char_length(bio) <= 160),
   CONSTRAINT userfaces_avatar_id_format CHECK (
@@ -1439,3 +1448,26 @@ CREATE TABLE IF NOT EXISTS syndicate_chat_mutes (
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (syndicate_id, muted_account_id)
 );
+
+-- Labeled player bots: worker quotas and pending F.I.G.A. submit.
+CREATE TABLE IF NOT EXISTS player_bots (
+  account_id              UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  enabled                 BOOLEAN NOT NULL DEFAULT TRUE,
+  game_day                DATE,
+  steal_quota             INT NOT NULL DEFAULT 0 CHECK (steal_quota >= 0),
+  sell_quota              INT NOT NULL DEFAULT 0 CHECK (sell_quota >= 0),
+  steal_done              INT NOT NULL DEFAULT 0 CHECK (steal_done >= 0),
+  sell_done               INT NOT NULL DEFAULT 0 CHECK (sell_done >= 0),
+  next_action_at          TIMESTAMPTZ,
+  figa_run_id             UUID,
+  figa_run_token          TEXT,
+  figa_submit_after       TIMESTAMPTZ,
+  figa_fight_logs         JSONB,
+  figa_played_game_day    DATE,
+  stock_bought_game_day   DATE,
+  updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS player_bots_enabled_idx
+  ON player_bots (enabled)
+  WHERE enabled = TRUE;
