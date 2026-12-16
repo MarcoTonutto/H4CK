@@ -137,6 +137,8 @@ export async function listForeignHolders(
      FROM data_packets dp
      LEFT JOIN userfaces_profiles uf
        ON uf.account_id = dp.owner_account_id
+     JOIN accounts owner ON owner.id = dp.owner_account_id
+       AND owner.anonymized_at IS NULL
      LEFT JOIN market_listings ml
        ON ml.packet_id = dp.id
       AND ml.status = 'active'

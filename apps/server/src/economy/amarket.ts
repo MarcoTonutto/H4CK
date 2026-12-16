@@ -204,6 +204,76 @@ export async function expireDueAmarketListings(
   }
 }
 
+/** Hide leftover orders from accounts that were closed before this rule. */
+export async function cancelClosedAccountAmarketOrders(
+  client?: PoolClient,
+): Promise<void> {
+  const own = !client;
+  const runner = client ?? (await pool.connect());
+  try {
+    if (own) await runner.query("BEGIN");
+    const { rows: listings } = await runner.query<{
+      id: string;
+      seller_account_id: string;
+      card_id: string;
+      qty: number;
+    }>(
+      `SELECT l.id, l.seller_account_id, l.card_id, l.qty
+       FROM amarket_card_listings l
+       JOIN accounts a ON a.id = l.seller_account_id
+       WHERE l.status = 'active' AND a.anonymized_at IS NOT NULL
+       FOR UPDATE OF l`,
+    );
+    for (const row of listings) {
+      await runner.query(
+        `UPDATE amarket_card_listings SET status = 'cancelled' WHERE id = $1`,
+        [row.id],
+      );
+      await runner.query(
+        `UPDATE amarket_holdings
+         SET listed_qty = GREATEST(0, listed_qty - $3)
+         WHERE account_id = $1 AND card_id = $2`,
+        [row.seller_account_id, row.card_id, row.qty],
+      );
+    }
+    const { rows: bounties } = await runner.query<{
+      id: string;
+      poster_account_id: string;
+      escrow_amount: string;
+      card_id: string;
+      qty: number;
+    }>(
+      `SELECT b.id, b.poster_account_id, b.escrow_amount::text, b.card_id, b.qty
+       FROM amarket_card_bounties b
+       JOIN accounts a ON a.id = b.poster_account_id
+       WHERE b.status = 'active' AND a.anonymized_at IS NOT NULL
+       FOR UPDATE OF b`,
+    );
+    for (const row of bounties) {
+      await runner.query(
+        `UPDATE amarket_card_bounties SET status = 'cancelled' WHERE id = $1`,
+        [row.id],
+      );
+      const escrow = Number(row.escrow_amount);
+      if (escrow > 0) {
+        await applyMoneyDelta(
+          runner,
+          row.poster_account_id,
+          escrow,
+          "amarket_bounty_refund",
+          `Amarket bounty cancelled · ${row.card_id} ×${row.qty}`,
+        );
+      }
+    }
+    if (own) await runner.query("COMMIT");
+  } catch (err) {
+    if (own) await runner.query("ROLLBACK");
+    throw err;
+  } finally {
+    if (own) runner.release();
+  }
+}
+
 export async function expireDueAmarketBounties(
   client?: PoolClient,
 ): Promise<number> {
@@ -422,6 +492,7 @@ export async function getAmarketStatus(
   await requireAmarket(accountId);
   await expireDueAmarketListings();
   await expireDueAmarketBounties();
+  await cancelClosedAccountAmarketOrders();
   const clock = getGlobalClock();
   const client = await pool.connect();
   try {
@@ -442,6 +513,8 @@ export async function getAmarketStatus(
               l.qty, l.price::text, l.status, l.created_at, l.expires_at
        FROM amarket_card_listings l
        LEFT JOIN userfaces_profiles p ON p.account_id = l.seller_account_id
+       JOIN accounts seller ON seller.id = l.seller_account_id
+         AND seller.anonymized_at IS NULL
        WHERE l.status = 'active'
        ORDER BY l.created_at DESC
        LIMIT 200`,
@@ -463,6 +536,8 @@ export async function getAmarketStatus(
               b.qty, b.price::text, b.status, b.created_at, b.expires_at
        FROM amarket_card_bounties b
        LEFT JOIN userfaces_profiles p ON p.account_id = b.poster_account_id
+       JOIN accounts poster ON poster.id = b.poster_account_id
+         AND poster.anonymized_at IS NULL
        WHERE b.status = 'active'
        ORDER BY b.created_at DESC
        LIMIT 200`,
@@ -1016,6 +1091,14 @@ export async function buyAmarketListing(
         statusCode: 400,
       });
     }
+    const { rows: sellerRows } = await client.query<{
+      anonymized_at: Date | null;
+    }>(`SELECT anonymized_at FROM accounts WHERE id = $1`, [
+      row.seller_account_id,
+    ]);
+    if (!sellerRows[0] || sellerRows[0].anonymized_at) {
+      throw Object.assign(new Error("Listing not found"), { statusCode: 404 });
+    }
     const price = Number(row.price);
     const buyerTotal = amarketCardBuyerTotal(price);
     const sellerPayout = amarketCardSellerPayout(price);
@@ -1271,6 +1354,14 @@ export async function fillAmarketBounty(
       throw Object.assign(new Error("Cannot fill your own bounty"), {
         statusCode: 400,
       });
+    }
+    const { rows: posterRows } = await client.query<{
+      anonymized_at: Date | null;
+    }>(`SELECT anonymized_at FROM accounts WHERE id = $1`, [
+      row.poster_account_id,
+    ]);
+    if (!posterRows[0] || posterRows[0].anonymized_at) {
+      throw Object.assign(new Error("Bounty not found"), { statusCode: 404 });
     }
     const holding = await lockHolding(client, accountId, row.card_id);
     const available = holding

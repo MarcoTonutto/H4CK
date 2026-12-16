@@ -84,11 +84,12 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
     newbie_shield_ended: boolean;
     created_at: Date;
     is_npc: boolean;
+    anonymized_at: Date | null;
   }>(
     `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used,
             ps.has_server, ps.security_level, ps.power_level,
             ps.newbie_shield_ended, a.created_at,
-            a.is_npc
+            a.is_npc, a.anonymized_at
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
      LEFT JOIN userfaces_profiles uf ON uf.account_id = ps.account_id
@@ -100,6 +101,7 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
   if (!row) return null;
   // NPC mailbox identities (Gambero) are never PvP targets.
   if (row.is_npc || row.account_id === GAMBERO_ACCOUNT_ID) return null;
+  if (row.anonymized_at) return null;
   return {
     accountId: row.account_id,
     label: row.nick ?? `player:${row.account_id.slice(0, 8)}`,
@@ -226,6 +228,7 @@ export async function listTargetsFor(
      JOIN accounts a ON a.id = uf.account_id
      WHERE uf.account_id <> $1
        AND a.is_npc = FALSE
+       AND a.anonymized_at IS NULL
      ORDER BY uf.nick_lower
      LIMIT 40`,
     [accountId],
@@ -583,6 +586,7 @@ export async function searchTargetsFor(
          JOIN accounts a ON a.id = uf.account_id
          WHERE uf.account_id <> $1
            AND a.is_npc = FALSE
+           AND a.anonymized_at IS NULL
            AND uf.nick_lower LIKE '%' || lower($2) || '%'
          ORDER BY uf.nick_lower
          LIMIT $3`,

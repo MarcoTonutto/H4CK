@@ -214,6 +214,69 @@ async function ensureMeta(client: PoolClient): Promise<void> {
   );
 }
 
+/**
+ * If the stored champion closed their account, crown the current living #1
+ * without paying the prize again. The prize is paid only when a living
+ * player takes first place with a new score.
+ */
+export async function recrownFigaChampionIfClosed(
+  client?: PoolClient,
+): Promise<void> {
+  if (!client) {
+    const own = await pool.connect();
+    try {
+      await own.query("BEGIN");
+      await recrownFigaChampionIfClosed(own);
+      await own.query("COMMIT");
+    } catch (err) {
+      await own.query("ROLLBACK");
+      throw err;
+    } finally {
+      own.release();
+    }
+    return;
+  }
+
+  await ensureMeta(client);
+  const { rows: metaRows } = await client.query<{
+    champion_account_id: string | null;
+  }>(
+    `SELECT champion_account_id FROM figa_meta WHERE id = 1 FOR UPDATE`,
+  );
+  const championId = metaRows[0]?.champion_account_id ?? null;
+  if (championId) {
+    const { rows: champRows } = await client.query<{
+      anonymized_at: Date | null;
+      is_npc: boolean;
+    }>(
+      `SELECT anonymized_at, is_npc FROM accounts WHERE id = $1`,
+      [championId],
+    );
+    const champ = champRows[0];
+    if (champ && !champ.anonymized_at && !champ.is_npc) return;
+  } else {
+    return;
+  }
+
+  const { rows: topRows } = await client.query<{ account_id: string }>(
+    `SELECT p.account_id
+     FROM figa_player p
+     JOIN accounts a ON a.id = p.account_id
+       AND a.is_npc = FALSE
+       AND a.anonymized_at IS NULL
+     WHERE p.best_score > 0
+     ORDER BY p.best_score DESC, p.updated_at ASC, p.account_id ASC
+     LIMIT 1`,
+  );
+  const topId = topRows[0]?.account_id ?? null;
+  await client.query(
+    `UPDATE figa_meta
+     SET champion_account_id = $1, updated_at = now()
+     WHERE id = 1`,
+    [topId],
+  );
+}
+
 async function loadLeaderboard(
   accountId: string,
 ): Promise<{
@@ -228,7 +291,9 @@ async function loadLeaderboard(
   }>(
     `SELECT p.account_id, COALESCE(u.nick, 'player') AS nick, p.best_score::text
      FROM figa_player p
-     JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
+     JOIN accounts a ON a.id = p.account_id
+       AND a.is_npc = FALSE
+       AND a.anonymized_at IS NULL
      LEFT JOIN userfaces_profiles u ON u.account_id = p.account_id
      WHERE p.best_score > 0
      ORDER BY p.best_score DESC, p.updated_at ASC, p.account_id ASC
@@ -265,7 +330,9 @@ async function loadLeaderboard(
       const { rows: rankRows } = await pool.query<{ rank: string }>(
         `SELECT 1 + COUNT(*)::text AS rank
          FROM figa_player p
-         JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
+         JOIN accounts a ON a.id = p.account_id
+           AND a.is_npc = FALSE
+           AND a.anonymized_at IS NULL
          WHERE p.best_score > 0
            AND (
              p.best_score > $2::numeric
@@ -329,7 +396,9 @@ async function maybePayChampionPrize(
   const { rows: topRows } = await client.query<{ account_id: string }>(
     `SELECT p.account_id
      FROM figa_player p
-     JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
+     JOIN accounts a ON a.id = p.account_id
+       AND a.is_npc = FALSE
+       AND a.anonymized_at IS NULL
      WHERE p.best_score > 0
      ORDER BY p.best_score DESC, p.updated_at ASC, p.account_id ASC
      LIMIT 1`,
@@ -431,15 +500,25 @@ export async function getFigaStatus(
      FROM figa_meta WHERE id = 1`,
   );
   const meta = metaRows[0]!;
+  await recrownFigaChampionIfClosed();
+  const { rows: metaAfter } = await pool.query<{
+    next_prize: string;
+    prize_takeovers: number;
+    champion_account_id: string | null;
+  }>(
+    `SELECT next_prize, prize_takeovers, champion_account_id
+     FROM figa_meta WHERE id = 1`,
+  );
+  const liveMeta = metaAfter[0] ?? meta;
   const { entries, selfRank } = await loadLeaderboard(accountId);
 
   return {
     installed: true,
     bestScore: row.best_score,
     hasChampionBadge: row.has_champion_badge,
-    isCurrentChampion: meta.champion_account_id === accountId,
+    isCurrentChampion: liveMeta.champion_account_id === accountId,
     nextChampionPrize: figaChampionPrizeAmount(),
-    championPrizeTakeovers: meta.prize_takeovers,
+    championPrizeTakeovers: liveMeta.prize_takeovers,
     seenTutorial: row.seen_tutorial,
     leaderboard: entries,
     selfRank,
@@ -716,6 +795,7 @@ export async function submitFigaRun(
 
     // Prize and crown only when timing is clean. Suspect scores stay on the
     // board and are never removed.
+    await recrownFigaChampionIfClosed(client);
     const prize = suspect
       ? {
           becameChampion: false,

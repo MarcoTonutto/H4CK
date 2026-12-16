@@ -1468,7 +1468,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
               {detail.anonymizedAt ? (
                 <p className={styles.meta}>
                   Already closed {formatWhen(detail.anonymizedAt)}. Email and
-                  profile are removed; the public name stays deleted.
+                  profile are removed. Players no longer see this account.
                 </p>
               ) : detail.accountId === selfAccountId ? (
                 <p className={styles.meta}>
@@ -1478,7 +1478,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
               ) : (
                 <>
                   <p className={styles.meta}>
-                    The account closes. The public name becomes deleted. Email,
+                    The account closes. Players no longer see it. Email,
                     password, and profile are removed. Chat and game history
                     stay. Type the player name exactly
                     {detail.nick ? ` (${detail.nick})` : ""} and the word{" "}

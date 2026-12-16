@@ -143,6 +143,9 @@ async function hydrateHit(
     `SELECT p.account_id, p.nick, p.bio, p.avatar_id,
             COALESCE(ps.fame, 0)::text AS fame
      FROM userfaces_profiles p
+     JOIN accounts a ON a.id = p.account_id
+       AND a.is_npc = FALSE
+       AND a.anonymized_at IS NULL
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
      WHERE p.account_id = $1`,
     [subjectId],

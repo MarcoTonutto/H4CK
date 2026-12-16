@@ -78,8 +78,8 @@ export function AccountScreen({
           <h2 className={styles.noteTitle}>Delete my account</h2>
           <p>
             This closes the account. Your email, password, avatar, and profile
-            text are removed. Your public name becomes deleted. Chat and game
-            history stay under that name. If you own a company and someone else
+            text are removed. Other players no longer see this account. Chat
+            and game history stay on the closed row. If you own a company and someone else
             works there, the longest serving coworker becomes the owner. If you
             are alone, the company closes and shareholders are refunded. If you
             lead a syndicate, leadership passes to the Vice or to an active

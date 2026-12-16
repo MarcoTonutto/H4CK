@@ -10,6 +10,10 @@ import {
 import { pool } from "../db/pool.js";
 import { registerAccount } from "../auth/service.js";
 import { anonymizeAccount, deleteOwnAccount } from "../auth/anonymize.js";
+import { getProfileByNick } from "../social/profile.js";
+import { searchPublicProfiles } from "../social/profileView.js";
+import { listPersonList, addToPersonList } from "../social/personLists.js";
+import { listConversations, openConversationWithNick } from "../social/chat.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -122,12 +126,40 @@ async function main() {
       [plain.id, packet.rows[0]?.id],
     );
 
+    const watcher = await makePlayer("w", stamp);
+    ids.push(watcher.id);
+    await addToPersonList(watcher.id, "friends", plain.nick);
+    await openConversationWithNick(watcher.id, plain.nick);
+
     const closed = await deleteOwnAccount(
       plain.id,
       "smoketest-password",
       ACCOUNT_DELETE_CONFIRM_PHRASE,
     );
     assert(closed.publicName === "deleted" || closed.publicName.startsWith("deleted"), "name is deleted");
+    assert(
+      (await getProfileByNick(closed.publicName)) == null,
+      "closed nick is hidden from public profile lookup",
+    );
+    assert(
+      (await getProfileByNick(plain.nick)) == null,
+      "old nick is gone from public profile lookup",
+    );
+    const searchHits = await searchPublicProfiles("deleted");
+    assert(
+      !searchHits.some((hit) => hit.nick === closed.publicName),
+      "closed nick is hidden from UserFaces search",
+    );
+    const friends = await listPersonList(watcher.id, "friends");
+    assert(
+      !friends.some((hit) => hit.id === plain.id),
+      "closed account is hidden from friends list",
+    );
+    const chats = await listConversations(watcher.id);
+    assert(
+      !chats.some((chat) => chat.peerAccountId === plain.id),
+      "closed account is hidden from chat list",
+    );
 
     const row = await pool.query<{
       email: string | null;

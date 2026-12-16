@@ -240,6 +240,8 @@ async function buildSyndicateView(
             p.nick
      FROM syndicate_members m
      LEFT JOIN userfaces_profiles p ON p.account_id = m.account_id
+     JOIN accounts a ON a.id = m.account_id
+       AND a.anonymized_at IS NULL
      WHERE m.syndicate_id = $1
      ORDER BY
        CASE m.role WHEN 'leader' THEN 0 WHEN 'vice' THEN 1 ELSE 2 END,
@@ -271,6 +273,14 @@ async function buildSyndicateView(
      WHERE i.syndicate_id = $1
        AND i.status = 'pending'
        AND i.expires_at > now()
+       AND EXISTS (
+         SELECT 1 FROM accounts ia
+         WHERE ia.id = i.invitee_account_id AND ia.anonymized_at IS NULL
+       )
+       AND EXISTS (
+         SELECT 1 FROM accounts ib
+         WHERE ib.id = i.invited_by_account_id AND ib.anonymized_at IS NULL
+       )
      ORDER BY i.created_at ASC`,
     [syndicate.id],
   );
@@ -300,6 +310,10 @@ async function buildSyndicateView(
        WHERE r.syndicate_id = $1
          AND r.status = 'pending'
          AND r.expires_at > now()
+         AND EXISTS (
+           SELECT 1 FROM accounts aa
+           WHERE aa.id = r.applicant_account_id AND aa.anonymized_at IS NULL
+         )
        ORDER BY r.created_at ASC`,
       [syndicate.id],
     );
@@ -647,6 +661,10 @@ export async function getSyndicateStatus(
        WHERE i.invitee_account_id = $1
          AND i.status = 'pending'
          AND i.expires_at > now()
+         AND EXISTS (
+           SELECT 1 FROM accounts ia
+           WHERE ia.id = i.invited_by_account_id AND ia.anonymized_at IS NULL
+         )
        ORDER BY i.created_at ASC
        LIMIT 1`,
       [accountId],
