@@ -6,6 +6,7 @@ import {
   USERFACES_NICK_MAX,
   USERFACES_NICK_MIN,
   USERFACES_NICK_PATTERN,
+  isPlayerBotNick,
   type UserFacesMeResponse,
   type UserFacesProfile,
   resolvePlayerAvatarUrl,
@@ -65,6 +66,27 @@ export function validateNick(nick: string): string {
     !USERFACES_NICK_PATTERN.test(value)
   ) {
     throw new SocialError(USERFACES_NICK_INVALID_MESSAGE, 400, "INVALID_NICK");
+  }
+  if (
+    isGamberoNick(value) ||
+    /^deleted\d*$/i.test(value) ||
+    isPlayerBotNick(value) ||
+    /-bot$/i.test(value)
+  ) {
+    throw new SocialError("Nick already taken", 409, "NICK_TAKEN");
+  }
+  return value;
+}
+
+/** Labeled bot public name: same length as a normal name, suffix `-bot` required. */
+export function validatePlayerBotNick(nick: string): string {
+  const value = normalizeNick(nick);
+  if (!isPlayerBotNick(value)) {
+    throw new SocialError(
+      `Bot public name must be ${USERFACES_NICK_MIN} to ${USERFACES_NICK_MAX} characters, letters, numbers, or underscore, and end with -bot.`,
+      400,
+      "INVALID_NICK",
+    );
   }
   if (isGamberoNick(value) || /^deleted\d*$/i.test(value)) {
     throw new SocialError("Nick already taken", 409, "NICK_TAKEN");

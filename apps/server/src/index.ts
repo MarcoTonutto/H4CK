@@ -36,6 +36,7 @@ import { ensureNationPrefsSeeded } from "./economy/nationPrefs.js";
 import { ensureGamberoSeeded } from "./gambero/service.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
 import { startHackTick } from "./worker/hackTick.js";
+import { startPlayerBotTick } from "./worker/playerBotTick.js";
 
 async function main() {
   const app = Fastify({
@@ -117,6 +118,7 @@ async function main() {
 
   const salaryTimer = startSalaryTick(app.log);
   const hackTimer = startHackTick(app.log);
+  const playerBotTimer = startPlayerBotTick(app.log);
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
   app.log.info(`H4CK server listening on :${config.port}`);
@@ -124,6 +126,7 @@ async function main() {
   const shutdown = async () => {
     clearInterval(salaryTimer);
     clearInterval(hackTimer);
+    clearInterval(playerBotTimer);
     await app.close();
     await pool.end();
     try {

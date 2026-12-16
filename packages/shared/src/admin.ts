@@ -38,6 +38,10 @@ export const ADMIN_AUDIT_ACTIONS = [
   "report_warn",
   "report_mute",
   "report_block",
+  "rename_nick",
+  "enable_player_bot",
+  "disable_player_bot",
+  "ensure_player_bots",
 ] as const;
 
 export const ADMIN_REPORT_STATUSES = [
@@ -179,6 +183,10 @@ export interface AdminPlayerListItem {
   mutedUntil: string | null;
   /** Set when the account was closed via anonymize (row kept). */
   anonymizedAt: string | null;
+  /** Admin-only: labeled player bot. Never sent on public player APIs. */
+  isBot: boolean;
+  /** Admin-only: worker activity for a labeled bot. Null when not a bot. */
+  botEnabled: boolean | null;
   reportCount: number;
   /** F.I.G.A. personal best score string (levels cleared are not stored). */
   figaBestScore: string | null;
@@ -269,6 +277,10 @@ export interface AdminPlayerDetail {
   mutedUntil: string | null;
   /** Set when the account was closed via anonymize (row kept). */
   anonymizedAt: string | null;
+  /** Admin-only: labeled player bot. Never sent on public player APIs. */
+  isBot: boolean;
+  /** Admin-only: worker activity for a labeled bot. Null when not a bot. */
+  botEnabled: boolean | null;
   reportCount: number;
   /** CHOICE: newest session creation time. */
   lastAccessAt: string | null;
@@ -311,6 +323,10 @@ export interface AdminMuteAccountRequest {
 
 export interface AdminUnmuteAccountRequest {
   reason: string;
+}
+
+export interface AdminRenameNickRequest {
+  nick: string;
 }
 
 export interface AdminStockAdjustRequest {

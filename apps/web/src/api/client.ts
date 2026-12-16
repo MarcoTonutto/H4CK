@@ -5,6 +5,7 @@ import type {
   AdminInviteCreatedResponse,
   AdminInviteListResponse,
   AdminMuteAccountRequest,
+  AdminRenameNickRequest,
   AdminMuteRequest,
   AdminStockAdjustRequest,
   AdminUnmuteAccountRequest,
@@ -1075,6 +1076,26 @@ export function adminMutePlayer(
   return request(
     `/api/admin/players/${encodeURIComponent(accountId)}/mute`,
     { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function adminRenamePlayer(
+  accountId: string,
+  body: AdminRenameNickRequest,
+): Promise<{ ok: boolean; nick: string }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/rename`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function adminSetPlayerBotEnabled(
+  accountId: string,
+  enabled: boolean,
+): Promise<{ ok: boolean; enabled: boolean }> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/bot-enabled`,
+    { method: "POST", body: JSON.stringify({ enabled }) },
   );
 }
 

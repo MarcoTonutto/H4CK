@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { EntityName } from "../components/EntityName";
 import { PlayerName } from "../components/PlayerName";
-import { USERFACES_NICK_PATTERN } from "@h4ck/shared";
+import { USERFACES_LOOKUP_NICK_PATTERN } from "@h4ck/shared";
 
-/** `@Nick` tokens that match UserFaces nick rules (player or profile NPC). */
-const AT_NICK_RE = /@([A-Za-z0-9_]{3,24})\b/g;
+/** `@Nick` tokens that match UserFaces nick rules (player, labeled bot, or profile NPC). */
+const AT_NICK_RE = /@([A-Za-z0-9_-]{3,24})\b/g;
 
 function isUserFacesNick(token: string): boolean {
-  return USERFACES_NICK_PATTERN.test(token);
+  return USERFACES_LOOKUP_NICK_PATTERN.test(token);
 }
 
 /**

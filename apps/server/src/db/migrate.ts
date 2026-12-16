@@ -106,6 +106,8 @@ function migrationFile(name: string): string {
  * 081 stores Terms and Privacy acceptance (time and text versions)
  *     and a one-time alpha welcome dismissal.
  * 085 adds player_state.newbie_shield_ended (once lost, forever).
+ * 086 adds labeled player bots (`accounts.is_bot`, `player_bots`) and
+ *     allows UserFaces names that end in `-bot`.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -490,6 +492,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "085_newbie_shield_ended",
     resolveSql: () => migrationFile("085_newbie_shield_ended.sql"),
+  },
+  {
+    id: "086_player_bots",
+    resolveSql: () => migrationFile("086_player_bots.sql"),
   },
 ];
 
