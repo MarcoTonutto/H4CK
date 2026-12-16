@@ -1124,6 +1124,23 @@ export async function adminRenameNick(
   nickRaw: string,
 ): Promise<{ nick: string }> {
   await assertAdminAccount(actorAccountId);
+  return renameNick(actorAccountId, "admin", targetAccountId, nickRaw);
+}
+
+/** Server command line rename (no admin session); audited as `cli`. */
+export async function cliRenameNick(
+  targetAccountId: string,
+  nickRaw: string,
+): Promise<{ nick: string }> {
+  return renameNick(null, "cli", targetAccountId, nickRaw);
+}
+
+async function renameNick(
+  actorAccountId: string | null,
+  actorLabel: "admin" | "cli",
+  targetAccountId: string,
+  nickRaw: string,
+): Promise<{ nick: string }> {
   await assertPlayerTarget(targetAccountId);
 
   const { rows: accRows } = await pool.query<{
@@ -1182,7 +1199,7 @@ export async function adminRenameNick(
     );
     await writeAudit(client, {
       actorAccountId,
-      actorLabel: "admin",
+      actorLabel,
       action: "rename_nick",
       targetAccountId,
       targetNick: nick,

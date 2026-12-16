@@ -1,10 +1,12 @@
 /**
  * Labeled player bots: official -bot names, public search, admin flag,
- * Admin rename uniqueness, and at least one worker action.
+ * Admin rename uniqueness (with or without the suffix), command line
+ * strip-suffix, and at least one worker action.
  */
 import "dotenv/config";
 import {
   PLAYER_BOT_NICKS,
+  PLAYER_BOT_NICK_SUFFIX,
   USERFACES_NICK_PATTERN,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
@@ -16,6 +18,7 @@ import { tickPlayerBots } from "../economy/playerBotActions.js";
 import {
   ensurePlayerBots,
   setPlayerBotsEnabled,
+  stripPlayerBotSuffixes,
 } from "../economy/playerBots.js";
 import { ensureGamberoSeeded } from "../gambero/service.js";
 import { getProfileByNick } from "../social/profile.js";
@@ -143,6 +146,30 @@ async function main() {
   const stillRenamed = await getProfileByNick("KiraBot-bot");
   assert(stillRenamed?.nick === "KiraBot-bot", "ensure does not reset a renamed bot");
   await adminRenameNick(adminId, kira!.accountId, "Kira-bot");
+
+  const stripped = await stripPlayerBotSuffixes();
+  for (const row of stripped) {
+    assert(
+      row.skipped === null &&
+        row.nick === row.officialNick.slice(0, -PLAYER_BOT_NICK_SUFFIX.length),
+      `strip-suffix renames ${row.officialNick} (${row.skipped ?? row.nick})`,
+    );
+  }
+  const strippedAgain = await stripPlayerBotSuffixes();
+  assert(
+    strippedAgain.every((row) => row.skipped === "no -bot suffix"),
+    "strip-suffix is idempotent",
+  );
+  const stripAudit = await pool.query<{ n: string }>(
+    `SELECT COUNT(*)::text AS n FROM admin_audit_log
+     WHERE action = 'rename_nick' AND actor_label = 'cli'
+       AND created_at > now() - interval '1 minute'`,
+  );
+  assert(Number(stripAudit.rows[0]?.n ?? 0) >= 5, "strip-suffix audited as cli");
+  for (const row of stripped) {
+    const bot = await getProfileByNick(row.nick!);
+    await adminRenameNick(adminId, bot!.accountId, row.officialNick);
+  }
 
   await tickPlayerBots();
   const acted = await pool.query<{ n: string }>(
