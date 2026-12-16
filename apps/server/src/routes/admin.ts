@@ -20,6 +20,7 @@ import {
   adminMuteAccount,
   adminRenameNick,
   adminMuteSyndicateChat,
+  adminSetServerLevels,
   adminPurgeSyndicateChat,
   adminRevokeInvite,
   adminUnblockAccount,
@@ -86,6 +87,16 @@ const renameSchema = z.object({
 
 const botEnabledSchema = z.object({
   enabled: z.boolean(),
+});
+
+const serverLevelSchema = z.number().int().min(0);
+
+const serverLevelsSchema = z.object({
+  memoryLevel: serverLevelSchema,
+  powerLevel: serverLevelSchema,
+  speedLevel: serverLevelSchema,
+  securityLevel: serverLevelSchema,
+  lootLevel: serverLevelSchema,
 });
 
 export async function adminRoutes(app: FastifyInstance) {
@@ -249,6 +260,29 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply
           .status(errorStatus(err))
           .send({ error: errorMessage(err, "Failed to rename player") });
+      }
+    },
+  );
+
+  app.post<{ Params: { accountId: string } }>(
+    "/api/admin/players/:accountId/server-levels",
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return;
+      const parsed = serverLevelsSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: "Invalid ServerHub levels" });
+      }
+      try {
+        return await adminSetServerLevels(
+          user.id,
+          request.params.accountId,
+          parsed.data,
+        );
+      } catch (err: unknown) {
+        return reply
+          .status(errorStatus(err))
+          .send({ error: errorMessage(err, "Failed to set ServerHub levels") });
       }
     },
   );

@@ -481,3 +481,28 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.levelGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.levelField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: #1b2430;
+}
+
+.levelField small {
+  font-weight: 400;
+  color: #5b6677;
+}
+
+.levelField .inputNarrow {
+  width: 92px;
+}

@@ -8,14 +8,18 @@ import {
   ADMIN_MONEY_LEDGER_KIND,
   GAMBERO_ACCOUNT_ID,
   OS_APPS,
+  adminServerLevelsError,
   isAdminDeleteConfirmPhrase,
   isAdminMuteHours,
+  memoryCapForLevel,
   sanitizePlayerText,
   syndicateChatMuteMs,
   type AdminGameStats,
   type AdminPlayerDetail,
   type AdminPlayerListItem,
   type AdminAuditAction,
+  type AdminSetServerLevelsRequest,
+  type AdminSetServerLevelsResponse,
   type OsAppId,
   type StoreCatalogId,
 } from "@h4ck/shared";
@@ -1005,8 +1009,114 @@ export async function adminMuteSyndicateChat(
 }
 
 /**
+ * Set absolute ServerHub levels for a player or labeled bot. No money moves.
+ * Keeps the purchase invariants: Disk at least 1 means a server, and the
+ * memory cap never shrinks below data already stored.
+ */
+export async function adminSetServerLevels(
+  actorAccountId: string,
+  targetAccountId: string,
+  levels: AdminSetServerLevelsRequest,
+): Promise<AdminSetServerLevelsResponse> {
+  await assertAdminAccount(actorAccountId);
+  await assertPlayerTarget(targetAccountId);
+  const invalid = adminServerLevelsError(levels);
+  if (invalid) {
+    throw httpError(invalid, 400);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<{
+      anonymized_at: Date | null;
+      memory_used: number;
+      memory_level: number;
+      power_level: number;
+      speed_level: number;
+      security_level: number;
+      loot_level: number;
+    }>(
+      `SELECT a.anonymized_at, ps.memory_used, ps.memory_level, ps.power_level,
+              ps.speed_level, ps.security_level, ps.loot_level
+       FROM player_state ps
+       JOIN accounts a ON a.id = ps.account_id
+       WHERE ps.account_id = $1
+       FOR UPDATE OF ps`,
+      [targetAccountId],
+    );
+    const row = rows[0];
+    if (!row) {
+      throw httpError("Player state missing", 404);
+    }
+    if (row.anonymized_at) {
+      throw httpError("Closed accounts cannot be edited", 400);
+    }
+
+    const previous: AdminSetServerLevelsRequest = {
+      memoryLevel: row.memory_level,
+      powerLevel: row.power_level,
+      speedLevel: row.speed_level,
+      securityLevel: row.security_level,
+      lootLevel: row.loot_level,
+    };
+    const next: AdminSetServerLevelsRequest = {
+      memoryLevel: levels.memoryLevel,
+      powerLevel: levels.powerLevel,
+      speedLevel: levels.speedLevel,
+      securityLevel: levels.securityLevel,
+      lootLevel: levels.lootLevel,
+    };
+    const hasServer = next.memoryLevel >= 1;
+    const memoryCap = Math.max(
+      memoryCapForLevel(next.memoryLevel),
+      row.memory_used,
+    );
+
+    await client.query(
+      `UPDATE player_state
+       SET has_server = $2,
+           memory_level = $3,
+           memory_cap = $4,
+           power_level = $5,
+           speed_level = $6,
+           security_level = $7,
+           loot_level = $8,
+           updated_at = now()
+       WHERE account_id = $1`,
+      [
+        targetAccountId,
+        hasServer,
+        next.memoryLevel,
+        memoryCap,
+        next.powerLevel,
+        next.speedLevel,
+        next.securityLevel,
+        next.lootLevel,
+      ],
+    );
+    await writeAudit(client, {
+      actorAccountId,
+      actorLabel: "admin",
+      action: "set_server_levels",
+      targetAccountId,
+      targetNick: await resolveNick(targetAccountId),
+      detail: { previous, levels: next, hasServer, memoryCap },
+    });
+    await client.query("COMMIT");
+    return { ok: true, hasServer, memoryCap, previous, levels: next };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
  * Change a living player's or labeled bot's UserFaces name.
- * Players keep the normal nick rules. Bots must keep the `-bot` suffix.
+ * Players keep the normal nick rules. Bots may keep the `-bot` suffix or
+ * drop it for a normal name; `accounts.is_bot` stays the bot label.
  */
 export async function adminRenameNick(
   actorAccountId: string,
@@ -1033,9 +1143,10 @@ export async function adminRenameNick(
 
   let nick: string;
   try {
-    nick = acc.is_bot
-      ? validatePlayerBotNick(nickRaw)
-      : validateNick(nickRaw);
+    nick =
+      acc.is_bot && /-bot$/i.test(nickRaw.trim())
+        ? validatePlayerBotNick(nickRaw)
+        : validateNick(nickRaw);
   } catch (err) {
     if (err instanceof SocialError) {
       throw httpError(err.message, err.statusCode);

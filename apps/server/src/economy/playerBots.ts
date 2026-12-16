@@ -1,6 +1,8 @@
 /**
  * Create and toggle the five labeled player bots.
- * Public UserFaces names end in `-bot`. The is_bot flag is admin-only.
+ * Public UserFaces names are created ending in `-bot`; Admin may rename
+ * without it.
+ * The is_bot flag is admin-only and stays the bot label.
  */
 import { randomBytes } from "node:crypto";
 import {

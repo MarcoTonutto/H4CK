@@ -3,9 +3,12 @@ import {
   ADMIN_DELETE_CONFIRM_PHRASE,
   ADMIN_MUTE_PRESET_HOURS,
   ADMIN_PLAYER_SORT_KEYS,
+  ADMIN_SERVER_AXIS_MAX_LEVEL,
   OS_APPS,
+  PLAYER_BOT_NICK_SUFFIX,
   SERVER_AXIS_LABELS,
   STORE_CATALOG,
+  adminServerLevelsError,
   type AdminInviteCodeListItem,
   type AdminPlayerDetail,
   type AdminPlayerListItem,
@@ -15,6 +18,8 @@ import {
   type AdminGameStats,
   type AdminReportListItem,
   type AdminReportStatus,
+  type AdminSetServerLevelsRequest,
+  type ServerAxisId,
   type StoreCatalogId,
 } from "@h4ck/shared";
 import {
@@ -34,6 +39,7 @@ import {
   adminRenamePlayer,
   adminRevokeInvite,
   adminSetPlayerBotEnabled,
+  adminSetServerLevels,
   adminStockGrant,
   adminStockRevoke,
   adminSyndicateDissolve,
@@ -102,6 +108,36 @@ function serverLevelsLine(levels: AdminPlayerServerLevels): string {
     `${SERVER_AXIS_LABELS.loot} ${levels.lootLevel}`,
   ].join(" · ");
   return levels.hasServer ? `Server on · ${axes}` : `No server · ${axes}`;
+}
+
+const SERVER_LEVEL_FIELDS: {
+  axis: ServerAxisId;
+  key: keyof AdminSetServerLevelsRequest;
+}[] = [
+  { axis: "memory", key: "memoryLevel" },
+  { axis: "power", key: "powerLevel" },
+  { axis: "speed", key: "speedLevel" },
+  { axis: "security", key: "securityLevel" },
+  { axis: "loot", key: "lootLevel" },
+];
+
+type ServerLevelDraft = Record<keyof AdminSetServerLevelsRequest, string>;
+
+function serverLevelDraftFrom(levels: AdminPlayerServerLevels): ServerLevelDraft {
+  return {
+    memoryLevel: String(levels.memoryLevel),
+    powerLevel: String(levels.powerLevel),
+    speedLevel: String(levels.speedLevel),
+    securityLevel: String(levels.securityLevel),
+    lootLevel: String(levels.lootLevel),
+  };
+}
+
+function botNickWithoutSuffix(nick: string | null): string | null {
+  if (!nick) return null;
+  const lower = nick.toLowerCase();
+  if (!lower.endsWith(PLAYER_BOT_NICK_SUFFIX)) return null;
+  return nick.slice(0, -PLAYER_BOT_NICK_SUFFIX.length);
 }
 
 function statusBits(player: {
@@ -217,6 +253,13 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
   const [deleteIdentity, setDeleteIdentity] = useState("");
   const [deletePhrase, setDeletePhrase] = useState("");
   const [renameNick, setRenameNick] = useState("");
+  const [serverLevelDraft, setServerLevelDraft] = useState<ServerLevelDraft>({
+    memoryLevel: "0",
+    powerLevel: "0",
+    speedLevel: "0",
+    securityLevel: "0",
+    lootLevel: "0",
+  });
   const [invites, setInvites] = useState<AdminInviteCodeListItem[]>([]);
   const [freshInviteCode, setFreshInviteCode] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -254,6 +297,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
     const next = await adminFetchPlayer(accountId);
     setDetail(next);
     setRenameNick(next.nick ?? "");
+    setServerLevelDraft(serverLevelDraftFrom(next.serverLevels));
     if (next.unlockableApps[0]) {
       setUnlockAppId(next.unlockableApps[0]);
     } else {
@@ -403,9 +447,34 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
     }
   }
 
-  async function onCardRename() {
+  async function onSaveServerLevels() {
     if (!detail) return;
-    const nick = renameNick.trim();
+    const levels = {} as AdminSetServerLevelsRequest;
+    for (const { key } of SERVER_LEVEL_FIELDS) {
+      const raw = serverLevelDraft[key].trim();
+      levels[key] = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+    }
+    const invalid = adminServerLevelsError(levels);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await adminSetServerLevels(detail.accountId, levels);
+      await reloadDetail(detail.accountId);
+      await reloadList(query, sort, order, listOffset);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ServerHub update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCardRename(nickOverride?: string) {
+    if (!detail) return;
+    const nick = (nickOverride ?? renameNick).trim();
     if (!nick) {
       setError("A public name is required");
       return;
@@ -1168,6 +1237,54 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
             <p className={styles.meta}>
               {serverLevelsLine(detail.serverLevels)}
             </p>
+            <div className={styles.levelGrid}>
+              {SERVER_LEVEL_FIELDS.map(({ axis, key }) => (
+                <label key={axis} className={styles.levelField}>
+                  <span>
+                    {SERVER_AXIS_LABELS[axis]}{" "}
+                    <small>max {ADMIN_SERVER_AXIS_MAX_LEVEL[axis]}</small>
+                  </span>
+                  <input
+                    className={styles.inputNarrow}
+                    inputMode="numeric"
+                    value={serverLevelDraft[key]}
+                    disabled={busy || Boolean(detail.anonymizedAt)}
+                    onChange={(e) =>
+                      setServerLevelDraft((prev) => ({
+                        ...prev,
+                        [key]: e.target.value,
+                      }))
+                    }
+                    aria-label={`${SERVER_AXIS_LABELS[axis]} level`}
+                  />
+                </label>
+              ))}
+            </div>
+            <p className={styles.meta}>
+              Sets levels directly, no money moves. Disk 0 removes the server
+              and needs every other level at 0. Disk never shrinks below stored
+              data.
+            </p>
+            <div className={styles.row}>
+              <button
+                type="button"
+                className={styles.primary}
+                disabled={busy || Boolean(detail.anonymizedAt)}
+                onClick={() => void onSaveServerLevels()}
+              >
+                Save ServerHub levels
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={() =>
+                  setServerLevelDraft(serverLevelDraftFrom(detail.serverLevels))
+                }
+              >
+                Reset
+              </button>
+            </div>
             <p className={styles.meta}>
               Parallel Threads {detail.serverLevels.parallelThreadsLevel}
               {" · Dead Drop Donut "}
@@ -1452,7 +1569,8 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
             <h3 className={styles.subTitle}>Account controls</h3>
             <p className={styles.meta}>
               Public name uses the same length and uniqueness rules as
-              UserFaces. Labeled bots must keep the -bot suffix.
+              UserFaces. Labeled bots may keep the -bot suffix or drop it; the
+              account stays a labeled bot in Admin either way.
             </p>
             <div className={styles.row}>
               <input
@@ -1470,6 +1588,18 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
               >
                 Rename
               </button>
+              {detail.isBot && botNickWithoutSuffix(detail.nick) ? (
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={busy || Boolean(detail.anonymizedAt)}
+                  onClick={() =>
+                    void onCardRename(botNickWithoutSuffix(detail.nick) ?? "")
+                  }
+                >
+                  Remove -bot suffix
+                </button>
+              ) : null}
             </div>
             {detail.isBot ? (
               <div className={styles.row}>

@@ -7,6 +7,8 @@ import type {
   AdminMuteAccountRequest,
   AdminRenameNickRequest,
   AdminMuteRequest,
+  AdminSetServerLevelsRequest,
+  AdminSetServerLevelsResponse,
   AdminStockAdjustRequest,
   AdminUnmuteAccountRequest,
   AdminPlayerDetail,
@@ -1085,6 +1087,16 @@ export function adminRenamePlayer(
 ): Promise<{ ok: boolean; nick: string }> {
   return request(
     `/api/admin/players/${encodeURIComponent(accountId)}/rename`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function adminSetServerLevels(
+  accountId: string,
+  body: AdminSetServerLevelsRequest,
+): Promise<AdminSetServerLevelsResponse> {
+  return request(
+    `/api/admin/players/${encodeURIComponent(accountId)}/server-levels`,
     { method: "POST", body: JSON.stringify(body) },
   );
 }

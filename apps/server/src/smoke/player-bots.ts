@@ -114,13 +114,20 @@ async function main() {
   }
   assert(taken, "rename uniqueness");
 
-  let botSuffix = false;
+  const noSuffix = await adminRenameNick(adminId, kira!.accountId, "Kira");
+  assert(noSuffix.nick === "Kira", "admin can drop -bot from a bot");
+  const stillBot = await getAdminPlayerDetail(adminId, kira!.accountId);
+  assert(stillBot.isBot === true, "bot without suffix stays labeled in Admin");
+  await ensurePlayerBots();
+  const keptNoSuffix = await getProfileByNick("Kira");
+  assert(keptNoSuffix?.nick === "Kira", "ensure does not restore the suffix");
+  let humanTakesBotName = false;
   try {
-    await adminRenameNick(adminId, kira!.accountId, "Kira");
+    await adminRenameNick(adminId, humanId, "Kira-bot");
   } catch (err) {
-    botSuffix = statusOf(err) === 400;
+    humanTakesBotName = statusOf(err) === 400 || statusOf(err) === 409;
   }
-  assert(botSuffix, "bot rename keeps -bot");
+  assert(humanTakesBotName, "humans still cannot take a -bot name");
 
   const botRenamed = await adminRenameNick(
     adminId,
