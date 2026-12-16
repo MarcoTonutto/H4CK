@@ -1,6 +1,8 @@
 /**
  * Create and toggle the five labeled player bots.
- * Public UserFaces names end in `-bot`. The is_bot flag is admin-only.
+ * Public UserFaces names are created ending in `-bot`; Admin may rename
+ * without it.
+ * The is_bot flag is admin-only and stays the bot label.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -8,6 +10,7 @@ import {
   LEGAL_TERMS_VERSION,
   PLAYER_AVATAR_GALLERY,
   PLAYER_BOT_NICKS,
+  PLAYER_BOT_NICK_SUFFIX,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
@@ -17,6 +20,7 @@ import {
   onPlayerNickReady,
 } from "../gambero/service.js";
 import { validatePlayerBotNick } from "../social/profile.js";
+import { cliRenameNick } from "./admin.js";
 
 export interface PlayerBotStatusRow {
   accountId: string;
@@ -183,6 +187,69 @@ export async function ensurePlayerBots(): Promise<PlayerBotStatusRow[]> {
   await writeCliAudit("ensure_player_bots", {
     nicks: out.map((row) => row.nick),
   });
+  return out;
+}
+
+export interface PlayerBotRenameRow {
+  officialNick: string;
+  previousNick: string | null;
+  nick: string | null;
+  /** Set when the bot was left unchanged. */
+  skipped: string | null;
+}
+
+/**
+ * Drop the `-bot` suffix from the official roster's public names.
+ * Accounts stay labeled bots; names already without the suffix are left as is.
+ */
+export async function stripPlayerBotSuffixes(): Promise<PlayerBotRenameRow[]> {
+  const out: PlayerBotRenameRow[] = [];
+  for (const officialNick of PLAYER_BOT_NICKS) {
+    const bot = await findExistingLabeledBot(officialNick);
+    if (!bot || !bot.isBot) {
+      out.push({
+        officialNick,
+        previousNick: null,
+        nick: null,
+        skipped: "labeled bot not found",
+      });
+      continue;
+    }
+    const { rows } = await pool.query<{ nick: string }>(
+      `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+      [bot.accountId],
+    );
+    const current = rows[0]?.nick ?? null;
+    if (
+      !current ||
+      !current.toLowerCase().endsWith(PLAYER_BOT_NICK_SUFFIX)
+    ) {
+      out.push({
+        officialNick,
+        previousNick: current,
+        nick: current,
+        skipped: "no -bot suffix",
+      });
+      continue;
+    }
+    const target = current.slice(0, -PLAYER_BOT_NICK_SUFFIX.length);
+    try {
+      const renamed = await cliRenameNick(bot.accountId, target);
+      out.push({
+        officialNick,
+        previousNick: current,
+        nick: renamed.nick,
+        skipped: null,
+      });
+    } catch (err) {
+      out.push({
+        officialNick,
+        previousNick: current,
+        nick: current,
+        skipped: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
   return out;
 }
 

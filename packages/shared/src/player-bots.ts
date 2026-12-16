@@ -8,7 +8,7 @@ import {
   USERFACES_NICK_MIN,
 } from "./userfaces.js";
 
-/** Visible suffix Marco required on every bot public name. */
+/** Visible suffix on every new bot public name; Admin may rename without it. */
 export const PLAYER_BOT_NICK_SUFFIX = "-bot";
 
 /** Official labeled roster. Names stay exactly these until Admin renames them. */
