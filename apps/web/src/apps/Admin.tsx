@@ -5,7 +5,6 @@ import {
   ADMIN_PLAYER_SORT_KEYS,
   ADMIN_SERVER_AXIS_MAX_LEVEL,
   OS_APPS,
-  PLAYER_BOT_NICK_SUFFIX,
   SERVER_AXIS_LABELS,
   STORE_CATALOG,
   adminServerLevelsError,
@@ -131,13 +130,6 @@ function serverLevelDraftFrom(levels: AdminPlayerServerLevels): ServerLevelDraft
     securityLevel: String(levels.securityLevel),
     lootLevel: String(levels.lootLevel),
   };
-}
-
-function botNickWithoutSuffix(nick: string | null): string | null {
-  if (!nick) return null;
-  const lower = nick.toLowerCase();
-  if (!lower.endsWith(PLAYER_BOT_NICK_SUFFIX)) return null;
-  return nick.slice(0, -PLAYER_BOT_NICK_SUFFIX.length);
 }
 
 function statusBits(player: {
@@ -472,9 +464,9 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
     }
   }
 
-  async function onCardRename(nickOverride?: string) {
+  async function onCardRename() {
     if (!detail) return;
-    const nick = (nickOverride ?? renameNick).trim();
+    const nick = renameNick.trim();
     if (!nick) {
       setError("A public name is required");
       return;
@@ -1569,8 +1561,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
             <h3 className={styles.subTitle}>Account controls</h3>
             <p className={styles.meta}>
               Public name uses the same length and uniqueness rules as
-              UserFaces. Labeled bots may keep the -bot suffix or drop it; the
-              account stays a labeled bot in Admin either way.
+              UserFaces. Labeled bots must keep the -bot suffix.
             </p>
             <div className={styles.row}>
               <input
@@ -1588,18 +1579,6 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
               >
                 Rename
               </button>
-              {detail.isBot && botNickWithoutSuffix(detail.nick) ? (
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  disabled={busy || Boolean(detail.anonymizedAt)}
-                  onClick={() =>
-                    void onCardRename(botNickWithoutSuffix(detail.nick) ?? "")
-                  }
-                >
-                  Remove -bot suffix
-                </button>
-              ) : null}
             </div>
             {detail.isBot ? (
               <div className={styles.row}>
