@@ -5,7 +5,10 @@
 import "dotenv/config";
 import {
   ADMIN_DELETE_CONFIRM_PHRASE,
+  ADMIN_SERVER_AXIS_MAX_LEVEL,
   GAMBERO_ACCOUNT_ID,
+  STEAL_LOOT_MAX_LEVEL,
+  memoryCapForLevel,
   GAMBERO_NICK,
   STORE_CATALOG_IDS,
 } from "@h4ck/shared";
@@ -22,6 +25,7 @@ import {
   adminBlockAccount,
   adminDeleteAccount,
   adminMuteAccount,
+  adminSetServerLevels,
   adminUnmuteAccount,
   adminUnlockApp,
   assertAdminAccount,
@@ -223,6 +227,99 @@ async function main() {
 
   const money = await adminAdjustMoney(admin.id, player.id, 250, "smoke grant");
   assert(money.balanceAfter === 750, `balanceAfter ${money.balanceAfter}`);
+
+  assert(
+    ADMIN_SERVER_AXIS_MAX_LEVEL.loot === STEAL_LOOT_MAX_LEVEL,
+    "Data Yield admin cap is the shared design cap",
+  );
+  const setLevels = await adminSetServerLevels(admin.id, player.id, {
+    memoryLevel: 3,
+    powerLevel: 5,
+    speedLevel: 2,
+    securityLevel: 1,
+    lootLevel: 4,
+  });
+  assert(setLevels.hasServer, "Disk 3 gives a server");
+  assert(
+    setLevels.memoryCap === memoryCapForLevel(3),
+    `memory cap ${setLevels.memoryCap}`,
+  );
+  const afterLevels = await getAdminPlayerDetail(admin.id, player.id);
+  assert(
+    afterLevels.serverLevels.hasServer &&
+      afterLevels.serverLevels.memoryLevel === 3 &&
+      afterLevels.serverLevels.powerLevel === 5 &&
+      afterLevels.serverLevels.speedLevel === 2 &&
+      afterLevels.serverLevels.securityLevel === 1 &&
+      afterLevels.serverLevels.lootLevel === 4,
+    "detail shows admin ServerHub levels",
+  );
+  assert(afterLevels.money === 750, "setting levels moves no money");
+  const levelAudit = await pool.query<{ detail: { previous: { powerLevel: number } } }>(
+    `SELECT detail FROM admin_audit_log
+     WHERE action = 'set_server_levels' AND target_account_id = $1`,
+    [player.id],
+  );
+  assert(levelAudit.rows.length === 1, "ServerHub levels audited");
+  assert(
+    levelAudit.rows[0]!.detail.previous.powerLevel === 0,
+    "audit keeps previous levels",
+  );
+  for (const bad of [
+    { memoryLevel: 1, powerLevel: 0, speedLevel: 0, securityLevel: 0, lootLevel: STEAL_LOOT_MAX_LEVEL + 1 },
+    { memoryLevel: ADMIN_SERVER_AXIS_MAX_LEVEL.memory + 1, powerLevel: 0, speedLevel: 0, securityLevel: 0, lootLevel: 0 },
+    { memoryLevel: 0, powerLevel: 1, speedLevel: 0, securityLevel: 0, lootLevel: 0 },
+    { memoryLevel: 1, powerLevel: -1, speedLevel: 0, securityLevel: 0, lootLevel: 0 },
+  ]) {
+    let rejected = false;
+    try {
+      await adminSetServerLevels(admin.id, player.id, bad);
+    } catch (err) {
+      rejected = (err as { statusCode?: number }).statusCode === 400;
+    }
+    assert(rejected, `invalid ServerHub levels rejected ${JSON.stringify(bad)}`);
+  }
+  let nonAdminLevels = false;
+  try {
+    await adminSetServerLevels(other.id, player.id, {
+      memoryLevel: 1,
+      powerLevel: 0,
+      speedLevel: 0,
+      securityLevel: 0,
+      lootLevel: 0,
+    });
+  } catch (err) {
+    nonAdminLevels = (err as { statusCode?: number }).statusCode === 403;
+  }
+  assert(nonAdminLevels, "non-admin cannot set ServerHub levels");
+  await pool.query(
+    `UPDATE player_state SET memory_used = 2000 WHERE account_id = $1`,
+    [player.id],
+  );
+  const shrunk = await adminSetServerLevels(admin.id, player.id, {
+    memoryLevel: 1,
+    powerLevel: 0,
+    speedLevel: 0,
+    securityLevel: 0,
+    lootLevel: 0,
+  });
+  assert(shrunk.memoryCap === 2000, "Disk never shrinks below stored data");
+  await pool.query(
+    `UPDATE player_state SET memory_used = 0 WHERE account_id = $1`,
+    [player.id],
+  );
+  const removed = await adminSetServerLevels(admin.id, player.id, {
+    memoryLevel: 0,
+    powerLevel: 0,
+    speedLevel: 0,
+    securityLevel: 0,
+    lootLevel: 0,
+  });
+  assert(!removed.hasServer, "Disk 0 removes the server");
+  assert(
+    removed.memoryCap === memoryCapForLevel(0),
+    `no-server cap ${removed.memoryCap}`,
+  );
 
   await adminUnlockApp(admin.id, player.id, "moneybank");
   const afterUnlock = await getAdminPlayerDetail(admin.id, player.id);

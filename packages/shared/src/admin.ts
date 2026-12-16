@@ -1,11 +1,18 @@
 /**
  * Admin role API types and confirmation helpers.
- * Powers: view players, adjust money / unlock apps, block or delete accounts,
- * game stats. Does NOT include removing F.I.G.A. leaderboard scores.
+ * Powers: view players, adjust money / unlock apps, set ServerHub levels,
+ * block or delete accounts, game stats. Does NOT include removing F.I.G.A. leaderboard scores.
  * Role is granted only via server CLI, never from a public page.
  */
 
 import type { OsAppId } from "./os-apps.js";
+import {
+  SERVER_AXIS_LABELS,
+  memoryCapForLevel,
+  serverHubNextUpgradeCost,
+  type ServerAxisId,
+} from "./serverhub.js";
+import { STEAL_LOOT_MAX_LEVEL } from "./steal-loot.js";
 import type { StoreCatalogId } from "./store.js";
 
 /** Phrase the admin must type to confirm permanent account deletion. */
@@ -42,6 +49,7 @@ export const ADMIN_AUDIT_ACTIONS = [
   "enable_player_bot",
   "disable_player_bot",
   "ensure_player_bots",
+  "set_server_levels",
 ] as const;
 
 export const ADMIN_REPORT_STATUSES = [
@@ -327,6 +335,87 @@ export interface AdminUnmuteAccountRequest {
 
 export interface AdminRenameNickRequest {
   nick: string;
+}
+
+/** Postgres INT ceiling of `player_state.memory_cap`. */
+const MEMORY_CAP_COLUMN_MAX = 2_147_483_647;
+
+function highestLevelWhile(ok: (level: number) => boolean): number {
+  let level = 0;
+  while (ok(level + 1)) level++;
+  return level;
+}
+
+/**
+ * Highest level Admin may set on each ServerHub axis.
+ * Data Yield uses its design cap. Disk, CPU, Bandwidth and Firewall have no
+ * design cap, so these are technical stops only: Disk while its memory cap
+ * fits the database column, the others while the next upgrade price is still
+ * a safe JavaScript integer (same rule as Parallel Threads).
+ */
+export const ADMIN_SERVER_AXIS_MAX_LEVEL = {
+  memory: highestLevelWhile(
+    (level) => memoryCapForLevel(level) <= MEMORY_CAP_COLUMN_MAX,
+  ),
+  power: highestLevelWhile(
+    (level) =>
+      serverHubNextUpgradeCost("power", level) <= Number.MAX_SAFE_INTEGER,
+  ),
+  speed: highestLevelWhile(
+    (level) =>
+      serverHubNextUpgradeCost("speed", level) <= Number.MAX_SAFE_INTEGER,
+  ),
+  security: highestLevelWhile(
+    (level) =>
+      serverHubNextUpgradeCost("security", level) <= Number.MAX_SAFE_INTEGER,
+  ),
+  loot: STEAL_LOOT_MAX_LEVEL,
+} as const satisfies Record<ServerAxisId, number>;
+
+/** Absolute ServerHub levels to store. Disk 0 means no server. */
+export interface AdminSetServerLevelsRequest {
+  memoryLevel: number;
+  powerLevel: number;
+  speedLevel: number;
+  securityLevel: number;
+  lootLevel: number;
+}
+
+export interface AdminSetServerLevelsResponse {
+  ok: boolean;
+  hasServer: boolean;
+  memoryCap: number;
+  previous: AdminSetServerLevelsRequest;
+  levels: AdminSetServerLevelsRequest;
+}
+
+/** Null when valid, else an English error for Admin. */
+export function adminServerLevelsError(
+  levels: AdminSetServerLevelsRequest,
+): string | null {
+  const pairs: [ServerAxisId, number][] = [
+    ["memory", levels.memoryLevel],
+    ["power", levels.powerLevel],
+    ["speed", levels.speedLevel],
+    ["security", levels.securityLevel],
+    ["loot", levels.lootLevel],
+  ];
+  for (const [axis, value] of pairs) {
+    const max = ADMIN_SERVER_AXIS_MAX_LEVEL[axis];
+    if (!Number.isInteger(value) || value < 0 || value > max) {
+      return `${SERVER_AXIS_LABELS[axis]} level must be a whole number from 0 to ${max}`;
+    }
+  }
+  if (
+    levels.memoryLevel === 0 &&
+    (levels.powerLevel > 0 ||
+      levels.speedLevel > 0 ||
+      levels.securityLevel > 0 ||
+      levels.lootLevel > 0)
+  ) {
+    return "Disk level 0 means no server: CPU, Bandwidth, Firewall and Data Yield must be 0";
+  }
+  return null;
 }
 
 export interface AdminStockAdjustRequest {
