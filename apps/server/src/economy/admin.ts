@@ -1115,7 +1115,8 @@ export async function adminSetServerLevels(
 
 /**
  * Change a living player's or labeled bot's UserFaces name.
- * Players keep the normal nick rules. Bots must keep the `-bot` suffix.
+ * Players keep the normal nick rules. Bots may keep the `-bot` suffix or
+ * drop it for a normal name; `accounts.is_bot` stays the bot label.
  */
 export async function adminRenameNick(
   actorAccountId: string,
@@ -1123,6 +1124,23 @@ export async function adminRenameNick(
   nickRaw: string,
 ): Promise<{ nick: string }> {
   await assertAdminAccount(actorAccountId);
+  return renameNick(actorAccountId, "admin", targetAccountId, nickRaw);
+}
+
+/** Server command line rename (no admin session); audited as `cli`. */
+export async function cliRenameNick(
+  targetAccountId: string,
+  nickRaw: string,
+): Promise<{ nick: string }> {
+  return renameNick(null, "cli", targetAccountId, nickRaw);
+}
+
+async function renameNick(
+  actorAccountId: string | null,
+  actorLabel: "admin" | "cli",
+  targetAccountId: string,
+  nickRaw: string,
+): Promise<{ nick: string }> {
   await assertPlayerTarget(targetAccountId);
 
   const { rows: accRows } = await pool.query<{
@@ -1142,9 +1160,10 @@ export async function adminRenameNick(
 
   let nick: string;
   try {
-    nick = acc.is_bot
-      ? validatePlayerBotNick(nickRaw)
-      : validateNick(nickRaw);
+    nick =
+      acc.is_bot && /-bot$/i.test(nickRaw.trim())
+        ? validatePlayerBotNick(nickRaw)
+        : validateNick(nickRaw);
   } catch (err) {
     if (err instanceof SocialError) {
       throw httpError(err.message, err.statusCode);
@@ -1180,7 +1199,7 @@ export async function adminRenameNick(
     );
     await writeAudit(client, {
       actorAccountId,
-      actorLabel: "admin",
+      actorLabel,
       action: "rename_nick",
       targetAccountId,
       targetNick: nick,
