@@ -140,7 +140,8 @@ export async function collectAiAgentTargetPool(
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
      WHERE uf.account_id <> $1::uuid
-       AND a.is_npc = FALSE`,
+       AND a.is_npc = FALSE
+       AND a.anonymized_at IS NULL`,
     [accountId],
   );
   const endShieldIds: string[] = [];

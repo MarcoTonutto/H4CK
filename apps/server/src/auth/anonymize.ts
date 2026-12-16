@@ -1,6 +1,6 @@
 /**
- * Close an account and strip personal data. Chat and game history stay
- * on the same row, under a public name "deleted" (or deleted2, deleted3).
+ * Close an account and strip personal data. The unique internal name
+ * becomes "deleted" (or deleted2, deleted3). Other players do not see it.
  */
 import { randomBytes } from "node:crypto";
 import {
@@ -15,6 +15,7 @@ import { applyMoneyDelta } from "../economy/ledger.js";
 import { autoCloseCompanyInTransaction } from "../economy/entrepeniourActions.js";
 import { clearRunFieldsSql } from "../economy/aiAgentsTypes.js";
 import { detachAccountForDeletion } from "../economy/syndicate.js";
+import { recrownFigaChampionIfClosed } from "../economy/figa.js";
 import { cancelRunningManualHacksInTransaction } from "../h4ck/jobs.js";
 import { createNotification } from "../notifications/service.js";
 import { closeAccountSockets } from "../realtime/hub.js";
@@ -185,6 +186,64 @@ async function cancelOpenBounties(
   return rows.length;
 }
 
+async function cancelOpenAmarketOrders(
+  client: PoolClient,
+  accountId: string,
+): Promise<void> {
+  const { rows: listings } = await client.query<{
+    id: string;
+    card_id: string;
+    qty: number;
+  }>(
+    `SELECT id, card_id, qty
+     FROM amarket_card_listings
+     WHERE seller_account_id = $1 AND status = 'active'
+     FOR UPDATE`,
+    [accountId],
+  );
+  for (const row of listings) {
+    await client.query(
+      `UPDATE amarket_card_listings SET status = 'cancelled' WHERE id = $1`,
+      [row.id],
+    );
+    await client.query(
+      `UPDATE amarket_holdings
+       SET listed_qty = GREATEST(0, listed_qty - $3)
+       WHERE account_id = $1 AND card_id = $2`,
+      [accountId, row.card_id, row.qty],
+    );
+  }
+
+  const { rows: bounties } = await client.query<{
+    id: string;
+    escrow_amount: string;
+    card_id: string;
+    qty: number;
+  }>(
+    `SELECT id, escrow_amount::text, card_id, qty
+     FROM amarket_card_bounties
+     WHERE poster_account_id = $1 AND status = 'active'
+     FOR UPDATE`,
+    [accountId],
+  );
+  for (const row of bounties) {
+    await client.query(
+      `UPDATE amarket_card_bounties SET status = 'cancelled' WHERE id = $1`,
+      [row.id],
+    );
+    const escrow = Number(row.escrow_amount);
+    if (escrow > 0) {
+      await applyMoneyDelta(
+        client,
+        accountId,
+        escrow,
+        "amarket_bounty_refund",
+        `Amarket bounty cancelled · ${row.card_id} ×${row.qty}`,
+      );
+    }
+  }
+}
+
 async function stopAgents(client: PoolClient, accountId: string): Promise<number> {
   await client.query(
     `UPDATE hack_jobs
@@ -262,6 +321,7 @@ export async function anonymizeAccount(opts: {
 
     await cancelOpenListings(client, opts.accountId);
     await cancelOpenBounties(client, opts.accountId);
+    await cancelOpenAmarketOrders(client, opts.accountId);
     await cancelRunningManualHacksInTransaction(client, opts.accountId);
     await stopAgents(client, opts.accountId);
 
@@ -319,6 +379,7 @@ export async function anonymizeAccount(opts: {
        WHERE id = $1`,
       [opts.accountId, replacementHash],
     );
+    await recrownFigaChampionIfClosed(client);
     await client.query(
       `DELETE FROM installed_apps
        WHERE account_id = $1 AND app_id = 'admin'`,

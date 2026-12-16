@@ -16,8 +16,8 @@ export const LEGAL_CONTROLLER_NAME = "Marco Tonutto";
  */
 export const LEGAL_CONTACT_EMAIL = "CONTACT_EMAIL_NOT_PUBLISHED";
 
-export const LEGAL_TERMS_VERSION = "2026-12-13";
-export const LEGAL_PRIVACY_VERSION = "2026-12-13";
+export const LEGAL_TERMS_VERSION = "2026-12-16";
+export const LEGAL_PRIVACY_VERSION = "2026-12-16";
 
 export const LEGAL_MIN_AGE = 16;
 
@@ -189,7 +189,7 @@ export function privacyPolicySections(): LegalSection[] {
       paragraphs: [
         "You can ask to access the personal data held about you, to correct it, to delete it, to limit it, or to object to processing that relies on legitimate interest. You can ask for a copy in a common format. You can complain to a data protection authority, including the Italian Garante per la protezione dei dati personali, or the authority in the country where you live.",
         "There is no download button in the game. Write to the contact email. There is no automatic reply. The operator reads messages in person. Until the placeholder above is a real address, that path does not work, and that gap is stated here on purpose.",
-        "Deleting the account closes it and anonymizes it. The public name becomes deleted (or deleted2, deleted3, and so on, if that name is already used, because names are unique). Email, password hash, avatar, and profile text are removed. Sessions end. Chat and game history stay, under the anonymous name. The Terms of Use describe company, syndicate, listings, bounties, and hacks in progress.",
+        "Deleting the account closes it and anonymizes it. Internally the unique name becomes deleted (or deleted2, deleted3, and so on, if that name is already used, because names are unique). Other players do not see that closed account in search, lists, chat, markets, rankings, or other player screens. Email, password hash, avatar, and profile text are removed. Sessions end. Chat and game history stay on the closed row. The Terms of Use describe company, syndicate, listings, bounties, and hacks in progress.",
       ],
     },
     {
@@ -278,9 +278,9 @@ export function termsOfUseSections(): LegalSection[] {
       heading: "Closing your account",
       paragraphs: [
         "You can delete your account from Account in the game. You confirm with your password and by typing DELETE MY ACCOUNT.",
-        "The account closes. You are signed out. Open sessions and live connections end. Your email, password hash, avatar, and profile text are removed. An IP address stored on a match row for your account is cleared. Your public name becomes deleted. If that name is already taken, it becomes deleted2, deleted3, and so on, because public names must be unique. The operator audit row keeps the time and the previous public name. It does not keep the email.",
-        "Chat you already sent, and game history such as scores and the money ledger, stay on the anonymous account. Wallet money, data packets, and shares stay on that closed account. You cannot sign in to use them. Future dividends can still arrive there. Other players see the anonymous name, not your email.",
-        "Open market listings are cancelled. The packets stay on the closed account and are no longer for sale. Open bounties you posted are cancelled and the escrow returns to the closed account. A hack you started that is still running is cancelled with the same refund as the in-game cancel. A hack that has already reached its end is settled instead. AI Agents that are running are stopped. Their current job ends without that cancel refund.",
+        "The account closes. You are signed out. Open sessions and live connections end. Your email, password hash, avatar, and profile text are removed. An IP address stored on a match row for your account is cleared. Internally the unique name becomes deleted. If that name is already taken, it becomes deleted2, deleted3, and so on, because public names must be unique. Other players do not see that closed account. The operator audit row keeps the time and the previous public name. It does not keep the email.",
+        "Chat you already sent, and game history such as scores and the money ledger, stay on the closed account. Wallet money, data packets, and shares stay there. You cannot sign in to use them. Future dividends can still arrive there. Other players do not see the closed account, including its messages in chat.",
+        "Open market listings are cancelled. The packets stay on the closed account and are no longer for sale. Open bounties you posted are cancelled and the escrow returns to the closed account. Open Amarket card listings are cancelled. Open Amarket bounties you posted are cancelled and the escrow returns to the closed account. A hack you started that is still running is cancelled with the same refund as the in-game cancel. A hack that has already reached its end is settled instead. AI Agents that are running are stopped. Their current job ends without that cancel refund.",
         "If you work at a company and you are not the founder, you leave that job. If you own a company and at least one other person works there, the longest serving coworker becomes the owner and you leave. If you are the only person at the company, the company closes the same way an automatic close works: shareholders are refunded from what cash remains, and the company is removed.",
         "If you are in a syndicate and you are not the leader, you leave the same way a normal leave works. That leave waits while a group attack is in preparation, and it waits while a group attack you joined is still running. If you are the leader, leadership passes immediately under the same heir rule used after a long absence: the Vice, otherwise a member active in the last 30 days, otherwise the syndicate dissolves and the vault is burned. Then you leave. If a group attack is in preparation, deletion waits and the game tells you to try again when preparation ends.",
       ],

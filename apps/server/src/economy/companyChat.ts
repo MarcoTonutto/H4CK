@@ -164,6 +164,8 @@ export async function listCompanyChat(
               m.body, m.created_at
        FROM company_chat_messages m
        LEFT JOIN userfaces_profiles p ON p.account_id = m.sender_id
+       JOIN accounts sender ON sender.id = m.sender_id
+         AND sender.anonymized_at IS NULL
        WHERE m.company_id = $1
          ${beforeClause}
        ORDER BY m.created_at DESC

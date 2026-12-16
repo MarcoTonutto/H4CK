@@ -296,6 +296,8 @@ async function loadEmployees(
             p.nick
      FROM company_employees e
      LEFT JOIN userfaces_profiles p ON p.account_id = e.account_id
+     JOIN accounts a ON a.id = e.account_id
+       AND a.anonymized_at IS NULL
      WHERE e.company_id = $1
      ORDER BY e.is_founder DESC, e.joined_at ASC`,
     [companyId],
@@ -395,6 +397,10 @@ export async function loadIncomingApplications(
      JOIN player_companies c ON c.id = a.company_id
      LEFT JOIN userfaces_profiles p ON p.account_id = a.applicant_account_id
      WHERE a.company_id = $1 AND a.status = 'pending'
+       AND EXISTS (
+         SELECT 1 FROM accounts aa
+         WHERE aa.id = a.applicant_account_id AND aa.anonymized_at IS NULL
+       )
      ORDER BY a.created_at ASC`,
     [companyId],
   );

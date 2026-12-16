@@ -150,7 +150,7 @@ async function loadCompanyBoardListings(opts: {
 
   const { rows } = await pool.query<BoardCompanyRow>(
     `SELECT c.id, c.name, c.hq_nation_id, c.sector_id, c.founded_at,
-            uf.nick AS owner_nick,
+            CASE WHEN owner.anonymized_at IS NULL THEN uf.nick ELSE NULL END AS owner_nick,
             (SELECT COUNT(*)::text FROM company_employees e
               WHERE e.company_id = c.id) AS employee_count,
             (SELECT COUNT(*)::text FROM company_seats s
@@ -160,6 +160,7 @@ async function loadCompanyBoardListings(opts: {
               WHERE e.company_id = c.id) AS productivity
      FROM player_companies c
      LEFT JOIN userfaces_profiles uf ON uf.account_id = c.owner_account_id
+     LEFT JOIN accounts owner ON owner.id = c.owner_account_id
      ${whereSql}
      ${orderSql}
      LIMIT ${limitParam}`,

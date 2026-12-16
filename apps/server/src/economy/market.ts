@@ -101,8 +101,18 @@ async function listActiveListings(
     `SELECT ml.*, uf.nick AS seller_nick
      FROM market_listings ml
      LEFT JOIN userfaces_profiles uf ON uf.account_id = ml.seller_account_id
+     JOIN accounts seller ON seller.id = ml.seller_account_id
+       AND seller.anonymized_at IS NULL
      WHERE ml.status = 'active'
        AND ml.expires_at > now()
+       AND NOT (
+         ml.subject_kind = 'player'
+         AND EXISTS (
+           SELECT 1 FROM accounts subj
+           WHERE subj.id::text = ml.subject_id
+             AND subj.anonymized_at IS NOT NULL
+         )
+       )
      ORDER BY ml.created_at DESC`,
   );
   return rows.map((row) => listingToView(row, viewerId));
@@ -530,6 +540,17 @@ export async function buyMarketListing(
     if (listing.seller_account_id === buyerId) {
       throw Object.assign(new Error("Cannot buy your own listing"), {
         statusCode: 400,
+      });
+    }
+    const { rows: sellerRows } = await client.query<{
+      anonymized_at: Date | null;
+    }>(`SELECT anonymized_at FROM accounts WHERE id = $1`, [
+      listing.seller_account_id,
+    ]);
+    if (!sellerRows[0] || sellerRows[0].anonymized_at) {
+      throw Object.assign(new Error("Listing is no longer available"), {
+        statusCode: 409,
+        code: "LISTING_GONE",
       });
     }
 

@@ -110,6 +110,8 @@ async function loadSlots(
     `SELECT s.attack_id, s.account_id, s.slot_index, s.power, s.speed, p.nick
      FROM syndicate_group_attack_slots s
      LEFT JOIN userfaces_profiles p ON p.account_id = s.account_id
+     JOIN accounts a ON a.id = s.account_id
+       AND a.anonymized_at IS NULL
      WHERE s.attack_id = $1
      ORDER BY s.slot_index ASC`,
     [attackId],

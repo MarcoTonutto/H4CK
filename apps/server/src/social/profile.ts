@@ -15,6 +15,7 @@ import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
 import { isGamberoNick } from "../gambero/service.js";
 import { listBlockedNicks, listMutedNicks } from "./relationLists.js";
+import { PUBLIC_PLAYER_ACCOUNT_SQL } from "./publicPlayers.js";
 
 interface ProfileRow {
   account_id: string;
@@ -43,6 +44,13 @@ function toProfile(row: ProfileRow): UserFacesProfile {
 const PROFILE_SELECT = `SELECT p.account_id, p.nick, p.bio, p.avatar_id, p.created_at, p.updated_at,
             COALESCE(ps.fame, 0) AS fame
      FROM userfaces_profiles p
+     LEFT JOIN player_state ps ON ps.account_id = p.account_id`;
+
+const PUBLIC_PROFILE_SELECT = `SELECT p.account_id, p.nick, p.bio, p.avatar_id, p.created_at, p.updated_at,
+            COALESCE(ps.fame, 0) AS fame
+     FROM userfaces_profiles p
+     JOIN accounts a ON a.id = p.account_id
+       AND ${PUBLIC_PLAYER_ACCOUNT_SQL}
      LEFT JOIN player_state ps ON ps.account_id = p.account_id`;
 
 export function normalizeNick(raw: string): string {
@@ -102,7 +110,7 @@ export async function getProfileByNick(
   nick: string,
 ): Promise<UserFacesProfile | null> {
   const { rows } = await pool.query<ProfileRow>(
-    `${PROFILE_SELECT}
+    `${PUBLIC_PROFILE_SELECT}
      WHERE p.nick_lower = lower($1)`,
     [normalizeNick(nick)],
   );
@@ -242,7 +250,8 @@ export async function searchProfiles(
   }>(
     `SELECT p.nick, p.bio, COALESCE(ps.fame, 0) AS fame
      FROM userfaces_profiles p
-     JOIN accounts a ON a.id = p.account_id AND a.is_npc = FALSE
+     JOIN accounts a ON a.id = p.account_id
+       AND ${PUBLIC_PLAYER_ACCOUNT_SQL}
      LEFT JOIN player_state ps ON ps.account_id = p.account_id
      WHERE p.nick_lower LIKE '%' || lower($1) || '%'
      ORDER BY p.nick_lower

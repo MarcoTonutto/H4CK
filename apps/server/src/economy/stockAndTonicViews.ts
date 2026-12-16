@@ -326,10 +326,12 @@ export async function loadCompanyFactsForListing(
       cash: string;
       nick: string | null;
     }>(
-      `SELECT pc.hq_nation_id, pc.cash::text, uf.nick
+      `SELECT pc.hq_nation_id, pc.cash::text,
+              CASE WHEN owner.anonymized_at IS NULL THEN uf.nick ELSE NULL END AS nick
        FROM player_companies pc
        LEFT JOIN userfaces_profiles uf
          ON uf.account_id = pc.owner_account_id
+       LEFT JOIN accounts owner ON owner.id = pc.owner_account_id
        WHERE pc.id = $1`,
       [listing.companyId],
     );

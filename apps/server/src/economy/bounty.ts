@@ -180,8 +180,18 @@ export async function listActiveBounties(
     `SELECT mb.*, uf.nick AS poster_nick
      FROM market_bounties mb
      LEFT JOIN userfaces_profiles uf ON uf.account_id = mb.poster_account_id
+     JOIN accounts poster ON poster.id = mb.poster_account_id
+       AND poster.anonymized_at IS NULL
      WHERE mb.status = 'active'
        AND mb.expires_at > now()
+       AND NOT (
+         mb.subject_kind = 'player'
+         AND EXISTS (
+           SELECT 1 FROM accounts subj
+           WHERE subj.id::text = mb.subject_id
+             AND subj.anonymized_at IS NOT NULL
+         )
+       )
      ORDER BY mb.created_at DESC`,
   );
 
@@ -425,6 +435,17 @@ export async function fillMarketBounty(
     if (bounty.poster_account_id === fillerId) {
       throw Object.assign(new Error("Cannot fill your own bounty"), {
         statusCode: 400,
+      });
+    }
+    const { rows: posterRows } = await client.query<{
+      anonymized_at: Date | null;
+    }>(`SELECT anonymized_at FROM accounts WHERE id = $1`, [
+      bounty.poster_account_id,
+    ]);
+    if (!posterRows[0] || posterRows[0].anonymized_at) {
+      throw Object.assign(new Error("Bounty is no longer available"), {
+        statusCode: 409,
+        code: "BOUNTY_GONE",
       });
     }
 

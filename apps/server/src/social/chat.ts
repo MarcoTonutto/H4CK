@@ -169,6 +169,8 @@ export async function listConversations(
      JOIN chat_participants peer
        ON peer.conversation_id = c.id AND peer.account_id <> $1
      JOIN userfaces_profiles peer_prof ON peer_prof.account_id = peer.account_id
+     JOIN accounts peer_acc ON peer_acc.id = peer.account_id
+       AND peer_acc.anonymized_at IS NULL
      LEFT JOIN LATERAL (
        SELECT m.id, m.sender_id, m.body, m.created_at
        FROM chat_messages m
@@ -228,6 +230,13 @@ async function assertParticipant(
     throw new SocialError("Conversation not found", 404, "CHAT_NOT_FOUND");
   }
   const peerId = ids.find((id) => id !== accountId)!;
+  const { rows: peerRows } = await pool.query<{ anonymized_at: Date | null }>(
+    `SELECT anonymized_at FROM accounts WHERE id = $1`,
+    [peerId],
+  );
+  if (!peerRows[0] || peerRows[0].anonymized_at) {
+    throw new SocialError("Conversation not found", 404, "CHAT_NOT_FOUND");
+  }
   if (await isBlockedEitherWay(accountId, peerId)) {
     throw new SocialError("Cannot use this chat. Blocked", 403, "BLOCKED");
   }
