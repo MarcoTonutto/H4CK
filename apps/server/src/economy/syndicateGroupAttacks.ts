@@ -14,6 +14,7 @@ import {
   isSyndicateGroupAttackHackType,
   npcSalePrice,
   rollSyndicateGroupStealQty,
+  scamPacketsConsumed,
   splitGroupAttackMoney,
   SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS,
   syndicateGroupAttackHackTypesForTarget,
@@ -695,6 +696,7 @@ async function startPreparedAttack(
     attack.hack_type as SyndicateGroupAttackHackType,
   );
   const needsSabotageData = attack.hack_type === "sabotage";
+  const needsScamData = attack.hack_type === "scam";
 
   if (moneyCost > 0 && moneyLessThan(syn.vault_money, moneyCost)) {
     await cancelAttack(client, attack.id, "insufficient_vault");
@@ -722,6 +724,28 @@ async function startPreparedAttack(
         attack.syndicate_id,
         "Group attack cancelled",
         `Not enough shared company data to start sabotage on ${attack.target_label}.`,
+        { attackId: attack.id, reason: "insufficient_data" },
+      );
+      return;
+    }
+  }
+
+  let scamReservedQty = 0;
+  if (needsScamData) {
+    const have = await inventoryQty(
+      client,
+      attack.syndicate_id,
+      attack.target_kind,
+      attack.target_id,
+    );
+    scamReservedQty = scamPacketsConsumed(have);
+    if (scamReservedQty < 1) {
+      await cancelAttack(client, attack.id, "insufficient_data");
+      await notifyLeader(
+        client,
+        attack.syndicate_id,
+        "Group attack cancelled",
+        `Not enough shared data to start the scam on ${attack.target_label}.`,
         { attackId: attack.id, reason: "insufficient_data" },
       );
       return;
@@ -770,6 +794,37 @@ async function startPreparedAttack(
     }
   }
 
+  if (needsScamData) {
+    const ok = await consumeInventory(
+      client,
+      attack.syndicate_id,
+      attack.target_kind,
+      attack.target_id,
+      scamReservedQty,
+    );
+    if (!ok) {
+      if (moneyCost > 0) {
+        await applyVaultDelta(
+          client,
+          attack.syndicate_id,
+          moneyCost,
+          "group_attack_refund",
+          "Refund after data shortfall",
+          null,
+        );
+      }
+      await cancelAttack(client, attack.id, "insufficient_data");
+      await notifyLeader(
+        client,
+        attack.syndicate_id,
+        "Group attack cancelled",
+        `Not enough shared data to start the scam on ${attack.target_label}.`,
+        { attackId: attack.id, reason: "insufficient_data" },
+      );
+      return;
+    }
+  }
+
   const durationMin = attack.snapshot_duration_min ?? 120;
   const ends = new Date(Date.now() + durationMin * 60_000);
   await client.query(
@@ -777,9 +832,10 @@ async function startPreparedAttack(
      SET status = 'running',
          started_at = now(),
          ends_at = $2,
+         data_qty = CASE WHEN $3::int > 0 THEN $3 ELSE data_qty END,
          updated_at = now()
      WHERE id = $1 AND status = 'preparing'`,
-    [attack.id, ends.toISOString()],
+    [attack.id, ends.toISOString(), scamReservedQty],
   );
 }
 
@@ -799,6 +855,21 @@ async function settleRunningAttack(
 
   if (!success) {
     // No heat / Interception on group-attack failure.
+    // Scam data reserved at start returns to shared inventory.
+    if (
+      attack.hack_type === "scam" &&
+      attack.data_qty != null &&
+      attack.data_qty > 0
+    ) {
+      await addInventory(
+        client,
+        attack.syndicate_id,
+        attack.target_kind,
+        attack.target_id,
+        attack.target_label,
+        attack.data_qty,
+      );
+    }
     await client.query(
       `UPDATE syndicate_group_attacks
        SET status = 'failed',
@@ -831,9 +902,32 @@ async function settleRunningAttack(
       attack.target_id,
       { hackType: attack.hack_type },
     );
-    // Group scam uses a fixed mid packet count for % (inventory is not personal).
-    // computeScamTake expects packet quantity, not the already-computed fraction.
-    const packetQty = 100;
+    // Use every shared packet on this subject, capped at 1000.
+    // Reserved at start (data_qty). Fallback for attacks already running
+    // before reservation: consume live inventory at settle.
+    let packetQty =
+      attack.data_qty != null && attack.data_qty > 0
+        ? scamPacketsConsumed(attack.data_qty)
+        : 0;
+    if (packetQty < 1) {
+      const have = await inventoryQty(
+        client,
+        attack.syndicate_id,
+        attack.target_kind,
+        attack.target_id,
+      );
+      packetQty = scamPacketsConsumed(have);
+      if (packetQty >= 1) {
+        await consumeInventory(
+          client,
+          attack.syndicate_id,
+          attack.target_kind,
+          attack.target_id,
+          packetQty,
+        );
+      }
+    }
+    dataQty = packetQty > 0 ? packetQty : null;
     moneyTake = computeScamTake(identity.money, packetQty);
     if (moneyTake > 0) {
       const split = splitGroupAttackMoney(

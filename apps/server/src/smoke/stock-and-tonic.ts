@@ -79,7 +79,7 @@ async function main() {
   assert(stockIpoFounderShares() === 700_000, "founder 700k");
 
   const founder = await makeAccount("f", 50_000_000);
-  const buyer = await makeAccount("b", 50_000_000);
+  const buyer = await makeAccount("b", 200_000_000);
 
   await installStoreApp(founder, "entrepeniour");
   await installStoreApp(founder, "stockandtonic");

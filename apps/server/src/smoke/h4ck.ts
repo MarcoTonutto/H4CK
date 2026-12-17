@@ -203,8 +203,11 @@ async function main() {
   assert(worldNpcAvailableMoney(1) === 1_000, "NPC Sec1 → 1k");
   assert(worldNpcAvailableMoney(40) === 100_000, "NPC Sec40 → 100k");
   assert(worldNpcAvailableMoney(2) > 1_000, "NPC Sec2 > floor");
-  assert(worldCompanyAvailableMoney(100) === 100_000, "company Sec100 → 100k");
-  assert(worldCompanyAvailableMoney(320) === 1_000_000, "company Sec320 → 1M");
+  assert(worldCompanyAvailableMoney(100) === 5_000_000, "company Sec100 → 5M");
+  assert(
+    worldCompanyAvailableMoney(320) === 100_000_000,
+    "company Sec320 → 100M",
+  );
   assert(
     Math.round(axisStat(true, 10)) === HARDENED_RACK_NPC_SEC,
     "HardenedRack Sec = round(Firewall level 10)",
