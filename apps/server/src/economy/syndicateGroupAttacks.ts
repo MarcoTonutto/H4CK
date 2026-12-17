@@ -14,7 +14,6 @@ import {
   isSyndicateGroupAttackHackType,
   npcSalePrice,
   rollSyndicateGroupStealQty,
-  scamPctFromPackets,
   splitGroupAttackMoney,
   SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS,
   syndicateGroupAttackHackTypesForTarget,
@@ -833,9 +832,9 @@ async function settleRunningAttack(
       { hackType: attack.hack_type },
     );
     // Group scam uses a fixed mid packet count for % (inventory is not personal).
+    // computeScamTake expects packet quantity, not the already-computed fraction.
     const packetQty = 100;
-    const pct = scamPctFromPackets(packetQty);
-    moneyTake = computeScamTake(identity.money, pct);
+    moneyTake = computeScamTake(identity.money, packetQty);
     if (moneyTake > 0) {
       const split = splitGroupAttackMoney(
         moneyTake,
