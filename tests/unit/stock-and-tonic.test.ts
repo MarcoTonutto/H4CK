@@ -128,21 +128,21 @@ describe("stock-and-tonic price", () => {
   it("world company IPO uses NPC fair divisor (CHOICE), not 1e6 shares", () => {
     const softCash = worldCompanyAvailableMoney(100);
     const eliteCash = worldCompanyAvailableMoney(320);
-    assert.equal(softCash, 100_000);
-    assert.equal(eliteCash, 1_000_000);
+    assert.equal(softCash, 5_000_000);
+    assert.equal(eliteCash, 100_000_000);
     assert.equal(STOCK_NPC_FAIR_VALUE_DIVISOR, 1_000);
-    // Player formula still floors to 1 on this cash.
-    assert.equal(stockIpoInitialPrice({ cash: softCash }), 1);
-    assert.equal(stockIpoInitialPrice({ cash: eliteCash }), 1);
-    // NPC CHOICE: cash / 1000 → soft 100, elite 1000.
-    assert.equal(stockNpcIpoInitialPrice({ cash: softCash }), 100);
-    assert.equal(stockNpcIpoInitialPrice({ cash: eliteCash }), 1000);
+    // Player formula still uses 1e6 shares.
+    assert.equal(stockIpoInitialPrice({ cash: softCash }), 5);
+    assert.equal(stockIpoInitialPrice({ cash: eliteCash }), 100);
+    // NPC CHOICE: cash / 1000 → soft 5000, elite 100000.
+    assert.equal(stockNpcIpoInitialPrice({ cash: softCash }), 5000);
+    assert.equal(stockNpcIpoInitialPrice({ cash: eliteCash }), 100_000);
     assert.equal(
       stockNpcFairValuePerShare({ cash: softCash, netEma: 0 }),
-      100,
+      5000,
     );
-    assert.equal(stockIpoBuybackReserveFromCash(softCash), 30_000);
-    assert.equal(stockIpoBuybackReserveFromCash(eliteCash), 300_000);
+    assert.equal(stockIpoBuybackReserveFromCash(softCash), 1_500_000);
+    assert.equal(stockIpoBuybackReserveFromCash(eliteCash), 30_000_000);
     assert.equal(
       stockCompanyCapitalForValuation(
         softCash - stockIpoBuybackReserveFromCash(softCash),

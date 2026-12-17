@@ -51,8 +51,8 @@ export const NPC_MONEY_SEC_MIN = NPC_SECURITY_BANDS.soft.minSec;
 /** Sec at money ceiling (elite seed IndustrialPLC = 40). */
 export const NPC_MONEY_SEC_MAX = 40;
 
-export const COMPANY_AVAILABLE_MONEY_MIN = 100_000;
-export const COMPANY_AVAILABLE_MONEY_MAX = 1_000_000;
+export const COMPANY_AVAILABLE_MONEY_MIN = 5_000_000;
+export const COMPANY_AVAILABLE_MONEY_MAX = 100_000_000;
 /** Sec at company money floor (soft band min = 100+prod). */
 export const COMPANY_MONEY_SEC_MIN = COMPANY_SECURITY_BANDS.soft.minSec;
 /** Sec at company money ceiling (elite seed Aetherion = 320). */

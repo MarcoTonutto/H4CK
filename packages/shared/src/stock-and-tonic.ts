@@ -32,7 +32,7 @@ export const STOCK_IPO_TOTAL_SHARES = 1_000_000;
 /**
  * CHOICE 2026-12-13 (Marco): NPC IPO / fair divisor.
  * Player companies still use STOCK_IPO_TOTAL_SHARES (1 000 000).
- * World-company cash is 100 000…1 000 000 → prices ≈ 100…1000 so a ±2%
+ * World-company cash is 5 000 000…100 000 000 → prices ≈ 5000…100000 so a ±2%
  * trade impact can move the integer price by at least 1 (at 50 the float
  * tanh max still floors away the +1).
  */

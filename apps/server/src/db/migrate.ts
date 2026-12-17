@@ -52,6 +52,7 @@ function migrationFile(name: string): string {
  * 020 adds nation_sector_prefs + disinfo hack/AI agent fields.
  * 021 adds AI agent history fields (if present as SQL).
  * 022 sets NPC/company world_targets.money from sec_rating (10k–100k / 100k–1M).
+ *     Later 087 raises company range to 5M–100M.
  * 023 lowers NPC money floor to 1k–100k (companies unchanged).
  * 024 adds HardenedRack_NPC (Sec 62, fixed money 500k — provisional strongest person).
  * 025 drops AI agent slot_index upper bound (floor 1 remains; no design roster max).
@@ -108,6 +109,9 @@ function migrationFile(name: string): string {
  * 085 adds player_state.newbie_shield_ended (once lost, forever).
  * 086 adds labeled player bots (`accounts.is_bot`, `player_bots`) and
  *     allows UserFaces names that end in `-bot`.
+ * 087 sets NPC company world_targets.money to 5M–100M linear on Sec 100…320
+ *     and rebases listed world-company Stock&Tonic cash/prices. Player
+ *     company cash is not touched.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -496,6 +500,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "086_player_bots",
     resolveSql: () => migrationFile("086_player_bots.sql"),
+  },
+  {
+    id: "087_npc_company_money_5m_100m",
+    resolveSql: () => migrationFile("087_npc_company_money_5m_100m.sql"),
   },
 ];
 

@@ -6,6 +6,7 @@
 import "dotenv/config";
 import {
   computeScamTake,
+  scamPacketsConsumed,
   SYNDICATE_COORDINATOR_PRICE,
   SYNDICATE_CREATE_COST,
   SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
@@ -295,63 +296,6 @@ async function main() {
   );
   assert(stack && stack.qty === done[0]!.data_qty, "inventory got loot");
 
-  // Scam success must pay floor(available money × scam % from 100 packets).
-  const { rows: companyMoney } = await pool.query<{ money: string }>(
-    `SELECT money::text FROM world_targets WHERE id = $1`,
-    [companyId],
-  );
-  const available = Number(companyMoney[0]!.money);
-  const expectedTake = computeScamTake(available, 100);
-  assert(expectedTake > 0, "company available money yields a scam take");
-
-  const scam = await createSyndicateGroupAttack(leader, {
-    targetKind: "company",
-    targetId: companyId,
-    hackType: "scam",
-  });
-  await joinSyndicateGroupAttack(leader, scam.id);
-  await joinSyndicateGroupAttack(a, scam.id);
-  const scamFilled = await joinSyndicateGroupAttack(b, scam.id);
-  assert(scamFilled.status === "preparing", "scam preparing");
-
-  await pool.query(
-    `UPDATE syndicate_group_attacks
-     SET prep_ends_at = now() - interval '1 second'
-     WHERE id = $1`,
-    [scam.id],
-  );
-  await tickSyndicateGroupAttacks();
-  const { rows: scamRunning } = await pool.query<{ status: string }>(
-    `SELECT status FROM syndicate_group_attacks WHERE id = $1`,
-    [scam.id],
-  );
-  assert(scamRunning[0]!.status === "running", "scam running");
-
-  await pool.query(
-    `UPDATE syndicate_group_attacks
-     SET ends_at = now() - interval '1 second',
-         snapshot_success_chance = 1
-     WHERE id = $1`,
-    [scam.id],
-  );
-  await tickSyndicateGroupAttacks();
-  const { rows: scamDone } = await pool.query<{
-    status: string;
-    money_take: string | null;
-  }>(
-    `SELECT status, money_take::text AS money_take
-     FROM syndicate_group_attacks WHERE id = $1`,
-    [scam.id],
-  );
-  assert(scamDone[0]!.status === "succeeded", "scam succeeded");
-  assert(
-    Number(scamDone[0]!.money_take) === expectedTake,
-    "group scam take matches packet formula",
-  );
-  const listedScam = await listSyndicateGroupAttacks(leader);
-  const scamView = listedScam.find((row) => row.id === scam.id);
-  assert(scamView?.moneyTake === expectedTake, "listed scam loot matches settle");
-
   // Member cannot sell
   let memberSell = false;
   try {
@@ -378,6 +322,100 @@ async function main() {
   });
   assert(sold.net > 0, "sale net > 0");
   assert(sold.vaultMoney > 0, "vault credited");
+
+  // Seed 1200 shared packets: scam uses min(held, 1000) and burns them.
+  const seededQty = 1200;
+  const usedQty = scamPacketsConsumed(seededQty);
+  assert(usedQty === 1000, "scam cap is 1000 packets");
+  const syndicateId = (await getSyndicateStatus(leader)).syndicate!.id;
+  await pool.query(
+    `INSERT INTO syndicate_data_inventory
+       (syndicate_id, subject_kind, subject_id, subject_label, qty)
+     VALUES ($1, 'company', $2, $3, $4)
+     ON CONFLICT (syndicate_id, subject_kind, subject_id)
+     DO UPDATE SET qty = EXCLUDED.qty, updated_at = now()`,
+    [syndicateId, companyId, companies[0]!.label, seededQty],
+  );
+
+  const { rows: companyMoney } = await pool.query<{ money: string }>(
+    `SELECT money::text FROM world_targets WHERE id = $1`,
+    [companyId],
+  );
+  const available = Number(companyMoney[0]!.money);
+  const expectedTake = computeScamTake(available, usedQty);
+  assert(expectedTake > 0, "company available money yields a scam take");
+
+  const scam = await createSyndicateGroupAttack(leader, {
+    targetKind: "company",
+    targetId: companyId,
+    hackType: "scam",
+  });
+  await joinSyndicateGroupAttack(leader, scam.id);
+  await joinSyndicateGroupAttack(a, scam.id);
+  const scamFilled = await joinSyndicateGroupAttack(b, scam.id);
+  assert(scamFilled.status === "preparing", "scam preparing");
+
+  await pool.query(
+    `UPDATE syndicate_group_attacks
+     SET prep_ends_at = now() - interval '1 second'
+     WHERE id = $1`,
+    [scam.id],
+  );
+  await tickSyndicateGroupAttacks();
+  const { rows: scamRunning } = await pool.query<{
+    status: string;
+    data_qty: number | null;
+  }>(
+    `SELECT status, data_qty FROM syndicate_group_attacks WHERE id = $1`,
+    [scam.id],
+  );
+  assert(scamRunning[0]!.status === "running", "scam running");
+  assert(scamRunning[0]!.data_qty === usedQty, "scam reserved 1000 packets");
+  const { rows: reservedInv } = await pool.query<{ qty: number }>(
+    `SELECT qty FROM syndicate_data_inventory
+     WHERE syndicate_id = $1 AND subject_kind = 'company' AND subject_id = $2`,
+    [syndicateId, companyId],
+  );
+  assert(
+    reservedInv[0]!.qty === seededQty - usedQty,
+    "reserved scam packets leave inventory",
+  );
+
+  await pool.query(
+    `UPDATE syndicate_group_attacks
+     SET ends_at = now() - interval '1 second',
+         snapshot_success_chance = 1
+     WHERE id = $1`,
+    [scam.id],
+  );
+  await tickSyndicateGroupAttacks();
+  const { rows: scamDone } = await pool.query<{
+    status: string;
+    money_take: string | null;
+    data_qty: number | null;
+  }>(
+    `SELECT status, money_take::text AS money_take, data_qty
+     FROM syndicate_group_attacks WHERE id = $1`,
+    [scam.id],
+  );
+  assert(scamDone[0]!.status === "succeeded", "scam succeeded");
+  assert(
+    Number(scamDone[0]!.money_take) === expectedTake,
+    "group scam take matches packet formula",
+  );
+  assert(scamDone[0]!.data_qty === usedQty, "settled scam records packets used");
+  const listedScam = await listSyndicateGroupAttacks(leader);
+  const scamView = listedScam.find((row) => row.id === scam.id);
+  assert(scamView?.moneyTake === expectedTake, "listed scam loot matches settle");
+  const { rows: afterScamInv } = await pool.query<{ qty: number }>(
+    `SELECT qty FROM syndicate_data_inventory
+     WHERE syndicate_id = $1 AND subject_kind = 'company' AND subject_id = $2`,
+    [syndicateId, companyId],
+  );
+  assert(
+    afterScamInv[0]!.qty === seededQty - usedQty,
+    "successful scam burns reserved packets",
+  );
 
   console.log("SMOKE OK: syndicate-group-attacks");
 }

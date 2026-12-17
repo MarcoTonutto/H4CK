@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Syndicate group scam data + NPC company money (2026-12-17)
+
+- Group scam uses every shared packet on the company or nation, up to **1000**, reserved at start and burned on success
+- Seeded world companies: available money **5 000 000** to **100 000 000** linear on security **100…320** (migration **087**). Player company cash unchanged. World Stock&Tonic listings rebase onto the new cash curve
+
+
 ### F.I.G.A. imperfect computer foe (2026-12-08)
 
 - Computer foe: random reaction delay, occasional missed openings / bad strikes into your swing; skill scales with consecutive wins in the run up to a cap; level 1 clearly beatable

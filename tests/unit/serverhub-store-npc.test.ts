@@ -186,12 +186,12 @@ describe("saldi NPC lineari", () => {
     );
   });
 
-  it("aziende 100000–1000000 su livello di sicurezza 100…320", () => {
-    assert.equal(worldCompanyAvailableMoney(100), 100_000);
-    assert.equal(worldCompanyAvailableMoney(320), 1_000_000);
+  it("aziende 5000000–100000000 su livello di sicurezza 100…320", () => {
+    assert.equal(worldCompanyAvailableMoney(100), 5_000_000);
+    assert.equal(worldCompanyAvailableMoney(320), 100_000_000);
     const midSec = 210;
     const t = (midSec - 100) / (320 - 100);
-    const expectedMid = Math.round(100_000 + t * (1_000_000 - 100_000));
+    const expectedMid = Math.round(5_000_000 + t * (100_000_000 - 5_000_000));
     assert.equal(worldCompanyAvailableMoney(midSec), expectedMid);
   });
 });
