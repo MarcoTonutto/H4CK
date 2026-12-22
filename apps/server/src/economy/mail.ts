@@ -8,6 +8,7 @@ import {
   sanitizePlayerText,
   type MailMessageView,
   type MailStatusResponse,
+  type TargetKind,
   type VirusDisguiseKind,
   type VirusItemStatus,
   type VirusItemView,
@@ -196,15 +197,20 @@ export async function getMailStatus(
     [accountId],
   );
   const { rows: packets } = await pool.query<{
-    id: string;
+    subject_kind: TargetKind;
+    subject_id: string;
     subject_label: string;
     qty: number;
   }>(
-    `SELECT id, subject_label, qty FROM data_packets
+    `SELECT subject_kind, subject_id, MIN(subject_label) AS subject_label,
+            SUM(qty)::int AS qty
+     FROM data_packets
      WHERE owner_account_id = $1
        AND still_occupies_memory = TRUE
        AND reserved_by_job_id IS NULL
-       AND reserved_by_virus_id IS NULL`,
+       AND reserved_by_virus_id IS NULL
+     GROUP BY subject_kind, subject_id
+     ORDER BY MIN(subject_label) ASC, subject_kind ASC, subject_id ASC`,
     [accountId],
   );
   const { rows: cards } = await pool.query<{
@@ -231,7 +237,8 @@ export async function getMailStatus(
     sent: sent.map((row) => toMailView(row, accountId)),
     unreadCount,
     packets: packets.map((p) => ({
-      id: p.id,
+      subjectKind: p.subject_kind,
+      subjectId: p.subject_id,
       subjectLabel: p.subject_label,
       qty: p.qty,
     })),
@@ -273,6 +280,131 @@ async function resolveRecipient(
   return { id: row.id, nick: row.nick };
 }
 
+interface MailDataPacketRow {
+  id: string;
+  qty: number;
+  subject_kind: string;
+  subject_id: string;
+  subject_label: string;
+}
+
+async function consumeMailPackets(
+  client: PoolClient,
+  packets: MailDataPacketRow[],
+  dataQty: number,
+): Promise<void> {
+  let remaining = dataQty;
+  for (const packet of packets) {
+    if (remaining <= 0) break;
+    const take = Math.min(packet.qty, remaining);
+    if (packet.qty === take) {
+      await client.query(`DELETE FROM data_packets WHERE id = $1`, [packet.id]);
+    } else {
+      await client.query(
+        `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
+        [packet.id, take],
+      );
+    }
+    remaining -= take;
+  }
+  if (remaining > 0) {
+    throw httpError("Not enough free data", 400);
+  }
+}
+
+async function transferMailData(
+  client: PoolClient,
+  input: {
+    fromAccountId: string;
+    toAccountId: string;
+    dataQty: number;
+    packetId: string | null;
+    dataSubjectKind: TargetKind | null;
+    dataSubjectId: string | null;
+  },
+): Promise<{
+  subjectKind: string;
+  subjectId: string;
+  subjectLabel: string;
+}> {
+  let packets: MailDataPacketRow[];
+  if (input.dataSubjectKind && input.dataSubjectId) {
+    const { rows } = await client.query<MailDataPacketRow>(
+      `SELECT id, qty, subject_kind, subject_id, subject_label
+       FROM data_packets
+       WHERE owner_account_id = $1
+         AND subject_kind = $2
+         AND subject_id = $3
+         AND still_occupies_memory = TRUE
+         AND reserved_by_job_id IS NULL
+         AND reserved_by_virus_id IS NULL
+       ORDER BY obtained_at ASC, id ASC
+       FOR UPDATE`,
+      [input.fromAccountId, input.dataSubjectKind, input.dataSubjectId],
+    );
+    packets = rows;
+  } else if (input.packetId) {
+    const { rows } = await client.query<MailDataPacketRow>(
+      `SELECT id, qty, subject_kind, subject_id, subject_label
+       FROM data_packets
+       WHERE id = $1 AND owner_account_id = $2
+         AND still_occupies_memory = TRUE
+         AND reserved_by_job_id IS NULL
+         AND reserved_by_virus_id IS NULL
+       FOR UPDATE`,
+      [input.packetId, input.fromAccountId],
+    );
+    packets = rows;
+  } else {
+    packets = [];
+  }
+  const first = packets[0];
+  const available = packets.reduce((sum, packet) => sum + packet.qty, 0);
+  if (!first || available < input.dataQty) {
+    throw httpError("Not enough free data", 400);
+  }
+  const { rows: mem } = await client.query<{
+    memory_cap: number;
+    memory_used: number;
+  }>(
+    `SELECT memory_cap, memory_used FROM player_state
+     WHERE account_id = $1 FOR UPDATE`,
+    [input.toAccountId],
+  );
+  if ((mem[0]?.memory_cap ?? 0) - (mem[0]?.memory_used ?? 0) < input.dataQty) {
+    throw httpError("Recipient Disk is full", 400);
+  }
+  await consumeMailPackets(client, packets, input.dataQty);
+  await client.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, $2, $3, $4, $5, 'mail', TRUE, TRUE)`,
+    [
+      input.toAccountId,
+      first.subject_kind,
+      first.subject_id,
+      first.subject_label,
+      input.dataQty,
+    ],
+  );
+  await client.query(
+    `UPDATE player_state SET memory_used = GREATEST(0, memory_used - $2), updated_at = now()
+     WHERE account_id = $1`,
+    [input.fromAccountId, input.dataQty],
+  );
+  await client.query(
+    `UPDATE player_state SET memory_used = memory_used + $2, updated_at = now()
+     WHERE account_id = $1`,
+    [input.toAccountId, input.dataQty],
+  );
+  return {
+    subjectKind: first.subject_kind,
+    subjectId: first.subject_id,
+    subjectLabel: first.subject_label,
+  };
+}
+
 export async function sendMail(
   accountId: string,
   input: {
@@ -280,6 +412,8 @@ export async function sendMail(
     body?: string;
     money?: number;
     packetId?: string | null;
+    dataSubjectKind?: TargetKind | null;
+    dataSubjectId?: string | null;
     dataQty?: number;
     cardId?: string | null;
     virusId?: string | null;
@@ -322,72 +456,21 @@ export async function sendMail(
     let dataLabel: string | null = null;
     let dataKind: string | null = null;
     let dataSubjectId: string | null = null;
-    if (input.packetId && dataQty > 0) {
-      const { rows } = await client.query<{
-        id: string;
-        qty: number;
-        subject_kind: string;
-        subject_id: string;
-        subject_label: string;
-      }>(
-        `SELECT id, qty, subject_kind, subject_id, subject_label
-         FROM data_packets
-         WHERE id = $1 AND owner_account_id = $2
-           AND still_occupies_memory = TRUE
-           AND reserved_by_job_id IS NULL
-           AND reserved_by_virus_id IS NULL
-         FOR UPDATE`,
-        [input.packetId, accountId],
-      );
-      const packet = rows[0];
-      if (!packet || packet.qty < dataQty) {
-        throw httpError("Not enough free data", 400);
-      }
-      const { rows: mem } = await client.query<{
-        memory_cap: number;
-        memory_used: number;
-      }>(
-        `SELECT memory_cap, memory_used FROM player_state
-         WHERE account_id = $1 FOR UPDATE`,
-        [recipient.id],
-      );
-      if ((mem[0]?.memory_cap ?? 0) - (mem[0]?.memory_used ?? 0) < dataQty) {
-        throw httpError("Recipient Disk is full", 400);
-      }
-      if (packet.qty === dataQty) {
-        await client.query(`DELETE FROM data_packets WHERE id = $1`, [packet.id]);
-      } else {
-        await client.query(
-          `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
-          [packet.id, dataQty],
-        );
-      }
-      await client.query(
-        `INSERT INTO data_packets (
-           owner_account_id, subject_kind, subject_id, subject_label,
-           qty, source, usable_for_scam_sale, still_occupies_memory
-         ) VALUES ($1, $2, $3, $4, $5, 'mail', TRUE, TRUE)`,
-        [
-          recipient.id,
-          packet.subject_kind,
-          packet.subject_id,
-          packet.subject_label,
-          dataQty,
-        ],
-      );
-      await client.query(
-        `UPDATE player_state SET memory_used = GREATEST(0, memory_used - $2), updated_at = now()
-         WHERE account_id = $1`,
-        [accountId, dataQty],
-      );
-      await client.query(
-        `UPDATE player_state SET memory_used = memory_used + $2, updated_at = now()
-         WHERE account_id = $1`,
-        [recipient.id, dataQty],
-      );
-      dataLabel = packet.subject_label;
-      dataKind = packet.subject_kind;
-      dataSubjectId = packet.subject_id;
+    if (
+      dataQty > 0 &&
+      ((input.dataSubjectKind && input.dataSubjectId) || input.packetId)
+    ) {
+      const transferred = await transferMailData(client, {
+        fromAccountId: accountId,
+        toAccountId: recipient.id,
+        dataQty,
+        packetId: input.packetId ?? null,
+        dataSubjectKind: input.dataSubjectKind ?? null,
+        dataSubjectId: input.dataSubjectId ?? null,
+      });
+      dataLabel = transferred.subjectLabel;
+      dataKind = transferred.subjectKind;
+      dataSubjectId = transferred.subjectId;
     }
 
     if (input.cardId) {

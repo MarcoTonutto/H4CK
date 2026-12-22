@@ -169,6 +169,62 @@
   color: #1a2740;
 }
 
+.dataQtyBox {
+  min-width: 180px;
+}
+
+.dataQtyValue {
+  font-variant-numeric: tabular-nums;
+  color: #1b335c;
+}
+
+.row .dataQtySlider {
+  width: 100%;
+  accent-color: #1b335c;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.row .dataQtySlider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #dbe7f5;
+  border: 1px solid #7b8eaa;
+}
+
+.row .dataQtySlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: #c9a227;
+  border: 2px solid #1b335c;
+  cursor: pointer;
+}
+
+.row .dataQtySlider::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #dbe7f5;
+  border: 1px solid #7b8eaa;
+}
+
+.row .dataQtySlider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #c9a227;
+  border: 2px solid #1b335c;
+  cursor: pointer;
+}
+
 .row textarea {
   min-height: 96px;
   font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);

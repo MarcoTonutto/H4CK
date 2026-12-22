@@ -19,6 +19,11 @@ const sendSchema = z.object({
   body: z.string().max(2000).optional(),
   money: z.number().int().min(0).optional(),
   packetId: z.string().uuid().nullable().optional(),
+  dataSubjectKind: z
+    .enum(["npc", "player", "company", "state"])
+    .nullable()
+    .optional(),
+  dataSubjectId: z.string().min(1).max(80).nullable().optional(),
   dataQty: z.number().int().min(0).optional(),
   cardId: z.string().min(1).nullable().optional(),
   virusId: z.string().uuid().nullable().optional(),

@@ -1696,6 +1696,8 @@ export function sendMail(body: {
   body?: string;
   money?: number;
   packetId?: string | null;
+  dataSubjectKind?: "npc" | "player" | "company" | "state" | null;
+  dataSubjectId?: string | null;
   dataQty?: number;
   cardId?: string | null;
   virusId?: string | null;
