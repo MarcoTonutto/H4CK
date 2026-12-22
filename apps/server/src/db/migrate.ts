@@ -112,6 +112,7 @@ function migrationFile(name: string): string {
  * 087 sets NPC company world_targets.money to 5M–100M linear on Sec 100…320
  *     and rebases listed world-company Stock&Tonic cash/prices. Player
  *     company cash is not touched.
+ * 088 keeps at most one active Counter-hack shield per subject.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -504,6 +505,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "087_npc_company_money_5m_100m",
     resolveSql: () => migrationFile("087_npc_company_money_5m_100m.sql"),
+  },
+  {
+    id: "088_counter_hack_one_shield",
+    resolveSql: () => migrationFile("088_counter_hack_one_shield.sql"),
   },
 ];
 

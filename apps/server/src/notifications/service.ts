@@ -310,7 +310,10 @@ export async function notifyHackComplete(
     } else if (opts.hackType === "electoral_interference") {
       body = `Your Disinfo on ${opts.targetLabel} hits twice as hard for 24 hours.`;
     } else if (opts.hackType === "counter_hack") {
-      body = `Shield on ${opts.targetLabel} for 24 hours. Each stack lowers attacker success by 15 points and makes their jobs longer.`;
+      body =
+        opts.result?.alreadyActive === true
+          ? `${opts.targetLabel} already has an active Counter-hack shield. No second shield was added.`
+          : `Shield on ${opts.targetLabel} for 24 hours. Attackers have a lower success chance and take longer.`;
     } else if (
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"

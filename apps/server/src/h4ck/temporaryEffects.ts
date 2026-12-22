@@ -197,6 +197,35 @@ export function soonestEffectExpiry(
   return times[0] ?? null;
 }
 
+/**
+ * Serialize Counter-hack plants on one subject so two successes cannot
+ * both see an empty slot. Call inside the job transaction.
+ */
+export async function lockCounterHackSubject(
+  client: PoolClient,
+  subjectKind: TargetKind,
+  subjectId: string,
+): Promise<void> {
+  await client.query(
+    `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`,
+    [`counter_hack:${subjectKind}`, subjectId],
+  );
+}
+
+/** Currently active Counter-hack shield on a subject, if any. */
+export async function findActiveCounterHack(
+  subjectKind: TargetKind,
+  subjectId: string,
+  client?: Queryable,
+): Promise<TemporaryEffectView | null> {
+  const effects = await listActiveTemporaryEffects(
+    subjectKind,
+    subjectId,
+    client,
+  );
+  return effects.find((effect) => effect.effectType === "counter_hack") ?? null;
+}
+
 export async function insertTemporaryEffect(
   opts: {
     subjectKind: TargetKind;

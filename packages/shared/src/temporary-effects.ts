@@ -8,6 +8,7 @@ import type { TargetKind } from "./hack-types.js";
 import {
   BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   COUNTER_HACK_DURATION_ADD,
+  COUNTER_HACK_MAX_ACTIVE,
   COUNTER_HACK_SUCCESS_DELTA_PP,
   COUNTER_HACK_SUCCESS_FLOOR,
   ELECTORAL_DISINFO_SHIFT_MULT,
@@ -72,8 +73,8 @@ export interface TemporaryEffectPayload {
    */
   disinfoShiftMult?: number;
   /**
-   * Counter-hack: additive bump on the duration multiplier
-   * (0.25 → final duration × (1 + Σ durationAdd)).
+   * Counter-hack: bump on the duration multiplier
+   * (0.25 → final duration × 1.25 while one shield is active).
    */
   durationAdd?: number;
 }
@@ -257,6 +258,7 @@ export type TemporaryEffectModifierInput = {
  * Only allowlisted combat types contribute; unknown rows are ignored.
  * Chance deltas stack additively; duration multipliers multiply.
  * Attacker-scoped effects skip when the viewer is not the source.
+ * Counter-hack: at most {@link COUNTER_HACK_MAX_ACTIVE} shield applies.
  */
 export function applyTemporaryEffectsToEstimate(opts: {
   successChance: number;
@@ -269,6 +271,7 @@ export function applyTemporaryEffectsToEstimate(opts: {
   let durationAdd = 0;
   let floor: number | null = null;
   let cap: number | null = null;
+  let counterHackApplied = 0;
 
   for (const effect of opts.effects) {
     if (!isTemporaryEffectType(effect.effectType)) continue;
@@ -277,6 +280,12 @@ export function applyTemporaryEffectsToEstimate(opts: {
       effect.effectType === "sabotage" ||
       effect.effectType === "block_services" ||
       effect.effectType === "electoral_interference"
+    ) {
+      continue;
+    }
+    if (
+      effect.effectType === "counter_hack" &&
+      counterHackApplied >= COUNTER_HACK_MAX_ACTIVE
     ) {
       continue;
     }
@@ -299,6 +308,7 @@ export function applyTemporaryEffectsToEstimate(opts: {
       chance += payload.successChanceDeltaPp / 100;
     }
     if (effect.effectType === "counter_hack") {
+      counterHackApplied += 1;
       if (
         typeof payload.durationAdd === "number" &&
         Number.isFinite(payload.durationAdd)
