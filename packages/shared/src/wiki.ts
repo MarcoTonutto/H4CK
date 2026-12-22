@@ -2611,6 +2611,7 @@ export function buildGameWiki(): WikiSection[] {
           `x${VIRUS_HACK_DURATION_MULT}`,
           ["VIRUS_HACK_DURATION_MULT"],
           [VIRUS_HACK_DURATION_MULT],
+          "Hacks launched by the infected player take this much longer.",
         ),
         entry(
           "virus-dull-hack",
@@ -2618,7 +2619,7 @@ export function buildGameWiki(): WikiSection[] {
           `-${pct(VIRUS_HACK_SUCCESS_DELTA_PP)}`,
           ["VIRUS_HACK_SUCCESS_DELTA_PP"],
           [VIRUS_HACK_SUCCESS_DELTA_PP],
-          "Percentage points on hacks against the infected player.",
+          "Percentage points on hacks launched by the infected player.",
         ),
         entry(
           "virus-thin-loot",

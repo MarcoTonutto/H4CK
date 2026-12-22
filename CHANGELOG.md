@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Slow Hack and Dull Hack (2026-12-22)
+
+- Slow Hack lengthens hacks launched by the infected player by **10%** per active copy
+- Dull Hack lowers success of hacks launched by the infected player by **5** percentage points per active copy
+- These viruses no longer change hacks aimed at the infected player
+
 ### Missions desktop width (2026-12-22)
 
 - Missions now uses the same **720** pixel desktop column as the other OS apps. Phone stays full stage.

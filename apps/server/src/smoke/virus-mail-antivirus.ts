@@ -18,6 +18,9 @@ import {
   getVirusStatus,
   startVirusCraft,
 } from "../economy/virus.js";
+import { cancelHack, startHack } from "../h4ck/service.js";
+import { searchTargetsFor } from "../h4ck/targets.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -48,6 +51,7 @@ async function makeAccount(tag: string): Promise<{ id: string; nick: string }> {
      VALUES ($1, $2, lower($2))`,
     [id, nick],
   );
+  await markGamberoTutorialDone(id);
   return { id, nick };
 }
 
@@ -134,6 +138,122 @@ async function main() {
   const av = await getAntivirusStatus(a.id);
   assert(av.installed, "antivirus installed");
   assert(av.scanCostNow != null && av.scanCostNow > 0, "scan has a price");
+
+  await installStoreApp(a.id, "h4ck");
+  await pool.query(
+    `UPDATE player_state
+     SET newbie_shield_ended = TRUE, has_server = TRUE, speed_level = 1,
+         power_level = 1, memory_cap = 10000, memory_used = 0
+     WHERE account_id = $1`,
+    [a.id],
+  );
+  await pool.query(
+    `UPDATE player_state SET newbie_shield_ended = TRUE WHERE account_id = $1`,
+    [b.id],
+  );
+
+  const jobMs = (job: { startedAt: string; endsAt: string }) =>
+    new Date(job.endsAt).getTime() - new Date(job.startedAt).getTime();
+
+  const stealNpc = () =>
+    startHack(a.id, {
+      hackType: "steal_data",
+      targetId: "npc-duna-the-dog",
+      targetKind: "npc",
+    });
+
+  const baseline = await stealNpc();
+  const baselineMs = jobMs(baseline);
+  await cancelHack(a.id, baseline.id);
+
+  await pool.query(
+    `INSERT INTO virus_infections (
+       creator_account_id, victim_account_id, virus_type
+     ) VALUES ($1, $2, 'slow_hack')`,
+    [b.id, a.id],
+  );
+  const slowed = await stealNpc();
+  const slowedMs = jobMs(slowed);
+  assert(
+    Math.abs(slowedMs - Math.round(baselineMs * 1.1)) <= 2_000,
+    `Slow Hack lengthens the infected player's hack (got ${slowedMs}, base ${baselineMs})`,
+  );
+  await cancelHack(a.id, slowed.id);
+
+  await pool.query(
+    `INSERT INTO virus_infections (
+       creator_account_id, victim_account_id, virus_type
+     ) VALUES ($1, $2, 'dull_hack')`,
+    [b.id, a.id],
+  );
+  const dulled = await stealNpc();
+  assert(
+    Math.abs(dulled.successChance - Math.max(0, baseline.successChance - 0.05)) <
+      0.002,
+    `Dull Hack lowers the infected player's success (got ${dulled.successChance}, base ${baseline.successChance})`,
+  );
+  await cancelHack(a.id, dulled.id);
+
+  const search = await searchTargetsFor(a.id, {
+    category: "person",
+    q: "DunaTheDog",
+    limit: 10,
+  });
+  const duna = search.results.find((row) => row.id === "npc-duna-the-dog");
+  assert(duna?.estimates?.steal_data, "DunaTheDog steal estimate exists");
+  assert(
+    Math.abs(duna.estimates.steal_data.durationMs - slowedMs) <= 2_000,
+    "target list estimate uses the attacker's Slow Hack",
+  );
+  assert(
+    Math.abs(duna.estimates.steal_data.successChance - dulled.successChance) <
+      0.002,
+    "target list estimate uses the attacker's Dull Hack",
+  );
+
+  await pool.query(
+    `INSERT INTO virus_infections (
+       creator_account_id, victim_account_id, virus_type
+     ) VALUES ($1, $2, 'slow_hack'), ($1, $2, 'dull_hack')`,
+    [a.id, b.id],
+  );
+
+  const healthy = await makeAccount("c");
+  await fund(healthy.id, 1_000_000);
+  await installStoreApp(healthy.id, "h4ck");
+  await pool.query(
+    `UPDATE player_state
+     SET newbie_shield_ended = TRUE, has_server = TRUE, speed_level = 1,
+         power_level = 1, memory_cap = 10000, memory_used = 0
+     WHERE account_id = $1`,
+    [healthy.id],
+  );
+  const healthyHack = await startHack(healthy.id, {
+    hackType: "steal_data",
+    targetId: b.id,
+    targetKind: "player",
+  });
+  const healthyMs = jobMs(healthyHack);
+  await cancelHack(healthy.id, healthyHack.id);
+  await pool.query(
+    `UPDATE virus_infections SET active = FALSE, removed_at = now()
+     WHERE victim_account_id = $1`,
+    [b.id],
+  );
+  const healthyAfter = await startHack(healthy.id, {
+    hackType: "steal_data",
+    targetId: b.id,
+    targetKind: "player",
+  });
+  assert(
+    Math.abs(jobMs(healthyAfter) - healthyMs) <= 2_000,
+    "Slow Hack on the victim must not lengthen hacks against them",
+  );
+  assert(
+    healthyHack.successChance === healthyAfter.successChance,
+    "Dull Hack on the victim must not lower hacks against them",
+  );
+  await cancelHack(healthy.id, healthyAfter.id);
 
   console.log("virus-mail-antivirus smoke ok");
   await pool.end();

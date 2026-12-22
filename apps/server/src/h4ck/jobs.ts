@@ -540,15 +540,13 @@ export async function startHack(
       durationMs = adjusted.durationMs;
       chance = adjusted.successChance;
     }
-    if (opts.targetKind === "player") {
-      const mods = await loadVirusHackMods(target.resolvedId, client);
-      const virusAdjusted = applyVirusHackMods(
-        { successChance: chance, durationMs },
-        mods,
-      );
-      durationMs = virusAdjusted.durationMs;
-      chance = virusAdjusted.successChance;
-    }
+    const mods = await loadVirusHackMods(accountId, client);
+    const virusAdjusted = applyVirusHackMods(
+      { successChance: chance, durationMs },
+      mods,
+    );
+    durationMs = virusAdjusted.durationMs;
+    chance = virusAdjusted.successChance;
     const endsAt = new Date(Date.now() + durationMs);
 
     const { rows } = await client.query<HackJobRow>(
