@@ -512,6 +512,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     deepLinkAppliedRef.current = true;
     setTarget(gate.fallback);
     setTargetCategory(gate.category);
+    setHackType(initialTarget.hackType ?? "steal_data");
     setStep("type");
 
     let cancelled = false;

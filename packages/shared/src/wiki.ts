@@ -326,6 +326,11 @@ import {
 } from "./store.js";
 import {
   MISSIONS_DAILY_REWARD_DIVISOR,
+  MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE,
+  MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
+  MISSIONS_STRONG_MAX_CHANCE,
+  MISSIONS_STRONG_MIN_CHANCE,
+  MISSIONS_WEEKLY_MULTI_COUNT,
   MISSIONS_WEEKLY_REWARD_HALF,
   MISSIONS_SECRET_DATA_QTY_MAX,
   MISSIONS_SECRET_DATA_QTY_MIN,
@@ -487,6 +492,11 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "MISSIONS_STORE_PRICE",
   "MISSIONS_DAILY_REWARD_DIVISOR",
   "MISSIONS_WEEKLY_REWARD_HALF",
+  "MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE",
+  "MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE",
+  "MISSIONS_STRONG_MIN_CHANCE",
+  "MISSIONS_STRONG_MAX_CHANCE",
+  "MISSIONS_WEEKLY_MULTI_COUNT",
   "MISSIONS_SECRET_WAIT_DAYS_MIN",
   "MISSIONS_SECRET_WAIT_DAYS_MAX",
   "MISSIONS_SECRET_DATA_QTY_MIN",
@@ -2490,6 +2500,34 @@ export function buildGameWiki(): WikiSection[] {
           ["MISSIONS_WEEKLY_REWARD_HALF"],
           [MISSIONS_WEEKLY_REWARD_HALF],
           "Pays half of the most expensive next ServerHub upgrade the player can buy now, rounded.",
+        ),
+        entry(
+          "prog-missions-daily-chance",
+          "Daily Missions steal success window",
+          `${Math.round(MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE * 100)}% to ${Math.round(MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE * 100)}%`,
+          [
+            "MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE",
+            "MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE",
+          ],
+          [
+            MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
+            MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE,
+          ],
+          "Daily and weekly multiple targets sit slightly above the server Firewall. Steal success uses the same rounded percent as H4CK.",
+        ),
+        entry(
+          "prog-missions-strong-chance",
+          "Weekly strong Missions steal success window",
+          `${Math.round(MISSIONS_STRONG_MIN_CHANCE * 100)}% to ${Math.round(MISSIONS_STRONG_MAX_CHANCE * 100)}%`,
+          ["MISSIONS_STRONG_MIN_CHANCE", "MISSIONS_STRONG_MAX_CHANCE"],
+          [MISSIONS_STRONG_MIN_CHANCE, MISSIONS_STRONG_MAX_CHANCE],
+        ),
+        entry(
+          "prog-missions-weekly-multi",
+          "Weekly Missions multiple target count",
+          String(MISSIONS_WEEKLY_MULTI_COUNT),
+          ["MISSIONS_WEEKLY_MULTI_COUNT"],
+          [MISSIONS_WEEKLY_MULTI_COUNT],
         ),
         entry(
           "prog-missions-secret-wait",

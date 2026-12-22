@@ -6,8 +6,11 @@ import "dotenv/config";
 import {
   GAMBERO_STEAL_TARGET_ID,
   GAMBERO_STEAL_TARGET_KIND,
+  INDUSTRY_SECTOR_IDS,
+  missionTargetHackType,
   missionsDailyRewardMoney,
   mostExpensiveServerHubUpgradePrice,
+  type MissionTargetRef,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
@@ -22,6 +25,61 @@ import {
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function seedHeldData(
+  accountId: string,
+  target: MissionTargetRef,
+  qty: number,
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, $2, $3, $4, $5, 'steal', TRUE, TRUE)`,
+    [accountId, target.kind, target.id, target.label, qty],
+  );
+  await pool.query(
+    `UPDATE player_state
+     SET memory_used = memory_used + $2, updated_at = now()
+     WHERE account_id = $1`,
+    [accountId, qty],
+  );
+}
+
+async function startAssignedHack(
+  accountId: string,
+  target: MissionTargetRef,
+): Promise<void> {
+  const hackType = missionTargetHackType(target);
+  if (hackType === "scam") {
+    await seedHeldData(accountId, target, 5);
+  }
+  if (hackType === "sabotage") {
+    await seedHeldData(accountId, target, 100);
+    await pool.query(
+      `UPDATE player_state SET money = money + 10000 WHERE account_id = $1`,
+      [accountId],
+    );
+  }
+  if (
+    hackType === "hidden_port" ||
+    hackType === "block_services" ||
+    hackType === "electoral_interference"
+  ) {
+    await pool.query(
+      `UPDATE player_state SET money = money + 100000 WHERE account_id = $1`,
+      [accountId],
+    );
+  }
+  await startHack(accountId, {
+    hackType,
+    targetId: target.id,
+    targetKind: target.kind,
+    ...(hackType === "disinfo"
+      ? { sectorId: INDUSTRY_SECTOR_IDS[0], direction: "up" as const }
+      : {}),
+  });
 }
 
 async function createAccount(email: string): Promise<string> {
@@ -104,26 +162,22 @@ async function main() {
     `daily reward ${daily.rewardMoney} vs ${expected}`,
   );
 
-  const moneyBefore = await pool.query<{ money: string }>(
-    `SELECT money::text FROM player_state WHERE account_id = $1`,
-    [accountId],
-  );
-  await startHack(accountId, {
-    hackType: "steal_data",
-    targetId: target.id,
-    targetKind: target.kind,
-  });
+  await startAssignedHack(accountId, target);
   const job = await forceCompleteJob(accountId, "succeeded");
   await onMissionHackFinished(accountId, job);
   const after = await getMissionsStatus(accountId);
-  assert(after.daily?.status === "completed", "daily completes on steal");
-  const moneyAfter = await pool.query<{ money: string }>(
-    `SELECT money::text FROM player_state WHERE account_id = $1`,
+  assert(
+    after.daily?.status === "completed",
+    `daily completes on ${missionTargetHackType(target)}`,
+  );
+  const paid = await pool.query<{ paid: string }>(
+    `SELECT COALESCE(SUM(amount), 0)::text AS paid
+     FROM money_ledger
+     WHERE account_id = $1 AND kind = 'mission_reward'`,
     [accountId],
   );
   assert(
-    Number(moneyAfter.rows[0]!.money) ===
-      Number(moneyBefore.rows[0]!.money) + daily.rewardMoney,
+    Number(paid.rows[0]!.paid) === daily.rewardMoney,
     "daily reward paid once",
   );
 
@@ -132,7 +186,7 @@ async function main() {
   void GAMBERO_STEAL_TARGET_KIND;
 
   await new Promise((r) => setTimeout(r, 200));
-  console.log("SMOKE OK: missions unlock, daily offer, steal reward");
+  console.log("SMOKE OK: missions unlock, daily offer, assigned job reward");
   await pool.end();
 }
 

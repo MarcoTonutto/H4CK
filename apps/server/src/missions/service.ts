@@ -8,12 +8,15 @@ import {
   MISSIONS_SECRET_WAIT_DAYS_MAX,
   MISSIONS_SECRET_WAIT_DAYS_MIN,
   MISSIONS_WEEKLY_MULTI_COUNT,
+  missionTargetHackType,
   missionsDailyRewardMoney,
+  missionsHackTypeLabel,
   missionsWeekStartUtc,
   missionsWeeklyRewardMoney,
   mostExpensiveServerHubUpgradePrice,
   secretPackForDifficulty,
   type HackJobView,
+  type HackType,
   type MissionKind,
   type MissionStatus,
   type MissionTargetRef,
@@ -59,14 +62,44 @@ interface MissionRow {
   completed_at: Date | null;
 }
 
+function asHackType(raw: unknown): HackType | undefined {
+  if (typeof raw !== "string") return undefined;
+  if (
+    raw === "steal_data" ||
+    raw === "scam" ||
+    raw === "disinfo" ||
+    raw === "spy" ||
+    raw === "hidden_port" ||
+    raw === "sabotage" ||
+    raw === "block_services" ||
+    raw === "electoral_interference" ||
+    raw === "counter_hack"
+  ) {
+    return raw;
+  }
+  return undefined;
+}
+
 function asTargets(raw: unknown): MissionTargetRef[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (row): row is MissionTargetRef =>
-      Boolean(row) &&
-      typeof row === "object" &&
-      typeof (row as MissionTargetRef).id === "string",
-  );
+  return raw
+    .filter(
+      (row): row is MissionTargetRef =>
+        Boolean(row) &&
+        typeof row === "object" &&
+        typeof (row as MissionTargetRef).id === "string",
+    )
+    .map((row) => ({
+      kind: row.kind,
+      id: row.id,
+      label: row.label,
+      done: Boolean(row.done),
+      hackType: asHackType(row.hackType) ?? "steal_data",
+    }));
+}
+
+function jobLine(target: MissionTargetRef): string {
+  return `${missionsHackTypeLabel(missionTargetHackType(target))} on ${target.label}`;
 }
 
 function asSteps(raw: unknown): SecretMissionStep[] {
@@ -270,7 +303,7 @@ async function ensureDaily(accountId: string): Promise<MissionRow | null> {
     kind: "daily",
     periodKey: clock.gameDayUtc,
     title: "Daily mission",
-    brief: `Steal data from ${target.label}. If you skip it, tomorrow brings a new target.`,
+    brief: `${jobLine(target)}. If you skip it, tomorrow brings a new job.`,
     rewardMoney: Math.max(0, reward),
     rewardPack: null,
     rewardDataQty: null,
@@ -298,8 +331,8 @@ async function ensureWeekly(accountId: string): Promise<MissionRow | null> {
   const reward = missionsWeeklyRewardMoney(price);
   const brief =
     mode === "strong"
-      ? `Steal data from ${targets[0]!.label}. This one sits well above your server.`
-      : `Steal data from ${targets.map((t) => t.label).join(" and ")}.`;
+      ? `${jobLine(targets[0]!)}. This one sits well above your server.`
+      : `Finish these jobs: ${targets.map((t) => jobLine(t)).join("; ")}.`;
   return insertMission(accountId, {
     kind: "weekly",
     periodKey: week,
@@ -630,7 +663,6 @@ export async function onMissionHackFinished(
   job: HackJobView,
 ): Promise<void> {
   if (job.status !== "succeeded") return;
-  if (job.hackType !== "steal_data") return;
   if (job.agentId) return;
   if (!(await ensureMissionsUnlocked(accountId))) return;
   await refreshMissions(accountId);
@@ -642,11 +674,14 @@ export async function onMissionHackFinished(
   );
   for (const row of rows) {
     const targets = asTargets(row.targets).map((t) =>
-      t.id === job.targetId && t.kind === job.targetKind
+      t.id === job.targetId &&
+      t.kind === job.targetKind &&
+      missionTargetHackType(t) === job.hackType
         ? { ...t, done: true }
         : t,
     );
     const steps = asSteps(row.steps).map((step) => {
+      if (job.hackType !== "steal_data") return step;
       if (step.kind !== "steal" || step.done) return step;
       const priorWrite = asSteps(row.steps).find((s) => s.kind === "write");
       if (priorWrite && !priorWrite.done) return step;
