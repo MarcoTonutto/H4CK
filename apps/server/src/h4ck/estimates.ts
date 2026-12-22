@@ -18,6 +18,8 @@ import {
   type TargetKind,
   type TemporaryEffectView,
   WORLD_NATION_LIST,
+  applyVirusHackMods,
+  type VirusHackMods,
 } from "@h4ck/shared";
 import { applyLoadedTemporaryEffects } from "./temporaryEffects.js";
 import type { AttackerPreview } from "./types.js";
@@ -134,6 +136,7 @@ export function estimateForTarget(
     victimBalance?: number;
     /** Active temporary effects on this subject (already loaded). */
     effects?: TemporaryEffectView[];
+    virusMods?: VirusHackMods;
   },
 ): HackTarget["estimates"] {
   const effects = opts?.effects;
@@ -356,6 +359,26 @@ export function estimateForTarget(
       successChance: COUNTER_HACK_SUCCESS_CHANCE,
       durationMs: COUNTER_HACK_JOB_MS,
     };
+  }
+  const virusMods = opts?.virusMods;
+  if (virusMods && targetKind === "player") {
+    const apply = (row: { successChance: number; durationMs: number }) =>
+      applyVirusHackMods(row, virusMods);
+    if (estimates.steal_data) {
+      estimates.steal_data = apply(estimates.steal_data);
+    }
+    if (estimates.scam) {
+      estimates.scam = { ...estimates.scam, ...apply(estimates.scam) };
+    }
+    if (estimates.spy) {
+      estimates.spy = apply(estimates.spy);
+    }
+    if (estimates.hidden_port) {
+      estimates.hidden_port = apply(estimates.hidden_port);
+    }
+    if (estimates.counter_hack) {
+      estimates.counter_hack = apply(estimates.counter_hack);
+    }
   }
   return estimates;
 }

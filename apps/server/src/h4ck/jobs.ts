@@ -64,6 +64,8 @@ import {
 } from "./packets.js";
 import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
 import { disinfoEffectiveSec, hackDurationMs, successChance } from "./estimates.js";
+import { loadVirusHackMods } from "../economy/virusEffects.js";
+import { applyVirusHackMods } from "@h4ck/shared";
 import {
   assertNotPoliceLocked,
   assertManualHackSlotAvailable,
@@ -537,6 +539,15 @@ export async function startHack(
       });
       durationMs = adjusted.durationMs;
       chance = adjusted.successChance;
+    }
+    if (opts.targetKind === "player") {
+      const mods = await loadVirusHackMods(target.resolvedId, client);
+      const virusAdjusted = applyVirusHackMods(
+        { successChance: chance, durationMs },
+        mods,
+      );
+      durationMs = virusAdjusted.durationMs;
+      chance = virusAdjusted.successChance;
     }
     const endsAt = new Date(Date.now() + durationMs);
 

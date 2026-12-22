@@ -7,6 +7,7 @@ import { runMidnightNationPrefDrift } from "../economy/nationPrefs.js";
 import { runMidnightSalarySettlement } from "../economy/salary.js";
 import { runMidnightServerUpkeep } from "../economy/serverhub.js";
 import { runMidnightNpcStockPrices } from "../economy/stockAndTonicPrice.js";
+import { runMidnightVirusSiphons } from "../economy/virusEffects.js";
 import { syncWorldNpcCompanyMoney } from "../economy/worldTargetMoney.js";
 import { withDistributedLock } from "./distributedLock.js";
 
@@ -105,6 +106,15 @@ export function startSalaryTick(log: {
             })
             .catch((err) => {
               log.error({ err }, "Stock&Tonic NPC midnight prices failed");
+            }),
+          runMidnightVirusSiphons()
+            .then((result) => {
+              if (result.settledDay) {
+                log.info(result, "Virus daily siphon midnight ran");
+              }
+            })
+            .catch((err) => {
+              log.error({ err }, "Virus daily siphon midnight failed");
             }),
         ]);
       },

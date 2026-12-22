@@ -1,0 +1,66 @@
+/**
+ * Virus, Mail, Antivirus shared numbers confirmed by Marco.
+ */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  ANTIVIRUS_PRICE,
+  ANTIVIRUS_REMOVE_COST,
+  MAIL_PRICE,
+  VIRUS_CAMOUFLAGE_COST,
+  VIRUS_CAMOUFLAGE_MS,
+  VIRUS_CREATE_DATA_COST,
+  VIRUS_CREATE_MS,
+  VIRUS_PRICE,
+  antivirusScanCost,
+  antivirusScanDurationMs,
+  applyVirusHackMods,
+  applyVirusStealLootQty,
+  virusHackModsFromCounts,
+  virusMoneyStealAmount,
+} from "@h4ck/shared";
+
+describe("virus mail antivirus", () => {
+  it("keeps confirmed Store and craft numbers", () => {
+    assert.equal(MAIL_PRICE, 0);
+    assert.equal(VIRUS_PRICE, 420_000);
+    assert.equal(ANTIVIRUS_PRICE, 123_000);
+    assert.equal(VIRUS_CREATE_DATA_COST, 5_000);
+    assert.equal(VIRUS_CAMOUFLAGE_COST, 100_000);
+    assert.equal(VIRUS_CAMOUFLAGE_MS, 4 * 60 * 60 * 1000);
+    assert.equal(ANTIVIRUS_REMOVE_COST, 100_000);
+    assert.equal(VIRUS_CREATE_MS.cash_siphon, 6 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.data_siphon, 1 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.slow_hack, 3 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.dull_hack, 5 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.thin_loot, 2 * 86_400_000);
+  });
+
+  it("stacks hack and loot effects", () => {
+    const mods = virusHackModsFromCounts({ slowHack: 2, dullHack: 1 });
+    assert.equal(mods.durationMult, 1.1 * 1.1);
+    assert.equal(mods.successDelta, -0.05);
+    const applied = applyVirusHackMods(
+      { successChance: 0.5, durationMs: 10_000 },
+      mods,
+    );
+    assert.equal(applied.successChance, 0.45);
+    assert.equal(applied.durationMs, 12_100);
+    assert.equal(applyVirusStealLootQty(100, 1), 95);
+    assert.equal(applyVirusStealLootQty(100, 2), 90);
+    assert.equal(virusMoneyStealAmount(1000), 50);
+  });
+
+  it("prices scan at half the top available ServerHub upgrade", () => {
+    const cost = antivirusScanCost(false, {
+      memoryLevel: 0,
+      powerLevel: 0,
+      speedLevel: 0,
+      securityLevel: 0,
+      lootLevel: 0,
+    });
+    assert.ok(cost != null && cost > 0);
+    assert.equal(antivirusScanDurationMs(0), 24 * 60 * 60 * 1000);
+    assert.equal(antivirusScanDurationMs(2), 48 * 60 * 60 * 1000);
+  });
+});

@@ -50,6 +50,17 @@ function formatMoney(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+function listingTitle(listing: AmarketListingView): string {
+  if (listing.listingKind === "virus") {
+    return listing.virusName ?? listing.cardName;
+  }
+  return listing.cardName;
+}
+
+function listingHasCardArt(listing: AmarketListingView): boolean {
+  return listing.listingKind !== "virus" && Boolean(listing.imagePath);
+}
+
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const d = Math.floor(totalSec / 86400);
@@ -184,9 +195,9 @@ export function AmarketApp({ onClose }: Props) {
             imagePath: detail.imagePath,
             rarity: detail.rarity,
           }
-        : detail.kind === "listing"
+        : detail.kind === "listing" && listingHasCardArt(detail.listing)
           ? {
-              name: detail.listing.cardName,
+              name: listingTitle(detail.listing),
               imagePath: detail.listing.imagePath,
               rarity: detail.listing.rarity,
             }
@@ -285,22 +296,31 @@ export function AmarketApp({ onClose }: Props) {
                       />
                     </div>
                   ) : (
-                    <img
-                      src={
-                        detail.kind === "listing"
-                          ? detail.listing.imagePath
-                          : detail.kind === "storeOffer"
-                            ? detail.offer.imagePath
-                            : detail.imagePath
-                      }
-                      alt={
-                        detail.kind === "listing"
-                          ? detail.listing.cardName
-                          : detail.kind === "storeOffer"
-                            ? detail.offer.cardName
-                            : detail.name
-                      }
-                    />
+                    {detail.kind === "listing" &&
+                    !listingHasCardArt(detail.listing) ? (
+                      <div className={styles.productImgWrap}>
+                        <span className={styles.productName}>
+                          {listingTitle(detail.listing)}
+                        </span>
+                      </div>
+                    ) : (
+                      <img
+                        src={
+                          detail.kind === "listing"
+                            ? detail.listing.imagePath
+                            : detail.kind === "storeOffer"
+                              ? detail.offer.imagePath
+                              : detail.imagePath
+                        }
+                        alt={
+                          detail.kind === "listing"
+                            ? listingTitle(detail.listing)
+                            : detail.kind === "storeOffer"
+                              ? detail.offer.cardName
+                              : detail.name
+                        }
+                      />
+                    )}
                   )}
                   <div className={styles.detailInfo}>
                     {detail.kind === "albumCard" && !detail.owned ? (
@@ -315,7 +335,7 @@ export function AmarketApp({ onClose }: Props) {
                       <>
                         <h2 className={styles.detailTitle}>
                           {detail.kind === "listing"
-                            ? detail.listing.cardName
+                            ? listingTitle(detail.listing)
                             : detail.kind === "storeOffer"
                               ? detail.offer.cardName
                               : detail.name}
@@ -579,17 +599,19 @@ export function AmarketApp({ onClose }: Props) {
                         className={styles.productCard}
                         onClick={() => setDetail({ kind: "listing", listing })}
                       >
-                        <div className={styles.productImgWrap}>
-                          <img
-                            className={styles.productImg}
-                            src={listing.imagePath}
-                            alt={listing.cardName}
-                            loading="lazy"
-                          />
-                        </div>
+                        {listingHasCardArt(listing) ? (
+                          <div className={styles.productImgWrap}>
+                            <img
+                              className={styles.productImg}
+                              src={listing.imagePath}
+                              alt={listingTitle(listing)}
+                              loading="lazy"
+                            />
+                          </div>
+                        ) : null}
                         <div className={styles.productBody}>
                           <span className={styles.productName}>
-                            {listing.cardName}
+                            {listingTitle(listing)}
                           </span>
                           <span className={styles.productPrice}>
                             {formatMoney(listing.price)}
@@ -610,10 +632,15 @@ export function AmarketApp({ onClose }: Props) {
                         className={styles.listCard}
                         onClick={() => setDetail({ kind: "listing", listing })}
                       >
-                        <img src={listing.imagePath} alt={listing.cardName} />
+                        {listingHasCardArt(listing) ? (
+                          <img
+                            src={listing.imagePath}
+                            alt={listingTitle(listing)}
+                          />
+                        ) : null}
                         <div className={styles.listBody}>
                           <strong className={styles.productName}>
-                            {listing.cardName}
+                            {listingTitle(listing)}
                           </strong>
                           <span className={styles.productPrice}>
                             {formatMoney(listing.price)}
@@ -796,10 +823,15 @@ export function AmarketApp({ onClose }: Props) {
                         className={styles.listCard}
                         onClick={() => setDetail({ kind: "listing", listing })}
                       >
-                        <img src={listing.imagePath} alt={listing.cardName} />
+                        {listingHasCardArt(listing) ? (
+                          <img
+                            src={listing.imagePath}
+                            alt={listingTitle(listing)}
+                          />
+                        ) : null}
                         <div className={styles.listBody}>
                           <strong className={styles.productName}>
-                            {listing.cardName}
+                            {listingTitle(listing)}
                           </strong>
                           <span className={styles.productPrice}>
                             {formatMoney(listing.price)}

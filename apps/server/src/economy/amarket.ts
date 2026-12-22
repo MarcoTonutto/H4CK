@@ -615,7 +615,11 @@ export async function getAmarketStatus(
        ORDER BY l.created_at DESC
        LIMIT 200`,
     );
-    const listings = listingRows.map((r) => listingView(r, accountId));
+    const { listAmarketVirusListings } = await import("./virus.js");
+    const listings = [
+      ...listingRows.map((r) => listingView(r, accountId)),
+      ...(await listAmarketVirusListings(accountId)),
+    ];
 
     const { rows: bountyRows } = await client.query<{
       id: string;

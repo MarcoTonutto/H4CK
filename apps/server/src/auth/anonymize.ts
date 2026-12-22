@@ -322,6 +322,26 @@ export async function anonymizeAccount(opts: {
     await cancelOpenListings(client, opts.accountId);
     await cancelOpenBounties(client, opts.accountId);
     await cancelOpenAmarketOrders(client, opts.accountId);
+    await client.query(
+      `UPDATE viruses
+       SET status = CASE
+             WHEN camouflaged_at IS NOT NULL THEN 'camouflaged'
+             ELSE 'ready'
+           END,
+           listing_price = NULL,
+           listing_expires_at = NULL,
+           updated_at = now()
+       WHERE owner_account_id = $1
+         AND status IN ('listed_amarket', 'listed_market')`,
+      [opts.accountId],
+    );
+    await client.query(
+      `UPDATE virus_infections
+       SET active = FALSE, removed_at = now()
+       WHERE active = TRUE
+         AND (creator_account_id = $1 OR victim_account_id = $1)`,
+      [opts.accountId],
+    );
     await cancelRunningManualHacksInTransaction(client, opts.accountId);
     await stopAgents(client, opts.accountId);
 

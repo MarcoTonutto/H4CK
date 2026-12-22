@@ -166,7 +166,18 @@ export async function marketRoutes(app: FastifyInstance) {
 
     try {
       await assertActionRateLimit("marketOrder", user.id);
-      return await cancelMarketListing(user.id, parsed.data.listingId);
+      try {
+        return await cancelMarketListing(user.id, parsed.data.listingId);
+      } catch (err) {
+        const status =
+          err && typeof err === "object" && "statusCode" in err
+            ? Number((err as { statusCode: number }).statusCode)
+            : 0;
+        if (status !== 404) throw err;
+        const { cancelVirusListing } = await import("../economy/virus.js");
+        await cancelVirusListing(user.id, parsed.data.listingId);
+        return { ok: true };
+      }
     } catch (err: unknown) {
       return sendCaught(reply, err, "Could not cancel listing");
     }

@@ -1,0 +1,139 @@
+.shell {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overflow-x: hidden;
+  background: #f4f1ea;
+  color: #1c1a16;
+  font-family: Verdana, Tahoma, "DejaVu Sans", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  padding-bottom: var(--os-safe-bottom, 0px);
+  box-sizing: border-box;
+}
+
+.shell *,
+.shell *::before,
+.shell *::after {
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #2b3a4a;
+  color: #f4f1ea;
+}
+
+.back {
+  border: none;
+  background: transparent;
+  color: #d6e4f5;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  min-height: 36px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+}
+
+.body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #c8c0b0;
+  padding: 10px;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.meta {
+  margin: 0 0 8px;
+  color: #4a453c;
+}
+
+.error {
+  background: #fff0f0;
+  border: 1px solid #990000;
+  padding: 8px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+  flex: 1;
+}
+
+.row input,
+.row select,
+.row textarea {
+  font: inherit;
+  padding: 6px;
+  border: 1px solid #8a8274;
+  width: 100%;
+}
+
+.btn {
+  font: inherit;
+  padding: 8px 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  border: 1px solid #d5cec0;
+  padding: 8px;
+  background: #faf8f3;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 10px 0;
+}
+
+.tab {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid #c8c0b0;
+  background: #ece7dc;
+  cursor: pointer;
+}
+
+.tab[data-active="true"] {
+  background: #fff;
+  border-bottom-color: #fff;
+}

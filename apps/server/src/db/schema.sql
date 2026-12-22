@@ -446,12 +446,13 @@ CREATE TABLE IF NOT EXISTS data_packets (
   subject_label           TEXT NOT NULL,
   qty                     INT NOT NULL CHECK (qty > 0),
   source                  TEXT NOT NULL
-    CHECK (source IN ('steal', 'buy', 'mission', 'seed')),
+    CHECK (source IN ('steal', 'buy', 'mission', 'seed', 'mail', 'virus')),
   usable_for_scam_sale    BOOLEAN NOT NULL DEFAULT TRUE,
   still_occupies_memory   BOOLEAN NOT NULL DEFAULT TRUE,
   backed_up               BOOLEAN NOT NULL DEFAULT FALSE,
   -- FK to hack_jobs added after that table exists (see below).
   reserved_by_job_id      UUID,
+  reserved_by_virus_id    UUID,
   obtained_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
   mission_id              TEXT
 );
@@ -1272,7 +1273,8 @@ ALTER TABLE os_notifications
     'syndicate_join_rejected',
     'admin_warning',
     'amarket_card',
-    'amarket_pack'
+    'amarket_pack',
+    'mail_message'
   ));
 
 CREATE TABLE IF NOT EXISTS syndicates (
@@ -1517,3 +1519,123 @@ CREATE TABLE IF NOT EXISTS player_bots (
 CREATE INDEX IF NOT EXISTS player_bots_enabled_idx
   ON player_bots (enabled)
   WHERE enabled = TRUE;
+
+-- Mail, Virus, Antivirus (migration 091). Numbers live in packages/shared/virus.ts.
+
+CREATE TABLE IF NOT EXISTS viruses (
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  creator_account_id      UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  owner_account_id        UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  virus_type              TEXT NOT NULL
+    CHECK (virus_type IN (
+      'cash_siphon', 'data_siphon', 'slow_hack', 'dull_hack', 'thin_loot'
+    )),
+  status                  TEXT NOT NULL
+    CHECK (status IN (
+      'crafting', 'ready', 'camouflaging', 'camouflaged',
+      'listed_amarket', 'listed_market', 'in_mail', 'consumed'
+    )),
+  disguise_kind           TEXT
+    CHECK (
+      disguise_kind IS NULL
+      OR disguise_kind IN ('card', 'data', 'card_and_data')
+    ),
+  disguise_card_id        TEXT,
+  disguise_data_qty       INT NOT NULL DEFAULT 0 CHECK (disguise_data_qty >= 0),
+  disguise_subject_kind   TEXT,
+  disguise_subject_id     TEXT,
+  disguise_subject_label  TEXT,
+  craft_started_at        TIMESTAMPTZ,
+  craft_ends_at           TIMESTAMPTZ,
+  camouflage_started_at   TIMESTAMPTZ,
+  camouflage_ends_at      TIMESTAMPTZ,
+  camouflaged_at          TIMESTAMPTZ,
+  listing_price           BIGINT,
+  listing_expires_at      TIMESTAMPTZ,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS viruses_owner_idx
+  ON viruses (owner_account_id, status);
+
+CREATE INDEX IF NOT EXISTS viruses_creator_idx
+  ON viruses (creator_account_id, virus_type);
+
+CREATE INDEX IF NOT EXISTS viruses_craft_due_idx
+  ON viruses (craft_ends_at)
+  WHERE status = 'crafting';
+
+CREATE INDEX IF NOT EXISTS viruses_camouflage_due_idx
+  ON viruses (camouflage_ends_at)
+  WHERE status = 'camouflaging';
+
+CREATE TABLE IF NOT EXISTS virus_infections (
+  id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  virus_id             UUID REFERENCES viruses(id) ON DELETE SET NULL,
+  creator_account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  victim_account_id    UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  virus_type           TEXT NOT NULL
+    CHECK (virus_type IN (
+      'cash_siphon', 'data_siphon', 'slow_hack', 'dull_hack', 'thin_loot'
+    )),
+  infected_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_daily_game_day  DATE,
+  removed_at           TIMESTAMPTZ,
+  active               BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS virus_infections_one_per_creator_type_uidx
+  ON virus_infections (victim_account_id, creator_account_id, virus_type)
+  WHERE active = TRUE;
+
+CREATE INDEX IF NOT EXISTS virus_infections_victim_active_idx
+  ON virus_infections (victim_account_id)
+  WHERE active = TRUE;
+
+CREATE TABLE IF NOT EXISTS mail_messages (
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  from_account_id    UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  to_account_id      UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  body               TEXT NOT NULL DEFAULT '',
+  money_amount       BIGINT NOT NULL DEFAULT 0 CHECK (money_amount >= 0),
+  data_qty           INT NOT NULL DEFAULT 0 CHECK (data_qty >= 0),
+  data_subject_kind  TEXT,
+  data_subject_id    TEXT,
+  data_subject_label TEXT,
+  card_id            TEXT,
+  virus_id           UUID REFERENCES viruses(id) ON DELETE SET NULL,
+  virus_camouflaged  BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at            TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS mail_messages_to_idx
+  ON mail_messages (to_account_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS mail_messages_from_idx
+  ON mail_messages (from_account_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS antivirus_scans (
+  id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id             UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  started_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ends_at                TIMESTAMPTZ NOT NULL,
+  status                 TEXT NOT NULL DEFAULT 'running'
+    CHECK (status IN ('running', 'done')),
+  virus_count_at_start   INT NOT NULL DEFAULT 0 CHECK (virus_count_at_start >= 0),
+  paid_price             BIGINT NOT NULL CHECK (paid_price >= 0),
+  findings_json          JSONB
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS antivirus_scans_one_running_uidx
+  ON antivirus_scans (account_id)
+  WHERE status = 'running';
+
+CREATE TABLE IF NOT EXISTS gambero_mail_mission (
+  account_id     UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  mail_installed BOOLEAN NOT NULL DEFAULT FALSE,
+  card_sent      BOOLEAN NOT NULL DEFAULT FALSE,
+  started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at   TIMESTAMPTZ
+);

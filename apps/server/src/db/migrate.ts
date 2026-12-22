@@ -115,6 +115,7 @@ function migrationFile(name: string): string {
  * 088 keeps at most one active Counter-hack shield per subject.
  * 089 allows repeatable Amarket set prizes and Amarket card/pack notifications.
  * 090 adds Missions (daily / weekly / secret jobs after Gambero tutorial).
+ * 091 adds Mail, Virus, Antivirus tables, infections, and mail messages.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -519,6 +520,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "090_missions",
     resolveSql: () => migrationFile("090_missions.sql"),
+  },
+  {
+    id: "091_virus_mail_antivirus",
+    resolveSql: () => migrationFile("091_virus_mail_antivirus.sql"),
   },
 ];
 

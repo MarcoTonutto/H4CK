@@ -1,0 +1,330 @@
+/**
+ * Virus, Mail, and Antivirus: Store prices, craft times, daily effects,
+ * camouflage, scan, and API types. Numbers confirmed by Marco.
+ */
+
+import {
+  axisUpgradeCost,
+  memoryUpgradeCost,
+  type ServerAxesLevels,
+} from "./serverhub.js";
+import {
+  STEAL_LOOT_MAX_LEVEL,
+  stealLootUpgradeCost,
+} from "./steal-loot.js";
+import { CHAT_MESSAGE_MAX } from "./userfaces.js";
+
+export const MAIL_APP_ID = "mail" as const;
+export const VIRUS_APP_ID = "virus" as const;
+export const ANTIVIRUS_APP_ID = "antivirus" as const;
+
+/** Store unlock: Mail is free, like MoneyBank. */
+export const MAIL_PRICE = 0;
+/** Store unlock: Virus. */
+export const VIRUS_PRICE = 420_000;
+/** Store unlock: Antivirus. */
+export const ANTIVIRUS_PRICE = 123_000;
+
+export const VIRUS_CREATE_DATA_COST = 5_000;
+export const VIRUS_CAMOUFLAGE_COST = 100_000;
+export const VIRUS_CAMOUFLAGE_MS = 4 * 60 * 60 * 1000;
+
+export const VIRUS_MONEY_STEAL_FRACTION = 0.05;
+export const VIRUS_DATA_STEAL_MIN = 10;
+export const VIRUS_DATA_STEAL_MAX = 100;
+export const VIRUS_HACK_DURATION_MULT = 1.1;
+export const VIRUS_HACK_SUCCESS_DELTA_PP = 0.05;
+export const VIRUS_STEAL_LOOT_KEEP = 0.95;
+
+export const ANTIVIRUS_REMOVE_COST = 100_000;
+export const ANTIVIRUS_SCAN_BASE_MS = 24 * 60 * 60 * 1000;
+export const ANTIVIRUS_SCAN_PER_VIRUS_MS = 12 * 60 * 60 * 1000;
+
+/** Mail body uses the same length cap as UserFaces chat. */
+export const MAIL_BODY_MAX = CHAT_MESSAGE_MAX;
+
+export const VIRUS_TYPE_IDS = [
+  "cash_siphon",
+  "data_siphon",
+  "slow_hack",
+  "dull_hack",
+  "thin_loot",
+] as const;
+
+export type VirusTypeId = (typeof VIRUS_TYPE_IDS)[number];
+
+export const VIRUS_TYPE_NAMES: Record<VirusTypeId, string> = {
+  cash_siphon: "Cash Siphon",
+  data_siphon: "Data Siphon",
+  slow_hack: "Slow Hack",
+  dull_hack: "Dull Hack",
+  thin_loot: "Thin Loot",
+};
+
+export const VIRUS_TYPE_BLURBS: Record<VirusTypeId, string> = {
+  cash_siphon: "Each day steals 5% of the infected player's money.",
+  data_siphon: "Each day steals 10 to 100 data from the infected player.",
+  slow_hack: "Hacks against the infected player take 10% longer.",
+  dull_hack:
+    "Hacks against the infected player lose 5 percentage points of success.",
+  thin_loot: "Data the infected player steals is reduced by 5%.",
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const VIRUS_CREATE_MS: Record<VirusTypeId, number> = {
+  cash_siphon: 6 * DAY_MS,
+  data_siphon: 1 * DAY_MS,
+  slow_hack: 3 * DAY_MS,
+  dull_hack: 5 * DAY_MS,
+  thin_loot: 2 * DAY_MS,
+};
+
+export function isVirusTypeId(value: string): value is VirusTypeId {
+  return (VIRUS_TYPE_IDS as readonly string[]).includes(value);
+}
+
+export type VirusDisguiseKind = "card" | "data" | "card_and_data";
+
+export type VirusItemStatus =
+  | "crafting"
+  | "ready"
+  | "camouflaging"
+  | "camouflaged"
+  | "listed_amarket"
+  | "listed_market"
+  | "in_mail"
+  | "consumed";
+
+export interface VirusHackMods {
+  durationMult: number;
+  successDelta: number;
+}
+
+export const VIRUS_HACK_MODS_NONE: VirusHackMods = {
+  durationMult: 1,
+  successDelta: 0,
+};
+
+/** Stack duration and success hits from every active virus of those types. */
+export function virusHackModsFromCounts(counts: {
+  slowHack: number;
+  dullHack: number;
+}): VirusHackMods {
+  const slow = Math.max(0, Math.floor(counts.slowHack));
+  const dull = Math.max(0, Math.floor(counts.dullHack));
+  return {
+    durationMult: Math.pow(VIRUS_HACK_DURATION_MULT, slow),
+    successDelta: -(VIRUS_HACK_SUCCESS_DELTA_PP * dull),
+  };
+}
+
+export function applyVirusHackMods(
+  base: { successChance: number; durationMs: number },
+  mods: VirusHackMods | null | undefined,
+): { successChance: number; durationMs: number } {
+  if (!mods) return base;
+  const durationMs = Math.max(
+    1_000,
+    Math.round(base.durationMs * mods.durationMult),
+  );
+  const successChance = Math.max(
+    0,
+    Math.min(1, base.successChance + mods.successDelta),
+  );
+  return {
+    successChance: Math.round(successChance * 1000) / 1000,
+    durationMs,
+  };
+}
+
+/** Keep 95% of stolen qty per Thin Loot virus; floor, never below 0. */
+export function applyVirusStealLootQty(
+  qty: number,
+  thinLootCount: number,
+): number {
+  let next = Math.max(0, Math.floor(qty));
+  const n = Math.max(0, Math.floor(thinLootCount));
+  for (let i = 0; i < n; i++) {
+    next = Math.floor(next * VIRUS_STEAL_LOOT_KEEP);
+  }
+  return next;
+}
+
+export function virusMoneyStealAmount(balance: number): number {
+  const money = Math.max(0, Math.floor(balance));
+  return Math.floor(money * VIRUS_MONEY_STEAL_FRACTION);
+}
+
+export function rollVirusDataStealQty(
+  random: () => number = Math.random,
+): number {
+  const span = VIRUS_DATA_STEAL_MAX - VIRUS_DATA_STEAL_MIN + 1;
+  return VIRUS_DATA_STEAL_MIN + Math.floor(random() * span);
+}
+
+/**
+ * Highest next-upgrade list price among Disk, CPU, Bandwidth, Firewall,
+ * and Data Yield that the player can buy now. Null if none is available.
+ */
+export function mostExpensiveAvailableServerHubUpgrade(
+  hasServer: boolean,
+  levels: ServerAxesLevels,
+): number | null {
+  const costs: number[] = [];
+  costs.push(memoryUpgradeCost(hasServer ? levels.memoryLevel : 0));
+  if (hasServer) {
+    costs.push(axisUpgradeCost(levels.powerLevel, "power"));
+    costs.push(axisUpgradeCost(levels.speedLevel, "speed"));
+    costs.push(axisUpgradeCost(levels.securityLevel, "security"));
+    if (levels.lootLevel < STEAL_LOOT_MAX_LEVEL) {
+      const loot = stealLootUpgradeCost(levels.lootLevel);
+      if (loot != null) costs.push(loot);
+    }
+  }
+  if (costs.length === 0) return null;
+  return Math.max(...costs);
+}
+
+/** Scan costs half of the most expensive available ServerHub upgrade. */
+export function antivirusScanCost(
+  hasServer: boolean,
+  levels: ServerAxesLevels,
+): number | null {
+  const top = mostExpensiveAvailableServerHubUpgrade(hasServer, levels);
+  if (top == null) return null;
+  return Math.floor(top / 2);
+}
+
+export function antivirusScanDurationMs(virusCount: number): number {
+  const n = Math.max(0, Math.floor(virusCount));
+  return ANTIVIRUS_SCAN_BASE_MS + n * ANTIVIRUS_SCAN_PER_VIRUS_MS;
+}
+
+export interface VirusItemView {
+  id: string;
+  virusType: VirusTypeId;
+  name: string;
+  status: VirusItemStatus;
+  creatorAccountId: string;
+  ownerAccountId: string;
+  /** True when the viewer is the creator (only they see a camouflaged virus). */
+  youAreCreator: boolean;
+  camouflaged: boolean;
+  disguiseKind: VirusDisguiseKind | null;
+  disguiseCardId: string | null;
+  disguiseCardName: string | null;
+  disguiseDataQty: number;
+  craftEndsAt: string | null;
+  camouflageEndsAt: string | null;
+  createdAt: string;
+}
+
+export interface VirusInfectionView {
+  id: string;
+  virusType: VirusTypeId;
+  name: string;
+  victimAccountId: string;
+  victimNick: string;
+  infectedAt: string;
+}
+
+export interface VirusStatusResponse {
+  installed: boolean;
+  money: number;
+  dataHeld: number;
+  createDataCost: number;
+  camouflageCost: number;
+  camouflageCostNow: number;
+  types: Array<{
+    id: VirusTypeId;
+    name: string;
+    blurb: string;
+    createMs: number;
+    createDays: number;
+  }>;
+  inventory: VirusItemView[];
+  crafting: VirusItemView[];
+  outgoingInfections: VirusInfectionView[];
+  cards: Array<{ cardId: string; name: string; availableQty: number }>;
+  packets: Array<{
+    id: string;
+    subjectLabel: string;
+    qty: number;
+  }>;
+  accountantDiscount: boolean;
+  gameDayUtc: string;
+}
+
+export interface MailAttachmentView {
+  money: number;
+  dataQty: number;
+  dataLabel: string | null;
+  cardId: string | null;
+  cardName: string | null;
+  /** Visible virus only. Camouflaged viruses omit this for the recipient. */
+  virusId: string | null;
+  virusName: string | null;
+  virusVisible: boolean;
+}
+
+export interface MailMessageView {
+  id: string;
+  fromAccountId: string;
+  fromNick: string;
+  toAccountId: string;
+  toNick: string;
+  body: string;
+  attachment: MailAttachmentView;
+  createdAt: string;
+  readAt: string | null;
+  mine: boolean;
+}
+
+export interface MailStatusResponse {
+  installed: boolean;
+  money: number;
+  inbox: MailMessageView[];
+  sent: MailMessageView[];
+  unreadCount: number;
+  packets: Array<{ id: string; subjectLabel: string; qty: number }>;
+  cards: Array<{ cardId: string; name: string; availableQty: number }>;
+  viruses: VirusItemView[];
+  gamberoMission: {
+    active: boolean;
+    mailInstalled: boolean;
+    cardSent: boolean;
+    done: boolean;
+    hint: string;
+  };
+  gameDayUtc: string;
+}
+
+export interface AntivirusFindingView {
+  infectionId: string;
+  virusType: VirusTypeId;
+  name: string;
+  creatorNick: string;
+  infectedAt: string;
+  activeForMs: number;
+}
+
+export interface AntivirusStatusResponse {
+  installed: boolean;
+  money: number;
+  scanCost: number | null;
+  scanCostNow: number | null;
+  mostExpensiveUpgrade: number | null;
+  removeCost: number;
+  removeCostNow: number;
+  scan: {
+    id: string;
+    startedAt: string;
+    endsAt: string;
+    status: "running" | "done";
+    virusCountAtStart: number;
+  } | null;
+  findings: AntivirusFindingView[] | null;
+  accountantDiscount: boolean;
+  gameDayUtc: string;
+}

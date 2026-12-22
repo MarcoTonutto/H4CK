@@ -1,0 +1,548 @@
+/**
+ * Mail: write, send money, data, cards, and viruses.
+ */
+import {
+  AMARKET_CARDS_BY_ID,
+  MAIL_BODY_MAX,
+  VIRUS_TYPE_NAMES,
+  sanitizePlayerText,
+  type MailMessageView,
+  type MailStatusResponse,
+  type VirusDisguiseKind,
+  type VirusItemStatus,
+  type VirusItemView,
+  type VirusTypeId,
+} from "@h4ck/shared";
+import type { PoolClient } from "pg";
+import { getGlobalClock } from "../clock.js";
+import { pool } from "../db/pool.js";
+import { createNotification } from "../notifications/service.js";
+import { applyMoneyDelta } from "./ledger.js";
+import { moneyLessThan } from "./moneySafe.js";
+import { assertAccountNotPoliceLocked } from "./police.js";
+import { isAppInstalled } from "./store.js";
+import { completeDueVirusWork, transferDisguiseToBuyer } from "./virus.js";
+import {
+  isNewbieShieldBlockingViruses,
+  tryInfectFromCamouflagedVirus,
+} from "./virusEffects.js";
+import {
+  markMailMissionCardSent,
+  markMailMissionInstalled,
+  maybeCompleteMailMission,
+  offerMailMissionIfReady,
+  readMailMission,
+} from "../gambero/mailMission.js";
+
+interface VirusRow {
+  id: string;
+  creator_account_id: string;
+  owner_account_id: string;
+  virus_type: VirusTypeId;
+  status: VirusItemStatus;
+  disguise_kind: VirusDisguiseKind | null;
+  disguise_card_id: string | null;
+  disguise_data_qty: number;
+  camouflaged_at: Date | null;
+  created_at: Date;
+  disguise_subject_kind: string | null;
+  disguise_subject_id: string | null;
+  disguise_subject_label: string | null;
+  craft_ends_at: Date | null;
+  camouflage_ends_at: Date | null;
+  listing_price: string | null;
+  listing_expires_at: Date | null;
+}
+
+function httpError(message: string, statusCode: number, code?: string) {
+  return Object.assign(new Error(message), { statusCode, code });
+}
+
+async function requireMail(accountId: string): Promise<void> {
+  if (!(await isAppInstalled(accountId, "mail"))) {
+    throw httpError("Mail is not installed. Get it from Store", 403);
+  }
+}
+
+async function nickOf(accountId: string): Promise<string> {
+  const { rows } = await pool.query<{ nick: string }>(
+    `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+    [accountId],
+  );
+  return rows[0]?.nick ?? "Unknown";
+}
+
+function virusView(row: VirusRow, viewerId: string): VirusItemView {
+  const youAreCreator = row.creator_account_id === viewerId;
+  return {
+    id: row.id,
+    virusType: row.virus_type,
+    name: VIRUS_TYPE_NAMES[row.virus_type],
+    status: row.status,
+    creatorAccountId: row.creator_account_id,
+    ownerAccountId: row.owner_account_id,
+    youAreCreator,
+    camouflaged: row.camouflaged_at != null && youAreCreator,
+    disguiseKind: youAreCreator ? row.disguise_kind : null,
+    disguiseCardId: youAreCreator ? row.disguise_card_id : null,
+    disguiseCardName: youAreCreator
+      ? (AMARKET_CARDS_BY_ID.get(row.disguise_card_id ?? "")?.name ?? null)
+      : null,
+    disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
+    craftEndsAt: null,
+    camouflageEndsAt: null,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
+function toMailView(
+  row: {
+    id: string;
+    from_account_id: string;
+    to_account_id: string;
+    from_nick: string | null;
+    to_nick: string | null;
+    body: string;
+    money_amount: string;
+    data_qty: number;
+    data_subject_label: string | null;
+    card_id: string | null;
+    virus_id: string | null;
+    virus_camouflaged: boolean;
+    virus_type: VirusTypeId | null;
+    disguise_card_id: string | null;
+    disguise_data_qty: number | null;
+    disguise_subject_label: string | null;
+    created_at: Date;
+    read_at: Date | null;
+  },
+  viewerId: string,
+): MailMessageView {
+  const viewerIsRecipient = row.to_account_id === viewerId;
+  const hideVirus = viewerIsRecipient && row.virus_camouflaged;
+  const shownCardId =
+    row.card_id ?? (hideVirus ? row.disguise_card_id : null);
+  const shownDataQty =
+    row.data_qty > 0
+      ? row.data_qty
+      : hideVirus
+        ? Number(row.disguise_data_qty ?? 0)
+        : 0;
+  const shownDataLabel =
+    row.data_subject_label ??
+    (hideVirus ? row.disguise_subject_label : null);
+  return {
+    id: row.id,
+    fromAccountId: row.from_account_id,
+    fromNick: row.from_nick ?? "Unknown",
+    toAccountId: row.to_account_id,
+    toNick: row.to_nick ?? "Unknown",
+    body: row.body,
+    attachment: {
+      money: Number(row.money_amount),
+      dataQty: shownDataQty,
+      dataLabel: shownDataLabel,
+      cardId: shownCardId,
+      cardName: shownCardId
+        ? (AMARKET_CARDS_BY_ID.get(shownCardId)?.name ?? shownCardId)
+        : null,
+      virusId: hideVirus ? null : row.virus_id,
+      virusName:
+        hideVirus || !row.virus_type
+          ? null
+          : VIRUS_TYPE_NAMES[row.virus_type],
+      virusVisible: Boolean(row.virus_id) && !hideVirus,
+    },
+    createdAt: row.created_at.toISOString(),
+    readAt: row.read_at ? row.read_at.toISOString() : null,
+    mine: row.from_account_id === viewerId,
+  };
+}
+
+export async function getMailStatus(
+  accountId: string,
+): Promise<MailStatusResponse> {
+  await completeDueVirusWork();
+  await offerMailMissionIfReady(accountId);
+  await markMailMissionInstalled(accountId);
+  const installed = await isAppInstalled(accountId, "mail");
+  const clock = getGlobalClock();
+  const { rows: moneyRows } = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  const mailSql = `
+    SELECT m.*,
+           pf.nick AS from_nick,
+           pt.nick AS to_nick,
+           v.virus_type,
+           v.disguise_card_id,
+           v.disguise_data_qty,
+           v.disguise_subject_label
+    FROM mail_messages m
+    LEFT JOIN userfaces_profiles pf ON pf.account_id = m.from_account_id
+    LEFT JOIN userfaces_profiles pt ON pt.account_id = m.to_account_id
+    LEFT JOIN viruses v ON v.id = m.virus_id
+  `;
+  type MailRow = Parameters<typeof toMailView>[0];
+  const { rows: inbox } = await pool.query<MailRow>(
+    mailSql +
+      ` WHERE m.to_account_id = $1 ORDER BY m.created_at DESC LIMIT 50`,
+    [accountId],
+  );
+  const { rows: sent } = await pool.query<MailRow>(
+    mailSql +
+      ` WHERE m.from_account_id = $1 ORDER BY m.created_at DESC LIMIT 50`,
+    [accountId],
+  );
+  const { rows: packets } = await pool.query<{
+    id: string;
+    subject_label: string;
+    qty: number;
+  }>(
+    `SELECT id, subject_label, qty FROM data_packets
+     WHERE owner_account_id = $1
+       AND still_occupies_memory = TRUE
+       AND reserved_by_job_id IS NULL
+       AND reserved_by_virus_id IS NULL`,
+    [accountId],
+  );
+  const { rows: cards } = await pool.query<{
+    card_id: string;
+    qty: number;
+    listed_qty: number;
+  }>(
+    `SELECT card_id, qty, listed_qty FROM amarket_holdings
+     WHERE account_id = $1 AND qty > listed_qty`,
+    [accountId],
+  );
+  const { rows: viruses } = await pool.query<VirusRow>(
+    `SELECT * FROM viruses
+     WHERE owner_account_id = $1
+       AND status IN ('ready', 'camouflaged')`,
+    [accountId],
+  );
+  const mission = await readMailMission(accountId);
+  const unreadCount = inbox.filter((m) => !m.read_at).length;
+  return {
+    installed,
+    money: Number(moneyRows[0]?.money ?? 0),
+    inbox: inbox.map((row) => toMailView(row, accountId)),
+    sent: sent.map((row) => toMailView(row, accountId)),
+    unreadCount,
+    packets: packets.map((p) => ({
+      id: p.id,
+      subjectLabel: p.subject_label,
+      qty: p.qty,
+    })),
+    cards: cards.map((c) => ({
+      cardId: c.card_id,
+      name: AMARKET_CARDS_BY_ID.get(c.card_id)?.name ?? c.card_id,
+      availableQty: c.qty - c.listed_qty,
+    })),
+    viruses: viruses.map((v) => virusView(v, accountId)),
+    gamberoMission: mission,
+    gameDayUtc: clock.gameDayUtc,
+  };
+}
+
+async function resolveRecipient(
+  client: PoolClient,
+  senderId: string,
+  toNick: string,
+): Promise<{ id: string; nick: string }> {
+  const { rows } = await client.query<{
+    id: string;
+    nick: string;
+    is_npc: boolean;
+    anonymized_at: Date | null;
+  }>(
+    `SELECT a.id, p.nick, a.is_npc, a.anonymized_at
+     FROM userfaces_profiles p
+     JOIN accounts a ON a.id = p.account_id
+     WHERE p.nick_lower = lower($1)`,
+    [toNick.trim()],
+  );
+  const row = rows[0];
+  if (!row || row.is_npc || row.anonymized_at) {
+    throw httpError("Player not found", 404);
+  }
+  if (row.id === senderId) {
+    throw httpError("You cannot mail yourself", 400);
+  }
+  return { id: row.id, nick: row.nick };
+}
+
+export async function sendMail(
+  accountId: string,
+  input: {
+    toNick: string;
+    body?: string;
+    money?: number;
+    packetId?: string | null;
+    dataQty?: number;
+    cardId?: string | null;
+    virusId?: string | null;
+  },
+): Promise<MailStatusResponse> {
+  await requireMail(accountId);
+  await assertAccountNotPoliceLocked(accountId);
+  await completeDueVirusWork();
+  const body = sanitizePlayerText(input.body ?? "", MAIL_BODY_MAX);
+  const money = Math.max(0, Math.floor(input.money ?? 0));
+  const dataQty = Math.max(0, Math.floor(input.dataQty ?? 0));
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const recipient = await resolveRecipient(client, accountId, input.toNick);
+    if (money > 0) {
+      const { rows } = await client.query<{ money: string }>(
+        `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
+        [accountId],
+      );
+      if (moneyLessThan(rows[0]?.money ?? "0", money)) {
+        throw httpError("Not enough money", 400);
+      }
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -money,
+        "mail_send",
+        `Mail to ${recipient.nick}`,
+      );
+      await applyMoneyDelta(
+        client,
+        recipient.id,
+        money,
+        "mail_receive",
+        `Mail from ${await nickOf(accountId)}`,
+      );
+    }
+
+    let dataLabel: string | null = null;
+    let dataKind: string | null = null;
+    let dataSubjectId: string | null = null;
+    if (input.packetId && dataQty > 0) {
+      const { rows } = await client.query<{
+        id: string;
+        qty: number;
+        subject_kind: string;
+        subject_id: string;
+        subject_label: string;
+      }>(
+        `SELECT id, qty, subject_kind, subject_id, subject_label
+         FROM data_packets
+         WHERE id = $1 AND owner_account_id = $2
+           AND still_occupies_memory = TRUE
+           AND reserved_by_job_id IS NULL
+           AND reserved_by_virus_id IS NULL
+         FOR UPDATE`,
+        [input.packetId, accountId],
+      );
+      const packet = rows[0];
+      if (!packet || packet.qty < dataQty) {
+        throw httpError("Not enough free data", 400);
+      }
+      const { rows: mem } = await client.query<{
+        memory_cap: number;
+        memory_used: number;
+      }>(
+        `SELECT memory_cap, memory_used FROM player_state
+         WHERE account_id = $1 FOR UPDATE`,
+        [recipient.id],
+      );
+      if ((mem[0]?.memory_cap ?? 0) - (mem[0]?.memory_used ?? 0) < dataQty) {
+        throw httpError("Recipient Disk is full", 400);
+      }
+      if (packet.qty === dataQty) {
+        await client.query(`DELETE FROM data_packets WHERE id = $1`, [packet.id]);
+      } else {
+        await client.query(
+          `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
+          [packet.id, dataQty],
+        );
+      }
+      await client.query(
+        `INSERT INTO data_packets (
+           owner_account_id, subject_kind, subject_id, subject_label,
+           qty, source, usable_for_scam_sale, still_occupies_memory
+         ) VALUES ($1, $2, $3, $4, $5, 'mail', TRUE, TRUE)`,
+        [
+          recipient.id,
+          packet.subject_kind,
+          packet.subject_id,
+          packet.subject_label,
+          dataQty,
+        ],
+      );
+      await client.query(
+        `UPDATE player_state SET memory_used = GREATEST(0, memory_used - $2), updated_at = now()
+         WHERE account_id = $1`,
+        [accountId, dataQty],
+      );
+      await client.query(
+        `UPDATE player_state SET memory_used = memory_used + $2, updated_at = now()
+         WHERE account_id = $1`,
+        [recipient.id, dataQty],
+      );
+      dataLabel = packet.subject_label;
+      dataKind = packet.subject_kind;
+      dataSubjectId = packet.subject_id;
+    }
+
+    if (input.cardId) {
+      if (!AMARKET_CARDS_BY_ID.has(input.cardId)) {
+        throw httpError("Unknown card", 400);
+      }
+      const { rows } = await client.query<{ qty: number; listed_qty: number }>(
+        `SELECT qty, listed_qty FROM amarket_holdings
+         WHERE account_id = $1 AND card_id = $2 FOR UPDATE`,
+        [accountId, input.cardId],
+      );
+      if ((rows[0]?.qty ?? 0) - (rows[0]?.listed_qty ?? 0) < 1) {
+        throw httpError("You do not have that card free", 400);
+      }
+      await client.query(
+        `UPDATE amarket_holdings SET qty = qty - 1
+         WHERE account_id = $1 AND card_id = $2`,
+        [accountId, input.cardId],
+      );
+      await client.query(
+        `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+         VALUES ($1, $2, 1, 0)
+         ON CONFLICT (account_id, card_id)
+         DO UPDATE SET qty = amarket_holdings.qty + 1`,
+        [recipient.id, input.cardId],
+      );
+      await markMailMissionCardSent(client, accountId);
+    }
+
+    let virusCamouflaged = false;
+    if (input.virusId) {
+      const { rows } = await client.query<VirusRow>(
+        `SELECT * FROM viruses WHERE id = $1 FOR UPDATE`,
+        [input.virusId],
+      );
+      const virus = rows[0];
+      if (!virus || virus.owner_account_id !== accountId) {
+        throw httpError("Virus not found", 404);
+      }
+      if (virus.status !== "ready" && virus.status !== "camouflaged") {
+        throw httpError("This virus cannot be mailed now", 400);
+      }
+      virusCamouflaged = virus.status === "camouflaged";
+      if (virusCamouflaged) {
+        if (await isNewbieShieldBlockingViruses(recipient.id, client)) {
+          throw httpError("This mail cannot be delivered", 400);
+        }
+        if (virus.disguise_data_qty > 0) {
+          const { rows: mem } = await client.query<{
+            memory_cap: number;
+            memory_used: number;
+          }>(
+            `SELECT memory_cap, memory_used FROM player_state
+             WHERE account_id = $1 FOR UPDATE`,
+            [recipient.id],
+          );
+          if (
+            (mem[0]?.memory_cap ?? 0) - (mem[0]?.memory_used ?? 0) <
+            virus.disguise_data_qty
+          ) {
+            throw httpError("Recipient Disk is full", 400);
+          }
+        }
+        await transferDisguiseToBuyer(client, virus, recipient.id);
+        const infect = await tryInfectFromCamouflagedVirus(client, {
+          virusId: virus.id,
+          creatorAccountId: virus.creator_account_id,
+          victimAccountId: recipient.id,
+          virusType: virus.virus_type,
+        });
+        if (infect === "blocked") {
+          throw httpError("This mail cannot be delivered", 400);
+        }
+        await client.query(
+          `UPDATE viruses
+           SET status = 'consumed', owner_account_id = $2, updated_at = now()
+           WHERE id = $1`,
+          [virus.id, recipient.id],
+        );
+      } else {
+        await client.query(
+          `UPDATE viruses
+           SET status = 'ready', owner_account_id = $2, updated_at = now()
+           WHERE id = $1`,
+          [virus.id, recipient.id],
+        );
+      }
+    }
+
+    if (
+      !body &&
+      money <= 0 &&
+      dataQty <= 0 &&
+      !input.cardId &&
+      !input.virusId
+    ) {
+      throw httpError("Write a message or attach something", 400);
+    }
+
+    await client.query(
+      `INSERT INTO mail_messages (
+         from_account_id, to_account_id, body, money_amount,
+         data_qty, data_subject_kind, data_subject_id, data_subject_label,
+         card_id, virus_id, virus_camouflaged
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        accountId,
+        recipient.id,
+        body,
+        money,
+        dataQty,
+        dataKind,
+        dataSubjectId,
+        dataLabel,
+        input.cardId ?? null,
+        input.virusId ?? null,
+        virusCamouflaged,
+      ],
+    );
+
+    const fromNick = await nickOf(accountId);
+    const preview = virusCamouflaged
+      ? body || "You received a package."
+      : body || "You have new mail.";
+    await createNotification(
+      recipient.id,
+      {
+        kind: "mail_message",
+        title: `Mail from ${fromNick}`,
+        body: preview,
+        href: { app: "mail" },
+      },
+      client,
+    );
+
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+  await maybeCompleteMailMission(accountId);
+  return getMailStatus(accountId);
+}
+
+export async function markMailRead(
+  accountId: string,
+  messageId: string,
+): Promise<MailStatusResponse> {
+  await pool.query(
+    `UPDATE mail_messages
+     SET read_at = COALESCE(read_at, now())
+     WHERE id = $1 AND to_account_id = $2`,
+    [messageId, accountId],
+  );
+  return getMailStatus(accountId);
+}

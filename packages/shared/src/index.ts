@@ -44,3 +44,4 @@ export * from "./amarket.js";
 export * from "./wiki.js";
 export * from "./admin.js";
 export * from "./player-bots.js";
+export * from "./virus.js";

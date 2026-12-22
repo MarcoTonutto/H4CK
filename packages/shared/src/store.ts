@@ -8,6 +8,11 @@ import type { OsAppId } from "./os-apps.js";
 import type { MemoryStatus } from "./serverhub.js";
 import { STOCK_AND_TONIC_PRICE } from "./stock-and-tonic.js";
 import { SYNDICATE_COORDINATOR_PRICE } from "./syndicate.js";
+import {
+  ANTIVIRUS_PRICE,
+  MAIL_PRICE,
+  VIRUS_PRICE,
+} from "./virus.js";
 
 /** Apps listed in the Store catalog (UserFaces is preinstalled; Store is system) */
 export const STORE_CATALOG_IDS = [
@@ -26,6 +31,9 @@ export const STORE_CATALOG_IDS = [
   "deaddropdonut",
   "syndicatecoordinator",
   "missions",
+  "mail",
+  "virus",
+  "antivirus",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -86,6 +94,7 @@ export const MISSIONS_STORE_PRICE = 0;
 export const ENTREPENIOUR_PRICE = 100_000;
 /** Store unlock — Amarket (collectible cards inventory album and card trade) */
 export const AMARKET_PRICE = 5_000;
+export { ANTIVIRUS_PRICE, MAIL_PRICE, VIRUS_PRICE };
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
     id: "moneybank",
@@ -194,6 +203,27 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     blurb: "Daily, weekly, and secret jobs. Gambero opens this after the tutorial.",
     price: MISSIONS_STORE_PRICE,
     free: true,
+  },
+  mail: {
+    id: "mail",
+    name: "Mail",
+    blurb: "Write to other players and send money, data, cards, or a virus.",
+    price: MAIL_PRICE,
+    free: true,
+  },
+  virus: {
+    id: "virus",
+    name: "Virus",
+    blurb: "Craft viruses, camouflage them, and send them to other players.",
+    price: VIRUS_PRICE,
+    free: false,
+  },
+  antivirus: {
+    id: "antivirus",
+    name: "Antivirus",
+    blurb: "Scan your system for viruses and remove the ones you choose.",
+    price: ANTIVIRUS_PRICE,
+    free: false,
   },
 };
 

@@ -44,6 +44,11 @@ export interface MarketListing {
   expiresAt: string;
   /** True when the viewer owns this listing */
   mine: boolean;
+  /**
+   * Seller-only: this data listing is a camouflaged virus.
+   * Buyers never receive this field as true.
+   */
+  camouflagedVirus?: boolean;
 }
 
 export interface MarketPacketOption {

@@ -27,6 +27,7 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { applyCompanyCashDelta } from "../economy/entrepeniour.js";
+import { applyThinLootToStealQty } from "../economy/virusEffects.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { applyDisinfoPreferenceShift } from "../economy/nationPrefs.js";
 import type { MemoryRow } from "../economy/memory.js";
@@ -387,7 +388,12 @@ export async function applyStealSuccess(
     [job.attacker_id],
   );
   const lootLevel = Number(lootRows[0]?.loot_level ?? 0);
-  const desiredQty = rollStealPacketQty(lootLevel);
+  const rolledQty = rollStealPacketQty(lootLevel);
+  const desiredQty = await applyThinLootToStealQty(
+    job.attacker_id,
+    rolledQty,
+    client,
+  );
   const qty = Math.min(desiredQty, free);
 
   const packet = await insertStolenPacket(client, {

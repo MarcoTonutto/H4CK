@@ -34,6 +34,7 @@ export const OS_NOTIFICATION_KINDS = [
   "admin_warning",
   "amarket_card",
   "amarket_pack",
+  "mail_message",
 ] as const;
 
 export type OsNotificationKind = (typeof OS_NOTIFICATION_KINDS)[number];

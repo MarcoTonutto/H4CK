@@ -2,7 +2,7 @@
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
-Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Amarket, Dead Drop Donut, Syndicate Coordinator, Admin.
+Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Amarket, Dead Drop Donut, Syndicate Coordinator, Missions, Mail, Virus, Antivirus, Admin.
 
 ## Mappa del monorepo
 
@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`090`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`091`) |
 
 ### Dove vivono le cose di gioco
 
@@ -36,6 +36,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **Syndicate Coordinator** (roster / cassa / attacchi di gruppo / chat) | `syndicate.ts` | `economy/syndicate*.ts`, `routes/syndicate.ts`, Admin syndicate | `syndicates`, `syndicate_*`, migrazioni `065`/`066`/`069`/`074` |
 | **Admin** (solo admin; command line grant/revoke/invite) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log`, `invite_codes` |
 | **Missions** (giornaliera / settimanale / segreta dopo il tutorial) | `missions.ts` | `missions/`, `routes/missions.ts` | `player_missions`, `player_mission_state` |
+| **Mail / Virus / Antivirus** | `virus.ts` | `economy/mail.ts`, `economy/virus.ts`, `economy/virusEffects.ts`, `economy/antivirus.ts`, `routes/mail.ts`, `routes/virus.ts`, `routes/antivirus.ts` | `mail_messages`, `viruses`, `virus_infections`, `antivirus_scans` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
 
@@ -66,6 +67,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `figa.ts` | F.I.G.A.: sim duello a un tasto (difesa/colpo/esposto, guardia al 2°), punteggio lineare 100×n + bonus velocità, livelli illimitati (cap tecnico submit), AI logaritmica, premio campione, tipi API |
 | `stock-and-tonic.ts` | Stock&Tonic: IPO, fee 2%, prezzo fair/trade/midnight, dividendi, archivio delisting, tipi API |
 | `admin.ts` | Admin: tipi API, conferma cancellazione `DELETE`, azioni audit, tipi invito (niente classifica F.I.G.A.) |
+| `virus.ts` | Mail, Virus, Antivirus: prezzi Store, creazione, camuffamento, scansione, tipi API |
 | `auth.ts` / `os-apps.ts` / `home-layout.ts` / `os-status.ts` / `userfaces.ts` / `notifications.ts` / `money-notifications.ts` / `ws.ts` / `clock.ts` | Auth, catalogo app OS, ordine home + widget, stato OS, UserFaces, notifiche (canali alert/messaggi + copy soldi), WebSocket, orologio |
 
 Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):

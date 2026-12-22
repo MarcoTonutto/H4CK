@@ -85,6 +85,10 @@ import type {
   AmarketPackKind,
   DeadDropDonutStatusResponse,
   DeadDropDonutUpgradeId,
+  MailStatusResponse,
+  VirusStatusResponse,
+  AntivirusStatusResponse,
+  VirusDisguiseKind,
   SyndicateStatusResponse,
   SyndicateChatHistoryResponse,
   SyndicateChatMessage,
@@ -1680,5 +1684,95 @@ export function markCompanyChatRead(): Promise<{ ok: boolean }> {
   return request("/api/company/chat/read", {
     method: "POST",
     body: JSON.stringify({}),
+  });
+}
+
+export function fetchMail(): Promise<MailStatusResponse> {
+  return request<MailStatusResponse>("/api/mail");
+}
+
+export function sendMail(body: {
+  toNick: string;
+  body?: string;
+  money?: number;
+  packetId?: string | null;
+  dataQty?: number;
+  cardId?: string | null;
+  virusId?: string | null;
+}): Promise<MailStatusResponse> {
+  return request<MailStatusResponse>("/api/mail/send", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function markMailRead(messageId: string): Promise<MailStatusResponse> {
+  return request<MailStatusResponse>("/api/mail/read", {
+    method: "POST",
+    body: JSON.stringify({ messageId }),
+  });
+}
+
+export function fetchVirus(): Promise<VirusStatusResponse> {
+  return request<VirusStatusResponse>("/api/virus");
+}
+
+export function craftVirus(virusType: string): Promise<VirusStatusResponse> {
+  return request<VirusStatusResponse>("/api/virus/craft", {
+    method: "POST",
+    body: JSON.stringify({ virusType }),
+  });
+}
+
+export function camouflageVirus(body: {
+  virusId: string;
+  disguiseKind: VirusDisguiseKind;
+  cardId?: string | null;
+  packetId?: string | null;
+  dataQty?: number;
+}): Promise<VirusStatusResponse> {
+  return request<VirusStatusResponse>("/api/virus/camouflage", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function listVirusOnAmarket(
+  virusId: string,
+  price: number,
+): Promise<VirusStatusResponse> {
+  return request<VirusStatusResponse>("/api/virus/list-amarket", {
+    method: "POST",
+    body: JSON.stringify({ virusId, price }),
+  });
+}
+
+export function listVirusOnMarket(
+  virusId: string,
+  price: number,
+): Promise<VirusStatusResponse> {
+  return request<VirusStatusResponse>("/api/virus/list-market", {
+    method: "POST",
+    body: JSON.stringify({ virusId, price }),
+  });
+}
+
+export function fetchAntivirus(): Promise<AntivirusStatusResponse> {
+  return request<AntivirusStatusResponse>("/api/antivirus");
+}
+
+export function startAntivirusScan(): Promise<AntivirusStatusResponse> {
+  return request<AntivirusStatusResponse>("/api/antivirus/scan", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function removeAntivirusInfection(
+  infectionId: string,
+): Promise<AntivirusStatusResponse> {
+  return request<AntivirusStatusResponse>("/api/antivirus/remove", {
+    method: "POST",
+    body: JSON.stringify({ infectionId }),
   });
 }
