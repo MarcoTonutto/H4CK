@@ -25,6 +25,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - Each agent has a button to turn notifications on or off for that agent only
 - Manual H4CK hack alerts are unchanged
 
+### Steal duration floor (2026-12-22)
+
+- Jobs that use the person duration floor against a player or person NPC now last at least **30** minutes. That includes Steal, and also Spy and Hidden Port because they share the Steal duration curve. Company and nation floors stay **120** minutes. The Gambero tutorial Steal on DunaTheDog stays **10** seconds.
+
 ### Gambero tutorial job (2026-12-22)
 
 - The WorkWorkWork tutorial step now completes for any current job, including a job at another player's company

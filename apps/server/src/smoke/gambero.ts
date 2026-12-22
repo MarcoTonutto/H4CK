@@ -145,8 +145,8 @@ async function main() {
       GAMBERO_STEAL_TARGET_SEC,
       axisStat(true, 0),
       HACK_TIME_FLOOR_PLAYER_MIN,
-    ) === 24,
-    "Sec-1 curve still 24 min without override",
+    ) === 30,
+    "Sec-1 person floor is 30 min without override",
   );
   assert(
     worldNpcStealDurationMsOverride(GAMBERO_STEAL_TARGET_ID, {
@@ -190,7 +190,7 @@ async function main() {
         ) *
           60_000,
       ),
-    "After tutorial DunaTheDog uses normal person Steal floor (24 min at base server)",
+    "After tutorial DunaTheDog uses normal person Steal floor (30 min at base server)",
   );
   assert(
     worldNpcTargetAvailableMoney(

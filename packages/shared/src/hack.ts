@@ -21,7 +21,7 @@ import {
 export const HACK_TIME_SEC_PER_SPEED = 120;
 /** Steal duration multiplier on raw minutes (design: ×2 vs original curve) */
 export const STEAL_TIME_MULT = 2;
-export const HACK_TIME_FLOOR_PLAYER_MIN = 15;
+export const HACK_TIME_FLOOR_PLAYER_MIN = 30;
 export const HACK_TIME_FLOOR_HARD_MIN = 120;
 /** Disinfo duration multiplier on base steal_raw (before floor). */
 export const DISINFO_TIME_MULT = 2.5;

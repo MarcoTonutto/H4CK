@@ -119,7 +119,7 @@ Next slices follow architecture §10 (hardening leftovers → …).
 
 ### Design choices (simple defaults)
 
-- Hack duration: Steal `max(floor, 120×Sec/V × **2**)`; Scam `clamp(ceil(steal_raw/48), **1**, **5**)` min; Disinfo `max(floor, steal_raw×2.5)`. Floors player/NPC **15m**, company/state **120m** (steal/disinfo only). Success: `1/(1+(Sec/(2.3×P))^1.3)` + Network Tech **+2%**; Steal/scam/disinfo share raw success formula (no steal floor); SE job ×**0.97** on time.
+- Hack duration: Steal `max(floor, 120×Sec/V × **2**)`; Scam `clamp(ceil(steal_raw/48), **1**, **5**)` min; Disinfo `max(floor, steal_raw×2.5)`. Floors player/NPC **30m**, company/state **120m** (steal/disinfo only). Success: `1/(1+(Sec/(2.3×P))^1.3)` + Network Tech **+2%**; Steal/scam/disinfo share raw success formula (no steal floor); SE job ×**0.97** on time.
 - Scam %: `1% + 24% × ln(n)/ln(1000)` of **available** victim money (n = usable data units on that target, clamped 1..1000 → **1% to 25%**). **Requires n≥1** to start. **No** floor 500 / **no** softcap 5k (removed: contradicted 25%). Success consumes used data (up to 1000), **including nations**. Nations recharge daily **23%** of seated company production (not taken from companies).
 - Steal qty = uniform random integer **[10, 20]** (server-side); never reduces victim stock.
 - `usable_for_scam_sale` ready for future crawler **change**; `gamberoMissionTargetId` stays null in onboarding (CivicNet Domo is no longer a required step; optional daily only).
