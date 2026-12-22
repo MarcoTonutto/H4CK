@@ -5,6 +5,8 @@
   /* Compact status chrome (pre mobile-first look); apps still use 44px targets. */
   --os-status-h: 36px;
   --os-touch-min: 44px;
+  /* Same desktop column already used by Store, H4CK, WorkWorkWork, home. */
+  --os-app-open-max: 720px;
   --os-safe-bottom: env(safe-area-inset-bottom, 0px);
   --os-font: "IBM Plex Sans", "Segoe UI", sans-serif;
   --os-mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -28,6 +30,7 @@
   --app-font-aiagents: "Space Grotesk", "Avenir Next", sans-serif;
   --app-font-figa: "Syne", "Trebuchet MS", sans-serif;
   --app-font-syndicate: "Bai Jamjuree", "Trebuchet MS", sans-serif;
+  --app-font-deaddrop: "IBM Plex Sans", "Segoe UI", sans-serif;
   --os-text: #e8eef7;
   --os-muted: #93a4b8;
   --os-accent: #5ec8ff;
