@@ -525,6 +525,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "091_virus_mail_antivirus",
     resolveSql: () => migrationFile("091_virus_mail_antivirus.sql"),
   },
+  {
+    id: "092_mail_open_download",
+    resolveSql: () => migrationFile("092_mail_open_download.sql"),
+  },
 ];
 
 async function migrate() {

@@ -11,7 +11,12 @@ import {
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import { getAntivirusStatus } from "../economy/antivirus.js";
-import { getMailStatus, sendMail } from "../economy/mail.js";
+import {
+  downloadMailAttachments,
+  getMailStatus,
+  markMailRead,
+  sendMail,
+} from "../economy/mail.js";
 import { installStoreApp } from "../economy/store.js";
 import {
   completeDueVirusWork,
@@ -123,14 +128,36 @@ async function main() {
 
   const mail = await sendMail(a.id, {
     toNick: b.nick,
+    title: "Smoke hello",
     body: "Hello from smoke",
     money: 25,
   });
   assert(mail.sent.length >= 1, "mail sent");
   const inbox = await getMailStatus(b.id);
+  const receivedMail = inbox.inbox.find((m) => m.title === "Smoke hello");
+  assert(receivedMail, "mail received");
+  assert(receivedMail.body === "", "closed mail hides the body");
+  const { rows: moneyBeforeOpen } = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [b.id],
+  );
   assert(
-    inbox.inbox.some((m) => m.body === "Hello from smoke"),
-    "mail received",
+    Number(moneyBeforeOpen[0]?.money ?? 0) === 1_000_000,
+    "unopened mail does not credit money",
+  );
+  await markMailRead(b.id, receivedMail.id);
+  const opened = await getMailStatus(b.id);
+  const openedMail = opened.inbox.find((m) => m.id === receivedMail.id);
+  assert(openedMail?.body === "Hello from smoke", "opened mail shows the body");
+  assert(openedMail?.attachmentsPending, "opened mail still holds attachments");
+  await downloadMailAttachments(b.id, receivedMail.id);
+  const { rows: moneyAfterDownload } = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [b.id],
+  );
+  assert(
+    Number(moneyAfterDownload[0]?.money ?? 0) === 1_000_025,
+    "download credits mailed money",
   );
 
   const virusStatus = await getVirusStatus(a.id);
@@ -284,6 +311,7 @@ async function main() {
   assert(dunaPackets[0]?.qty === 8, "Mail groups DunaTheDog data quantity");
   const afterDataMail = await sendMail(a.id, {
     toNick: b.nick,
+    title: "Smoke data",
     body: "Data from smoke",
     dataSubjectKind: "npc",
     dataSubjectId: "npc-duna-the-dog",
@@ -293,6 +321,17 @@ async function main() {
     (packet) => packet.subjectId === "npc-duna-the-dog",
   );
   assert(leftover?.qty === 2, "Mail send draws quantity across grouped packets");
+  const held = await pool.query<{ qty: number }>(
+    `SELECT COALESCE(SUM(qty), 0)::int AS qty FROM data_packets
+     WHERE owner_account_id = $1 AND subject_id = $2`,
+    [b.id, "npc-duna-the-dog"],
+  );
+  assert(held.rows[0]?.qty === 0, "unopened mail does not give data");
+  const dataInbox = await getMailStatus(b.id);
+  const dataMail = dataInbox.inbox.find((m) => m.title === "Smoke data");
+  assert(dataMail, "data mail received");
+  await markMailRead(b.id, dataMail.id);
+  await downloadMailAttachments(b.id, dataMail.id);
   const received = await pool.query<{ qty: number }>(
     `SELECT COALESCE(SUM(qty), 0)::int AS qty FROM data_packets
      WHERE owner_account_id = $1 AND subject_id = $2`,

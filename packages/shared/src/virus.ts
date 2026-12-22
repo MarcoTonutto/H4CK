@@ -43,6 +43,8 @@ export const ANTIVIRUS_SCAN_PER_VIRUS_MS = 12 * 60 * 60 * 1000;
 
 /** Mail body uses the same length cap as UserFaces chat. */
 export const MAIL_BODY_MAX = CHAT_MESSAGE_MAX;
+/** Mail title uses the same existing cap as other Mail text. */
+export const MAIL_TITLE_MAX = MAIL_BODY_MAX;
 
 export const VIRUS_TYPE_IDS = [
   "cash_siphon",
@@ -275,10 +277,13 @@ export interface MailMessageView {
   fromNick: string;
   toAccountId: string;
   toNick: string;
+  title: string;
   body: string;
   attachment: MailAttachmentView;
   createdAt: string;
   readAt: string | null;
+  attachmentsDownloadedAt: string | null;
+  attachmentsPending: boolean;
   mine: boolean;
 }
 

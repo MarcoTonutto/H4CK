@@ -1693,6 +1693,7 @@ export function fetchMail(): Promise<MailStatusResponse> {
 
 export function sendMail(body: {
   toNick: string;
+  title: string;
   body?: string;
   money?: number;
   packetId?: string | null;
@@ -1710,6 +1711,15 @@ export function sendMail(body: {
 
 export function markMailRead(messageId: string): Promise<MailStatusResponse> {
   return request<MailStatusResponse>("/api/mail/read", {
+    method: "POST",
+    body: JSON.stringify({ messageId }),
+  });
+}
+
+export function downloadMailAttachments(
+  messageId: string,
+): Promise<MailStatusResponse> {
+  return request<MailStatusResponse>("/api/mail/download", {
     method: "POST",
     body: JSON.stringify({ messageId }),
   });

@@ -2565,7 +2565,7 @@ export function buildGameWiki(): WikiSection[] {
           MAIL_PRICE === 0 ? "Free" : `${money(MAIL_PRICE)} money`,
           ["MAIL_PRICE"],
           [MAIL_PRICE],
-          "Write, send money, data, collectible cards, and viruses.",
+          "Write a title and message. Money, data, cards, and viruses stay on the mail until the recipient downloads them.",
         ),
         entry(
           "virus-unlock",

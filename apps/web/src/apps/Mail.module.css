@@ -292,3 +292,71 @@
   font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
   font-weight: 400;
 }
+
+.itemButton {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-bottom: 1px solid #e4dcc8;
+  padding: 10px 12px 10px 36px;
+  background: #fffdf8;
+  position: relative;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.itemButton:last-child {
+  border-bottom: none;
+}
+
+.itemButton::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 16px;
+  width: 14px;
+  height: 10px;
+  border: 1px solid #1b335c;
+  background: #dbe7f5;
+}
+
+.itemButton[data-unread="true"] {
+  background: #eef4fb;
+  font-weight: 600;
+}
+
+.itemButton[data-unread="true"]::before {
+  background: #c9a227;
+  border-color: #8a7018;
+}
+
+.subject {
+  font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
+  font-weight: 400;
+}
+
+.letter {
+  margin-top: 12px;
+  padding: 12px;
+  background: #fffdf8;
+  border: 1px solid #c5b89a;
+}
+
+.letter h2 {
+  margin: 8px 0;
+}
+
+.letter .btn {
+  margin: 8px 8px 0 0;
+}
+
+.attachList {
+  margin: 8px 0;
+  padding-left: 18px;
+}
