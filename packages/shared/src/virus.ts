@@ -13,6 +13,7 @@ import {
   stealLootUpgradeCost,
 } from "./steal-loot.js";
 import { CHAT_MESSAGE_MAX } from "./userfaces.js";
+import type { TargetKind } from "./hack-types.js";
 
 export const MAIL_APP_ID = "mail" as const;
 export const VIRUS_APP_ID = "virus" as const;
@@ -287,7 +288,12 @@ export interface MailStatusResponse {
   inbox: MailMessageView[];
   sent: MailMessageView[];
   unreadCount: number;
-  packets: Array<{ id: string; subjectLabel: string; qty: number }>;
+  packets: Array<{
+    subjectKind: TargetKind;
+    subjectId: string;
+    subjectLabel: string;
+    qty: number;
+  }>;
   cards: Array<{ cardId: string; name: string; availableQty: number }>;
   viruses: VirusItemView[];
   gamberoMission: {

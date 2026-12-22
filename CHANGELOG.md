@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Mail (2026-12-22)
+
+- Compose groups free data of the same subject into one row and uses a slider for the quantity to send
+
 ### Slow Hack and Dull Hack (2026-12-22)
 
 - Slow Hack lengthens hacks launched by the infected player by **10%** per active copy

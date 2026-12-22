@@ -22,8 +22,8 @@ export function MailApp({ onClose }: Props) {
   const [toNick, setToNick] = useState("");
   const [body, setBody] = useState("");
   const [money, setMoney] = useState("0");
-  const [packetId, setPacketId] = useState("");
-  const [dataQty, setDataQty] = useState("0");
+  const [dataKey, setDataKey] = useState("");
+  const [dataQty, setDataQty] = useState(0);
   const [cardId, setCardId] = useState("");
   const [virusId, setVirusId] = useState("");
 
@@ -50,25 +50,36 @@ export function MailApp({ onClose }: Props) {
     settled: Boolean(data),
     isEmpty: false,
   });
+  const selectedPacket =
+    data?.packets.find(
+      (packet) => `${packet.subjectKind}:${packet.subjectId}` === dataKey,
+    ) ?? null;
+  const sendDataQty = selectedPacket
+    ? Math.min(Math.max(1, dataQty), selectedPacket.qty)
+    : 0;
 
   async function onSend() {
     setBusy(true);
     setError(null);
     try {
+      const qty = selectedPacket ? Math.min(sendDataQty, selectedPacket.qty) : 0;
       const next = await sendMail({
         toNick,
         body,
         money: Number(money) || 0,
-        packetId: packetId || null,
-        dataQty: Number(dataQty) || 0,
+        dataSubjectKind:
+          selectedPacket && qty > 0 ? selectedPacket.subjectKind : null,
+        dataSubjectId:
+          selectedPacket && qty > 0 ? selectedPacket.subjectId : null,
+        dataQty: qty,
         cardId: cardId || null,
         virusId: virusId || null,
       });
       setData(next);
       setBody("");
       setMoney("0");
-      setPacketId("");
-      setDataQty("0");
+      setDataKey("");
+      setDataQty(0);
       setCardId("");
       setVirusId("");
       setTab("sent");
@@ -235,27 +246,49 @@ export function MailApp({ onClose }: Props) {
                 />
               </label>
               <label>
-                Data packet
+                Data
                 <select
-                  value={packetId}
-                  onChange={(e) => setPacketId(e.target.value)}
+                  value={dataKey}
+                  onChange={(e) => {
+                    const nextKey = e.target.value;
+                    setDataKey(nextKey);
+                    const next = data.packets.find(
+                      (packet) =>
+                        `${packet.subjectKind}:${packet.subjectId}` === nextKey,
+                    );
+                    setDataQty(next ? 1 : 0);
+                  }}
                 >
                   <option value="">None</option>
                   {data.packets.map((p) => (
-                    <option key={p.id} value={p.id}>
+                    <option
+                      key={`${p.subjectKind}:${p.subjectId}`}
+                      value={`${p.subjectKind}:${p.subjectId}`}
+                    >
                       {p.subjectLabel} ×{p.qty}
                     </option>
                   ))}
                 </select>
               </label>
-              <label>
-                Data qty
-                <input
-                  value={dataQty}
-                  onChange={(e) => setDataQty(e.target.value)}
-                  inputMode="numeric"
-                />
-              </label>
+              {selectedPacket ? (
+                <label className={styles.dataQtyBox}>
+                  Data to send:{" "}
+                  <strong className={styles.dataQtyValue}>
+                    {sendDataQty} / {selectedPacket.qty}
+                  </strong>
+                  <input
+                    className={styles.dataQtySlider}
+                    type="range"
+                    min={1}
+                    max={Math.max(1, selectedPacket.qty)}
+                    step={1}
+                    value={sendDataQty}
+                    disabled={busy || selectedPacket.qty < 1}
+                    aria-label="Data to send"
+                    onChange={(e) => setDataQty(Number(e.target.value))}
+                  />
+                </label>
+              ) : null}
             </div>
             <div className={styles.row}>
               <label>

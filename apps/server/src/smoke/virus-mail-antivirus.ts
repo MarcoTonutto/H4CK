@@ -255,6 +255,51 @@ async function main() {
   );
   await cancelHack(healthy.id, healthyAfter.id);
 
+  await pool.query(
+    `UPDATE player_state
+     SET memory_cap = 10000, memory_used = 8
+     WHERE account_id = $1`,
+    [a.id],
+  );
+  await pool.query(
+    `UPDATE player_state
+     SET memory_cap = 10000, memory_used = 0
+     WHERE account_id = $1`,
+    [b.id],
+  );
+  await pool.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES
+       ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 3, 'steal', TRUE, TRUE),
+       ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 5, 'steal', TRUE, TRUE)`,
+    [a.id],
+  );
+  const grouped = await getMailStatus(a.id);
+  const dunaPackets = grouped.packets.filter(
+    (packet) => packet.subjectId === "npc-duna-the-dog",
+  );
+  assert(dunaPackets.length === 1, "Mail lists one row per subject");
+  assert(dunaPackets[0]?.qty === 8, "Mail groups DunaTheDog data quantity");
+  const afterDataMail = await sendMail(a.id, {
+    toNick: b.nick,
+    body: "Data from smoke",
+    dataSubjectKind: "npc",
+    dataSubjectId: "npc-duna-the-dog",
+    dataQty: 6,
+  });
+  const leftover = afterDataMail.packets.find(
+    (packet) => packet.subjectId === "npc-duna-the-dog",
+  );
+  assert(leftover?.qty === 2, "Mail send draws quantity across grouped packets");
+  const received = await pool.query<{ qty: number }>(
+    `SELECT COALESCE(SUM(qty), 0)::int AS qty FROM data_packets
+     WHERE owner_account_id = $1 AND subject_id = $2`,
+    [b.id, "npc-duna-the-dog"],
+  );
+  assert(received.rows[0]?.qty === 6, "recipient gets the mailed data quantity");
+
   console.log("virus-mail-antivirus smoke ok");
   await pool.end();
 }
