@@ -541,9 +541,28 @@
   font-weight: 700;
 }
 
-.offerGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
-  margin-bottom: 0.75rem;
+.viewToggle {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0 0 0.65rem;
+}
+
+.viewBtn {
+  min-height: var(--am-touch);
+  min-width: var(--am-touch);
+  border: 1px solid var(--am-line);
+  border-radius: 8px;
+  background: var(--am-card);
+  color: var(--am-ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+
+.viewBtnActive {
+  background: var(--am-navy);
+  border-color: var(--am-navy);
+  color: #fff;
 }

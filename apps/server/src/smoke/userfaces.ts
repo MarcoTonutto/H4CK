@@ -236,7 +236,7 @@ async function main() {
   assert(selfView.intel.values?.dataQty === 7, "self data");
   assert(selfView.intel.values?.hasServer === true, "self server");
   const selfUpgrades = selfView.intel.values?.serverUpgrades ?? [];
-  assert(selfUpgrades.length === 4, "self server upgrade count");
+  assert(selfUpgrades.length === 5, "self server upgrade count");
   assert(
     selfUpgrades.find((u) => u.id === "memory")?.name === "Disk" &&
       selfUpgrades.find((u) => u.id === "memory")?.level === 1,

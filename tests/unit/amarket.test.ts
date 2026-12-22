@@ -3,6 +3,9 @@ import { describe, it } from "node:test";
 import {
   AMARKET_CARD_BACK_PATH,
   AMARKET_CARDS_BY_ID,
+  AMARKET_PLAY_DROP_CHANCE,
+  AMARKET_PLAY_DROP_ONE_IN,
+  AMARKET_PLAY_RARITY_WEIGHTS,
   AMARKET_PREMIUM_PACK_CARDS,
   AMARKET_PREMIUM_PACK_DAILY_LIMIT,
   AMARKET_PREMIUM_PACK_PRICE,
@@ -86,9 +89,19 @@ describe("amarket shared", () => {
     assert.equal(amarketSeriesPrize("common"), AMARKET_SERIES_PRIZE_COMMON);
     assert.equal(amarketSeriesPrize("uncommon"), AMARKET_SERIES_PRIZE_UNCOMMON);
     assert.equal(amarketSeriesPrize("rare"), AMARKET_SERIES_PRIZE_RARE);
-    assert.equal(AMARKET_SERIES_PRIZE_COMMON, 10_000);
-    assert.equal(AMARKET_SERIES_PRIZE_UNCOMMON, 50_000);
-    assert.equal(AMARKET_SERIES_PRIZE_RARE, 100_000);
+    assert.equal(AMARKET_SERIES_PRIZE_COMMON, 100_000);
+    assert.equal(AMARKET_SERIES_PRIZE_UNCOMMON, 500_000);
+    assert.equal(AMARKET_SERIES_PRIZE_RARE, 1_000_000);
+  });
+
+  it("play drop is 1 in 50 with 60/35/5 rarity", () => {
+    assert.equal(AMARKET_PLAY_DROP_ONE_IN, 50);
+    assert.equal(AMARKET_PLAY_DROP_CHANCE, 1 / 50);
+    assert.deepEqual(AMARKET_PLAY_RARITY_WEIGHTS, {
+      common: 60,
+      uncommon: 35,
+      rare: 5,
+    });
   });
 
   it("fee mirrors BigBlackMarket 2 percent each side", () => {

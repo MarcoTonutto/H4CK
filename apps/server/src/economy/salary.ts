@@ -220,12 +220,6 @@ export async function markAttendanceAndPay(
   } catch {
     /* company tables may be absent before migration 012 */
   }
-  try {
-    const { maybeGrantAmarketLoginCard } = await import("./amarket.js");
-    await maybeGrantAmarketLoginCard(accountId);
-  } catch {
-    /* Amarket tables may be absent before migration 059 */
-  }
 }
 
 /**

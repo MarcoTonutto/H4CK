@@ -114,7 +114,7 @@ async function main() {
     !("yieldDecay" in status.constants),
     "yield decay removed — every agent full steal qty",
   );
-  assert(status.constants.costRadix === 10, "cost radix 10");
+  assert(status.constants.costRadix === 3, "cost radix 3");
   assert(status.constants.runCostDay1 === 1_000, "API runCostDay1 1k");
   assert(status.constants.purchaseCosts[0] === 0, "preview slot1 free");
   assert(status.constants.purchaseCosts[1] === 100_000, "preview slot2 100k");
@@ -218,7 +218,7 @@ async function main() {
     "history persists after stop",
   );
 
-  // Buy agents 2..5 (100k, 1M, 10M, 100M)
+  // Buy agents 2..5 (100k × 3^(n-2))
   await fund(accountId, 200_000_000);
   for (let i = 2; i <= 5; i += 1) {
     const b = await buyAiAgent(accountId);
@@ -227,14 +227,17 @@ async function main() {
   }
   status = await getAiAgentsStatus(accountId);
   assert(status.ownedCount === 5, "owned 5");
-  assert(status.nextAgentCost === 1_000_000_000, "next 1B (6th)");
+  assert(
+    status.nextAgentCost === aiAgentPurchaseCost(6),
+    "next cost matches slot 6",
+  );
   assert(status.maxAgents === AI_AGENT_MAX_OWNED, "cap still 10 after 5");
 
   // 6th still allowed under the hard cap of 10
-  await fund(accountId, 1_000_000_000);
+  await fund(accountId, aiAgentPurchaseCost(6));
   const sixth = await buyAiAgent(accountId);
   assert(sixth.agent.slotIndex === 6, "slot 6 ok");
-  assert(sixth.paid === 1_000_000_000, "6th = 1B");
+  assert(sixth.paid === aiAgentPurchaseCost(6), "6th matches shared cost");
 
   // Slots 7..10 fill the roster at documented prices.
   for (let i = 7; i <= AI_AGENT_MAX_OWNED; i += 1) {
@@ -412,7 +415,7 @@ async function main() {
         owned: status.ownedCount,
         maxAgents: AI_AGENT_MAX_OWNED,
         firstFree: true,
-        costRadix: 10,
+        costRadix: 3,
         playerTargets: true,
         sampling: "flat-uniform-eligible",
       },

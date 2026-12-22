@@ -3,7 +3,6 @@ import {
   AMARKET_CARD_BACK_PATH,
   amarketCardBuyerTotal,
   type AmarketListingView,
-  type AmarketPackKind,
   type AmarketStatusResponse,
   type AmarketStoreOfferView,
 } from "@h4ck/shared";
@@ -16,23 +15,19 @@ import {
   createAmarketListing,
   fetchAmarket,
   fillAmarketBounty,
-  openAmarketPack,
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
 import { resolveLoadPhase } from "../lib/loadState";
 import { AmarketCard3D } from "./AmarketCard3D";
-import {
-  AmarketPackOpening,
-  type PackRevealCard,
-} from "./AmarketPackOpening";
 import styles from "./Amarket.module.css";
 
 interface Props {
   onClose: () => void;
 }
 
-type Tab = "store" | "collection" | "sell" | "requests";
+type Tab = "store" | "inventory" | "sell" | "requests";
+type MarketView = "grid" | "list";
 
 type DetailTarget =
   | { kind: "listing"; listing: AmarketListingView }
@@ -73,10 +68,7 @@ export function AmarketApp({ onClose }: Props) {
   const [tab, setTab] = useState<Tab>("store");
   const [detail, setDetail] = useState<DetailTarget>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [packOpening, setPackOpening] = useState<{
-    kind: AmarketPackKind;
-    cards: PackRevealCard[];
-  } | null>(null);
+  const [marketView, setMarketView] = useState<MarketView>("grid");
   const [listCardId, setListCardId] = useState("");
   const [listQty, setListQty] = useState("1");
   const [listPrice, setListPrice] = useState("");
@@ -236,7 +228,7 @@ export function AmarketApp({ onClose }: Props) {
         {(
           [
             ["store", "Store"],
-            ["collection", "Collection"],
+            ["inventory", "Inventory"],
             ["sell", "Sell"],
             ["requests", "Requests"],
           ] as const
@@ -261,11 +253,9 @@ export function AmarketApp({ onClose }: Props) {
         {status && (
           <>
             <div className={styles.banner}>
-              <strong>
-                {status.loginCardGrantedToday
-                  ? "Daily login card claimed"
-                  : "Daily login card pending"}
-              </strong>
+              <strong>Inventory album</strong>
+              {" · "}
+              Cards come from Amarket trades or while playing.
               {" · "}
               Game day {status.gameDayUtc}
             </div>
@@ -485,154 +475,171 @@ export function AmarketApp({ onClose }: Props) {
                   Featured cards rotate every 3 UTC days. Next change in{" "}
                   {formatCountdown(msUntilChange)}.
                 </p>
+                <div className={styles.viewToggle} role="group" aria-label="Card view">
+                  <button
+                    type="button"
+                    className={`${styles.viewBtn} ${marketView === "grid" ? styles.viewBtnActive : ""}`}
+                    aria-pressed={marketView === "grid"}
+                    onClick={() => setMarketView("grid")}
+                  >
+                    Grid
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.viewBtn} ${marketView === "list" ? styles.viewBtnActive : ""}`}
+                    aria-pressed={marketView === "list"}
+                    onClick={() => setMarketView("list")}
+                  >
+                    List
+                  </button>
+                </div>
                 <h3 className={styles.subTitle}>Featured cards</h3>
                 {status.storeOffers.length === 0 && (
                   <p className={styles.meta}>No featured cards this cycle.</p>
                 )}
-                <div className={styles.offerGrid}>
-                  {status.storeOffers.map((offer) => (
-                    <button
-                      key={offer.cardId}
-                      type="button"
-                      className={styles.productCard}
-                      onClick={() => setDetail({ kind: "storeOffer", offer })}
-                    >
-                      <div className={styles.productImgWrap}>
-                        <img
-                          className={styles.productImg}
-                          src={offer.imagePath}
-                          alt={offer.cardName}
-                          loading="lazy"
-                        />
-                      </div>
-                      <div className={styles.productBody}>
-                        <span className={styles.productName}>
-                          {offer.cardName}
-                        </span>
-                        <span className={styles.productPrice}>
-                          {formatMoney(offer.price)}
-                        </span>
-                        <span className={styles.productMeta}>
-                          {offer.rarity}
-                          {offer.purchasedByViewer ? " · bought" : ""}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+                <div
+                  className={
+                    marketView === "grid" ? styles.productGrid : styles.listStack
+                  }
+                >
+                  {status.storeOffers.map((offer) =>
+                    marketView === "grid" ? (
+                      <button
+                        key={offer.cardId}
+                        type="button"
+                        className={styles.productCard}
+                        onClick={() => setDetail({ kind: "storeOffer", offer })}
+                      >
+                        <div className={styles.productImgWrap}>
+                          <img
+                            className={styles.productImg}
+                            src={offer.imagePath}
+                            alt={offer.cardName}
+                            loading="lazy"
+                          />
+                        </div>
+                        <div className={styles.productBody}>
+                          <span className={styles.productName}>
+                            {offer.cardName}
+                          </span>
+                          <span className={styles.productPrice}>
+                            {formatMoney(offer.price)}
+                          </span>
+                          <span className={styles.productMeta}>
+                            {offer.rarity}
+                            {offer.purchasedByViewer ? " · bought" : ""}
+                          </span>
+                          <span className={styles.productMeta}>
+                            Official Store
+                          </span>
+                        </div>
+                      </button>
+                    ) : (
+                      <button
+                        key={offer.cardId}
+                        type="button"
+                        className={styles.listCard}
+                        onClick={() => setDetail({ kind: "storeOffer", offer })}
+                      >
+                        <img src={offer.imagePath} alt={offer.cardName} />
+                        <div className={styles.listBody}>
+                          <strong className={styles.productName}>
+                            {offer.cardName}
+                          </strong>
+                          <span className={styles.productPrice}>
+                            {formatMoney(offer.price)}
+                          </span>
+                          <span className={styles.productMeta}>
+                            {offer.rarity}
+                            {offer.purchasedByViewer ? " · bought" : ""}
+                          </span>
+                          <span className={styles.productMeta}>
+                            Official Store
+                          </span>
+                        </div>
+                      </button>
+                    ),
+                  )}
                 </div>
-
-                <h3 className={styles.subTitle}>Packs</h3>
-                <p className={styles.meta}>
-                  Daily limits reset on the UTC game day.
-                </p>
-                {status.packs.map((pack) => (
-                  <div key={pack.kind} className={styles.packCard}>
-                    <div className={styles.packArtRow}>
-                      <img
-                        className={styles.packArtThumb}
-                        src={
-                          pack.kind === "premium"
-                            ? "/amarket/packs/premium.webp"
-                            : "/amarket/packs/standard.webp"
-                        }
-                        alt=""
-                      />
-                      <div className={styles.packArtCopy}>
-                        <h3 className={styles.packTitle}>
-                          {pack.kind === "standard" ? "Standard" : "Premium"}{" "}
-                          Pack
-                        </h3>
-                        <p className={styles.productPrice}>
-                          {formatMoney(pack.price)}
-                        </p>
-                        <p className={styles.productMeta}>
-                          {pack.cardCount} cards / {pack.remainingToday}/
-                          {pack.dailyLimit} left today
-                        </p>
-                        <p className={styles.productMeta}>
-                          Odds {pack.rarityOdds.common}% common ·{" "}
-                          {pack.rarityOdds.uncommon}% uncommon ·{" "}
-                          {pack.rarityOdds.rare}% rare
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className={styles.btn}
-                      disabled={busy || pack.remainingToday <= 0}
-                      onClick={() =>
-                        void run(async () => {
-                          const ownedBefore = new Set<string>();
-                          if (status) {
-                            for (const series of status.series) {
-                              for (const card of series.cards) {
-                                if (card.qty > 0) ownedBefore.add(card.cardId);
-                              }
-                            }
-                          }
-                          const res = await openAmarketPack(
-                            pack.kind as AmarketPackKind,
-                          );
-                          setStatus(res.status);
-                          setPackOpening({
-                            kind: pack.kind as AmarketPackKind,
-                            cards: res.cards.map((card) => ({
-                              ...card,
-                              isNew: !ownedBefore.has(card.cardId),
-                            })),
-                          });
-                        })
-                      }
-                    >
-                      <BusyLabel
-                        busy={busy}
-                        idle="Buy now"
-                        pending="Opening..."
-                      />
-                    </button>
-                  </div>
-                ))}
 
                 <h3 className={styles.subTitle}>Player listings</h3>
                 {marketListings.length === 0 && (
                   <p className={styles.meta}>No player listings right now.</p>
                 )}
-                <div className={styles.listStack}>
-                  {marketListings.map((listing) => (
-                    <button
-                      key={listing.id}
-                      type="button"
-                      className={styles.listCard}
-                      onClick={() => setDetail({ kind: "listing", listing })}
-                    >
-                      <img src={listing.imagePath} alt={listing.cardName} />
-                      <div className={styles.listBody}>
-                        <strong className={styles.productName}>
-                          {listing.cardName}
-                        </strong>
-                        <span className={styles.productPrice}>
-                          {formatMoney(listing.price)}
-                        </span>
-                        <span className={styles.productMeta}>
-                          ×{listing.qty} · buyer pays{" "}
-                          {formatMoney(amarketCardBuyerTotal(listing.price))}
-                        </span>
-                        <span className={styles.productMeta}>
-                          Seller: {listing.sellerNick}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+                <div
+                  className={
+                    marketView === "grid" ? styles.productGrid : styles.listStack
+                  }
+                >
+                  {marketListings.map((listing) =>
+                    marketView === "grid" ? (
+                      <button
+                        key={listing.id}
+                        type="button"
+                        className={styles.productCard}
+                        onClick={() => setDetail({ kind: "listing", listing })}
+                      >
+                        <div className={styles.productImgWrap}>
+                          <img
+                            className={styles.productImg}
+                            src={listing.imagePath}
+                            alt={listing.cardName}
+                            loading="lazy"
+                          />
+                        </div>
+                        <div className={styles.productBody}>
+                          <span className={styles.productName}>
+                            {listing.cardName}
+                          </span>
+                          <span className={styles.productPrice}>
+                            {formatMoney(listing.price)}
+                          </span>
+                          <span className={styles.productMeta}>
+                            ×{listing.qty} · buyer pays{" "}
+                            {formatMoney(amarketCardBuyerTotal(listing.price))}
+                          </span>
+                          <span className={styles.productMeta}>
+                            Seller: {listing.sellerNick}
+                          </span>
+                        </div>
+                      </button>
+                    ) : (
+                      <button
+                        key={listing.id}
+                        type="button"
+                        className={styles.listCard}
+                        onClick={() => setDetail({ kind: "listing", listing })}
+                      >
+                        <img src={listing.imagePath} alt={listing.cardName} />
+                        <div className={styles.listBody}>
+                          <strong className={styles.productName}>
+                            {listing.cardName}
+                          </strong>
+                          <span className={styles.productPrice}>
+                            {formatMoney(listing.price)}
+                          </span>
+                          <span className={styles.productMeta}>
+                            ×{listing.qty} · buyer pays{" "}
+                            {formatMoney(amarketCardBuyerTotal(listing.price))}
+                          </span>
+                          <span className={styles.productMeta}>
+                            Seller: {listing.sellerNick}
+                          </span>
+                        </div>
+                      </button>
+                    ),
+                  )}
                 </div>
               </section>
             )}
 
-            {!detail && tab === "collection" && (
+            {!detail && tab === "inventory" && (
               <div>
-                <h2 className={styles.sectionTitle}>Collection</h2>
+                <h2 className={styles.sectionTitle}>Inventory</h2>
                 <p className={styles.meta}>
-                  Complete each series to claim its one time prize. Missing
-                  cards stay hidden.
+                  The album lives here. Complete a set to earn its prize. Each
+                  card in the set then loses one copy, and you can complete the
+                  set again. Missing cards stay hidden.
                 </p>
                 {status.series.map((series) => (
                   <section key={series.seriesId} className={styles.seriesBlock}>
@@ -646,11 +653,9 @@ export function AmarketApp({ onClose }: Props) {
                       </h2>
                       <span className={styles.meta}>
                         Prize {formatMoney(series.prize)}
-                        {series.prizeClaimed
-                          ? " · claimed"
-                          : series.complete
-                            ? " · ready"
-                            : ""}
+                        {series.timesCompleted > 0
+                          ? ` · completed ${series.timesCompleted}`
+                          : ""}
                       </span>
                     </div>
                     <div className={styles.collectionGrid}>
@@ -944,18 +949,6 @@ export function AmarketApp({ onClose }: Props) {
         />
       )}
 
-      {packOpening && (
-        <AmarketPackOpening
-          kind={packOpening.kind}
-          cards={packOpening.cards}
-          onClose={() => setPackOpening(null)}
-          onOpenAnother={() => {
-            setPackOpening(null);
-            setTab("store");
-            setDetail(null);
-          }}
-        />
-      )}
     </div>
   );
 }

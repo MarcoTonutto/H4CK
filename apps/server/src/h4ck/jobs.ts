@@ -1014,19 +1014,12 @@ async function pushHackIdleEvents(
     onHackFinished(accountId, view),
   );
 
-  if (
-    view.status === "succeeded" &&
-    view.agentId == null &&
-    (view.hackType === "steal_data" || view.hackType === "scam")
-  ) {
+  if (view.status === "succeeded" && view.agentId == null) {
     try {
-      const { maybeGrantAmarketActivityDrop } = await import(
+      const { maybeGrantAmarketPlayDrop } = await import(
         "../economy/amarket.js"
       );
-      await maybeGrantAmarketActivityDrop(
-        accountId,
-        view.hackType === "steal_data" ? "steal" : "scam",
-      );
+      await maybeGrantAmarketPlayDrop(accountId, "manual_hack");
     } catch {
       /* Amarket optional / pre-migration */
     }

@@ -1,15 +1,9 @@
 /**
- * Smoke: Amarket install, login grant, pack open, listing buy, bounty fill.
+ * Smoke: Amarket install, store buy, listing buy, bounty fill.
  */
 import "dotenv/config";
 import assert from "node:assert/strict";
-import {
-  AMARKET_PRICE,
-  AMARKET_PREMIUM_PACK_PRICE,
-  AMARKET_SERIES,
-  AMARKET_STANDARD_PACK_CARDS,
-  AMARKET_STANDARD_PACK_PRICE,
-} from "@h4ck/shared";
+import { AMARKET_PRICE, AMARKET_SERIES } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import {
@@ -21,7 +15,6 @@ import {
   getAmarketStatus,
   openAmarketPack,
 } from "../economy/amarket.js";
-import { markAttendanceAndPay } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
 
 async function makeAccount(tag: string, money: number): Promise<string> {
@@ -58,14 +51,28 @@ async function main() {
   assert.equal(install.paid, AMARKET_PRICE);
   await installStoreApp(b, "amarket");
 
-  await markAttendanceAndPay(a);
-  const afterLogin = await getAmarketStatus(a);
-  assert.equal(afterLogin.loginCardGrantedToday, true);
-  assert.ok(afterLogin.storeOffers.length >= 2);
-  assert.ok(afterLogin.storeOffers.length <= 3);
-  assert.ok(afterLogin.storeRotation.nextChangeOnUtc);
+  const afterInstall = await getAmarketStatus(a);
+  assert.ok(afterInstall.storeOffers.length >= 2);
+  assert.ok(afterInstall.storeOffers.length <= 3);
+  assert.ok(afterInstall.storeRotation.nextChangeOnUtc);
+  assert.equal(
+    afterInstall.series[0]!.prize,
+    100_000,
+    "common set prize is 100000",
+  );
 
-  const offer = afterLogin.storeOffers[0]!;
+  let packBlocked = false;
+  try {
+    await openAmarketPack(a, "standard");
+  } catch (err) {
+    packBlocked =
+      err instanceof Error &&
+      ((err as { code?: string }).code === "PACKS_NOT_SOLD" ||
+        /not sold/i.test(err.message));
+  }
+  assert.ok(packBlocked, "pack purchase must be rejected");
+
+  const offer = afterInstall.storeOffers[0]!;
   await pool.query(
     `UPDATE player_state SET money = money + $2 WHERE account_id = $1`,
     [a, offer.price],
@@ -76,36 +83,16 @@ async function main() {
       ?.purchasedByViewer,
   );
 
-  const beforePackMoney = Number(
-    (
-      await pool.query<{ money: string }>(
-        `SELECT money::text FROM player_state WHERE account_id = $1`,
-        [a],
-      )
-    ).rows[0]?.money ?? 0,
+  const { rows: notes } = await pool.query<{ kind: string }>(
+    `SELECT kind FROM os_notifications WHERE account_id = $1`,
+    [a],
   );
-  const stdInfo = afterStore.packs.find((p) => p.kind === "standard");
-  assert.ok(stdInfo);
-  assert.equal(stdInfo.price, AMARKET_STANDARD_PACK_PRICE);
-  assert.equal(stdInfo.rarityOdds.common, 68);
-  assert.equal(stdInfo.rarityOdds.uncommon, 27);
-  assert.equal(stdInfo.rarityOdds.rare, 5);
-  const premInfo = afterStore.packs.find((p) => p.kind === "premium");
-  assert.ok(premInfo);
-  assert.equal(premInfo.price, AMARKET_PREMIUM_PACK_PRICE);
-  assert.equal(premInfo.rarityOdds.common, 50);
-  assert.equal(premInfo.rarityOdds.uncommon, 40);
-  assert.equal(premInfo.rarityOdds.rare, 10);
-
-  const pack = await openAmarketPack(a, "standard");
-  assert.equal(pack.cards.length, AMARKET_STANDARD_PACK_CARDS);
-  assert.equal(pack.status.money, beforePackMoney - AMARKET_STANDARD_PACK_PRICE);
   assert.ok(
-    pack.status.money <=
-      100_000 - AMARKET_PRICE - AMARKET_STANDARD_PACK_PRICE + offer.price,
+    notes.some((r) => r.kind === "amarket_card"),
+    "store buy must notify the card",
   );
 
-  const sellable = pack.status.series
+  const sellable = afterStore.series
     .flatMap((s) => s.cards)
     .find((c) => c.availableQty >= 1);
   assert.ok(sellable);
@@ -128,10 +115,9 @@ async function main() {
     `SELECT kind FROM amarket_audit_log WHERE account_id = $1`,
     [a],
   );
-  assert.ok(audit.some((r) => r.kind === "login_grant"));
-  assert.ok(audit.some((r) => r.kind === "pack_open"));
+  assert.ok(audit.some((r) => r.kind === "store_buy"));
 
-  console.log("SMOKE OK: amarket login+store+pack+list+buy+bounty");
+  console.log("SMOKE OK: amarket store+list+buy+bounty");
   await pool.end();
 }
 

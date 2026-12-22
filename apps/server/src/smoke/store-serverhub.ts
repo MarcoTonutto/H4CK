@@ -17,8 +17,10 @@ import {
   SERVERHUB_PRICE,
   STORE_CATALOG,
   WORKWORKWORK_PRICE,
+  SERVER_AXIS_BLURBS,
   SERVER_AXIS_LABELS,
   SPEED_UPGRADE_COST_MULT,
+  lootAxisDisplayValue,
   axisStat,
   axisUpgradeCost,
   axisUpgradeCumulativeCost,
@@ -352,6 +354,7 @@ async function main() {
     power: "Higher chance to succeed on hacks.",
     speed: "Hacks finish faster.",
     security: "Defend against attacks on you.",
+    loot: `${SERVER_AXIS_BLURBS.loot} Now ${lootAxisDisplayValue(0)} data per steal.`,
   };
   for (const axis of hubBefore.axes) {
     assert(

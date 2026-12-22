@@ -63,12 +63,12 @@ ${
   </header>
   <nav class="nav" aria-label="Amarket sections">
     <button type="button" class="navBtn navBtnActive">Store</button>
-    <button type="button" class="navBtn">Collection</button>
+    <button type="button" class="navBtn">Inventory</button>
     <button type="button" class="navBtn">Sell</button>
     <button type="button" class="navBtn">Requests</button>
   </nav>
   <div class="body">
-    <div class="banner"><strong>Daily login card claimed</strong> · Game day 2026-12-11</div>
+    <div class="banner"><strong>Inventory album</strong> · Game day 2026-12-11</div>
     <h2 class="sectionTitle">Featured Store</h2>
     <div class="grid">
       <article class="card"><div class="thumb"></div><h3 class="cardTitle">Sample Card</h3><p class="cardMeta">common</p></article>

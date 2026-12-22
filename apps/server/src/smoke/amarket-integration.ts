@@ -1,38 +1,35 @@
 /**
  * Deep Amarket integration against live Postgres:
- * daily login once, pack daily limits, series prize once,
+ * pack purchase blocked, repeatable set prizes with burn,
  * list/buy/cancel fees, bounty, concurrent double-buy race.
  */
 import "dotenv/config";
 import assert from "node:assert/strict";
 import {
-  AMARKET_PREMIUM_PACK_CARDS,
-  AMARKET_PREMIUM_PACK_DAILY_LIMIT,
-  AMARKET_PREMIUM_PACK_PRICE,
+  AMARKET_PLAY_RARITY_WEIGHTS,
   AMARKET_PREMIUM_PACK_RARITY_WEIGHTS,
   AMARKET_SERIES,
   AMARKET_SERIES_PRIZE_COMMON,
   AMARKET_STANDARD_PACK_CARDS,
-  AMARKET_STANDARD_PACK_DAILY_LIMIT,
-  AMARKET_STANDARD_PACK_PRICE,
   AMARKET_STANDARD_PACK_RARITY_WEIGHTS,
   amarketCardBuyerTotal,
   amarketCardSellerPayout,
   amarketSeriesPrize,
   amarketStoreOffersForCycle,
 } from "@h4ck/shared";
-import { drawPackCards } from "../economy/amarketDraw.js";
+import { drawPackCards, drawPlayCard } from "../economy/amarketDraw.js";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import {
   buyAmarketListing,
   buyAmarketStoreOffer,
   cancelAmarketListing,
+  claimAmarketCompletedSeries,
   createAmarketBounty,
   createAmarketListing,
   fillAmarketBounty,
   getAmarketStatus,
-  maybeGrantAmarketLoginCard,
+  grantAmarketPack,
   openAmarketPack,
 } from "../economy/amarket.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
@@ -72,89 +69,50 @@ async function moneyOf(accountId: string): Promise<number> {
   return Number(rows[0]?.money ?? 0);
 }
 
+async function qtyOf(accountId: string, cardId: string): Promise<number> {
+  const { rows } = await pool.query<{ qty: number }>(
+    `SELECT qty FROM amarket_holdings WHERE account_id = $1 AND card_id = $2`,
+    [accountId, cardId],
+  );
+  return rows[0]?.qty ?? 0;
+}
+
 async function main() {
-  const seller = await makeAccount("s", 500_000);
-  const buyer = await makeAccount("b", 500_000);
-  const buyer2 = await makeAccount("c", 500_000);
+  const seller = await makeAccount("s", 2_000_000);
+  const buyer = await makeAccount("b", 2_000_000);
+  const buyer2 = await makeAccount("c", 2_000_000);
 
   await installStoreApp(seller, "amarket");
   await installStoreApp(buyer, "amarket");
   await installStoreApp(buyer2, "amarket");
 
-  // --- Daily login once ---
   await markAttendanceAndPay(seller);
-  const login1 = await maybeGrantAmarketLoginCard(seller);
-  // markAttendance already granted; second call must be null
-  const login2 = await maybeGrantAmarketLoginCard(seller);
-  assert.equal(login2, null, "second login grant same day must be null");
   const stLogin = await getAmarketStatus(seller);
-  assert.equal(stLogin.loginCardGrantedToday, true);
   const ownedAfterLogin = stLogin.series
     .flatMap((s) => s.cards)
     .filter((c) => c.qty > 0).length;
-  assert.ok(ownedAfterLogin >= 1, "login card or prior pack left holdings");
-  // If attendance already granted, login1 may be null — still ok
-  void login1;
+  assert.equal(ownedAfterLogin, 0, "login no longer grants a card");
 
-  // --- Pack prices charged + daily limits ---
-  assert.equal(AMARKET_STANDARD_PACK_PRICE, 2_000);
-  assert.equal(AMARKET_PREMIUM_PACK_PRICE, 5_000);
-  assert.equal(AMARKET_STANDARD_PACK_CARDS, 3);
-  assert.equal(AMARKET_PREMIUM_PACK_CARDS, 5);
-
-  const statusPacks = await getAmarketStatus(seller);
-  const stdPack = statusPacks.packs.find((p) => p.kind === "standard")!;
-  const premPack = statusPacks.packs.find((p) => p.kind === "premium")!;
-  assert.equal(stdPack.price, 2_000);
-  assert.deepEqual(stdPack.rarityOdds, { ...AMARKET_STANDARD_PACK_RARITY_WEIGHTS });
-  assert.equal(premPack.price, 5_000);
-  assert.deepEqual(premPack.rarityOdds, { ...AMARKET_PREMIUM_PACK_RARITY_WEIGHTS });
-
-  let packMoneyBefore = await moneyOf(seller);
-  const firstStd = await openAmarketPack(seller, "standard");
-  assert.equal(firstStd.cards.length, AMARKET_STANDARD_PACK_CARDS);
-  assert.equal(
-    await moneyOf(seller),
-    packMoneyBefore - AMARKET_STANDARD_PACK_PRICE,
-  );
-
-  for (let i = 1; i < AMARKET_STANDARD_PACK_DAILY_LIMIT; i++) {
-    await openAmarketPack(seller, "standard");
-  }
-  let limited = false;
+  let packBlocked = false;
   try {
     await openAmarketPack(seller, "standard");
   } catch (err) {
-    limited =
+    packBlocked =
       err instanceof Error &&
-      ((err as { code?: string }).code === "PACK_DAILY_LIMIT" ||
-        /Daily pack limit/i.test(err.message));
+      ((err as { code?: string }).code === "PACKS_NOT_SOLD" ||
+        /not sold/i.test(err.message));
   }
-  assert.ok(limited, "11th Standard pack must hit daily limit");
+  assert.ok(packBlocked, "pack purchase must be rejected");
 
-  packMoneyBefore = await moneyOf(seller);
-  const firstPrem = await openAmarketPack(seller, "premium");
-  assert.equal(firstPrem.cards.length, AMARKET_PREMIUM_PACK_CARDS);
-  assert.equal(
-    await moneyOf(seller),
-    packMoneyBefore - AMARKET_PREMIUM_PACK_PRICE,
+  const granted = await grantAmarketPack(seller, "standard");
+  assert.equal(granted.cardIds.length, AMARKET_STANDARD_PACK_CARDS);
+  const { rows: packNotes } = await pool.query<{ kind: string }>(
+    `SELECT kind FROM os_notifications WHERE account_id = $1`,
+    [seller],
   );
+  assert.ok(packNotes.some((r) => r.kind === "amarket_pack"));
+  assert.ok(packNotes.some((r) => r.kind === "amarket_card"));
 
-  for (let i = 1; i < AMARKET_PREMIUM_PACK_DAILY_LIMIT; i++) {
-    await openAmarketPack(seller, "premium");
-  }
-  limited = false;
-  try {
-    await openAmarketPack(seller, "premium");
-  } catch (err) {
-    limited =
-      err instanceof Error &&
-      ((err as { code?: string }).code === "PACK_DAILY_LIMIT" ||
-        /Daily pack limit/i.test(err.message));
-  }
-  assert.ok(limited, "4th Premium pack must hit daily limit");
-
-  // --- Pack rarity distribution (many draws, crypto RNG) ---
   const DIST_N = 40_000;
   const TOL = 0.012;
   for (const [kind, expected] of [
@@ -173,77 +131,70 @@ async function main() {
       );
     }
   }
+  const playCounts = { common: 0, uncommon: 0, rare: 0 };
+  for (let i = 0; i < DIST_N; i++) {
+    playCounts[drawPlayCard().rarity] += 1;
+  }
+  for (const rarity of ["common", "uncommon", "rare"] as const) {
+    const got = playCounts[rarity] / DIST_N;
+    const want = AMARKET_PLAY_RARITY_WEIGHTS[rarity] / 100;
+    assert.ok(
+      Math.abs(got - want) < TOL,
+      `play ${rarity}: got ${(got * 100).toFixed(2)}% want ${AMARKET_PLAY_RARITY_WEIGHTS[rarity]}%`,
+    );
+  }
 
-  // --- Series prize once ---
   const series = AMARKET_SERIES[0]!;
   assert.equal(series.rarity, "common");
   const prize = amarketSeriesPrize(series.rarity);
   assert.equal(prize, AMARKET_SERIES_PRIZE_COMMON);
 
   const beforePrizeMoney = await moneyOf(seller);
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    for (const card of series.cards) {
-      await client.query(
-        `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
-         VALUES ($1, $2, 1, 0)
-         ON CONFLICT (account_id, card_id)
-         DO UPDATE SET qty = GREATEST(amarket_holdings.qty, 1)`,
-        [seller, card.id],
-      );
-    }
-    await client.query("COMMIT");
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
+  for (const card of series.cards) {
+    await pool.query(
+      `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+       VALUES ($1, $2, 2, 0)
+       ON CONFLICT (account_id, card_id)
+       DO UPDATE SET qty = GREATEST(amarket_holdings.qty, 2)`,
+      [seller, card.id],
+    );
   }
-  // Trigger prize via pack open of 0? claim runs after adds — open a pack on buyer instead
-  // Force claim by buying a listing that completes... simpler: call open after holdings set
-  // claimNewSeriesPrizes is private; trigger via creating/buying nothing —
-  // use openAmarketPack on another day counter already full.
-  // Direct: insert missing then call buy of 0 qty impossible.
-  // Re-use maybeGrant path: add one more card via apply holding + pack won't claim.
-  // Export path: create listing of unrelated then... Actually openAmarketPack claims after draw.
-  // Premium limit hit — temporarily bump remaining by deleting pack_opens row for premium and open 1
-  await pool.query(
-    `DELETE FROM amarket_pack_opens WHERE account_id = $1 AND pack_kind = 'premium'`,
-    [seller],
+  const firstClaim = await claimAmarketCompletedSeries(seller);
+  assert.equal(
+    firstClaim.filter((p) => p.seriesId === series.id).length,
+    2,
+    "two full copies pay twice",
   );
-  const packAfterComplete = await openAmarketPack(seller, "premium");
-  const claimed = packAfterComplete.seriesPrizes.some(
-    (p) => p.seriesId === series.id && p.amount === prize,
-  );
-  // Prize may already have been claimed if packs completed series earlier — check DB
+  assert.equal(await moneyOf(seller), beforePrizeMoney + prize * 2);
+  for (const card of series.cards) {
+    assert.equal(await qtyOf(seller, card.id), 0, "burn removes one copy each completion");
+  }
   const { rows: prizeRows } = await pool.query<{ amount: number }>(
     `SELECT amount FROM amarket_series_prizes
      WHERE account_id = $1 AND series_id = $2`,
     [seller, series.id],
   );
-  assert.equal(prizeRows.length, 1, "series prize row once");
+  assert.equal(prizeRows.length, 2, "repeatable set prize rows");
   assert.equal(Number(prizeRows[0]!.amount), prize);
-  const afterPrizeMoney = await moneyOf(seller);
-  // Money should have increased by prize at some point; at least prize row exists once
-  void beforePrizeMoney;
-  void afterPrizeMoney;
-  void claimed;
 
-  // Second claim attempt: complete again by opening more — prize count stays 1
-  await pool.query(
-    `DELETE FROM amarket_pack_opens WHERE account_id = $1 AND pack_kind = 'standard'`,
-    [seller],
-  );
-  await openAmarketPack(seller, "standard");
+  for (const card of series.cards) {
+    await pool.query(
+      `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+       VALUES ($1, $2, 1, 0)
+       ON CONFLICT (account_id, card_id)
+       DO UPDATE SET qty = GREATEST(amarket_holdings.qty, 1)`,
+      [seller, card.id],
+    );
+  }
+  const secondRound = await claimAmarketCompletedSeries(seller);
+  assert.equal(secondRound.filter((p) => p.seriesId === series.id).length, 1);
   const { rows: prizeRows2 } = await pool.query(
     `SELECT amount FROM amarket_series_prizes
      WHERE account_id = $1 AND series_id = $2`,
     [seller, series.id],
   );
-  assert.equal(prizeRows2.length, 1, "series prize still once after more packs");
+  assert.equal(prizeRows2.length, 3, "set can be completed again");
 
-  // --- Market list / cancel (escrow = listed_qty lock) ---
   const cardId = series.cards[0]!.id;
   await pool.query(
     `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
@@ -270,7 +221,6 @@ async function main() {
   );
   assert.equal(holdCancel[0]!.listed_qty, 0, "cancel releases listed qty");
 
-  // --- Buy with fees ---
   const price = 2_000;
   const listing2 = await createAmarketListing(seller, cardId, 1, price);
   const buyerBefore = await moneyOf(buyer);
@@ -282,9 +232,8 @@ async function main() {
   assert.equal(sellerAfter - sellerBefore, amarketCardSellerPayout(price));
   const feeBurned =
     amarketCardBuyerTotal(price) - amarketCardSellerPayout(price);
-  assert.equal(feeBurned, 80); // 2%+2% of 2000
+  assert.equal(feeBurned, 80);
 
-  // --- Bounty ---
   await pool.query(
     `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
      VALUES ($1, $2, 3, 0)
@@ -305,7 +254,6 @@ async function main() {
     amarketCardSellerPayout(bountyPrice),
   );
 
-  // --- Concurrent double-buy race ---
   await pool.query(
     `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
      VALUES ($1, $2, 4, 0)
@@ -328,7 +276,6 @@ async function main() {
   );
   assert.equal(sold[0]!.status, "sold");
 
-  // --- Store featured rotation: same offers, one buy each, funds, race ---
   const stStore = await getAmarketStatus(seller);
   assert.ok(stStore.storeOffers.length >= 2 && stStore.storeOffers.length <= 3);
   const sharedOffers = amarketStoreOffersForCycle(
@@ -384,7 +331,6 @@ async function main() {
   const raceB = await makeAccount("srb", featured2.price + 50_000);
   await installStoreApp(raceA, "amarket");
   await installStoreApp(raceB, "amarket");
-  // Concurrent double-buy of the same Store offer by one account
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
     [raceA, featured2.price],
@@ -398,7 +344,6 @@ async function main() {
   assert.equal(storeWins, 1, "exactly one Store race buy wins");
   assert.equal(storeFails, 1, "exactly one Store race buy fails");
 
-  // Other player can still buy the same offer once
   await buyAmarketStoreOffer(raceB, featured2.cardId);
   const raceBStatus = await getAmarketStatus(raceB);
   assert.equal(
@@ -408,7 +353,7 @@ async function main() {
   );
 
   console.log(
-    "INTEGRATION OK: login-once, pack-limits, series-prize-once, list/cancel/buy-fees, bounty, double-buy-race, store-rotation",
+    "INTEGRATION OK: packs-blocked, play-odds, repeatable-set-prize-burn, list/cancel/buy-fees, bounty, double-buy-race, store-rotation",
   );
   await pool.end();
 }

@@ -165,7 +165,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   amarket: {
     id: "amarket",
     name: "Amarket",
-    blurb: "Collect grotesque cards, open packs, and trade with players.",
+    blurb: "Collect grotesque cards, complete sets, and trade with players.",
     price: AMARKET_PRICE,
     free: false,
   },

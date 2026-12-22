@@ -1,23 +1,17 @@
 /**
- * Amarket: album, packs, card listings/bounties, login/activity grants.
+ * Amarket: inventory album, card listings/bounties, store offers, play drops.
  */
 import {
   AMARKET_APP_ID,
   AMARKET_CARD_LISTING_TTL_DAYS,
   AMARKET_CARDS_BY_ID,
+  AMARKET_PLAY_DROP_ONE_IN,
   AMARKET_PREMIUM_PACK_CARDS,
-  AMARKET_PREMIUM_PACK_DAILY_LIMIT,
-  AMARKET_PREMIUM_PACK_PRICE,
-  AMARKET_SCAM_DROP_CHANCE,
   AMARKET_SERIES,
   AMARKET_SERIES_BY_ID,
   AMARKET_STANDARD_PACK_CARDS,
-  AMARKET_STANDARD_PACK_DAILY_LIMIT,
-  AMARKET_STANDARD_PACK_PRICE,
-  AMARKET_STEAL_DROP_CHANCE,
   AMARKET_SUGGESTED_MIN_SALES,
   AMARKET_SUGGESTED_SALES_WINDOW,
-  amarketPackRarityWeights,
   amarketCardBuyerTotal,
   amarketCardFee,
   amarketCardSellerPayout,
@@ -30,8 +24,8 @@ import {
   type AmarketAuditKind,
   type AmarketBountyView,
   type AmarketListingView,
-  type AmarketOpenPackResponse,
   type AmarketPackKind,
+  type AmarketPlayDropSource,
   type AmarketSeriesProgressView,
   type AmarketStatusResponse,
   type AmarketStoreOfferView,
@@ -42,11 +36,8 @@ import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
-import {
-  drawActivityCard,
-  drawLoginCard,
-  drawPackCards,
-} from "./amarketDraw.js";
+import { createNotification } from "../notifications/service.js";
+import { drawPackCards, drawPlayCard } from "./amarketDraw.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
@@ -90,6 +81,114 @@ async function addHolding(
   );
 }
 
+async function notifyAmarketCard(
+  client: PoolClient,
+  accountId: string,
+  cardId: string,
+  qty: number,
+): Promise<void> {
+  const def = AMARKET_CARDS_BY_ID.get(cardId);
+  const name = def?.name ?? cardId;
+  const body =
+    qty > 1 ? `You received ${name} ×${qty}.` : `You received ${name}.`;
+  try {
+    await createNotification(
+      accountId,
+      {
+        kind: "amarket_card",
+        title: "New card",
+        body,
+        href: { app: "amarket" },
+        meta: { cardId, qty },
+      },
+      client,
+    );
+  } catch {
+    /* Notification kinds may be missing before migration 089. */
+  }
+}
+
+async function notifyAmarketPack(
+  client: PoolClient,
+  accountId: string,
+  kind: AmarketPackKind,
+): Promise<void> {
+  const label = kind === "premium" ? "Premium Pack" : "Standard Pack";
+  try {
+    await createNotification(
+      accountId,
+      {
+        kind: "amarket_pack",
+        title: "New pack",
+        body: `You received a ${label}.`,
+        href: { app: "amarket" },
+        meta: { packKind: kind },
+      },
+      client,
+    );
+  } catch {
+    /* Notification kinds may be missing before migration 089. */
+  }
+}
+
+async function shrinkListingsForBurn(
+  client: PoolClient,
+  accountId: string,
+  cardId: string,
+  reduceBy: number,
+): Promise<void> {
+  let left = reduceBy;
+  const { rows } = await client.query<{ id: string; qty: number }>(
+    `SELECT id, qty FROM amarket_card_listings
+     WHERE seller_account_id = $1 AND card_id = $2 AND status = 'active'
+     ORDER BY created_at DESC
+     FOR UPDATE`,
+    [accountId, cardId],
+  );
+  for (const row of rows) {
+    if (left <= 0) break;
+    if (row.qty <= left) {
+      await client.query(
+        `UPDATE amarket_card_listings SET status = 'cancelled' WHERE id = $1`,
+        [row.id],
+      );
+      left -= row.qty;
+    } else {
+      await client.query(
+        `UPDATE amarket_card_listings SET qty = qty - $2 WHERE id = $1`,
+        [row.id, left],
+      );
+      left = 0;
+    }
+  }
+}
+
+async function burnOneCopy(
+  client: PoolClient,
+  accountId: string,
+  cardId: string,
+): Promise<void> {
+  const holding = await lockHolding(client, accountId, cardId);
+  if (!holding || holding.qty < 1) {
+    throw Object.assign(new Error("Cannot burn a missing set card"), {
+      statusCode: 500,
+      code: "SET_BURN_MISSING",
+    });
+  }
+  const newQty = holding.qty - 1;
+  let listed = holding.listed_qty;
+  if (listed > newQty) {
+    await shrinkListingsForBurn(client, accountId, cardId, listed - newQty);
+    listed = newQty;
+  }
+  await client.query(
+    `UPDATE amarket_holdings
+     SET qty = $3, listed_qty = $4
+     WHERE account_id = $1 AND card_id = $2`,
+    [accountId, cardId, newQty, listed],
+  );
+}
+
 async function lockHolding(
   client: PoolClient,
   accountId: string,
@@ -104,48 +203,78 @@ async function lockHolding(
   return rows[0] ?? null;
 }
 
-/** Claim series prizes for any newly completed series; returns payouts. */
-async function claimNewSeriesPrizes(
+/**
+ * If a set is complete, pay its prize and burn one copy of each card.
+ * Repeats while copies remain, so extra full sets pay again.
+ */
+async function claimCompletedSeries(
   client: PoolClient,
   accountId: string,
 ): Promise<Array<{ seriesId: string; amount: number }>> {
-  const { rows: holdings } = await client.query<{ card_id: string }>(
-    `SELECT card_id FROM amarket_holdings
-     WHERE account_id = $1 AND qty > 0`,
-    [accountId],
-  );
-  const owned = new Set(holdings.map((r) => r.card_id));
-  const { rows: claimed } = await client.query<{ series_id: string }>(
-    `SELECT series_id FROM amarket_series_prizes WHERE account_id = $1`,
-    [accountId],
-  );
-  const already = new Set(claimed.map((r) => r.series_id));
   const paid: Array<{ seriesId: string; amount: number }> = [];
 
-  for (const series of AMARKET_SERIES) {
-    if (already.has(series.id)) continue;
-    const complete = series.cards.every((c) => owned.has(c.id));
-    if (!complete) continue;
-    const amount = amarketSeriesPrize(series.rarity);
-    await client.query(
-      `INSERT INTO amarket_series_prizes (account_id, series_id, amount)
-       VALUES ($1, $2, $3)`,
-      [accountId, series.id, amount],
-    );
-    await applyMoneyDelta(
-      client,
-      accountId,
-      amount,
-      "amarket_series_prize",
-      `Amarket series prize · ${series.name}`,
-    );
-    await writeAudit(client, accountId, "series_prize", {
-      seriesId: series.id,
-      amount,
-    });
-    paid.push({ seriesId: series.id, amount });
+  for (let guard = 0; guard < 1_000; guard++) {
+    let claimedThisRound = false;
+    for (const series of AMARKET_SERIES) {
+      const cardIds = [...series.cards.map((c) => c.id)].sort();
+      let complete = true;
+      for (const cardId of cardIds) {
+        const holding = await lockHolding(client, accountId, cardId);
+        if (!holding || holding.qty < 1) {
+          complete = false;
+          break;
+        }
+      }
+      if (!complete) continue;
+
+      const amount = amarketSeriesPrize(series.rarity);
+      for (const cardId of cardIds) {
+        await burnOneCopy(client, accountId, cardId);
+      }
+      await client.query(
+        `INSERT INTO amarket_series_prizes (account_id, series_id, amount)
+         VALUES ($1, $2, $3)`,
+        [accountId, series.id, amount],
+      );
+      await applyMoneyDelta(
+        client,
+        accountId,
+        amount,
+        "amarket_series_prize",
+        `Amarket set prize · ${series.name}`,
+      );
+      await writeAudit(client, accountId, "series_prize", {
+        seriesId: series.id,
+        amount,
+      });
+      await writeAudit(client, accountId, "series_burn", {
+        seriesId: series.id,
+        cardIds,
+      });
+      paid.push({ seriesId: series.id, amount });
+      claimedThisRound = true;
+    }
+    if (!claimedThisRound) break;
   }
   return paid;
+}
+
+/** Test helper: settle completed sets after holdings were written directly. */
+export async function claimAmarketCompletedSeries(
+  accountId: string,
+): Promise<Array<{ seriesId: string; amount: number }>> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const paid = await claimCompletedSeries(client, accountId);
+    await client.query("COMMIT");
+    return paid;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function nickFor(
@@ -376,11 +505,17 @@ async function buildSeriesProgress(
       { qty: h.qty, listedQty: h.listed_qty },
     ]),
   );
-  const { rows: prizes } = await client.query<{ series_id: string }>(
-    `SELECT series_id FROM amarket_series_prizes WHERE account_id = $1`,
+  const { rows: prizes } = await client.query<{
+    series_id: string;
+    n: string;
+  }>(
+    `SELECT series_id, count(*)::text AS n
+     FROM amarket_series_prizes
+     WHERE account_id = $1
+     GROUP BY series_id`,
     [accountId],
   );
-  const claimed = new Set(prizes.map((p) => p.series_id));
+  const times = new Map(prizes.map((p) => [p.series_id, Number(p.n)]));
 
   return AMARKET_SERIES.map((series) => {
     const cards = series.cards.map((c) => {
@@ -408,48 +543,10 @@ async function buildSeriesProgress(
       ownedUnique,
       totalCards: series.cards.length,
       complete,
-      prizeClaimed: claimed.has(series.id),
+      timesCompleted: times.get(series.id) ?? 0,
       cards,
     };
   });
-}
-
-async function packInfo(
-  client: PoolClient,
-  accountId: string,
-  gameDay: string,
-): Promise<AmarketStatusResponse["packs"]> {
-  const { rows } = await client.query<{
-    pack_kind: string;
-    opened_count: number;
-  }>(
-    `SELECT pack_kind, opened_count FROM amarket_pack_opens
-     WHERE account_id = $1 AND game_day = $2::date`,
-    [accountId, gameDay],
-  );
-  const opened = new Map(rows.map((r) => [r.pack_kind, r.opened_count]));
-  const std = opened.get("standard") ?? 0;
-  const prem = opened.get("premium") ?? 0;
-  return [
-    {
-      kind: "standard",
-      price: AMARKET_STANDARD_PACK_PRICE,
-      cardCount: AMARKET_STANDARD_PACK_CARDS,
-      dailyLimit: AMARKET_STANDARD_PACK_DAILY_LIMIT,
-      openedToday: std,
-      remainingToday: Math.max(0, AMARKET_STANDARD_PACK_DAILY_LIMIT - std),
-      rarityOdds: amarketPackRarityWeights("standard"),
-    },
-    {
-      kind: "premium",
-      price: AMARKET_PREMIUM_PACK_PRICE,
-      cardCount: AMARKET_PREMIUM_PACK_CARDS,
-      dailyLimit: AMARKET_PREMIUM_PACK_DAILY_LIMIT,
-      openedToday: prem,
-      remainingToday: Math.max(0, AMARKET_PREMIUM_PACK_DAILY_LIMIT - prem),
-      rarityOdds: amarketPackRarityWeights("premium"),
-    },
-  ];
 }
 
 function listingView(
@@ -497,7 +594,6 @@ export async function getAmarketStatus(
   const client = await pool.connect();
   try {
     const series = await buildSeriesProgress(client, accountId);
-    const packs = await packInfo(client, accountId, clock.gameDayUtc);
     const { rows: listingRows } = await client.query<{
       id: string;
       seller_account_id: string;
@@ -582,13 +678,6 @@ export async function getAmarketStatus(
       `SELECT money::text FROM player_state WHERE account_id = $1`,
       [accountId],
     );
-    const { rows: loginRows } = await client.query<{
-      amarket_last_login_card_day: string | null;
-    }>(
-      `SELECT amarket_last_login_card_day::text FROM player_state WHERE account_id = $1`,
-      [accountId],
-    );
-
     const { storeOffers, storeRotation } = await loadStoreOffers(
       client,
       accountId,
@@ -597,10 +686,7 @@ export async function getAmarketStatus(
 
     return {
       gameDayUtc: clock.gameDayUtc,
-      loginCardGrantedToday:
-        loginRows[0]?.amarket_last_login_card_day === clock.gameDayUtc,
       series,
-      packs,
       storeOffers,
       storeRotation,
       listings,
@@ -721,13 +807,14 @@ export async function buyAmarketStoreOffer(
       `Amarket Store · ${def.name}`,
     );
     await addHolding(client, accountId, cardId, 1);
+    await notifyAmarketCard(client, accountId, cardId, 1);
     await writeAudit(client, accountId, "store_buy", {
       cycleIndex,
       cardId,
       price: offer.price,
       rarity: offer.rarity,
     });
-    await claimNewSeriesPrizes(client, accountId);
+    await claimCompletedSeries(client, accountId);
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
@@ -739,49 +826,29 @@ export async function buyAmarketStoreOffer(
 }
 
 /**
- * First login of the UTC game day: grant one free card (idempotent watermark).
- * Safe to call even when Amarket is not installed (no-op).
+ * 1 in 50 chance to grant a play card after a qualifying action.
+ * Requires Amarket installed. AI Agents never call this.
  */
-export async function maybeGrantAmarketLoginCard(
+export async function maybeGrantAmarketPlayDrop(
   accountId: string,
+  source: AmarketPlayDropSource,
 ): Promise<{ cardId: string } | null> {
   const installed = await isAppInstalled(accountId, AMARKET_APP_ID);
   if (!installed) return null;
+  if (randomInt(AMARKET_PLAY_DROP_ONE_IN) !== 0) return null;
 
-  const clock = getGlobalClock();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { rows } = await client.query<{
-      amarket_last_login_card_day: string | null;
-    }>(
-      `SELECT amarket_last_login_card_day::text FROM player_state
-       WHERE account_id = $1 FOR UPDATE`,
-      [accountId],
-    );
-    const row = rows[0];
-    if (!row) {
-      await client.query("ROLLBACK");
-      return null;
-    }
-    if (row.amarket_last_login_card_day === clock.gameDayUtc) {
-      await client.query("COMMIT");
-      return null;
-    }
-    const { card, rarity } = drawLoginCard();
+    const { card, rarity } = drawPlayCard();
     await addHolding(client, accountId, card.id, 1);
-    await client.query(
-      `UPDATE player_state
-       SET amarket_last_login_card_day = $2::date
-       WHERE account_id = $1`,
-      [accountId, clock.gameDayUtc],
-    );
-    await writeAudit(client, accountId, "login_grant", {
+    await notifyAmarketCard(client, accountId, card.id, 1);
+    await writeAudit(client, accountId, "play_drop", {
       cardId: card.id,
       rarity,
-      gameDayUtc: clock.gameDayUtc,
+      source,
     });
-    await claimNewSeriesPrizes(client, accountId);
+    await claimCompletedSeries(client, accountId);
     await client.query("COMMIT");
     return { cardId: card.id };
   } catch (err) {
@@ -792,31 +859,41 @@ export async function maybeGrantAmarketLoginCard(
   }
 }
 
-/** After a successful manual steal/scam (agentId null). */
-export async function maybeGrantAmarketActivityDrop(
+/**
+ * Grant a pack and open it into cards. Not sold on Amarket.
+ * Used when the game awards a pack (for example a weekly challenge).
+ */
+export async function grantAmarketPack(
   accountId: string,
-  kind: "steal" | "scam",
-): Promise<{ cardId: string } | null> {
+  kind: AmarketPackKind,
+): Promise<{ cardIds: string[] }> {
   const installed = await isAppInstalled(accountId, AMARKET_APP_ID);
-  if (!installed) return null;
-
-  const chance =
-    kind === "steal" ? AMARKET_STEAL_DROP_CHANCE : AMARKET_SCAM_DROP_CHANCE;
-  // randomInt(10000) / 10000 for 0.01% resolution
-  if (randomInt(10_000) >= Math.floor(chance * 10_000)) return null;
-
+  if (!installed) {
+    throw Object.assign(
+      new Error("Amarket is not installed. Buy it from Store"),
+      { statusCode: 403, code: "AMARKET_NOT_INSTALLED" },
+    );
+  }
+  const cardCount =
+    kind === "standard"
+      ? AMARKET_STANDARD_PACK_CARDS
+      : AMARKET_PREMIUM_PACK_CARDS;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const { card, rarity } = drawActivityCard();
-    await addHolding(client, accountId, card.id, 1);
-    await writeAudit(client, accountId, kind === "steal" ? "steal_drop" : "scam_drop", {
-      cardId: card.id,
-      rarity,
+    await notifyAmarketPack(client, accountId, kind);
+    const drawn = drawPackCards(kind, cardCount);
+    for (const d of drawn) {
+      await addHolding(client, accountId, d.card.id, 1);
+      await notifyAmarketCard(client, accountId, d.card.id, 1);
+    }
+    await writeAudit(client, accountId, "pack_grant", {
+      kind,
+      cardIds: drawn.map((d) => d.card.id),
     });
-    await claimNewSeriesPrizes(client, accountId);
+    await claimCompletedSeries(client, accountId);
     await client.query("COMMIT");
-    return { cardId: card.id };
+    return { cardIds: drawn.map((d) => d.card.id) };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -826,102 +903,13 @@ export async function maybeGrantAmarketActivityDrop(
 }
 
 export async function openAmarketPack(
-  accountId: string,
-  kind: AmarketPackKind,
-): Promise<AmarketOpenPackResponse> {
-  await requireAmarket(accountId);
-  await assertAccountNotPoliceLocked(accountId);
-
-  const price =
-    kind === "standard"
-      ? AMARKET_STANDARD_PACK_PRICE
-      : AMARKET_PREMIUM_PACK_PRICE;
-  const cardCount =
-    kind === "standard"
-      ? AMARKET_STANDARD_PACK_CARDS
-      : AMARKET_PREMIUM_PACK_CARDS;
-  const dailyLimit =
-    kind === "standard"
-      ? AMARKET_STANDARD_PACK_DAILY_LIMIT
-      : AMARKET_PREMIUM_PACK_DAILY_LIMIT;
-
-  const clock = getGlobalClock();
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const { rows: moneyRows } = await client.query<{ money: string }>(
-      `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
-      [accountId],
-    );
-    const money = Number(moneyRows[0]?.money ?? 0);
-    if (money < price) {
-      throw Object.assign(new Error("Not enough money"), {
-        statusCode: 400,
-        code: "INSUFFICIENT_FUNDS",
-      });
-    }
-
-    const { rows: openRows } = await client.query<{ opened_count: number }>(
-      `SELECT opened_count FROM amarket_pack_opens
-       WHERE account_id = $1 AND game_day = $2::date AND pack_kind = $3
-       FOR UPDATE`,
-      [accountId, clock.gameDayUtc, kind],
-    );
-    const opened = openRows[0]?.opened_count ?? 0;
-    if (opened >= dailyLimit) {
-      throw Object.assign(new Error("Daily pack limit reached"), {
-        statusCode: 400,
-        code: "PACK_DAILY_LIMIT",
-      });
-    }
-
-    await applyMoneyDelta(
-      client,
-      accountId,
-      -price,
-      "amarket_pack",
-      `Amarket ${kind} pack`,
-    );
-
-    await client.query(
-      `INSERT INTO amarket_pack_opens (account_id, game_day, pack_kind, opened_count)
-       VALUES ($1, $2::date, $3, 1)
-       ON CONFLICT (account_id, game_day, pack_kind)
-       DO UPDATE SET opened_count = amarket_pack_opens.opened_count + 1`,
-      [accountId, clock.gameDayUtc, kind],
-    );
-
-    const drawn = drawPackCards(kind, cardCount);
-    for (const d of drawn) {
-      await addHolding(client, accountId, d.card.id, 1);
-    }
-    await writeAudit(client, accountId, "pack_open", {
-      kind,
-      price,
-      cardIds: drawn.map((d) => d.card.id),
-    });
-    const seriesPrizes = await claimNewSeriesPrizes(client, accountId);
-    await client.query("COMMIT");
-
-    const status = await getAmarketStatus(accountId);
-    return {
-      cards: drawn.map((d) => ({
-        cardId: d.card.id,
-        name: d.card.name,
-        imagePath: d.card.imagePath,
-        seriesId: d.card.seriesId,
-        rarity: d.rarity,
-      })),
-      seriesPrizes,
-      money: status.money,
-      status,
-    };
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
+  _accountId: string,
+  _kind: AmarketPackKind,
+): Promise<never> {
+  throw Object.assign(new Error("Packs are not sold on Amarket"), {
+    statusCode: 400,
+    code: "PACKS_NOT_SOLD",
+  });
 }
 
 export async function createAmarketListing(
@@ -1144,6 +1132,7 @@ export async function buyAmarketListing(
       [row.seller_account_id, row.card_id, row.qty],
     );
     await addHolding(client, accountId, row.card_id, row.qty);
+    await notifyAmarketCard(client, accountId, row.card_id, row.qty);
     await writeAudit(client, accountId, "listing_buy", {
       listingId,
       cardId: row.card_id,
@@ -1152,7 +1141,7 @@ export async function buyAmarketListing(
       fee: amarketCardFee(price),
       sellerAccountId: row.seller_account_id,
     });
-    await claimNewSeriesPrizes(client, accountId);
+    await claimCompletedSeries(client, accountId);
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
@@ -1383,6 +1372,12 @@ export async function fillAmarketBounty(
       [accountId, row.card_id, row.qty],
     );
     await addHolding(client, row.poster_account_id, row.card_id, row.qty);
+    await notifyAmarketCard(
+      client,
+      row.poster_account_id,
+      row.card_id,
+      row.qty,
+    );
     if (sellerPayout > 0) {
       await applyMoneyDelta(
         client,
@@ -1405,7 +1400,7 @@ export async function fillAmarketBounty(
       price,
       posterAccountId: row.poster_account_id,
     });
-    await claimNewSeriesPrizes(client, row.poster_account_id);
+    await claimCompletedSeries(client, row.poster_account_id);
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK");
