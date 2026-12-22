@@ -26,6 +26,7 @@ import {
   activateAiAgent,
   buyAiAgent,
   fetchAiAgents,
+  setAiAgentNotifications,
   stopAiAgent,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
@@ -1226,6 +1227,22 @@ export function AiAgentsApp({ onClose }: Props) {
     }
   }
 
+  async function onToggleNotifications(agent: AiAgentView) {
+    if (busy) return;
+    setBusy(`notif-${agent.id}`);
+    setError(null);
+    try {
+      await setAiAgentNotifications(agent.id, !agent.notificationsEnabled);
+      await reload();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not update notifications",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function onStopConfirmed(agentId: string) {
     if (busy) return;
     setBusy(`stop-${agentId}`);
@@ -1371,6 +1388,20 @@ export function AiAgentsApp({ onClose }: Props) {
                         {agent.status}
                       </span>
                     </div>
+
+                    <button
+                      type="button"
+                      className={`${styles.btn} ${
+                        agent.notificationsEnabled ? "" : styles.btnGhost
+                      }`}
+                      aria-pressed={agent.notificationsEnabled}
+                      disabled={Boolean(busy)}
+                      onClick={() => void onToggleNotifications(agent)}
+                    >
+                      {agent.notificationsEnabled
+                        ? "Notifications on"
+                        : "Notifications off"}
+                    </button>
 
                     {agent.status === "active" ? (
                       <ActiveAgentStatus

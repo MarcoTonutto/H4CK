@@ -131,6 +131,11 @@ export interface AiAgentView {
   disinfoSectorId?: string | null;
   /** Fixed disinfo direction (action=disinfo) */
   disinfoDirection?: "up" | "down" | null;
+  /**
+   * When true, this agent's settled hacks send the usual hack_complete alert.
+   * Default false: agent hacks stay silent unless the player turns this on.
+   */
+  notificationsEnabled: boolean;
 }
 
 export interface AiAgentsStatusResponse {
@@ -180,4 +185,9 @@ export interface ActivateAiAgentRequest {
 
 export interface StopAiAgentRequest {
   agentId: string;
+}
+
+export interface SetAiAgentNotificationsRequest {
+  agentId: string;
+  enabled: boolean;
 }

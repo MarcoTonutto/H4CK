@@ -77,6 +77,7 @@ function agentToView(
     disinfoNationId: row.disinfo_nation_id,
     disinfoSectorId: row.disinfo_sector_id,
     disinfoDirection: row.disinfo_direction,
+    notificationsEnabled: Boolean(row.notifications_enabled),
   };
 }
 
@@ -509,4 +510,28 @@ export async function stopAiAgent(
   } finally {
     client.release();
   }
+}
+
+export async function setAiAgentNotifications(
+  accountId: string,
+  agentId: string,
+  enabled: boolean,
+): Promise<{ ok: true; agent: AiAgentView }> {
+  await requireAiAgentsInstalled(accountId);
+  const { rows } = await query<AiAgentRow>(
+    `UPDATE ai_agents
+     SET notifications_enabled = $3
+     WHERE id = $1 AND account_id = $2
+     RETURNING *`,
+    [agentId, accountId, enabled],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw Object.assign(new Error("Agent not found"), { statusCode: 404 });
+  }
+  const jobs = await listAgentJobs(accountId);
+  return {
+    ok: true,
+    agent: agentToView(row, jobs.get(row.id) ?? null),
+  };
 }

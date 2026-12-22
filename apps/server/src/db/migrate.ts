@@ -116,6 +116,7 @@ function migrationFile(name: string): string {
  * 089 allows repeatable Amarket set prizes and Amarket card/pack notifications.
  * 090 adds Missions (daily / weekly / secret jobs after Gambero tutorial).
  * 091 adds Mail, Virus, Antivirus tables, infections, and mail messages.
+ * 093 adds per-agent hack notification preference (default off).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -528,6 +529,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "092_mail_open_download",
     resolveSql: () => migrationFile("092_mail_open_download.sql"),
+  },
+  {
+    id: "093_ai_agent_hack_notifications",
+    resolveSql: () => migrationFile("093_ai_agent_hack_notifications.sql"),
   },
 ];
 

@@ -502,6 +502,7 @@ CREATE TABLE IF NOT EXISTS ai_agents (
       disinfo_direction IS NULL
       OR disinfo_direction IN ('up', 'down')
     ),
+  notifications_enabled       BOOLEAN NOT NULL DEFAULT false,
   UNIQUE (account_id, slot_index)
 );
 

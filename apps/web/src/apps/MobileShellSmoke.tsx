@@ -37,6 +37,7 @@ function idleAgent(): AiAgentView {
     pendingScamTargetLabel: null,
     runLootEvents: 0,
     history: [],
+    notificationsEnabled: false,
   };
 }
 
@@ -73,6 +74,7 @@ function activeAgent(): AiAgentView {
     pendingScamTargetLabel: null,
     runLootEvents: 4,
     history: [],
+    notificationsEnabled: false,
   };
 }
 

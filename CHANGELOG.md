@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### AI Agents hack notifications (2026-12-22)
+
+- Agent hacks no longer send completion alerts by default
+- Each agent has a button to turn notifications on or off for that agent only
+- Manual H4CK hack alerts are unchanged
+
 ### Gambero tutorial job (2026-12-22)
 
 - The WorkWorkWork tutorial step now completes for any current job, including a job at another player's company

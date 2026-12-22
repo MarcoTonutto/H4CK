@@ -23,6 +23,7 @@ export interface AiAgentRow {
   disinfo_nation_id: string | null;
   disinfo_sector_id: string | null;
   disinfo_direction: DisinfoDirection | null;
+  notifications_enabled: boolean;
 }
 
 export interface WorldPickRow {
