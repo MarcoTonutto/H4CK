@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Missions desktop width (2026-12-22)
+
+- Missions now uses the same **720** pixel desktop column as the other OS apps. Phone stays full stage.
+
 ### Desktop width and Mail, Virus, Antivirus look (2026-12-22)
 
 - On desktop every OS app uses the same **720** pixel column. Narrower exceptions are gone. Phone stays full stage
