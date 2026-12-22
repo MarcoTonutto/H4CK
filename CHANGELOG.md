@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Gambero tutorial job (2026-12-22)
+
+- The WorkWorkWork tutorial step now completes for any current job, including a job at another player's company
+
 ### Missions rewards (2026-12-22)
 
 - Daily Missions pay one quarter of the cheapest next ServerHub upgrade the player can buy now

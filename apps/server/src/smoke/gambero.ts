@@ -25,6 +25,11 @@ import { hackDurationMs } from "../h4ck/estimates.js";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
 import { takeJob } from "../economy/salary.js";
+import {
+  acceptApplication,
+  applyToCompany,
+  foundCompany,
+} from "../economy/entrepeniour.js";
 import { getStoreStatus, installStoreApp } from "../economy/store.js";
 import { buyFirstServer, createBackup } from "../economy/serverhub.js";
 import {
@@ -241,6 +246,70 @@ async function main() {
     again?.messagesSent.filter((k) => k === "onb.work.01").length === 1,
     "work.01 idempotent",
   );
+
+  // A job at another player's company must also close the WorkWorkWork step.
+  {
+    const ownerId = await createAccount(
+      `smoke-gambero-owner-${stamp}@example.com`,
+    );
+    await upsertMyProfile(
+      ownerId,
+      `Own${stamp.toString(36).slice(-6)}`,
+      "boss",
+    );
+    await pool.query(
+      `INSERT INTO installed_apps (account_id, app_id, paid_price)
+       VALUES ($1, 'entrepeniour', 0)`,
+      [ownerId],
+    );
+    const company = await foundCompany(ownerId, {
+      name: "Tutorial Hire Co",
+      nationId: "golia",
+      sectorId: "software",
+    });
+
+    const hireId = await createAccount(
+      `smoke-gambero-hire-${stamp}@example.com`,
+    );
+    await upsertMyProfile(
+      hireId,
+      `Hir${stamp.toString(36).slice(-6)}`,
+      "hire",
+    );
+    const hireStarted = await ensureOnboardingStarted(hireId);
+    assert(hireStarted?.step === "work", "hire player starts on work step");
+    await installStoreApp(hireId, "workworkwork");
+    await onAppInstalled(hireId, "workworkwork");
+
+    const application = await applyToCompany(hireId, company.id);
+    await ensureOnboardingStarted(hireId);
+    assert(
+      (await getOnboardingStatus(hireId))?.step === "work",
+      "pending company application is not a job yet",
+    );
+
+    await acceptApplication(ownerId, application.application.id);
+    {
+      const { rows: jobRows } = await pool.query<{
+        active_job_id: string | null;
+      }>(
+        `SELECT active_job_id FROM player_state WHERE account_id = $1`,
+        [hireId],
+      );
+      assert(
+        jobRows[0]?.active_job_id == null,
+        "player-company hire leaves NPC job empty",
+      );
+    }
+    await onJobTaken(hireId);
+    await waitForStep(hireId, "server");
+    assert(
+      (await getOnboardingStatus(hireId))?.messagesSent.includes(
+        "onb.server.01",
+      ),
+      "nudge ServerHub after player-company job",
+    );
+  }
 
   let bodies = await gamberoBodies(accountId);
   assert(bodies.length === 1, "exactly one Gambero message at start");

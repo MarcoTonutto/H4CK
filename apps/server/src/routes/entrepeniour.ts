@@ -9,6 +9,7 @@ import {
   WORLD_NATION_IDS,
 } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
+import { pool } from "../db/pool.js";
 import {
   acceptApplication,
   applyToCompany,
@@ -28,6 +29,7 @@ import {
   payManualDividend,
   setAutomaticDividend,
 } from "../economy/stockAndTonic.js";
+import { hookOnboardingSafe, onJobTaken } from "../gambero/service.js";
 
 const foundSchema = z.object({
   name: z.string().min(3).max(40),
@@ -255,6 +257,20 @@ export async function entrepeniourRoutes(app: FastifyInstance) {
         user.id,
         parsed.data.applicationId,
       );
+      const { rows: hired } = await pool.query<{
+        applicant_account_id: string;
+      }>(
+        `SELECT applicant_account_id
+         FROM company_job_applications
+         WHERE id = $1`,
+        [parsed.data.applicationId],
+      );
+      const hiredAccountId = hired[0]?.applicant_account_id;
+      if (hiredAccountId) {
+        hookOnboardingSafe("job-taken", hiredAccountId, () =>
+          onJobTaken(hiredAccountId),
+        );
+      }
       return { ok: true, company };
     } catch (err: unknown) {
       return reply
