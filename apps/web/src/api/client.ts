@@ -68,6 +68,7 @@ import type {
   WorkStatusResponse,
   GamberoDailyJobView,
   GamberoOnboardingStatus,
+  MissionsStatusResponse,
   FigaStatusResponse,
   FigaStartRunResponse,
   FigaSubmitRunRequest,
@@ -639,6 +640,10 @@ export function fetchGamberoOnboarding(): Promise<{
   daily: GamberoDailyJobView | null;
 }> {
   return request("/api/gambero/onboarding");
+}
+
+export function fetchMissions(): Promise<MissionsStatusResponse> {
+  return request("/api/missions");
 }
 
 export function upsertUserFacesProfile(

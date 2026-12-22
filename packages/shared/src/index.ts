@@ -32,6 +32,7 @@ export * from "./company-chat.js";
 export * from "./heat.js";
 export * from "./ws.js";
 export * from "./gambero.js";
+export * from "./missions.js";
 export * from "./sectors.js";
 export * from "./world.js";
 export * from "./entrepeniour.js";

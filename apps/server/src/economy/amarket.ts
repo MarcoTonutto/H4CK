@@ -902,6 +902,35 @@ export async function grantAmarketPack(
   }
 }
 
+/**
+ * Grant pack cards as a Missions reward. Does not charge money and does
+ * not count toward the daily pack open limit. Cards land in holdings even
+ * if Amarket is not installed yet.
+ */
+export async function grantMissionPack(
+  client: PoolClient,
+  accountId: string,
+  kind: AmarketPackKind,
+): Promise<string[]> {
+  const cardCount =
+    kind === "standard"
+      ? AMARKET_STANDARD_PACK_CARDS
+      : AMARKET_PREMIUM_PACK_CARDS;
+  const drawn = drawPackCards(kind, cardCount);
+  await notifyAmarketPack(client, accountId, kind);
+  for (const d of drawn) {
+    await addHolding(client, accountId, d.card.id, 1);
+    await notifyAmarketCard(client, accountId, d.card.id, 1);
+  }
+  await writeAudit(client, accountId, "pack_grant", {
+    kind,
+    source: "missions",
+    cardIds: drawn.map((d) => d.card.id),
+  });
+  await claimCompletedSeries(client, accountId);
+  return drawn.map((d) => d.card.id);
+}
+
 export async function openAmarketPack(
   _accountId: string,
   _kind: AmarketPackKind,

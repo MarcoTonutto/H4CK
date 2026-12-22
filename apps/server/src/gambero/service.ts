@@ -20,6 +20,11 @@ import { applyMoneyDelta } from "../economy/ledger.js";
 import { deliverGamberoBody } from "./chat.js";
 import { gamberoBackupNeedLine, gamberoMessage } from "./copy.js";
 import { ensureDailyJob, onDailyHackFinished } from "./daily.js";
+import {
+  ensureMissionsUnlocked,
+  hookMissionsSafe,
+  onMissionHackFinished,
+} from "../missions/service.js";
 
 interface ProgressRow {
   account_id: string;
@@ -539,7 +544,11 @@ async function catchUpProgress(accountId: string): Promise<void> {
         continue;
       }
 
-      if (progress.step === "done") return;
+      if (progress.step === "done") {
+        await ensureMissionsUnlocked(accountId);
+        await deliverMessage(accountId, "onb.missions.01");
+        return;
+      }
 
       if (progress.step === "work") {
         if (!(await hasActiveJob(accountId))) return;
@@ -690,6 +699,8 @@ async function catchUpProgress(accountId: string): Promise<void> {
           missionTargetId: null,
           completed: true,
         });
+        await ensureMissionsUnlocked(accountId);
+        await deliverMessage(accountId, "onb.missions.01");
         return;
       }
 
@@ -746,6 +757,9 @@ export async function onHackFinished(
   await ensureOnboardingStarted(accountId);
   await catchUpProgress(accountId);
   await onDailyHackFinished(accountId, job);
+  hookMissionsSafe("hack-finished", accountId, () =>
+    onMissionHackFinished(accountId, job),
+  );
 }
 
 export async function onServerPurchased(accountId: string): Promise<void> {

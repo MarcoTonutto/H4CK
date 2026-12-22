@@ -1,0 +1,147 @@
+/**
+ * Smoke for Missions: locked during tutorial, unlocked after Gambero done,
+ * daily/weekly offers, steal completion pays money.
+ */
+import "dotenv/config";
+import {
+  GAMBERO_STEAL_TARGET_ID,
+  GAMBERO_STEAL_TARGET_KIND,
+  missionsDailyRewardMoney,
+  mostExpensiveServerHubUpgradePrice,
+} from "@h4ck/shared";
+import { hashPassword } from "../auth/crypto.js";
+import { pool } from "../db/pool.js";
+import { getStoreStatus, installStoreApp } from "../economy/store.js";
+import { forceCompleteJob, startHack } from "../h4ck/service.js";
+import { upsertMyProfile } from "../social/profile.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  getMissionsStatus,
+  onMissionHackFinished,
+} from "../missions/service.js";
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
+}
+
+async function createAccount(email: string): Promise<string> {
+  const passwordHash = await hashPassword("smoketest-password");
+  const { rows } = await pool.query<{ id: string }>(
+    `INSERT INTO accounts (email, password_hash)
+     VALUES ($1, $2)
+     RETURNING id`,
+    [email, passwordHash],
+  );
+  const accountId = rows[0]!.id;
+  await pool.query(`INSERT INTO player_state (account_id) VALUES ($1)`, [
+    accountId,
+  ]);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'userfaces', 0)`,
+    [accountId],
+  );
+  return accountId;
+}
+
+async function main() {
+  const stamp = Date.now();
+  const lockedId = await createAccount(`smoke-missions-lock-${stamp}@example.com`);
+  await upsertMyProfile(lockedId, `Ml${stamp.toString(36).slice(-6)}`, "lock");
+  const lockedStore = await getStoreStatus(lockedId);
+  const lockedListing = lockedStore.catalog.find((c) => c.listing.id === "missions");
+  assert(lockedListing?.locked === true, "Missions locked before tutorial done");
+  let refused = false;
+  try {
+    await installStoreApp(lockedId, "missions");
+  } catch {
+    refused = true;
+  }
+  assert(refused, "cannot install Missions during tutorial");
+  const lockedStatus = await getMissionsStatus(lockedId);
+  assert(lockedStatus.unlocked === false, "status locked during tutorial");
+
+  const accountId = await createAccount(`smoke-missions-${stamp}@example.com`);
+  await upsertMyProfile(accountId, `Ms${stamp.toString(36).slice(-6)}`, "ok");
+  await markGamberoTutorialDone(accountId);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'h4ck', 0), ($1, 'serverhub', 0)
+     ON CONFLICT DO NOTHING`,
+    [accountId],
+  );
+  await pool.query(
+    `UPDATE player_state
+     SET has_server = TRUE, memory_level = 1, memory_cap = 1000, money = 0
+     WHERE account_id = $1`,
+    [accountId],
+  );
+
+  const status = await getMissionsStatus(accountId);
+  assert(status.unlocked === true, "unlocked after tutorial");
+  assert(status.daily, "daily offered");
+  assert(status.weekly, "weekly offered");
+  const { rows: apps } = await pool.query(
+    `SELECT 1 FROM installed_apps WHERE account_id = $1 AND app_id = 'missions'`,
+    [accountId],
+  );
+  assert(apps.length === 1, "Gambero path installs Missions");
+
+  const daily = status.daily!;
+  const target = daily.targets[0];
+  assert(target, "daily has a target");
+  const expected = missionsDailyRewardMoney(
+    mostExpensiveServerHubUpgradePrice({
+      memoryLevel: 1,
+      powerLevel: 0,
+      speedLevel: 0,
+      securityLevel: 0,
+      lootLevel: 0,
+    }),
+  );
+  assert(
+    daily.rewardMoney === expected,
+    `daily reward ${daily.rewardMoney} vs ${expected}`,
+  );
+
+  const moneyBefore = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  await startHack(accountId, {
+    hackType: "steal_data",
+    targetId: target.id,
+    targetKind: target.kind,
+  });
+  const job = await forceCompleteJob(accountId, "succeeded");
+  await onMissionHackFinished(accountId, job);
+  const after = await getMissionsStatus(accountId);
+  assert(after.daily?.status === "completed", "daily completes on steal");
+  const moneyAfter = await pool.query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  assert(
+    Number(moneyAfter.rows[0]!.money) ===
+      Number(moneyBefore.rows[0]!.money) + daily.rewardMoney,
+    "daily reward paid once",
+  );
+
+  // Unused import guard for tutorial target constants in case pools change.
+  void GAMBERO_STEAL_TARGET_ID;
+  void GAMBERO_STEAL_TARGET_KIND;
+
+  await new Promise((r) => setTimeout(r, 200));
+  console.log("SMOKE OK: missions unlock, daily offer, steal reward");
+  await pool.end();
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  try {
+    await pool.end();
+  } catch {
+    /* ignore */
+  }
+  process.exit(1);
+});

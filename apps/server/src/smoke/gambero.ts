@@ -491,11 +491,19 @@ async function main() {
   assert(done?.completedAt, "completed_at set");
   assert(done?.messagesSent.includes("onb.final.02"), "final reward message");
   assert(
+    done?.messagesSent.includes("onb.missions.01"),
+    "Missions unlock message",
+  );
+  assert(
     (await moneyOf(accountId)) === moneyBeforeFinal + GAMBERO_FINAL_MISSION_REWARD,
     "final tutorial pays 5000 once",
   );
   bodies = await gamberoBodies(accountId);
-  assert(bodies.length === 9, "one message for final→done");
+  assert(bodies.length === 10, "final reward plus Missions unlock message");
+  assert(
+    bodies.some((b) => /missions arrive in the \*\*Missions\*\* app/i.test(b)),
+    "Gambero says missions now come from the Missions app",
+  );
   assert(
     !bodies.some((b) => /one job a day|daily jobs will look/i.test(b)),
     "copy no longer promises daily jobs",

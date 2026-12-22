@@ -87,6 +87,35 @@ export async function getPacketForOwner(
   return row;
 }
 
+export async function insertMissionPacket(
+  client: PoolClient,
+  opts: {
+    ownerAccountId: string;
+    subjectKind: TargetKind;
+    subjectId: string;
+    subjectLabel: string;
+    qty: number;
+    missionId?: string | null;
+  },
+): Promise<PacketRow> {
+  const { rows } = await client.query<PacketRow>(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory, mission_id
+     ) VALUES ($1, $2, $3, $4, $5, 'mission', TRUE, TRUE, $6)
+     RETURNING *`,
+    [
+      opts.ownerAccountId,
+      opts.subjectKind,
+      opts.subjectId,
+      opts.subjectLabel,
+      opts.qty,
+      opts.missionId ?? null,
+    ],
+  );
+  return rows[0]!;
+}
+
 export async function insertStolenPacket(
   client: PoolClient,
   opts: {

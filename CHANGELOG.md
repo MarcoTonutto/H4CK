@@ -19,6 +19,14 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Missions app and Gambero handoff (2026-12-22)
+
+- New free **Missions** app, opened by Gambero at the end of the tutorial
+- Daily, weekly, and secret jobs replace the retired Gambero daily loop
+- Weekly challenge proposal is superseded by these Missions
+- Gambero is labeled only **Gambero** (the Guide tag is gone)
+- Migration **090**
+
 ### Syndicate group scam data + NPC company money (2026-12-17)
 
 - Group scam uses every shared packet on the company or nation, up to **1000**, reserved at start and burned on success
