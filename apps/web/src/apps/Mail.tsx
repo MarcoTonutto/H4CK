@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type { MailStatusResponse } from "@h4ck/shared";
-import { fetchMail, markMailRead, sendMail } from "../api/client";
+import type { MailMessageView, MailStatusResponse } from "@h4ck/shared";
+import {
+  downloadMailAttachments,
+  fetchMail,
+  markMailRead,
+  sendMail,
+} from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Mail.module.css";
@@ -13,19 +18,45 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+function mailTitle(title: string): string {
+  return title.trim() ? title : "(no title)";
+}
+
+function attachmentLines(msg: MailMessageView): string[] {
+  const lines: string[] = [];
+  if (msg.attachment.money > 0) {
+    lines.push(`Money ${formatMoney(msg.attachment.money)}`);
+  }
+  if (msg.attachment.dataQty > 0) {
+    lines.push(
+      `Data ${msg.attachment.dataQty} (${msg.attachment.dataLabel ?? "data"})`,
+    );
+  }
+  if (msg.attachment.cardName) {
+    lines.push(`Card ${msg.attachment.cardName}`);
+  }
+  if (msg.attachment.virusVisible) {
+    lines.push(`Virus ${msg.attachment.virusName}`);
+  }
+  return lines;
+}
+
 export function MailApp({ onClose }: Props) {
   const [data, setData] = useState<MailStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<"inbox" | "sent" | "compose">("inbox");
+  const [openedId, setOpenedId] = useState<string | null>(null);
   const [toNick, setToNick] = useState("");
+  const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [money, setMoney] = useState("0");
   const [dataKey, setDataKey] = useState("");
   const [dataQty, setDataQty] = useState(0);
   const [cardId, setCardId] = useState("");
   const [virusId, setVirusId] = useState("");
+  const [replyToNick, setReplyToNick] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     const next = await fetchMail();
@@ -57,6 +88,19 @@ export function MailApp({ onClose }: Props) {
   const sendDataQty = selectedPacket
     ? Math.min(Math.max(1, dataQty), selectedPacket.qty)
     : 0;
+  const openedMail =
+    data?.inbox.find((msg) => msg.id === openedId) ?? null;
+
+  function resetCompose() {
+    setTitle("");
+    setBody("");
+    setMoney("0");
+    setDataKey("");
+    setDataQty(0);
+    setCardId("");
+    setVirusId("");
+    setReplyToNick(null);
+  }
 
   async function onSend() {
     setBusy(true);
@@ -64,7 +108,8 @@ export function MailApp({ onClose }: Props) {
     try {
       const qty = selectedPacket ? Math.min(sendDataQty, selectedPacket.qty) : 0;
       const next = await sendMail({
-        toNick,
+        toNick: replyToNick ?? toNick,
+        title,
         body,
         money: Number(money) || 0,
         dataSubjectKind:
@@ -76,13 +121,10 @@ export function MailApp({ onClose }: Props) {
         virusId: virusId || null,
       });
       setData(next);
-      setBody("");
-      setMoney("0");
-      setDataKey("");
-      setDataQty(0);
-      setCardId("");
-      setVirusId("");
+      resetCompose();
+      setToNick("");
       setTab("sent");
+      setOpenedId(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send mail");
     } finally {
@@ -91,12 +133,38 @@ export function MailApp({ onClose }: Props) {
   }
 
   async function onOpen(messageId: string) {
+    setError(null);
     try {
       const next = await markMailRead(messageId);
       setData(next);
+      setOpenedId(messageId);
+      setTab("inbox");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open mail");
     }
+  }
+
+  async function onDownload(messageId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await downloadMailAttachments(messageId);
+      setData(next);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not download attachments",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onReply(msg: MailMessageView) {
+    resetCompose();
+    setReplyToNick(msg.fromNick);
+    setToNick(msg.fromNick);
+    setTitle(msg.title ? `Re: ${msg.title}` : "Re:");
+    setTab("compose");
   }
 
   return (
@@ -118,7 +186,10 @@ export function MailApp({ onClose }: Props) {
           type="button"
           className={styles.tab}
           data-active={tab === "inbox"}
-          onClick={() => setTab("inbox")}
+          onClick={() => {
+            setTab("inbox");
+            setOpenedId(null);
+          }}
         >
           Inbox{data ? ` (${data.unreadCount})` : ""}
         </button>
@@ -126,7 +197,10 @@ export function MailApp({ onClose }: Props) {
           type="button"
           className={styles.tab}
           data-active={tab === "sent"}
-          onClick={() => setTab("sent")}
+          onClick={() => {
+            setTab("sent");
+            setOpenedId(null);
+          }}
         >
           Sent
         </button>
@@ -134,7 +208,11 @@ export function MailApp({ onClose }: Props) {
           type="button"
           className={styles.tab}
           data-active={tab === "compose"}
-          onClick={() => setTab("compose")}
+          onClick={() => {
+            setTab("compose");
+            setOpenedId(null);
+            setReplyToNick(null);
+          }}
         >
           Compose
         </button>
@@ -152,7 +230,7 @@ export function MailApp({ onClose }: Props) {
         {data?.gamberoMission.active ? (
           <p className={styles.meta}>{data.gamberoMission.hint}</p>
         ) : null}
-        {data && tab === "inbox" ? (
+        {data && tab === "inbox" && !openedMail ? (
           <section className={styles.panel}>
             <h2>Inbox</h2>
             <div className={styles.list}>
@@ -160,42 +238,70 @@ export function MailApp({ onClose }: Props) {
                 <p className={styles.meta}>No mail yet.</p>
               ) : null}
               {data.inbox.map((msg) => (
-                <article
+                <button
                   key={msg.id}
-                  className={styles.item}
+                  type="button"
+                  className={styles.itemButton}
                   data-unread={msg.readAt ? "false" : "true"}
+                  onClick={() => void onOpen(msg.id)}
                 >
                   <strong>
                     {msg.fromNick}
                     {msg.readAt ? "" : " · unread"}
                   </strong>
-                  <p>{msg.body || "(no text)"}</p>
-                  <p className={styles.meta}>
-                    {msg.attachment.money > 0
-                      ? `Money ${formatMoney(msg.attachment.money)}. `
-                      : ""}
-                    {msg.attachment.dataQty > 0
-                      ? `Data ${msg.attachment.dataQty} (${msg.attachment.dataLabel ?? "data"}). `
-                      : ""}
-                    {msg.attachment.cardName
-                      ? `Card ${msg.attachment.cardName}. `
-                      : ""}
-                    {msg.attachment.virusVisible
-                      ? `Virus ${msg.attachment.virusName}.`
-                      : ""}
-                  </p>
-                  {!msg.readAt ? (
-                    <button
-                      type="button"
-                      className={styles.btn}
-                      onClick={() => void onOpen(msg.id)}
-                    >
-                      Mark read
-                    </button>
-                  ) : null}
-                </article>
+                  <span className={styles.subject}>{mailTitle(msg.title)}</span>
+                </button>
               ))}
             </div>
+          </section>
+        ) : null}
+        {data && tab === "inbox" && openedMail ? (
+          <section className={styles.panel}>
+            <button
+              type="button"
+              className={styles.btn}
+              onClick={() => setOpenedId(null)}
+            >
+              Back to Inbox
+            </button>
+            <article className={styles.letter}>
+              <p className={styles.meta}>From {openedMail.fromNick}</p>
+              <h2>{mailTitle(openedMail.title)}</h2>
+              <p>{openedMail.body || "(no text)"}</p>
+              {attachmentLines(openedMail).length > 0 ? (
+                <ul className={styles.attachList}>
+                  {attachmentLines(openedMail).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {openedMail.attachmentsPending ? (
+                <p className={styles.meta}>
+                  Attachments stay on this mail until you download them.
+                </p>
+              ) : null}
+              {openedMail.attachmentsPending ? (
+                <button
+                  type="button"
+                  className={styles.btn}
+                  disabled={busy}
+                  onClick={() => void onDownload(openedMail.id)}
+                >
+                  <BusyLabel
+                    busy={busy}
+                    idle="Download attachments"
+                    pending="Downloading..."
+                  />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={styles.btn}
+                onClick={() => onReply(openedMail)}
+              >
+                Reply
+              </button>
+            </article>
           </section>
         ) : null}
         {data && tab === "sent" ? (
@@ -208,6 +314,7 @@ export function MailApp({ onClose }: Props) {
               {data.sent.map((msg) => (
                 <article key={msg.id} className={styles.item}>
                   <strong>To {msg.toNick}</strong>
+                  <p className={styles.subject}>{mailTitle(msg.title)}</p>
                   <p>{msg.body || "(no text)"}</p>
                 </article>
               ))}
@@ -216,13 +323,23 @@ export function MailApp({ onClose }: Props) {
         ) : null}
         {data && tab === "compose" && data.installed ? (
           <section className={styles.panel}>
-            <h2>New mail</h2>
+            <h2>{replyToNick ? `Reply to ${replyToNick}` : "New mail"}</h2>
             <div className={styles.row}>
               <label>
                 To (UserFaces name)
                 <input
-                  value={toNick}
+                  value={replyToNick ?? toNick}
                   onChange={(e) => setToNick(e.target.value)}
+                  readOnly={Boolean(replyToNick)}
+                />
+              </label>
+            </div>
+            <div className={styles.row}>
+              <label>
+                Title
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
                 />
               </label>
             </div>

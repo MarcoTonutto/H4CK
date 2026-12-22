@@ -1597,6 +1597,7 @@ CREATE TABLE IF NOT EXISTS mail_messages (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   from_account_id    UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   to_account_id      UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  title              TEXT NOT NULL DEFAULT '',
   body               TEXT NOT NULL DEFAULT '',
   money_amount       BIGINT NOT NULL DEFAULT 0 CHECK (money_amount >= 0),
   data_qty           INT NOT NULL DEFAULT 0 CHECK (data_qty >= 0),
@@ -1607,7 +1608,8 @@ CREATE TABLE IF NOT EXISTS mail_messages (
   virus_id           UUID REFERENCES viruses(id) ON DELETE SET NULL,
   virus_camouflaged  BOOLEAN NOT NULL DEFAULT FALSE,
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
-  read_at            TIMESTAMPTZ
+  read_at            TIMESTAMPTZ,
+  attachments_downloaded_at TIMESTAMPTZ
 );
 
 CREATE INDEX IF NOT EXISTS mail_messages_to_idx

@@ -1,11 +1,14 @@
 /**
  * Mail: write, send money, data, cards, and viruses.
+ * Attachments stay on the mail until the recipient downloads them.
  */
 import {
   AMARKET_CARDS_BY_ID,
   MAIL_BODY_MAX,
+  MAIL_TITLE_MAX,
   VIRUS_TYPE_NAMES,
   sanitizePlayerText,
+  type MailAttachmentView,
   type MailMessageView,
   type MailStatusResponse,
   type TargetKind,
@@ -55,6 +58,42 @@ interface VirusRow {
   listing_expires_at: Date | null;
 }
 
+interface MailRow {
+  id: string;
+  from_account_id: string;
+  to_account_id: string;
+  from_nick: string | null;
+  to_nick: string | null;
+  title: string;
+  body: string;
+  money_amount: string;
+  data_qty: number;
+  data_subject_kind: string | null;
+  data_subject_id: string | null;
+  data_subject_label: string | null;
+  card_id: string | null;
+  virus_id: string | null;
+  virus_camouflaged: boolean;
+  virus_type: VirusTypeId | null;
+  disguise_card_id: string | null;
+  disguise_data_qty: number | null;
+  disguise_subject_label: string | null;
+  created_at: Date;
+  read_at: Date | null;
+  attachments_downloaded_at: Date | null;
+}
+
+const EMPTY_ATTACHMENT: MailAttachmentView = {
+  money: 0,
+  dataQty: 0,
+  dataLabel: null,
+  cardId: null,
+  cardName: null,
+  virusId: null,
+  virusName: null,
+  virusVisible: false,
+};
+
 function httpError(message: string, statusCode: number, code?: string) {
   return Object.assign(new Error(message), { statusCode, code });
 }
@@ -96,29 +135,16 @@ function virusView(row: VirusRow, viewerId: string): VirusItemView {
   };
 }
 
-function toMailView(
-  row: {
-    id: string;
-    from_account_id: string;
-    to_account_id: string;
-    from_nick: string | null;
-    to_nick: string | null;
-    body: string;
-    money_amount: string;
-    data_qty: number;
-    data_subject_label: string | null;
-    card_id: string | null;
-    virus_id: string | null;
-    virus_camouflaged: boolean;
-    virus_type: VirusTypeId | null;
-    disguise_card_id: string | null;
-    disguise_data_qty: number | null;
-    disguise_subject_label: string | null;
-    created_at: Date;
-    read_at: Date | null;
-  },
-  viewerId: string,
-): MailMessageView {
+function mailHasAttachments(row: MailRow): boolean {
+  return (
+    Number(row.money_amount) > 0 ||
+    row.data_qty > 0 ||
+    Boolean(row.card_id) ||
+    Boolean(row.virus_id)
+  );
+}
+
+function attachmentFromRow(row: MailRow, viewerId: string): MailAttachmentView {
   const viewerIsRecipient = row.to_account_id === viewerId;
   const hideVirus = viewerIsRecipient && row.virus_camouflaged;
   const shownCardId =
@@ -133,29 +159,44 @@ function toMailView(
     row.data_subject_label ??
     (hideVirus ? row.disguise_subject_label : null);
   return {
+    money: Number(row.money_amount),
+    dataQty: shownDataQty,
+    dataLabel: shownDataLabel,
+    cardId: shownCardId,
+    cardName: shownCardId
+      ? (AMARKET_CARDS_BY_ID.get(shownCardId)?.name ?? shownCardId)
+      : null,
+    virusId: hideVirus ? null : row.virus_id,
+    virusName:
+      hideVirus || !row.virus_type
+        ? null
+        : VIRUS_TYPE_NAMES[row.virus_type],
+    virusVisible: Boolean(row.virus_id) && !hideVirus,
+  };
+}
+
+function toMailView(row: MailRow, viewerId: string): MailMessageView {
+  const viewerIsRecipient = row.to_account_id === viewerId;
+  const closedForRecipient = viewerIsRecipient && !row.read_at;
+  const downloaded = row.attachments_downloaded_at != null;
+  return {
     id: row.id,
     fromAccountId: row.from_account_id,
     fromNick: row.from_nick ?? "Unknown",
     toAccountId: row.to_account_id,
     toNick: row.to_nick ?? "Unknown",
-    body: row.body,
-    attachment: {
-      money: Number(row.money_amount),
-      dataQty: shownDataQty,
-      dataLabel: shownDataLabel,
-      cardId: shownCardId,
-      cardName: shownCardId
-        ? (AMARKET_CARDS_BY_ID.get(shownCardId)?.name ?? shownCardId)
-        : null,
-      virusId: hideVirus ? null : row.virus_id,
-      virusName:
-        hideVirus || !row.virus_type
-          ? null
-          : VIRUS_TYPE_NAMES[row.virus_type],
-      virusVisible: Boolean(row.virus_id) && !hideVirus,
-    },
+    title: row.title,
+    body: closedForRecipient ? "" : row.body,
+    attachment: closedForRecipient
+      ? EMPTY_ATTACHMENT
+      : attachmentFromRow(row, viewerId),
     createdAt: row.created_at.toISOString(),
     readAt: row.read_at ? row.read_at.toISOString() : null,
+    attachmentsDownloadedAt: downloaded
+      ? row.attachments_downloaded_at!.toISOString()
+      : null,
+    attachmentsPending:
+      viewerIsRecipient && mailHasAttachments(row) && !downloaded,
     mine: row.from_account_id === viewerId,
   };
 }
@@ -185,7 +226,6 @@ export async function getMailStatus(
     LEFT JOIN userfaces_profiles pt ON pt.account_id = m.to_account_id
     LEFT JOIN viruses v ON v.id = m.virus_id
   `;
-  type MailRow = Parameters<typeof toMailView>[0];
   const { rows: inbox } = await pool.query<MailRow>(
     mailSql +
       ` WHERE m.to_account_id = $1 ORDER BY m.created_at DESC LIMIT 50`,
@@ -312,11 +352,10 @@ async function consumeMailPackets(
   }
 }
 
-async function transferMailData(
+async function takeMailDataFromSender(
   client: PoolClient,
   input: {
     fromAccountId: string;
-    toAccountId: string;
     dataQty: number;
     packetId: string | null;
     dataSubjectKind: TargetKind | null;
@@ -363,40 +402,11 @@ async function transferMailData(
   if (!first || available < input.dataQty) {
     throw httpError("Not enough free data", 400);
   }
-  const { rows: mem } = await client.query<{
-    memory_cap: number;
-    memory_used: number;
-  }>(
-    `SELECT memory_cap, memory_used FROM player_state
-     WHERE account_id = $1 FOR UPDATE`,
-    [input.toAccountId],
-  );
-  if ((mem[0]?.memory_cap ?? 0) - (mem[0]?.memory_used ?? 0) < input.dataQty) {
-    throw httpError("Recipient Disk is full", 400);
-  }
   await consumeMailPackets(client, packets, input.dataQty);
-  await client.query(
-    `INSERT INTO data_packets (
-       owner_account_id, subject_kind, subject_id, subject_label,
-       qty, source, usable_for_scam_sale, still_occupies_memory
-     ) VALUES ($1, $2, $3, $4, $5, 'mail', TRUE, TRUE)`,
-    [
-      input.toAccountId,
-      first.subject_kind,
-      first.subject_id,
-      first.subject_label,
-      input.dataQty,
-    ],
-  );
   await client.query(
     `UPDATE player_state SET memory_used = GREATEST(0, memory_used - $2), updated_at = now()
      WHERE account_id = $1`,
     [input.fromAccountId, input.dataQty],
-  );
-  await client.query(
-    `UPDATE player_state SET memory_used = memory_used + $2, updated_at = now()
-     WHERE account_id = $1`,
-    [input.toAccountId, input.dataQty],
   );
   return {
     subjectKind: first.subject_kind,
@@ -405,10 +415,26 @@ async function transferMailData(
   };
 }
 
+async function recipientFreeDisk(
+  client: PoolClient,
+  accountId: string,
+): Promise<number> {
+  const { rows } = await client.query<{
+    memory_cap: number;
+    memory_used: number;
+  }>(
+    `SELECT memory_cap, memory_used FROM player_state
+     WHERE account_id = $1 FOR UPDATE`,
+    [accountId],
+  );
+  return (rows[0]?.memory_cap ?? 0) - (rows[0]?.memory_used ?? 0);
+}
+
 export async function sendMail(
   accountId: string,
   input: {
     toNick: string;
+    title?: string;
     body?: string;
     money?: number;
     packetId?: string | null;
@@ -422,9 +448,13 @@ export async function sendMail(
   await requireMail(accountId);
   await assertAccountNotPoliceLocked(accountId);
   await completeDueVirusWork();
+  const title = sanitizePlayerText(input.title ?? "", MAIL_TITLE_MAX);
   const body = sanitizePlayerText(input.body ?? "", MAIL_BODY_MAX);
   const money = Math.max(0, Math.floor(input.money ?? 0));
   const dataQty = Math.max(0, Math.floor(input.dataQty ?? 0));
+  if (!title) {
+    throw httpError("Write a title", 400);
+  }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -444,13 +474,6 @@ export async function sendMail(
         "mail_send",
         `Mail to ${recipient.nick}`,
       );
-      await applyMoneyDelta(
-        client,
-        recipient.id,
-        money,
-        "mail_receive",
-        `Mail from ${await nickOf(accountId)}`,
-      );
     }
 
     let dataLabel: string | null = null;
@@ -460,17 +483,16 @@ export async function sendMail(
       dataQty > 0 &&
       ((input.dataSubjectKind && input.dataSubjectId) || input.packetId)
     ) {
-      const transferred = await transferMailData(client, {
+      const taken = await takeMailDataFromSender(client, {
         fromAccountId: accountId,
-        toAccountId: recipient.id,
         dataQty,
         packetId: input.packetId ?? null,
         dataSubjectKind: input.dataSubjectKind ?? null,
         dataSubjectId: input.dataSubjectId ?? null,
       });
-      dataLabel = transferred.subjectLabel;
-      dataKind = transferred.subjectKind;
-      dataSubjectId = transferred.subjectId;
+      dataLabel = taken.subjectLabel;
+      dataKind = taken.subjectKind;
+      dataSubjectId = taken.subjectId;
     }
 
     if (input.cardId) {
@@ -490,13 +512,6 @@ export async function sendMail(
          WHERE account_id = $1 AND card_id = $2`,
         [accountId, input.cardId],
       );
-      await client.query(
-        `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
-         VALUES ($1, $2, 1, 0)
-         ON CONFLICT (account_id, card_id)
-         DO UPDATE SET qty = amarket_holdings.qty + 1`,
-        [recipient.id, input.cardId],
-      );
       await markMailMissionCardSent(client, accountId);
     }
 
@@ -514,50 +529,12 @@ export async function sendMail(
         throw httpError("This virus cannot be mailed now", 400);
       }
       virusCamouflaged = virus.status === "camouflaged";
-      if (virusCamouflaged) {
-        if (await isNewbieShieldBlockingViruses(recipient.id, client)) {
-          throw httpError("This mail cannot be delivered", 400);
-        }
-        if (virus.disguise_data_qty > 0) {
-          const { rows: mem } = await client.query<{
-            memory_cap: number;
-            memory_used: number;
-          }>(
-            `SELECT memory_cap, memory_used FROM player_state
-             WHERE account_id = $1 FOR UPDATE`,
-            [recipient.id],
-          );
-          if (
-            (mem[0]?.memory_cap ?? 0) - (mem[0]?.memory_used ?? 0) <
-            virus.disguise_data_qty
-          ) {
-            throw httpError("Recipient Disk is full", 400);
-          }
-        }
-        await transferDisguiseToBuyer(client, virus, recipient.id);
-        const infect = await tryInfectFromCamouflagedVirus(client, {
-          virusId: virus.id,
-          creatorAccountId: virus.creator_account_id,
-          victimAccountId: recipient.id,
-          virusType: virus.virus_type,
-        });
-        if (infect === "blocked") {
-          throw httpError("This mail cannot be delivered", 400);
-        }
-        await client.query(
-          `UPDATE viruses
-           SET status = 'consumed', owner_account_id = $2, updated_at = now()
-           WHERE id = $1`,
-          [virus.id, recipient.id],
-        );
-      } else {
-        await client.query(
-          `UPDATE viruses
-           SET status = 'ready', owner_account_id = $2, updated_at = now()
-           WHERE id = $1`,
-          [virus.id, recipient.id],
-        );
-      }
+      await client.query(
+        `UPDATE viruses
+         SET status = 'in_mail', updated_at = now()
+         WHERE id = $1`,
+        [virus.id],
+      );
     }
 
     if (
@@ -572,13 +549,14 @@ export async function sendMail(
 
     await client.query(
       `INSERT INTO mail_messages (
-         from_account_id, to_account_id, body, money_amount,
+         from_account_id, to_account_id, title, body, money_amount,
          data_qty, data_subject_kind, data_subject_id, data_subject_label,
          card_id, virus_id, virus_camouflaged
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [
         accountId,
         recipient.id,
+        title,
         body,
         money,
         dataQty,
@@ -627,5 +605,163 @@ export async function markMailRead(
      WHERE id = $1 AND to_account_id = $2`,
     [messageId, accountId],
   );
+  return getMailStatus(accountId);
+}
+
+export async function downloadMailAttachments(
+  accountId: string,
+  messageId: string,
+): Promise<MailStatusResponse> {
+  await requireMail(accountId);
+  await completeDueVirusWork();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query<MailRow>(
+      `SELECT m.*,
+              NULL::text AS from_nick,
+              NULL::text AS to_nick,
+              v.virus_type,
+              v.disguise_card_id,
+              v.disguise_data_qty,
+              v.disguise_subject_label
+       FROM mail_messages m
+       LEFT JOIN viruses v ON v.id = m.virus_id
+       WHERE m.id = $1 AND m.to_account_id = $2
+       FOR UPDATE OF m`,
+      [messageId, accountId],
+    );
+    const mail = rows[0];
+    if (!mail) {
+      throw httpError("Mail not found", 404);
+    }
+    if (!mail.read_at) {
+      throw httpError("Open the mail first", 400);
+    }
+    if (mail.attachments_downloaded_at) {
+      await client.query("COMMIT");
+      return getMailStatus(accountId);
+    }
+    if (!mailHasAttachments(mail)) {
+      await client.query(
+        `UPDATE mail_messages
+         SET attachments_downloaded_at = now()
+         WHERE id = $1`,
+        [mail.id],
+      );
+      await client.query("COMMIT");
+      return getMailStatus(accountId);
+    }
+
+    let virus: VirusRow | null = null;
+    if (mail.virus_id) {
+      const { rows: virusRows } = await client.query<VirusRow>(
+        `SELECT * FROM viruses WHERE id = $1 FOR UPDATE`,
+        [mail.virus_id],
+      );
+      virus = virusRows[0] ?? null;
+      if (!virus) {
+        throw httpError("Virus not found", 404);
+      }
+    }
+
+    const disguiseDataQty =
+      mail.virus_camouflaged && virus ? virus.disguise_data_qty : 0;
+    const neededDisk = mail.data_qty + disguiseDataQty;
+    if (neededDisk > 0) {
+      const free = await recipientFreeDisk(client, accountId);
+      if (free < neededDisk) {
+        throw httpError("Recipient Disk is full", 400);
+      }
+    }
+    if (mail.virus_camouflaged) {
+      if (await isNewbieShieldBlockingViruses(accountId, client)) {
+        throw httpError("This mail cannot be delivered", 400);
+      }
+    }
+
+    const money = Number(mail.money_amount);
+    if (money > 0) {
+      await applyMoneyDelta(
+        client,
+        accountId,
+        money,
+        "mail_receive",
+        `Mail from ${await nickOf(mail.from_account_id)}`,
+      );
+    }
+
+    if (mail.data_qty > 0 && mail.data_subject_kind && mail.data_subject_id) {
+      await client.query(
+        `INSERT INTO data_packets (
+           owner_account_id, subject_kind, subject_id, subject_label,
+           qty, source, usable_for_scam_sale, still_occupies_memory
+         ) VALUES ($1, $2, $3, $4, $5, 'mail', TRUE, TRUE)`,
+        [
+          accountId,
+          mail.data_subject_kind,
+          mail.data_subject_id,
+          mail.data_subject_label,
+          mail.data_qty,
+        ],
+      );
+      await client.query(
+        `UPDATE player_state SET memory_used = memory_used + $2, updated_at = now()
+         WHERE account_id = $1`,
+        [accountId, mail.data_qty],
+      );
+    }
+
+    if (mail.card_id) {
+      await client.query(
+        `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+         VALUES ($1, $2, 1, 0)
+         ON CONFLICT (account_id, card_id)
+         DO UPDATE SET qty = amarket_holdings.qty + 1`,
+        [accountId, mail.card_id],
+      );
+    }
+
+    if (virus) {
+      if (mail.virus_camouflaged) {
+        await transferDisguiseToBuyer(client, virus, accountId);
+        const infect = await tryInfectFromCamouflagedVirus(client, {
+          virusId: virus.id,
+          creatorAccountId: virus.creator_account_id,
+          victimAccountId: accountId,
+          virusType: virus.virus_type,
+        });
+        if (infect === "blocked") {
+          throw httpError("This mail cannot be delivered", 400);
+        }
+        await client.query(
+          `UPDATE viruses
+           SET status = 'consumed', owner_account_id = $2, updated_at = now()
+           WHERE id = $1`,
+          [virus.id, accountId],
+        );
+      } else {
+        await client.query(
+          `UPDATE viruses
+           SET status = 'ready', owner_account_id = $2, updated_at = now()
+           WHERE id = $1`,
+          [virus.id, accountId],
+        );
+      }
+    }
+
+    await client.query(
+      `UPDATE mail_messages
+       SET attachments_downloaded_at = now()
+       WHERE id = $1`,
+      [mail.id],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
   return getMailStatus(accountId);
 }

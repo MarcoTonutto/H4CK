@@ -30,6 +30,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ### Mail (2026-12-22)
 
+- Received mail stays closed until the player opens it. Closed mail shows the sender and the title
+- New mail needs a title. Attachments, including money, wait on the mail until the recipient downloads them
+- Opening without downloading does not infect. A camouflaged virus infects only on download. A plain virus enters Virus inventory on download
+- Download fails if Disk is full or the newbie shield blocks viruses. The attachments stay downloadable after that error
+- Mail already in the inbox keeps attachments that were already delivered
+- From an opened Inbox mail the recipient can reply with the same compose form
 - Compose groups free data of the same subject into one row and uses a slider for the quantity to send
 
 ### App icons (2026-12-22)
