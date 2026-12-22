@@ -842,7 +842,7 @@ async function startPreparedAttack(
 async function settleRunningAttack(
   client: PoolClient,
   attack: AttackRow,
-): Promise<void> {
+): Promise<boolean> {
   const chance = Number(attack.snapshot_success_chance ?? 0);
   const success = Math.random() < chance;
   const slots = await loadSlots(client, attack.id);
@@ -879,7 +879,7 @@ async function settleRunningAttack(
        WHERE id = $1`,
       [attack.id, sharePct],
     );
-    return;
+    return false;
   }
 
   let moneyTake = 0;
@@ -974,6 +974,7 @@ async function settleRunningAttack(
      WHERE id = $1`,
     [attack.id, moneyTake, sharePct, dataQty],
   );
+  return true;
 }
 
 /** Advance preparing → running and running → settled. */
@@ -985,6 +986,7 @@ export async function tickSyndicateGroupAttacks(): Promise<{
   let started = 0;
   let settled = 0;
   let cancelled = 0;
+  const succeededAttackIds: string[] = [];
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -1021,8 +1023,9 @@ export async function tickSyndicateGroupAttacks(): Promise<{
        FOR UPDATE SKIP LOCKED`,
     );
     for (const row of running) {
-      await settleRunningAttack(client, row);
+      const ok = await settleRunningAttack(client, row);
       settled += 1;
+      if (ok) succeededAttackIds.push(row.id);
     }
     await client.query("COMMIT");
   } catch (err) {
@@ -1031,6 +1034,28 @@ export async function tickSyndicateGroupAttacks(): Promise<{
   } finally {
     client.release();
   }
+
+  if (succeededAttackIds.length > 0) {
+    try {
+      const { maybeGrantAmarketPlayDrop } = await import("./amarket.js");
+      const { rows } = await pool.query<{ account_id: string }>(
+        `SELECT DISTINCT account_id
+         FROM syndicate_group_attack_slots
+         WHERE attack_id = ANY($1::uuid[])`,
+        [succeededAttackIds],
+      );
+      for (const row of rows) {
+        try {
+          await maybeGrantAmarketPlayDrop(row.account_id, "group_hack");
+        } catch {
+          /* Amarket optional / pre-migration */
+        }
+      }
+    } catch {
+      /* slot table or Amarket missing */
+    }
+  }
+
   return { started, settled, cancelled };
 }
 

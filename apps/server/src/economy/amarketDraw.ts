@@ -1,10 +1,9 @@
 /**
- * Secure random card draws for Amarket (login, activity, packs).
+ * Secure random card draws for Amarket (play drops and packs).
  */
 import { randomInt } from "node:crypto";
 import {
-  AMARKET_ACTIVITY_RARITY_WEIGHTS,
-  AMARKET_LOGIN_RARITY_WEIGHTS,
+  AMARKET_PLAY_RARITY_WEIGHTS,
   AMARKET_PREMIUM_PACK_RARITY_WEIGHTS,
   AMARKET_SERIES,
   AMARKET_SERIES_BY_ID,
@@ -40,18 +39,11 @@ export function drawAmarketCard(
   return { card: pickCardForRarity(rarity), rarity };
 }
 
-export function drawLoginCard(): {
+export function drawPlayCard(): {
   card: AmarketCardDef;
   rarity: AmarketSeriesRarity;
 } {
-  return drawAmarketCard(AMARKET_LOGIN_RARITY_WEIGHTS);
-}
-
-export function drawActivityCard(): {
-  card: AmarketCardDef;
-  rarity: AmarketSeriesRarity;
-} {
-  return drawAmarketCard(AMARKET_ACTIVITY_RARITY_WEIGHTS);
+  return drawAmarketCard(AMARKET_PLAY_RARITY_WEIGHTS);
 }
 
 export function drawPackCards(

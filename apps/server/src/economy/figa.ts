@@ -807,6 +807,13 @@ export async function submitFigaRun(
 
     await client.query("COMMIT");
 
+    try {
+      const { maybeGrantAmarketPlayDrop } = await import("./amarket.js");
+      await maybeGrantAmarketPlayDrop(accountId, "figa");
+    } catch {
+      /* Amarket optional / pre-migration */
+    }
+
     const { selfRank } = await loadLeaderboard(accountId);
     return {
       ok: true,

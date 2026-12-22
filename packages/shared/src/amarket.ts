@@ -1,19 +1,19 @@
 /**
- * Amarket — collectible cards album, packs, and player card trade.
- * Numbers from the approved collectibles proposal (Marco).
+ * Amarket: collectible cards, inventory album, and player card trade.
+ * Numbers from Marco (inventory, set prizes, play drops).
  */
 
 import { MARKET_LISTING_TTL_DAYS, bigBlackMarketFee } from "./market.js";
 
 export const AMARKET_APP_ID = "amarket" as const;
 
-/** Shared card-back art (pack reveal, album gaps, 3D flip) */
+/** Shared card-back art (album gaps, 3D flip) */
 export const AMARKET_CARD_BACK_PATH = "/amarket/cards/back.webp";
 
-/** Series completion prizes (once per account per series) */
-export const AMARKET_SERIES_PRIZE_COMMON = 10_000;
-export const AMARKET_SERIES_PRIZE_UNCOMMON = 50_000;
-export const AMARKET_SERIES_PRIZE_RARE = 100_000;
+/** Set completion prizes. Paid each time the set is completed; cards then burn one copy. */
+export const AMARKET_SERIES_PRIZE_COMMON = 100_000;
+export const AMARKET_SERIES_PRIZE_UNCOMMON = 500_000;
+export const AMARKET_SERIES_PRIZE_RARE = 1_000_000;
 
 export type AmarketSeriesRarity = "common" | "uncommon" | "rare";
 
@@ -23,22 +23,15 @@ export function amarketSeriesPrize(rarity: AmarketSeriesRarity): number {
   return AMARKET_SERIES_PRIZE_RARE;
 }
 
-/** Login drop rarity table (series rarity weights) */
-export const AMARKET_LOGIN_RARITY_WEIGHTS = {
-  common: 70,
-  uncommon: 25,
-  rare: 5,
-} as const;
+/** Chance to receive a card after a qualifying play action: 1 in 50. */
+export const AMARKET_PLAY_DROP_ONE_IN = 50;
+export const AMARKET_PLAY_DROP_CHANCE = 1 / AMARKET_PLAY_DROP_ONE_IN;
 
-/** Manual steal/scam drop chance when the job succeeds */
-export const AMARKET_STEAL_DROP_CHANCE = 0.1;
-export const AMARKET_SCAM_DROP_CHANCE = 0.08;
-
-/** Activity drop rarity table */
-export const AMARKET_ACTIVITY_RARITY_WEIGHTS = {
-  common: 50,
+/** Play drop rarity table: common 60% / uncommon 35% / rare 5%. */
+export const AMARKET_PLAY_RARITY_WEIGHTS = {
+  common: 60,
   uncommon: 35,
-  rare: 15,
+  rare: 5,
 } as const;
 
 export type AmarketPackKind = "standard" | "premium";
@@ -372,12 +365,20 @@ export function amarketStoreOffersForCycle(
   return out;
 }
 
+export type AmarketPlayDropSource =
+  | "figa"
+  | "manual_hack"
+  | "group_hack";
+
 export type AmarketAuditKind =
   | "login_grant"
   | "steal_drop"
   | "scam_drop"
+  | "play_drop"
   | "pack_open"
+  | "pack_grant"
   | "series_prize"
+  | "series_burn"
   | "listing_create"
   | "listing_buy"
   | "listing_cancel"
@@ -416,7 +417,7 @@ export interface AmarketSeriesProgressView {
   ownedUnique: number;
   totalCards: number;
   complete: boolean;
-  prizeClaimed: boolean;
+  timesCompleted: number;
   cards: Array<{
     cardId: string;
     name: string;
@@ -510,9 +511,7 @@ export interface AmarketStoreRotationView {
 
 export interface AmarketStatusResponse {
   gameDayUtc: string;
-  loginCardGrantedToday: boolean;
   series: AmarketSeriesProgressView[];
-  packs: AmarketPackInfo[];
   storeOffers: AmarketStoreOfferView[];
   storeRotation: AmarketStoreRotationView;
   listings: AmarketListingView[];

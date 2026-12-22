@@ -1134,12 +1134,15 @@ CREATE TABLE IF NOT EXISTS amarket_holdings (
 );
 
 CREATE TABLE IF NOT EXISTS amarket_series_prizes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   series_id text NOT NULL,
   amount integer NOT NULL CHECK (amount > 0),
-  claimed_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (account_id, series_id)
+  claimed_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS amarket_series_prizes_account_series_idx
+  ON amarket_series_prizes (account_id, series_id);
 
 CREATE TABLE IF NOT EXISTS amarket_pack_opens (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -1230,7 +1233,9 @@ ALTER TABLE os_notifications
     'syndicate_join_request',
     'syndicate_join_accepted',
     'syndicate_join_rejected',
-    'admin_warning'
+    'admin_warning',
+    'amarket_card',
+    'amarket_pack'
   ));
 
 CREATE TABLE IF NOT EXISTS syndicates (

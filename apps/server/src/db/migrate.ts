@@ -113,6 +113,7 @@ function migrationFile(name: string): string {
  *     and rebases listed world-company Stock&Tonic cash/prices. Player
  *     company cash is not touched.
  * 088 keeps at most one active Counter-hack shield per subject.
+ * 089 allows repeatable Amarket set prizes and Amarket card/pack notifications.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -509,6 +510,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "088_counter_hack_one_shield",
     resolveSql: () => migrationFile("088_counter_hack_one_shield.sql"),
+  },
+  {
+    id: "089_amarket_inventory_sets",
+    resolveSql: () => migrationFile("089_amarket_inventory_sets.sql"),
   },
 ];
 
