@@ -295,32 +295,30 @@ export function AmarketApp({ onClose }: Props) {
                         alt="Card back"
                       />
                     </div>
-                  ) : (
-                    {detail.kind === "listing" &&
+                  ) : detail.kind === "listing" &&
                     !listingHasCardArt(detail.listing) ? (
-                      <div className={styles.productImgWrap}>
-                        <span className={styles.productName}>
-                          {listingTitle(detail.listing)}
-                        </span>
-                      </div>
-                    ) : (
-                      <img
-                        src={
-                          detail.kind === "listing"
-                            ? detail.listing.imagePath
-                            : detail.kind === "storeOffer"
-                              ? detail.offer.imagePath
-                              : detail.imagePath
-                        }
-                        alt={
-                          detail.kind === "listing"
-                            ? listingTitle(detail.listing)
-                            : detail.kind === "storeOffer"
-                              ? detail.offer.cardName
-                              : detail.name
-                        }
-                      />
-                    )}
+                    <div className={styles.productImgWrap}>
+                      <span className={styles.productName}>
+                        {listingTitle(detail.listing)}
+                      </span>
+                    </div>
+                  ) : (
+                    <img
+                      src={
+                        detail.kind === "listing"
+                          ? detail.listing.imagePath
+                          : detail.kind === "storeOffer"
+                            ? detail.offer.imagePath
+                            : detail.imagePath
+                      }
+                      alt={
+                        detail.kind === "listing"
+                          ? listingTitle(detail.listing)
+                          : detail.kind === "storeOffer"
+                            ? detail.offer.cardName
+                            : detail.name
+                      }
+                    />
                   )}
                   <div className={styles.detailInfo}>
                     {detail.kind === "albumCard" && !detail.owned ? (
@@ -405,7 +403,8 @@ export function AmarketApp({ onClose }: Props) {
                       View full screen
                     </button>
                   )}
-                  {(detail.kind === "listing" ||
+                  {((detail.kind === "listing" &&
+                    listingHasCardArt(detail.listing)) ||
                     detail.kind === "storeOffer") && (
                     <button
                       type="button"
