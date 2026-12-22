@@ -565,6 +565,16 @@ export function stopAiAgent(
   });
 }
 
+export function setAiAgentNotifications(
+  agentId: string,
+  enabled: boolean,
+): Promise<{ ok: boolean; agent: AiAgentView }> {
+  return request("/api/ai-agents/notifications", {
+    method: "POST",
+    body: JSON.stringify({ agentId, enabled }),
+  });
+}
+
 export function fetchBitch(): Promise<BitchStatusResponse> {
   return request<BitchStatusResponse>("/api/bitch");
 }

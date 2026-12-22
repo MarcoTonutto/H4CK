@@ -848,13 +848,25 @@ async function pushHackIdleEvents(
 ): Promise<void> {
   const view = outcome.view;
   try {
-    await notifyHackComplete(accountId, {
-      jobId: view.id,
-      hackType: view.hackType,
-      targetLabel: view.targetLabel,
-      status: view.status,
-      result: view.result,
-    });
+    let sendHackComplete = true;
+    if (view.agentId) {
+      const { rows } = await query<{ notifications_enabled: boolean }>(
+        `SELECT notifications_enabled
+         FROM ai_agents
+         WHERE id = $1`,
+        [view.agentId],
+      );
+      sendHackComplete = Boolean(rows[0]?.notifications_enabled);
+    }
+    if (sendHackComplete) {
+      await notifyHackComplete(accountId, {
+        jobId: view.id,
+        hackType: view.hackType,
+        targetLabel: view.targetLabel,
+        status: view.status,
+        result: view.result,
+      });
+    }
   } catch {
     /* notification must not fail the job */
   }

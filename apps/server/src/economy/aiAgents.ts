@@ -8,6 +8,7 @@ export {
   activateAiAgent,
   buyAiAgent,
   getAiAgentsStatus,
+  setAiAgentNotifications,
   stopAiAgent,
 } from "./aiAgentsOwned.js";
 export { dispatchAgentJob, tickAiAgents } from "./aiAgentsDispatch.js";

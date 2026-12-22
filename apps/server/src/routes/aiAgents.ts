@@ -5,6 +5,7 @@ import {
   activateAiAgent,
   buyAiAgent,
   getAiAgentsStatus,
+  setAiAgentNotifications,
   stopAiAgent,
 } from "../economy/aiAgents.js";
 import { aiAgentRunCost } from "@h4ck/shared";
@@ -39,6 +40,11 @@ const activateSchema = z.object({
 
 const stopSchema = z.object({
   agentId: z.string().uuid(),
+});
+
+const notificationsSchema = z.object({
+  agentId: z.string().uuid(),
+  enabled: z.boolean(),
 });
 
 const quoteSchema = z.object({
@@ -121,6 +127,28 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Could not stop agent"));
+    }
+  });
+
+  app.post("/api/ai-agents/notifications", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = notificationsSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply
+        .status(400)
+        .send({ error: "agentId and enabled required" });
+    }
+    try {
+      return await setAiAgentNotifications(
+        user.id,
+        parsed.data.agentId,
+        parsed.data.enabled,
+      );
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not update agent notifications"));
     }
   });
 }

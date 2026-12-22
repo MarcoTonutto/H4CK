@@ -18,6 +18,7 @@ import {
   activateAiAgent,
   buyAiAgent,
   getAiAgentsStatus,
+  setAiAgentNotifications,
   stopAiAgent,
   tickAiAgents,
 } from "../economy/aiAgents.js";
@@ -27,7 +28,13 @@ import {
 } from "../economy/aiAgentsTargets.js";
 import { foundCompany } from "../economy/entrepeniour.js";
 import { installStoreApp } from "../economy/store.js";
-import { forceCompleteJob, getH4ckStatus, startHack } from "../h4ck/service.js";
+import {
+  completeDueJobsForAttacker,
+  forceCompleteJob,
+  getH4ckStatus,
+  startHack,
+} from "../h4ck/service.js";
+import { listNotifications } from "../notifications/service.js";
 import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -39,6 +46,57 @@ async function fund(accountId: string, money: number): Promise<void> {
     accountId,
     money,
   ]);
+}
+
+async function finishRunningAgentJob(
+  accountId: string,
+  agentId: string,
+): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    `SELECT id::text AS id FROM hack_jobs
+     WHERE attacker_id = $1 AND agent_id = $2 AND status = 'running'`,
+    [accountId, agentId],
+  );
+  const jobId = rows[0]?.id;
+  assert(jobId, "agent has a running job to finish");
+  await pool.query(
+    `UPDATE hack_jobs SET ends_at = now() - interval '1 second' WHERE id = $1`,
+    [jobId],
+  );
+  await completeDueJobsForAttacker(accountId);
+  return jobId;
+}
+
+async function hackCompleteLogged(
+  accountId: string,
+  jobId: string,
+): Promise<boolean> {
+  const listed = await listNotifications(accountId, 40, "alerts");
+  return listed.notifications.some(
+    (n) => n.kind === "hack_complete" && n.meta?.jobId === jobId,
+  );
+}
+
+async function ensureAgentRunning(
+  accountId: string,
+  agentId: string,
+): Promise<void> {
+  const status = await getAiAgentsStatus(accountId);
+  const agent = status.agents.find((a) => a.id === agentId);
+  assert(agent, "agent still owned");
+  if (agent.status !== "active") {
+    await fund(accountId, 10_000);
+    await activateAiAgent(accountId, {
+      agentId,
+      action: "steal",
+      riskBand: "easy",
+      durationDays: 1,
+    });
+  }
+  await tickAiAgents();
+  const after = await getAiAgentsStatus(accountId);
+  const running = after.agents.find((a) => a.id === agentId);
+  assert(running?.activeJob != null, "agent running after settle");
 }
 
 async function makeAccount(tag: string): Promise<string> {
@@ -129,6 +187,10 @@ async function main() {
   assert(bought.paid === 0, `buy paid ${bought.paid}`);
   assert(bought.agent.slotIndex === 1, "slot 1");
   assert(bought.agent.status === "idle", "idle after buy");
+  assert(
+    bought.agent.notificationsEnabled === false,
+    "agent notifications off by default",
+  );
 
   status = await getAiAgentsStatus(accountId);
   assert(status.ownedCount === 1, "owned 1");
@@ -166,6 +228,49 @@ async function main() {
 
   // Force-complete manual only (agent job still running)
   await forceCompleteJob(accountId, "succeeded");
+  const afterManual = await listNotifications(accountId, 40, "alerts");
+  assert(
+    afterManual.notifications.some(
+      (n) => n.kind === "hack_complete" && n.meta?.jobId === manual.id,
+    ),
+    "manual hack still notifies",
+  );
+
+  const silentJobId = await finishRunningAgentJob(accountId, bought.agent.id);
+  assert(
+    !(await hackCompleteLogged(accountId, silentJobId)),
+    "agent hack silent by default",
+  );
+
+  const enabled = await setAiAgentNotifications(
+    accountId,
+    bought.agent.id,
+    true,
+  );
+  assert(enabled.agent.notificationsEnabled === true, "toggle on");
+  await ensureAgentRunning(accountId, bought.agent.id);
+  const notifiedJobId = await finishRunningAgentJob(accountId, bought.agent.id);
+  assert(
+    await hackCompleteLogged(accountId, notifiedJobId),
+    "agent hack notifies when enabled",
+  );
+
+  const disabled = await setAiAgentNotifications(
+    accountId,
+    bought.agent.id,
+    false,
+  );
+  assert(disabled.agent.notificationsEnabled === false, "toggle off");
+  await ensureAgentRunning(accountId, bought.agent.id);
+  const silentAgainId = await finishRunningAgentJob(
+    accountId,
+    bought.agent.id,
+  );
+  assert(
+    !(await hackCompleteLogged(accountId, silentAgainId)),
+    "agent hack silent after toggle off",
+  );
+  await ensureAgentRunning(accountId, bought.agent.id);
 
   // Synthetic succeeded loot row → runLootEvents drives per-agent viz density.
   // completed_at must be >= run_started_at (use now(), not now()-N).
@@ -227,6 +332,17 @@ async function main() {
   }
   status = await getAiAgentsStatus(accountId);
   assert(status.ownedCount === 5, "owned 5");
+  await setAiAgentNotifications(accountId, status.agents[0]!.id, true);
+  status = await getAiAgentsStatus(accountId);
+  assert(
+    status.agents[0]!.notificationsEnabled === true,
+    "first agent notifications on",
+  );
+  assert(
+    status.agents[1]!.notificationsEnabled === false,
+    "second agent stays off",
+  );
+  await setAiAgentNotifications(accountId, status.agents[0]!.id, false);
   assert(
     status.nextAgentCost === aiAgentPurchaseCost(6),
     "next cost matches slot 6",

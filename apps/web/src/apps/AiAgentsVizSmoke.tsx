@@ -116,6 +116,7 @@ function baseAgent(
     pendingScamTargetLabel: null,
     runLootEvents: loot,
     history: sampleHistory(slot),
+    notificationsEnabled: false,
   };
 }
 
