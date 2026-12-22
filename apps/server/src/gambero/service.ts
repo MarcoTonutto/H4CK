@@ -348,12 +348,28 @@ async function ensureFirstServerAffordable(accountId: string): Promise<void> {
   }
 }
 
+/**
+ * True when the player currently holds any job: a public NPC listing
+ * (`player_state.active_job_id`) or player-company employment
+ * (`company_employees`, including founder). Joining a player company
+ * clears the NPC job, so the tutorial work step must accept either.
+ */
 async function hasActiveJob(accountId: string): Promise<boolean> {
-  const { rows } = await pool.query<{ active_job_id: string | null }>(
-    `SELECT active_job_id FROM player_state WHERE account_id = $1`,
+  const { rows } = await pool.query(
+    `SELECT 1
+     FROM player_state ps
+     WHERE ps.account_id = $1
+       AND (
+         ps.active_job_id IS NOT NULL
+         OR EXISTS (
+           SELECT 1 FROM company_employees ce
+           WHERE ce.account_id = $1
+         )
+       )
+     LIMIT 1`,
     [accountId],
   );
-  return Boolean(rows[0]?.active_job_id);
+  return rows.length > 0;
 }
 
 async function hasH4ckInstalled(accountId: string): Promise<boolean> {
