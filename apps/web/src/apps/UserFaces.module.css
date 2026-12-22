@@ -365,6 +365,10 @@
   flex: 1;
   overflow: auto;
   padding: 14px 14px 28px;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .claim {
@@ -549,7 +553,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 560px;
+  max-width: var(--os-app-open-max, 720px);
   margin: 0 auto;
 }
 
@@ -942,7 +946,7 @@
   flex-direction: column;
   gap: 10px;
   min-height: 100%;
-  max-width: 640px;
+  max-width: var(--os-app-open-max, 720px);
   margin: 0 auto;
 }
 

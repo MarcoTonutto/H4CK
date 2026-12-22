@@ -1,0 +1,238 @@
+/* Late-1990s desktop mailbox: navy chrome, pale folders, paper letters. */
+
+.shell {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overflow-x: hidden;
+  background:
+    linear-gradient(180deg, #c5d4e8 0%, #d9e3f0 40%, #cfd9e8 100%);
+  color: #1a2740;
+  font-family: var(--app-font-mail-ui, "Nunito Sans", "Trebuchet MS", sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+  padding-bottom: var(--os-safe-bottom, 0px);
+  box-sizing: border-box;
+}
+
+.shell *,
+.shell *::before,
+.shell *::after {
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, #2a4a7a 0%, #1b335c 100%);
+  color: #f4f7fc;
+  border-bottom: 3px solid #c9a227;
+  flex-shrink: 0;
+}
+
+.back {
+  border: 1px solid rgb(255 255 255 / 35%);
+  background: rgb(255 255 255 / 8%);
+  color: #f4f7fc;
+  cursor: pointer;
+  font: inherit;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: 3px;
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.kicker {
+  margin: 0;
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d7c37a;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.wallet {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: #e8eef8;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 8px 10px 0;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin: 0 auto;
+}
+
+.tab {
+  font: inherit;
+  padding: 0 14px;
+  min-height: 44px;
+  border: 1px solid #8aa0bd;
+  border-bottom: none;
+  background: #b7c7dc;
+  color: #1a2740;
+  cursor: pointer;
+  border-radius: 6px 6px 0 0;
+}
+
+.tab[data-active="true"] {
+  background: #f7f1e4;
+  border-color: #6d84a3;
+  font-weight: 700;
+}
+
+.body {
+  padding: 0 10px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin: 0 auto;
+}
+
+.panel {
+  background: #f7f1e4;
+  border: 1px solid #8aa0bd;
+  padding: 12px;
+  box-shadow: inset 0 1px 0 #fff;
+}
+
+.panel h2 {
+  margin: 0 0 10px;
+  font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
+  font-size: 1.05rem;
+  color: #1b335c;
+}
+
+.meta {
+  margin: 0 0 8px;
+  color: #4a5b73;
+}
+
+.error {
+  background: #fff4f0;
+  border: 1px solid #9a3412;
+  color: #7c2d12;
+  padding: 10px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 8px;
+}
+
+.row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+  flex: 1;
+  font-size: 0.82rem;
+  color: #334155;
+}
+
+.row input,
+.row select,
+.row textarea {
+  font: inherit;
+  padding: 8px 10px;
+  min-height: 44px;
+  border: 1px solid #7b8eaa;
+  width: 100%;
+  background: #fff;
+  color: #1a2740;
+}
+
+.row textarea {
+  min-height: 96px;
+  font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
+  resize: vertical;
+}
+
+.btn {
+  font: inherit;
+  padding: 0 16px;
+  min-height: 44px;
+  cursor: pointer;
+  background: linear-gradient(180deg, #f4efe4 0%, #ddd4c2 100%);
+  border: 1px solid #6d5a32;
+  color: #1b335c;
+  font-weight: 700;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid #c5b89a;
+  background: #fffdf8;
+}
+
+.item {
+  border-bottom: 1px solid #e4dcc8;
+  padding: 10px 12px 10px 36px;
+  background: #fffdf8;
+  position: relative;
+}
+
+.item:last-child {
+  border-bottom: none;
+}
+
+.item::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  width: 14px;
+  height: 10px;
+  border: 1px solid #1b335c;
+  background: #dbe7f5;
+}
+
+.item[data-unread="true"] {
+  background: #eef4fb;
+  font-weight: 600;
+}
+
+.item[data-unread="true"]::before {
+  background: #c9a227;
+  border-color: #8a7018;
+}
+
+.item p {
+  margin: 6px 0 0;
+  font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
+  font-weight: 400;
+}

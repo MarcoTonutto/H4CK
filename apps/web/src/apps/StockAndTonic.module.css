@@ -81,6 +81,10 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .body > * {
@@ -479,12 +483,6 @@
 }
 
 @media (min-width: 720px) {
-  .body {
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
-  }
-
   .statsGrid {
     grid-template-columns: repeat(3, 1fr);
   }

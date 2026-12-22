@@ -7,7 +7,7 @@ import {
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
-import styles from "./VirusMail.module.css";
+import styles from "./Antivirus.module.css";
 
 interface Props {
   onClose: () => void;
@@ -73,8 +73,13 @@ export function AntivirusApp({ onClose }: Props) {
         <button type="button" className={styles.back} onClick={onClose}>
           Home
         </button>
-        <h1 className={styles.title}>Antivirus</h1>
-        <span>{data ? formatMoney(data.money) : ""}</span>
+        <div className={styles.titleBlock}>
+          <p className={styles.kicker}>System scanner</p>
+          <h1 className={styles.title}>Antivirus</h1>
+        </div>
+        <span className={styles.wallet}>
+          {data ? formatMoney(data.money) : ""}
+        </span>
       </header>
       <div className={styles.body}>
         {phase === "loading" ? (
@@ -107,10 +112,17 @@ export function AntivirusApp({ onClose }: Props) {
                   : formatMoney(data.scanCostNow)}
               </p>
               {data.scan?.status === "running" ? (
-                <p>
-                  Scan running until{" "}
-                  {new Date(data.scan.endsAt).toLocaleString("en-GB")}
-                </p>
+                <>
+                  <p>
+                    Scan running until{" "}
+                    {new Date(data.scan.endsAt).toLocaleString("en-GB")}
+                  </p>
+                  <div
+                    className={styles.scanMeter}
+                    role="progressbar"
+                    aria-label="Scan in progress"
+                  />
+                </>
               ) : (
                 <button
                   type="button"

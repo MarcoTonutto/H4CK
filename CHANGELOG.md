@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Desktop width and Mail, Virus, Antivirus look (2026-12-22)
+
+- On desktop every OS app uses the same **720** pixel column. Narrower exceptions are gone. Phone stays full stage
+- Mail looks like a mailbox, Virus like a shady payload bench, Antivirus like a late-1990s scanner. Game rules unchanged
+
 ### Missions bands and mixed jobs (2026-12-22)
 
 - Daily and weekly-multiple targets use Steal success from **50%** to **80%**, slightly above the server Firewall
