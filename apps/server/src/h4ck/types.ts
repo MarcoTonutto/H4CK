@@ -1,5 +1,11 @@
 /** Shared row shapes and view mappers for H4CK hack jobs and player lock state. */
-import type { DisinfoDirection, HackJobView, HackType, TargetKind } from "@h4ck/shared";
+import type {
+  DisinfoDirection,
+  HackJobView,
+  HackType,
+  TargetKind,
+  VirusHackMods,
+} from "@h4ck/shared";
 import type { PoliceRaidResult } from "../economy/police.js";
 
 export interface PlayerHackRow {
@@ -91,6 +97,8 @@ export type AttackerPreview = {
    * Gates DunaTheDog's short Steal duration in estimates.
    */
   tutorialInProgress: boolean;
+  /** Slow Hack / Dull Hack on this attacker. */
+  virusMods?: VirusHackMods;
 };
 
 export interface FinishJobOutcome {

@@ -12,6 +12,7 @@ import {
   VIRUS_CREATE_DATA_COST,
   VIRUS_CREATE_MS,
   VIRUS_PRICE,
+  VIRUS_TYPE_BLURBS,
   antivirusScanCost,
   antivirusScanDurationMs,
   applyVirusHackMods,
@@ -34,6 +35,14 @@ describe("virus mail antivirus", () => {
     assert.equal(VIRUS_CREATE_MS.slow_hack, 3 * 86_400_000);
     assert.equal(VIRUS_CREATE_MS.dull_hack, 5 * 86_400_000);
     assert.equal(VIRUS_CREATE_MS.thin_loot, 2 * 86_400_000);
+    assert.equal(
+      VIRUS_TYPE_BLURBS.slow_hack,
+      "Hacks launched by the infected player take 10% longer.",
+    );
+    assert.equal(
+      VIRUS_TYPE_BLURBS.dull_hack,
+      "Hacks launched by the infected player lose 5 percentage points of success.",
+    );
   });
 
   it("stacks hack and loot effects", () => {

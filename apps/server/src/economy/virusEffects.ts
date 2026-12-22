@@ -64,8 +64,9 @@ export async function isNewbieShieldBlockingViruses(
   return shield.protected;
 }
 
+/** Slow Hack and Dull Hack on the player who launches the hack. */
 export async function loadVirusHackMods(
-  victimAccountId: string,
+  attackerAccountId: string,
   client?: PoolClient,
 ): Promise<VirusHackMods> {
   const runner = client ?? pool;
@@ -76,7 +77,7 @@ export async function loadVirusHackMods(
        AND active = TRUE
        AND virus_type IN ('slow_hack', 'dull_hack')
      GROUP BY virus_type`,
-    [victimAccountId],
+    [attackerAccountId],
   );
   let slowHack = 0;
   let dullHack = 0;

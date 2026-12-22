@@ -39,6 +39,7 @@ import { listPackets } from "./packets.js";
 import { requireH4ckInstalled } from "./guards.js";
 import { completeDueJobsForAttacker } from "./jobs.js";
 import { listTargetsFor } from "./targets.js";
+import { loadVirusHackMods } from "../economy/virusEffects.js";
 import type { HackJobRow, PlayerHackRow } from "./types.js";
 import { jobToView } from "./types.js";
 
@@ -138,6 +139,7 @@ export async function getH4ckStatus(
       tutorialInProgress: gamberoTutorialInProgress(
         await getOnboardingStepForStore(accountId),
       ),
+      virusMods: await loadVirusHackMods(accountId),
     }),
     constants: {
       npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,

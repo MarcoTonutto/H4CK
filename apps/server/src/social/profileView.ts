@@ -13,6 +13,7 @@ import {
   NPC_PERSONA_PROFILES,
   resolvePlayerAvatarUrl,
   profileServerUpgradeLevels,
+  applyVirusHackMods,
   spySuccessChanceFromSteal,
   worldNpcTargetAvailableMoney,
   type ProfileHiddenIntel,
@@ -24,6 +25,7 @@ import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import { getOnboardingStepForStore } from "../gambero/service.js";
 import { isAppInstalled } from "../economy/store.js";
+import { loadVirusHackMods } from "../economy/virusEffects.js";
 import { hackDurationMs, successChance } from "../h4ck/estimates.js";
 import { resolveNewbieShield } from "../h4ck/newbie.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
@@ -270,12 +272,16 @@ async function buildSpyOffer(
     targetId: opts.targetId,
     tutorialInProgress,
   });
+  const virusAdjusted = applyVirusHackMods(
+    { successChance: chance, durationMs },
+    await loadVirusHackMods(viewerAccountId),
+  );
 
   return {
     available: true,
     reason: null,
-    successChance: chance,
-    durationMs,
+    successChance: virusAdjusted.successChance,
+    durationMs: virusAdjusted.durationMs,
     activeJobId: null,
   };
 }

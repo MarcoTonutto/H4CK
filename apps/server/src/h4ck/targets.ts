@@ -134,6 +134,12 @@ export async function listTargetsFor(
   accountId: string,
   attacker?: AttackerPreview,
 ): Promise<HackTarget[]> {
+  if (attacker && attacker.virusMods == null) {
+    attacker = {
+      ...attacker,
+      virusMods: await loadVirusHackMods(accountId),
+    };
+  }
   const now = new Date(getGlobalClock().nowUtc);
   const { rows: world } = await query<WorldTargetRow>(
     `SELECT id, kind, label, difficulty, data_stock, money::text, security
@@ -264,7 +270,6 @@ export async function listTargetsFor(
         packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
         victimBalance: Number(p.money),
         effects: effectsForSubject(effectsBySubject, "player", p.account_id, base),
-        virusMods: await loadVirusHackMods(p.account_id),
       });
     }
     targets.push(base);
@@ -299,6 +304,7 @@ async function loadAttackerPreview(
     activeJobId: row.active_job_id,
     hasServer: row.has_server,
     tutorialInProgress: gamberoTutorialInProgress(step),
+    virusMods: await loadVirusHackMods(accountId),
   };
 }
 
@@ -401,7 +407,6 @@ async function buildHeldDataTargets(opts: {
           player.accountId,
           base,
         ),
-        virusMods: await loadVirusHackMods(player.accountId),
       });
       results.push(base);
       continue;
@@ -623,7 +628,6 @@ export async function searchTargetsFor(
           packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
           victimBalance: Number(p.money),
           effects: effectsForSubject(effectsBySubject, "player", p.account_id, base),
-          virusMods: await loadVirusHackMods(p.account_id),
         });
         pushIfAllowed(base);
       }

@@ -64,9 +64,9 @@ export const VIRUS_TYPE_NAMES: Record<VirusTypeId, string> = {
 export const VIRUS_TYPE_BLURBS: Record<VirusTypeId, string> = {
   cash_siphon: "Each day steals 5% of the infected player's money.",
   data_siphon: "Each day steals 10 to 100 data from the infected player.",
-  slow_hack: "Hacks against the infected player take 10% longer.",
+  slow_hack: "Hacks launched by the infected player take 10% longer.",
   dull_hack:
-    "Hacks against the infected player lose 5 percentage points of success.",
+    "Hacks launched by the infected player lose 5 percentage points of success.",
   thin_loot: "Data the infected player steals is reduced by 5%.",
 };
 

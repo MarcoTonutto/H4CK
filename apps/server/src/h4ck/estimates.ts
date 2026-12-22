@@ -19,7 +19,6 @@ import {
   type TemporaryEffectView,
   WORLD_NATION_LIST,
   applyVirusHackMods,
-  type VirusHackMods,
 } from "@h4ck/shared";
 import { applyLoadedTemporaryEffects } from "./temporaryEffects.js";
 import type { AttackerPreview } from "./types.js";
@@ -136,7 +135,6 @@ export function estimateForTarget(
     victimBalance?: number;
     /** Active temporary effects on this subject (already loaded). */
     effects?: TemporaryEffectView[];
-    virusMods?: VirusHackMods;
   },
 ): HackTarget["estimates"] {
   const effects = opts?.effects;
@@ -360,8 +358,8 @@ export function estimateForTarget(
       durationMs: COUNTER_HACK_JOB_MS,
     };
   }
-  const virusMods = opts?.virusMods;
-  if (virusMods && targetKind === "player") {
+  const virusMods = attacker.virusMods;
+  if (virusMods) {
     const apply = (row: { successChance: number; durationMs: number }) =>
       applyVirusHackMods(row, virusMods);
     if (estimates.steal_data) {
@@ -375,6 +373,20 @@ export function estimateForTarget(
     }
     if (estimates.hidden_port) {
       estimates.hidden_port = apply(estimates.hidden_port);
+    }
+    if (estimates.sabotage) {
+      estimates.sabotage = apply(estimates.sabotage);
+    }
+    if (estimates.block_services) {
+      estimates.block_services = apply(estimates.block_services);
+    }
+    if (estimates.disinfo) {
+      estimates.disinfo = apply(estimates.disinfo);
+    }
+    if (estimates.electoral_interference) {
+      estimates.electoral_interference = apply(
+        estimates.electoral_interference,
+      );
     }
     if (estimates.counter_hack) {
       estimates.counter_hack = apply(estimates.counter_hack);
