@@ -55,6 +55,11 @@
   flex-shrink: 0;
   background: #fffdf9;
   border-bottom: 1px solid #ebe4da;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
 }
 
 .searchLabel {
@@ -94,6 +99,11 @@
   border-bottom: 1px solid #ebe4da;
   max-height: 132px;
   overflow-y: auto;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
 }
 
 .tocItem,
@@ -124,6 +134,11 @@
   padding: 16px;
   padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   -webkit-overflow-scrolling: touch;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
 }
 
 .section {

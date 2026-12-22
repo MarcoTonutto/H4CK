@@ -204,6 +204,11 @@
   overflow: auto;
   min-height: 0;
   padding: 14px 14px 32px;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
 }
 
 .sectionMark {

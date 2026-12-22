@@ -17,11 +17,11 @@ interface Props {
 
 type TabId = "status" | "programs" | "notice";
 
-const FORM_CODES: Record<DeadDropDonutUpgradeId, string> = {
-  quiet_keys: "ISO-DDD-01",
-  bot_blanket: "ISO-DDD-02",
-  quick_cool: "ISO-DDD-03",
-  soft_restart: "ISO-DDD-04",
+const MODULE_CODES: Record<DeadDropDonutUpgradeId, string> = {
+  quiet_keys: "TUN-01",
+  bot_blanket: "TUN-02",
+  quick_cool: "TUN-03",
+  soft_restart: "TUN-04",
 };
 
 function formatMoney(value: number): string {
@@ -46,52 +46,48 @@ function effectLabel(id: DeadDropDonutUpgradeId, factor: number): string {
   return cut === 0 ? "No cut yet" : `${cut}% quieter fails`;
 }
 
-function PoliceCrest() {
+function TunnelMark() {
   return (
     <svg
-      className={styles.crest}
-      viewBox="0 0 64 72"
-      width="56"
-      height="64"
+      className={styles.mark}
+      viewBox="0 0 48 48"
+      width="44"
+      height="44"
       aria-hidden="true"
       focusable="false"
     >
-      <polygon
-        points="32,2 58,14 58,40 32,70 6,40 6,14"
-        fill="#c9d3de"
-        stroke="#1a2a44"
+      <circle cx="24" cy="24" r="20" fill="#122033" stroke="#3ee0c2" strokeWidth="2" />
+      <circle cx="24" cy="24" r="9" fill="#071018" stroke="#f0a36a" strokeWidth="2" />
+      <path
+        d="M8 24h8M32 24h8"
+        stroke="#3ee0c2"
         strokeWidth="2"
+        strokeLinecap="round"
       />
-      <polygon
-        points="32,8 52,17 52,38 32,62 12,38 12,17"
-        fill="#243a5e"
-        stroke="#0d1a2e"
-        strokeWidth="1"
-      />
-      <circle cx="32" cy="30" r="11" fill="#e8eef4" stroke="#0d1a2e" />
-      <text
-        x="32"
-        y="34"
-        textAnchor="middle"
-        fontFamily="Times New Roman, Times, serif"
-        fontSize="11"
-        fontWeight="700"
-        fill="#1a2a44"
-      >
-        ISO
-      </text>
-      <rect x="18" y="44" width="28" height="8" fill="#8fa0b5" stroke="#0d1a2e" />
-      <text
-        x="32"
-        y="50.5"
-        textAnchor="middle"
-        fontFamily="Verdana, Tahoma, sans-serif"
-        fontSize="5"
-        fill="#0d1a2e"
-      >
-        MPS
-      </text>
     </svg>
+  );
+}
+
+function TunnelViz({ live }: { live: boolean }) {
+  return (
+    <div
+      className={styles.tunnel}
+      data-live={live ? "true" : "false"}
+      aria-hidden="true"
+    >
+      <div className={styles.tunnelGlow} />
+      <div className={styles.tunnelPipe}>
+        <span className={styles.packet} />
+        <span className={styles.packet} />
+        <span className={styles.packet} />
+        <span className={styles.packet} />
+        <span className={styles.packet} />
+      </div>
+      <div className={styles.tunnelLock}>
+        <span className={styles.lockShackle} />
+        <span className={styles.lockBody} />
+      </div>
+    </div>
   );
 }
 
@@ -148,37 +144,34 @@ export function DeadDropDonutApp({ onClose }: Props) {
     isEmpty: false,
   });
   const trackingPct = Math.round((data?.tracking ?? 0) * 100);
-  const visitorCount =
-    1_284_392 +
-    (data ? Math.floor(data.money % 997) + data.upgrades.reduce((s, u) => s + u.level, 0) * 17 : 0);
+  const tunnelLive = Boolean(data?.installed);
 
   return (
     <section className={styles.shell} aria-label="Dead Drop Donut">
-      <div className={styles.topStrip}>
-        <button type="button" className={styles.exitLink} onClick={onClose}>
-          &lt;&lt; Exit portal
+      <header className={styles.header}>
+        <button type="button" className={styles.home} onClick={onClose}>
+          Home
         </button>
-        <span className={styles.topStripRight}>
-          Document set: DDD / PUBLIC / EN
-        </span>
-      </div>
-
-      <header className={styles.masthead}>
-        <PoliceCrest />
-        <div className={styles.mastheadText}>
-          <p className={styles.ministry}>
-            Ministry of Public Safety
-          </p>
-          <h1 className={styles.office}>
-            Interception Services Office
-          </h1>
-          <p className={styles.portalName}>
-            Dead Drop Donut - Mitigation Enrollment Portal
-          </p>
+        <TunnelMark />
+        <div className={styles.brandBlock}>
+          <h1 className={styles.brand}>Dead Drop Donut</h1>
+          <p className={styles.tagline}>Cover tunnel for quieter exits</p>
         </div>
+        <span className={styles.livePill} data-live={tunnelLive ? "true" : "false"}>
+          {tunnelLive ? "Tunnel on" : "Tunnel idle"}
+        </span>
       </header>
 
-      <nav className={styles.tabs} aria-label="Portal sections">
+      <div className={styles.tunnelBar}>
+        <TunnelViz live={tunnelLive} />
+        <p className={styles.tunnelCaption}>
+          {tunnelLive
+            ? "Encrypted cover is wrapping your exits."
+            : "Install from Store to bring the cover tunnel online."}
+        </p>
+      </div>
+
+      <nav className={styles.tabs} aria-label="Dead Drop Donut sections">
         <button
           type="button"
           className={styles.tab}
@@ -186,7 +179,7 @@ export function DeadDropDonutApp({ onClose }: Props) {
           aria-current={tab === "status" ? "page" : undefined}
           onClick={() => setTab("status")}
         >
-          1. Status
+          Status
         </button>
         <button
           type="button"
@@ -195,7 +188,7 @@ export function DeadDropDonutApp({ onClose }: Props) {
           aria-current={tab === "programs" ? "page" : undefined}
           onClick={() => setTab("programs")}
         >
-          2. Programs
+          Cover
         </button>
         <button
           type="button"
@@ -204,17 +197,17 @@ export function DeadDropDonutApp({ onClose }: Props) {
           aria-current={tab === "notice" ? "page" : undefined}
           onClick={() => setTab("notice")}
         >
-          3. Notice
+          Notes
         </button>
       </nav>
 
       <div className={styles.main}>
         {phase === "loading" ? (
-          <LoadingBlock label="Loading registry…" />
+          <LoadingBlock label="Opening tunnel…" />
         ) : null}
         {error ? (
           <div className={styles.errorBox} role="alert">
-            <strong>System message:</strong> {error}
+            {error}
           </div>
         ) : null}
 
@@ -222,49 +215,49 @@ export function DeadDropDonutApp({ onClose }: Props) {
           <>
             {tab === "status" ? (
               <div className={styles.panel}>
-                <div className={styles.panelTitle}>
-                  Section A - Current Interception Record
-                </div>
+                <div className={styles.panelTitle}>Current cover</div>
                 <div className={styles.panelBody}>
-                  <table className={styles.table}>
-                    <tbody>
-                      <tr className={styles.rowAlt}>
-                        <th scope="row">Interception level</th>
-                        <td>
-                          <strong>{trackingPct}%</strong>
+                  <dl className={styles.stats}>
+                    <div>
+                      <dt>Interception</dt>
+                      <dd>
+                        <strong>{trackingPct}%</strong>
+                        <div
+                          className={styles.meterOuter}
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={trackingPct}
+                          aria-label="Interception"
+                        >
                           <div
-                            className={styles.meterOuter}
-                            role="progressbar"
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={trackingPct}
-                            aria-label="Interception"
-                          >
-                            <div
-                              className={styles.meterInner}
-                              style={{ width: `${trackingPct}%` }}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                      <tr>
-                        <th scope="row">Wallet balance</th>
-                        <td>{formatMoney(data.money)} money</td>
-                      </tr>
-                      <tr className={styles.rowAlt}>
-                        <th scope="row">App installed</th>
-                        <td>{data.installed ? "Yes" : "No"}</td>
-                      </tr>
-                      <tr>
-                        <th scope="row">Enrollment office</th>
-                        <td>Interception Services Office / DDD desk</td>
-                      </tr>
-                    </tbody>
-                  </table>
+                            className={styles.meterInner}
+                            style={{ width: `${trackingPct}%` }}
+                          />
+                        </div>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Wallet</dt>
+                      <dd>{formatMoney(data.money)} money</dd>
+                    </div>
+                    <div>
+                      <dt>App installed</dt>
+                      <dd>{data.installed ? "Yes" : "No"}</dd>
+                    </div>
+                    <div>
+                      <dt>Tunnel</dt>
+                      <dd>
+                        {data.installed
+                          ? "Cover route active"
+                          : "Waiting for install"}
+                      </dd>
+                    </div>
+                  </dl>
                   {!data.installed ? (
-                    <div className={styles.yellowBox}>
-                      <strong>Attention:</strong> Install Dead Drop Donut from
-                      Store to buy upgrades. Owned levels still apply.
+                    <div className={styles.noteBox}>
+                      Install Dead Drop Donut from Store to buy upgrades. Owned
+                      levels still apply.
                     </div>
                   ) : null}
                 </div>
@@ -273,72 +266,62 @@ export function DeadDropDonutApp({ onClose }: Props) {
 
             {tab === "programs" ? (
               <>
-                <div className={styles.yellowBox}>
-                  <strong>Official notice:</strong> {data.permanenceNote}
-                </div>
+                <div className={styles.noteBox}>{data.permanenceNote}</div>
                 {!data.installed ? (
                   <div className={styles.errorBox}>
-                    <strong>Enrollment blocked:</strong> Install Dead Drop Donut
-                    from Store to buy upgrades. Owned levels still apply.
+                    Install Dead Drop Donut from Store to buy upgrades. Owned
+                    levels still apply.
                   </div>
                 ) : null}
                 <p className={styles.moneyLine}>
-                  Available funds: <b>{formatMoney(data.money)}</b> money &nbsp;|&nbsp;
+                  Available funds: <b>{formatMoney(data.money)}</b> money
+                  {" · "}
                   Interception now: <b>{trackingPct}%</b>
                 </p>
 
-                {data.upgrades.map((up, index) => (
+                {data.upgrades.map((up) => (
                   <div key={up.id} className={styles.panel}>
                     <div className={styles.panelTitle}>
-                      Form {FORM_CODES[up.id]} - {up.name} (item{" "}
-                      {index + 1} of {data.upgrades.length})
+                      {MODULE_CODES[up.id]} · {up.name}
                     </div>
                     <div className={styles.panelBody}>
                       <p className={styles.blurb}>{up.blurb}</p>
-                      <table className={styles.table}>
-                        <thead>
-                          <tr>
-                            <th scope="col">Field</th>
-                            <th scope="col">Value</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className={styles.rowAlt}>
-                            <th scope="row">Current level</th>
-                            <td>
-                              {up.level} / {up.maxLevel}
-                            </td>
-                          </tr>
-                          <tr>
-                            <th scope="row">Effect now</th>
-                            <td>
-                              {effectLabel(up.id, up.keepFactor)} (
-                              {formatKeep(up.keepFactor)})
-                            </td>
-                          </tr>
-                          <tr className={styles.rowAlt}>
-                            <th scope="row">Effect next</th>
-                            <td>
-                              {up.nextKeepFactor == null
-                                ? "Maximum level reached"
-                                : `${effectLabel(up.id, up.nextKeepFactor)} (${formatKeep(up.nextKeepFactor)})`}
-                            </td>
-                          </tr>
-                          <tr>
-                            <th scope="row">Next fee</th>
-                            <td>
-                              {up.nextCost == null
-                                ? "N/A"
-                                : `${formatMoney(up.nextCost)} money`}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
+                      <dl className={styles.stats}>
+                        <div>
+                          <dt>Current level</dt>
+                          <dd>
+                            {up.level} / {up.maxLevel}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Effect now</dt>
+                          <dd>
+                            {effectLabel(up.id, up.keepFactor)} (
+                            {formatKeep(up.keepFactor)})
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Effect next</dt>
+                          <dd>
+                            {up.nextKeepFactor == null
+                              ? "Maximum level reached"
+                              : `${effectLabel(up.id, up.nextKeepFactor)} (${formatKeep(up.nextKeepFactor)})`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Next price</dt>
+                          <dd>
+                            {up.nextCost == null
+                              ? "None"
+                              : `${formatMoney(up.nextCost)} money`}
+                          </dd>
+                        </div>
+                      </dl>
                       {up.canUpgrade && up.nextCost != null ? (
                         <div className={styles.formActions}>
                           <button
                             type="button"
-                            className={styles.formButton}
+                            className={styles.buyButton}
                             disabled={
                               !data.installed ||
                               busy != null ||
@@ -348,17 +331,14 @@ export function DeadDropDonutApp({ onClose }: Props) {
                           >
                             <BusyLabel
                               busy={busy === up.id}
-                              idle={`Submit level ${up.level + 1} (${formatMoney(up.nextCost)})`}
-                              pending="Processing…"
+                              idle={`Buy level ${up.level + 1} (${formatMoney(up.nextCost)})`}
+                              pending="Routing…"
                             />
                           </button>
-                          <span className={styles.formHint}>
-                            Press once. Duplicate charges are rejected.
-                          </span>
                         </div>
                       ) : (
                         <p className={styles.maxedLine}>
-                          Status: maximum level recorded for this program.
+                          Maximum level reached for this cover.
                         </p>
                       )}
                     </div>
@@ -369,13 +349,9 @@ export function DeadDropDonutApp({ onClose }: Props) {
 
             {tab === "notice" ? (
               <div className={styles.panel}>
-                <div className={styles.panelTitle}>
-                  Section C - Standing Orders
-                </div>
+                <div className={styles.panelTitle}>How the cover works</div>
                 <div className={styles.panelBody}>
-                  <div className={styles.yellowBox}>
-                    <strong>Retention rule:</strong> {data.permanenceNote}
-                  </div>
+                  <div className={styles.noteBox}>{data.permanenceNote}</div>
                   <ol className={styles.noticeList}>
                     <li>
                       Log Wipe reduces Interception gain when your own hacks
@@ -397,30 +373,12 @@ export function DeadDropDonutApp({ onClose }: Props) {
                       percent).
                     </li>
                   </ol>
-                  <p className={styles.noticeMeta}>
-                    Published by Interception Services Office. Reference portal
-                    Dead Drop Donut. Language: English only.
-                  </p>
                 </div>
               </div>
             ) : null}
           </>
         ) : null}
       </div>
-
-      <footer className={styles.footer}>
-        <p>
-          Unauthorized access is prohibited. This portal is provided for
-          enrolled operators of the Ministry of Public Safety, Interception
-          Services Office. Content may be archived without notice.
-        </p>
-        <p className={styles.visitor}>
-          Visitors since 01 Jan 2003:{" "}
-          <b>{formatMoney(visitorCount)}</b>
-          {" "}&nbsp;|&nbsp; Last revised: 11 Dec 2006 &nbsp;|&nbsp; Best viewed
-          800x600
-        </p>
-      </footer>
     </section>
   );
 }
