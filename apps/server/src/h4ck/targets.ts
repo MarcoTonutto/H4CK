@@ -28,6 +28,7 @@ import {
 } from "./playerCompanyTarget.js";
 import { resolveTargetSecurity } from "./targetSecurity.js";
 import { estimateForTarget } from "./estimates.js";
+import { loadVirusHackMods } from "../economy/virusEffects.js";
 import { requireH4ckInstalled } from "./guards.js";
 import {
   listAllActiveTemporaryEffectsGrouped,
@@ -263,6 +264,7 @@ export async function listTargetsFor(
         packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
         victimBalance: Number(p.money),
         effects: effectsForSubject(effectsBySubject, "player", p.account_id, base),
+        virusMods: await loadVirusHackMods(p.account_id),
       });
     }
     targets.push(base);
@@ -399,6 +401,7 @@ async function buildHeldDataTargets(opts: {
           player.accountId,
           base,
         ),
+        virusMods: await loadVirusHackMods(player.accountId),
       });
       results.push(base);
       continue;
@@ -620,6 +623,7 @@ export async function searchTargetsFor(
           packetsHeld: packetQty.get(`player:${p.account_id}`) ?? 0,
           victimBalance: Number(p.money),
           effects: effectsForSubject(effectsBySubject, "player", p.account_id, base),
+          virusMods: await loadVirusHackMods(p.account_id),
         });
         pushIfAllowed(base);
       }

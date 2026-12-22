@@ -42,6 +42,7 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   admin_warning: "system",
   amarket_card: "amarket",
   amarket_pack: "amarket",
+  mail_message: "mail",
 };
 
 /**
@@ -94,6 +95,12 @@ export function notificationSkinLabel(skin: NotificationSkinId): string {
       return "Syndicate Coordinator";
     case "missions":
       return "Missions";
+    case "mail":
+      return "Mail";
+    case "virus":
+      return "Virus";
+    case "antivirus":
+      return "Antivirus";
     case "userfaces":
       return "UserFaces";
     case "admin":

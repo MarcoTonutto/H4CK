@@ -25,6 +25,7 @@ export async function applyMoneyDelta(
   amount: number,
   kind: string,
   memo: string,
+  opts?: { silent?: boolean },
 ): Promise<{ balanceAfter: number; ledgerId: string }> {
   if (!Number.isInteger(amount) || amount === 0) {
     throw new Error("Money delta must be a non-zero integer");
@@ -57,18 +58,21 @@ export async function applyMoneyDelta(
   const ledgerId = ledgerRows[0]!.id;
 
   // SAVEPOINT: a notify failure must not poison the money txn.
-  await client.query("SAVEPOINT money_ledger_notify");
-  try {
-    await notifyMoneyLedgerEntry(client, {
-      accountId,
-      ledgerId,
-      amount,
-      kind,
-      memo,
-    });
-    await client.query("RELEASE SAVEPOINT money_ledger_notify");
-  } catch {
-    await client.query("ROLLBACK TO SAVEPOINT money_ledger_notify");
+  // Virus daily theft stays silent for the infected player.
+  if (!opts?.silent) {
+    await client.query("SAVEPOINT money_ledger_notify");
+    try {
+      await notifyMoneyLedgerEntry(client, {
+        accountId,
+        ledgerId,
+        amount,
+        kind,
+        memo,
+      });
+      await client.query("RELEASE SAVEPOINT money_ledger_notify");
+    } catch {
+      await client.query("ROLLBACK TO SAVEPOINT money_ledger_notify");
+    }
   }
 
   return { balanceAfter: Number(moneyText), ledgerId };

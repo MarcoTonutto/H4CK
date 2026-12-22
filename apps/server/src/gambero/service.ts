@@ -130,6 +130,10 @@ export async function getOnboardingStatus(
   accountId: string,
 ): Promise<GamberoOnboardingStatus | null> {
   const row = await getProgress(accountId);
+  if (row?.step === "done") {
+    const { offerMailMissionIfReady } = await import("./mailMission.js");
+    await offerMailMissionIfReady(accountId);
+  }
   return row ? toStatus(row) : null;
 }
 
@@ -737,6 +741,11 @@ export async function onAppInstalled(
   accountId: string,
   appId: string,
 ): Promise<void> {
+  if (appId === "mail") {
+    const { markMailMissionInstalled } = await import("./mailMission.js");
+    await markMailMissionInstalled(accountId);
+    return;
+  }
   if (
     appId !== "h4ck" &&
     appId !== "serverhub" &&

@@ -50,6 +50,9 @@ import { FigaApp } from "./apps/Figa";
 import { StockAndTonicApp } from "./apps/StockAndTonic";
 import { AmarketApp } from "./apps/Amarket";
 import { DeadDropDonutApp } from "./apps/DeadDropDonut";
+import { MailApp } from "./apps/Mail";
+import { VirusApp } from "./apps/Virus";
+import { AntivirusApp } from "./apps/Antivirus";
 import { SyndicateCoordinatorApp } from "./apps/SyndicateCoordinator";
 import { AdminApp } from "./apps/Admin";
 import { MissionsApp } from "./apps/Missions";
@@ -462,6 +465,15 @@ export function App() {
     }
     if (openApp === "deaddropdonut") {
       return <DeadDropDonutApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "mail") {
+      return <MailApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "virus") {
+      return <VirusApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "antivirus") {
+      return <AntivirusApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "syndicatecoordinator") {
       return <SyndicateCoordinatorApp onClose={() => setOpenApp(null)} />;

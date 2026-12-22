@@ -117,7 +117,12 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Invalid cancel" });
     }
     try {
-      await cancelAmarketListing(user.id, body.data.listingId);
+      try {
+        await cancelAmarketListing(user.id, body.data.listingId);
+      } catch {
+        const { cancelVirusListing } = await import("../economy/virus.js");
+        await cancelVirusListing(user.id, body.data.listingId);
+      }
       return { ok: true };
     } catch (err) {
       return reply
@@ -136,6 +141,16 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Invalid buy" });
     }
     try {
+      const { buyVirusListing } = await import("../economy/virus.js");
+      const boughtVirus = await buyVirusListing(
+        user.id,
+        body.data.listingId,
+        "amarket",
+      );
+      if (boughtVirus) {
+        const { getAmarketStatus } = await import("../economy/amarket.js");
+        return await getAmarketStatus(user.id);
+      }
       return await buyAmarketListing(user.id, body.data.listingId);
     } catch (err) {
       return reply

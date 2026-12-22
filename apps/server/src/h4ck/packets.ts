@@ -19,6 +19,7 @@ export interface PacketRow {
   still_occupies_memory: boolean;
   backed_up: boolean;
   reserved_by_job_id: string | null;
+  reserved_by_virus_id: string | null;
   obtained_at: Date;
   mission_id: string | null;
 }
@@ -27,6 +28,7 @@ export interface PacketRow {
 const USABLE_FREE_SQL = `dp.usable_for_scam_sale = TRUE
        AND dp.still_occupies_memory = TRUE
        AND dp.reserved_by_job_id IS NULL
+       AND dp.reserved_by_virus_id IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM market_listings ml
          WHERE ml.packet_id = dp.id
@@ -35,7 +37,8 @@ const USABLE_FREE_SQL = `dp.usable_for_scam_sale = TRUE
        )`;
 
 export function packetToView(row: PacketRow): DataPacketView {
-  const reserved = row.reserved_by_job_id != null;
+  const reserved =
+    row.reserved_by_job_id != null || row.reserved_by_virus_id != null;
   return {
     id: row.id,
     subjectKind: row.subject_kind,

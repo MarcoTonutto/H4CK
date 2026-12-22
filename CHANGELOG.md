@@ -27,6 +27,14 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - Gambero is labeled only **Gambero** (the Guide tag is gone)
 - Migration **090**
 
+### Mail, Virus, and Antivirus (2026-12-22)
+
+- Mail is free from Store. Players can write and send money, data, collectible cards, and viruses
+- Virus Store **420 000**. Five virus types. Creation also costs **5000** data. Camouflage **100 000** for **4** hours
+- Antivirus Store **123 000**. Scan costs half the most expensive ServerHub upgrade available now. Removing one virus costs **100 000**
+- When a virus finishes crafting, the same Amarket play drop applies: 1 in 50, common 60%, uncommon 35%, rare 5%, and only if Amarket is installed
+- Migration **091**
+
 ### Syndicate group scam data + NPC company money (2026-12-17)
 
 - Group scam uses every shared packet on the company or nation, up to **1000**, reserved at start and burned on success

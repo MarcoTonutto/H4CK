@@ -3,6 +3,8 @@ import { tickAiAgents } from "../economy/aiAgents.js";
 import { tickBitch } from "../economy/bitch.js";
 import { cleanupExpiredFigaRuns } from "../economy/figa.js";
 import { tickSyndicateGroupAttacks } from "../economy/syndicateGroupAttacks.js";
+import { completeDueVirusWork } from "../economy/virus.js";
+import { completeDueAntivirusScans } from "../economy/antivirus.js";
 import {
   completeAllDueHackJobs,
   expireDueTemporaryEffects,
@@ -57,6 +59,22 @@ export function startHackTick(log: {
           }
         } catch (err) {
           log.error({ err }, "B.I.T.C.H. tick failed");
+        }
+        try {
+          const viruses = await completeDueVirusWork();
+          if (viruses > 0) {
+            log.info({ viruses }, "Virus craft or camouflage completed");
+          }
+        } catch (err) {
+          log.error({ err }, "Virus work tick failed");
+        }
+        try {
+          const scans = await completeDueAntivirusScans();
+          if (scans > 0) {
+            log.info({ scans }, "Antivirus scans completed");
+          }
+        } catch (err) {
+          log.error({ err }, "Antivirus scan tick failed");
         }
         try {
           const syndicate = await tickSyndicateGroupAttacks();

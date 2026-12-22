@@ -51,7 +51,14 @@ export type LedgerKind =
   | "amarket_store_buy"
   | "dev_cheat"
   | "admin_adjust"
-  | "mission_reward";
+  | "mission_reward"
+  | "mail_send"
+  | "mail_receive"
+  | "virus_camouflage"
+  | "virus_loot"
+  | "antivirus_scan"
+  | "antivirus_remove"
+  | "balance_change";
 
 /**
  * DEV-only MoneyBank grant per click (never auto-applied; NODE_ENV=production

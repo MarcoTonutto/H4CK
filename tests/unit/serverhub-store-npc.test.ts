@@ -226,5 +226,9 @@ describe("costi di sblocco app", () => {
     assert.equal(STORE_CATALOG.deaddropdonut.price, 80_000);
     assert.equal(STORE_CATALOG.deaddropdonut.free, false);
     assert.equal(OS_APPS.deaddropdonut.preinstalled, false);
+    assert.equal(STORE_CATALOG.mail.price, 0);
+    assert.equal(STORE_CATALOG.mail.free, true);
+    assert.equal(STORE_CATALOG.virus.price, 420_000);
+    assert.equal(STORE_CATALOG.antivirus.price, 123_000);
   });
 });

@@ -368,7 +368,8 @@ export function amarketStoreOffersForCycle(
 export type AmarketPlayDropSource =
   | "figa"
   | "manual_hack"
-  | "group_hack";
+  | "group_hack"
+  | "virus_create";
 
 export type AmarketAuditKind =
   | "login_grant"
@@ -446,6 +447,15 @@ export interface AmarketListingView {
   createdAt: string;
   expiresAt: string;
   mine: boolean;
+  /** Uncamouflaged virus sold as a virus. */
+  listingKind?: "card" | "virus";
+  virusType?: string;
+  virusName?: string;
+  /**
+   * Seller-only: this card listing is a camouflaged virus.
+   * Buyers never receive this field as true.
+   */
+  camouflagedVirus?: boolean;
 }
 
 export interface AmarketBountyView {

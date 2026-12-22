@@ -21,6 +21,9 @@ export const OS_APP_IDS = [
   "deaddropdonut",
   "syndicatecoordinator",
   "missions",
+  "mail",
+  "virus",
+  "antivirus",
   "admin",
 ] as const;
 
@@ -119,6 +122,24 @@ export const OS_APPS: Record<
   missions: {
     name: "Missions",
     label: "Tasks",
+    preinstalled: false,
+    system: false,
+  },
+  mail: {
+    name: "Mail",
+    label: "Mail",
+    preinstalled: false,
+    system: false,
+  },
+  virus: {
+    name: "Virus",
+    label: "Virus",
+    preinstalled: false,
+    system: false,
+  },
+  antivirus: {
+    name: "Antivirus",
+    label: "Scan",
     preinstalled: false,
     system: false,
   },

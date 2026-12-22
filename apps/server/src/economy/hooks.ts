@@ -4,6 +4,7 @@
 import { startHack } from "../h4ck/service.js";
 import { attemptStartAi as startAiGate } from "../h4ck/service.js";
 import { buyMarketListing } from "./market.js";
+import { buyVirusListing } from "./virus.js";
 import { assertMemoryNotFull, getMemoryRow } from "./memory.js";
 import { isAppInstalled } from "./store.js";
 
@@ -88,11 +89,35 @@ export async function attemptBuyData(
     });
   }
 
-  const result = await buyMarketListing(accountId, opts.listingId);
-  return {
-    ...result,
-    message: `Bought ${result.qty} data for ${result.paid}`,
-  };
+  try {
+    const result = await buyMarketListing(accountId, opts.listingId);
+    return {
+      ...result,
+      message: `Bought ${result.qty} data for ${result.paid}`,
+    };
+  } catch (err) {
+    const status =
+      err && typeof err === "object" && "statusCode" in err
+        ? Number((err as { statusCode: number }).statusCode)
+        : 0;
+    if (status !== 404) throw err;
+    const bought = await buyVirusListing(accountId, opts.listingId, "market");
+    if (!bought) throw err;
+    const { rows } = await (
+      await import("../db/pool.js")
+    ).pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [accountId],
+    );
+    return {
+      ok: true as const,
+      paid: 0,
+      balanceAfter: Number(rows[0]?.money ?? 0),
+      qty: 0,
+      packetId: opts.listingId,
+      message: "Bought listing",
+    };
+  }
 }
 
 export async function attemptStartAi(

@@ -33,6 +33,9 @@ import { deadDropDonutRoutes } from "./routes/deadDropDonut.js";
 import { syndicateRoutes } from "./routes/syndicate.js";
 import { companyChatRoutes } from "./routes/companyChat.js";
 import { adminRoutes } from "./routes/admin.js";
+import { mailRoutes } from "./routes/mail.js";
+import { virusRoutes } from "./routes/virus.js";
+import { antivirusRoutes } from "./routes/antivirus.js";
 import { ensureNationPrefsSeeded } from "./economy/nationPrefs.js";
 import { ensureGamberoSeeded } from "./gambero/service.js";
 import { startSalaryTick } from "./worker/salaryTick.js";
@@ -86,6 +89,9 @@ async function main() {
   await app.register(syndicateRoutes);
   await app.register(companyChatRoutes);
   await app.register(adminRoutes);
+  await app.register(mailRoutes);
+  await app.register(virusRoutes);
+  await app.register(antivirusRoutes);
 
   // Redis is optional-ready: warn but don't crash if unavailable in early bootstrap
   try {

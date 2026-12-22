@@ -72,6 +72,13 @@ function kindLabel(kind: string): string {
   if (kind === "stock_delist_refund") return "Stock&Tonic delist refund";
   if (kind === "dev_cheat") return "Developer grant";
   if (kind === "admin_adjust") return "Admin money change";
+  if (kind === "mail_send") return "Mail sent";
+  if (kind === "mail_receive") return "Mail received";
+  if (kind === "virus_camouflage") return "Virus camouflage";
+  if (kind === "virus_loot") return "Virus proceeds";
+  if (kind === "antivirus_scan") return "Antivirus scan";
+  if (kind === "antivirus_remove") return "Antivirus removal";
+  if (kind === "balance_change") return "Balance change";
   return kind.replaceAll("_", " ");
 }
 
