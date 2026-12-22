@@ -52,6 +52,7 @@ import { AmarketApp } from "./apps/Amarket";
 import { DeadDropDonutApp } from "./apps/DeadDropDonut";
 import { SyndicateCoordinatorApp } from "./apps/SyndicateCoordinator";
 import { AdminApp } from "./apps/Admin";
+import { MissionsApp } from "./apps/Missions";
 import { WikiApp } from "./apps/Wiki";
 import { AccountScreen } from "./components/AccountScreen";
 import { AlphaWelcome } from "./components/AlphaWelcome";
@@ -464,6 +465,17 @@ export function App() {
     }
     if (openApp === "syndicatecoordinator") {
       return <SyndicateCoordinatorApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "missions") {
+      return (
+        <MissionsApp
+          onClose={() => setOpenApp(null)}
+          onOpenH4ck={(target) => {
+            setH4ckDeepLink(target);
+            setOpenApp("h4ck");
+          }}
+        />
+      );
     }
     if (openApp === "admin") {
       return (

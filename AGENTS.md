@@ -15,7 +15,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | `docker-compose.yml` | Postgres 16 + Redis 7 in sviluppo |
 | `README.md` | Avvio, API, numeri di bilanciamento (tenere allineati a shared) |
 | `apps/server/src/db/schema.sql` | Forma cumulativa umana del database (non sostituisce le migrazioni) |
-| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`088`) |
+| `apps/server/src/db/migrations/` | Storia applicata da `migrate.ts` (`001` inline + `002`…`090`) |
 
 ### Dove vivono le cose di gioco
 
@@ -35,6 +35,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **Syndicate Coordinator** (gruppi di hacker) | `syndicate.ts` | `economy/syndicate.ts`, `routes/syndicate.ts` | `syndicates`, `syndicate_*` |
 | **Syndicate Coordinator** (roster / cassa / attacchi di gruppo / chat) | `syndicate.ts` | `economy/syndicate*.ts`, `routes/syndicate.ts`, Admin syndicate | `syndicates`, `syndicate_*`, migrazioni `065`/`066`/`069`/`074` |
 | **Admin** (solo admin; command line grant/revoke/invite) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log`, `invite_codes` |
+| **Missions** (giornaliera / settimanale / segreta dopo il tutorial) | `missions.ts` | `missions/`, `routes/missions.ts` | `player_missions`, `player_mission_state` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.
 

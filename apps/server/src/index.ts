@@ -20,6 +20,7 @@ import { userFacesRoutes } from "./routes/userfaces.js";
 import { h4ckRoutes } from "./routes/h4ck.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { gamberoRoutes } from "./routes/gambero.js";
+import { missionsRoutes } from "./routes/missions.js";
 import { osRoutes } from "./routes/os.js";
 import { entrepeniourRoutes } from "./routes/entrepeniour.js";
 import { globalNews23Routes } from "./routes/globalnews23.js";
@@ -72,6 +73,7 @@ async function main() {
   await app.register(h4ckRoutes);
   await app.register(notificationRoutes);
   await app.register(gamberoRoutes);
+  await app.register(missionsRoutes);
   await app.register(osRoutes);
   await app.register(entrepeniourRoutes);
   await app.register(globalNews23Routes);

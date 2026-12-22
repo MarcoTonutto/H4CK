@@ -62,6 +62,7 @@ export const DEFAULT_HOME_APP_ORDER: OsAppId[] = [
   "amarket",
   "deaddropdonut",
   "syndicatecoordinator",
+  "missions",
   "admin",
 ];
 

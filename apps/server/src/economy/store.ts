@@ -7,6 +7,7 @@ import {
   gamberoTutorialAppUnlocked,
   homeItemKey,
   isGamberoTutorialStoreApp,
+  MISSIONS_APP_ID,
   purchasePrice,
   resolveHomeLayout,
   sanitizeHomeLayoutKeys,
@@ -195,8 +196,13 @@ export async function getStoreStatus(
     catalog: STORE_CATALOG_LIST.map((listing) => {
       const installed = installedSet.has(listing.id);
       const unlocked = gamberoTutorialAppUnlocked(gamberoStep, listing.id);
+      const missionsLocked =
+        listing.id === MISSIONS_APP_ID &&
+        !installed &&
+        gamberoStep !== "done";
       const locked =
-        isGamberoTutorialStoreApp(listing.id) && !installed && !unlocked;
+        (isGamberoTutorialStoreApp(listing.id) && !installed && !unlocked) ||
+        missionsLocked;
       const gamberoFree =
         isGamberoTutorialStoreApp(listing.id) && unlocked && !installed;
       return {
@@ -279,6 +285,12 @@ export async function installStoreApp(
     const gamberoStep = onboardingRows[0]?.step ?? null;
     const unlocked = gamberoTutorialAppUnlocked(gamberoStep, appId);
     if (isGamberoTutorialStoreApp(appId) && !unlocked) {
+      throw Object.assign(
+        new Error("Locked until Gambero unlocks this app"),
+        { statusCode: 403, code: "GAMBERO_APP_LOCKED" },
+      );
+    }
+    if (appId === MISSIONS_APP_ID && gamberoStep !== "done") {
       throw Object.assign(
         new Error("Locked until Gambero unlocks this app"),
         { statusCode: 403, code: "GAMBERO_APP_LOCKED" },

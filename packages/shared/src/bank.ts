@@ -50,7 +50,8 @@ export type LedgerKind =
   | "amarket_bounty_refund"
   | "amarket_store_buy"
   | "dev_cheat"
-  | "admin_adjust";
+  | "admin_adjust"
+  | "mission_reward";
 
 /**
  * DEV-only MoneyBank grant per click (never auto-applied; NODE_ENV=production

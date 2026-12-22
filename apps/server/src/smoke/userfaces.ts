@@ -257,6 +257,11 @@ async function main() {
       selfUpgrades.find((u) => u.id === "security")?.level === 4,
     "self Firewall level",
   );
+  assert(
+    selfUpgrades.find((u) => u.id === "loot")?.name === "Data Yield" &&
+      selfUpgrades.find((u) => u.id === "loot")?.level === 0,
+    "self Data Yield level",
+  );
 
   await upsertSpyIntelSnapshot(aliceId, "player", bobId, {
     money: "4242",

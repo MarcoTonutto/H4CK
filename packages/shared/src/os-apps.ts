@@ -20,6 +20,7 @@ export const OS_APP_IDS = [
   "amarket",
   "deaddropdonut",
   "syndicatecoordinator",
+  "missions",
   "admin",
 ] as const;
 
@@ -112,6 +113,12 @@ export const OS_APPS: Record<
   syndicatecoordinator: {
     name: "Syndicate Coordinator",
     label: "Crew",
+    preinstalled: false,
+    system: false,
+  },
+  missions: {
+    name: "Missions",
+    label: "Tasks",
     preinstalled: false,
     system: false,
   },

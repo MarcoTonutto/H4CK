@@ -333,6 +333,12 @@ export async function userFacesRoutes(app: FastifyInstance) {
             messageId: message.id,
           });
         }
+        const { hookMissionsSafe, onMissionChat } = await import(
+          "../missions/service.js"
+        );
+        hookMissionsSafe("chat", user.id, () =>
+          onMissionChat(user.id, peerId),
+        );
         return { message };
       } catch (err) {
         return sendSocialError(reply, err);
@@ -432,6 +438,14 @@ export async function userFacesRoutes(app: FastifyInstance) {
     }
     try {
       const entry = await addToPersonList(user.id, "friends", parsed.data.nick);
+      if (entry.kind === "player") {
+        const { hookMissionsSafe, onMissionFriend } = await import(
+          "../missions/service.js"
+        );
+        hookMissionsSafe("friend", user.id, () =>
+          onMissionFriend(user.id, entry.id),
+        );
+      }
       return { ok: true, entry };
     } catch (err) {
       return sendSocialError(reply, err);

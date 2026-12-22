@@ -1834,7 +1834,6 @@ export function UserFacesApp({
                           <span className={styles.chatText}>
                             <span className={styles.chatNick}>
                               <PlayerName nick={c.peerNick} prefix="@" />
-                              {isGambero ? " · Guide" : ""}
                               {c.muted ? " · muted" : ""}
                             </span>
                             <span className={styles.chatPreview}>

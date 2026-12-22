@@ -146,6 +146,7 @@ export const GAMBERO_MESSAGE_KEYS = [
   "onb.police.02",
   "onb.final.01",
   "onb.final.02",
+  "onb.missions.01",
 ] as const;
 
 export type GamberoMessageKey = (typeof GAMBERO_MESSAGE_KEYS)[number];

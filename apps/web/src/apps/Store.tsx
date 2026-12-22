@@ -441,7 +441,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                             aria-busy={busy}
                             title={
                               item.locked
-                                ? "Gambero unlocks this app in the tutorial"
+                                ? "Gambero unlocks this app later"
                                 : undefined
                             }
                             onClick={() => void onInstall(item.listing.id)}
@@ -565,7 +565,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                               aria-busy={busy}
                               title={
                                 item.locked
-                                  ? "Gambero unlocks this app in the tutorial"
+                                  ? "Gambero unlocks this app later"
                                   : undefined
                               }
                               onClick={() => void onInstall(item.listing.id)}
@@ -679,7 +679,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                         aria-busy={isBusy(item.listing.id)}
                         title={
                           item.locked
-                            ? "Gambero unlocks this app in the tutorial"
+                            ? "Gambero unlocks this app later"
                             : undefined
                         }
                         onClick={() => void onInstall(item.listing.id)}
@@ -759,7 +759,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                         aria-busy={isBusy(item.listing.id)}
                         title={
                           item.locked
-                            ? "Gambero unlocks this app in the tutorial"
+                            ? "Gambero unlocks this app later"
                             : undefined
                         }
                         onClick={() => void onInstall(item.listing.id)}

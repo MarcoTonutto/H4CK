@@ -25,6 +25,7 @@ export const STORE_CATALOG_IDS = [
   "amarket",
   "deaddropdonut",
   "syndicatecoordinator",
+  "missions",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -76,6 +77,8 @@ export const SERVERHUB_PRICE = 100;
 export const GLOBALNEWS23_PRICE = 0;
 /** Store unlock — F.I.G.A. (free, not preinstalled; download from Store) */
 export const FIGA_PRICE = 0;
+/** Store unlock — Missions (free; Gambero enables it at the end of the tutorial) */
+export const MISSIONS_STORE_PRICE = 0;
 /**
  * Store unlock — Entrepeniour (100k). Founding a company is free;
  * this is the app unlock cost only.
@@ -184,6 +187,13 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
       "Form a hacker syndicate: shared vault, group attacks, and crew upgrades.",
     price: SYNDICATE_COORDINATOR_PRICE,
     free: false,
+  },
+  missions: {
+    id: "missions",
+    name: "Missions",
+    blurb: "Daily, weekly, and secret jobs. Gambero opens this after the tutorial.",
+    price: MISSIONS_STORE_PRICE,
+    free: true,
   },
 };
 

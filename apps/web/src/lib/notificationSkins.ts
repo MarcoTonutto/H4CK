@@ -92,6 +92,8 @@ export function notificationSkinLabel(skin: NotificationSkinId): string {
       return "Dead Drop Donut";
     case "syndicatecoordinator":
       return "Syndicate Coordinator";
+    case "missions":
+      return "Missions";
     case "userfaces":
       return "UserFaces";
     case "admin":
