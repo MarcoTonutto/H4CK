@@ -123,7 +123,7 @@
   position: relative;
   z-index: 1;
   padding: 20px 16px calc(40px + env(safe-area-inset-bottom, 0px));
-  max-width: 640px;
+  max-width: var(--os-app-open-max, 720px);
   width: 100%;
   margin: 0 auto;
   box-sizing: border-box;

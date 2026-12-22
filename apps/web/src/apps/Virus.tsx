@@ -9,7 +9,7 @@ import {
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
-import styles from "./VirusMail.module.css";
+import styles from "./Virus.module.css";
 
 interface Props {
   onClose: () => void;
@@ -83,8 +83,13 @@ export function VirusApp({ onClose }: Props) {
         <button type="button" className={styles.back} onClick={onClose}>
           Home
         </button>
-        <h1 className={styles.title}>Virus</h1>
-        <span>{data ? formatMoney(data.money) : ""}</span>
+        <div className={styles.titleBlock}>
+          <p className={styles.kicker}>Payload bench</p>
+          <h1 className={styles.title}>Virus</h1>
+        </div>
+        <span className={styles.wallet}>
+          {data ? formatMoney(data.money) : ""}
+        </span>
       </header>
       <div className={styles.body}>
         {phase === "loading" ? <LoadingBlock label="Loading Virus..." /> : null}

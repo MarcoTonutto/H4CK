@@ -3,7 +3,7 @@ import type { MailStatusResponse } from "@h4ck/shared";
 import { fetchMail, markMailRead, sendMail } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
-import styles from "./VirusMail.module.css";
+import styles from "./Mail.module.css";
 
 interface Props {
   onClose: () => void;
@@ -94,8 +94,13 @@ export function MailApp({ onClose }: Props) {
         <button type="button" className={styles.back} onClick={onClose}>
           Home
         </button>
-        <h1 className={styles.title}>Mail</h1>
-        <span>{data ? `${formatMoney(data.money)}` : ""}</span>
+        <div className={styles.titleBlock}>
+          <p className={styles.kicker}>Mailbox</p>
+          <h1 className={styles.title}>Mail</h1>
+        </div>
+        <span className={styles.wallet}>
+          {data ? `${formatMoney(data.money)}` : ""}
+        </span>
       </header>
       <div className={styles.tabs}>
         <button
@@ -144,7 +149,11 @@ export function MailApp({ onClose }: Props) {
                 <p className={styles.meta}>No mail yet.</p>
               ) : null}
               {data.inbox.map((msg) => (
-                <article key={msg.id} className={styles.item}>
+                <article
+                  key={msg.id}
+                  className={styles.item}
+                  data-unread={msg.readAt ? "false" : "true"}
+                >
                   <strong>
                     {msg.fromNick}
                     {msg.readAt ? "" : " · unread"}
