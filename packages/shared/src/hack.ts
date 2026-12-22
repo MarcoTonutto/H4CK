@@ -95,9 +95,11 @@ export const ELECTORAL_DISINFO_SHIFT_MULT = 2;
 /**
  * Counter-hack (service): free. Self, own company, or other players.
  * Fixed 15-minute job at 80% success; no heat on fail. On success, a 24h
- * shield: each active shield stacks −15pp success (floor 5%) and +0.25 on
- * the duration multiplier (1 + 0.25×n). Same planter may place at most one
- * shield on a given subject every 12 real hours. Manual only.
+ * shield: −15pp success (floor 5%) and +0.25 on the duration multiplier.
+ * At most {@link COUNTER_HACK_MAX_ACTIVE} shield may be active on a subject.
+ * A later success while that shield is still active does not add another
+ * shield and does not refresh the existing one. Same planter may place at
+ * most one shield on a given subject every 12 real hours. Manual only.
  */
 export const COUNTER_HACK_EFFECT_MS = 24 * 60 * 60 * 1000;
 export const COUNTER_HACK_COOLDOWN_MS = 12 * 60 * 60 * 1000;
@@ -106,6 +108,8 @@ export const COUNTER_HACK_SUCCESS_CHANCE = 0.8;
 export const COUNTER_HACK_SUCCESS_DELTA_PP = -15;
 export const COUNTER_HACK_SUCCESS_FLOOR = 0.05;
 export const COUNTER_HACK_DURATION_ADD = 0.25;
+/** Active Counter-hack shields allowed on one subject at a time. */
+export const COUNTER_HACK_MAX_ACTIVE = 1;
 
 /** Spy chance from an already-computed steal success probability. */
 export function spySuccessChanceFromSteal(stealChance: number): number {
@@ -345,7 +349,7 @@ export interface HackTarget {
   ownedByViewer?: boolean;
   /**
    * Soonest active Counter-hack shield expiry on this subject (ISO), if any.
-   * Attack estimates already fold stacked shields into chance/duration.
+   * Attack estimates already fold the active shield into chance/duration.
    */
   counterHackUntil?: string | null;
   /** Whether attacker already holds a usable packet on this subject */

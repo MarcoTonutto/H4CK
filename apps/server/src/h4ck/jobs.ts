@@ -917,7 +917,12 @@ async function pushHackIdleEvents(
   }
 
   // Counter-hack: confirm activation to the shielded player / company founder.
-  if (view.hackType === "counter_hack" && view.status === "succeeded") {
+  if (
+    view.hackType === "counter_hack" &&
+    view.status === "succeeded" &&
+    view.result?.alreadyActive !== true &&
+    view.result?.shieldPlaced !== false
+  ) {
     try {
       const { rows } = await query<{ nick: string | null }>(
         `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,

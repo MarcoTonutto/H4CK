@@ -931,6 +931,10 @@ CREATE INDEX IF NOT EXISTS temporary_effects_source_idx
   ON temporary_effects (source_account_id, created_at DESC)
   WHERE source_account_id IS NOT NULL;
 
+CREATE UNIQUE INDEX IF NOT EXISTS temporary_effects_one_active_counter_hack_idx
+  ON temporary_effects (subject_kind, subject_id)
+  WHERE status = 'active' AND effect_type = 'counter_hack';
+
 -- F.I.G.A. (Fighters In Glorious Arenas)
 CREATE TABLE IF NOT EXISTS figa_player (
   account_id          UUID PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,

@@ -227,7 +227,9 @@ function formatHistoryResult(entry: H4ckHistoryEntry): string {
   if (entry.hackType === "sabotage") return "Income cut";
   if (entry.hackType === "block_services") return "Services blocked";
   if (entry.hackType === "electoral_interference") return "Buff active";
-  if (entry.hackType === "counter_hack") return "Shield active";
+  if (entry.hackType === "counter_hack") {
+    return result.alreadyActive === true ? "Already shielded" : "Shield active";
+  }
   return "Success";
 }
 
@@ -1529,7 +1531,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "counter_hack" as const,
                       name: "Counter-hack",
                       hint: "Shield yourself, your company, or another player.",
-                      details: `Free. Takes ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min with a ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}% chance. Failed jobs do not fill the police bar. Each success lowers attackers' chance by ${Math.abs(COUNTER_HACK_SUCCESS_DELTA_PP)}% (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and makes their jobs longer (+${COUNTER_HACK_DURATION_ADD} each) for 24 hours. One shield per person per target every 12 hours.`,
+                      details: `Free. Takes ${Math.round(COUNTER_HACK_JOB_MS / 60_000)} min with a ${Math.round(COUNTER_HACK_SUCCESS_CHANCE * 100)}% chance. Failed jobs do not fill the police bar. A successful shield lowers attackers' chance by ${Math.abs(COUNTER_HACK_SUCCESS_DELTA_PP)}% (floor ${Math.round(COUNTER_HACK_SUCCESS_FLOOR * 100)}%) and makes their jobs longer (+${COUNTER_HACK_DURATION_ADD}) for 24 hours. Only one shield can be active on a target at a time. A new success does not add a second shield and does not extend the current one. One shield per person per target every 12 hours.`,
                     },
                   ] as const
                 ).map((opt) => {
@@ -1666,6 +1668,22 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       },
                     )}
                     .
+                  </p>
+                ) : null}
+                {target.counterHackUntil && hackType === "counter_hack" ? (
+                  <p className={styles.note}>
+                    A Counter-hack shield is already active until{" "}
+                    {new Date(target.counterHackUntil).toLocaleString(
+                      undefined,
+                      {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      },
+                    )}
+                    . A new success will not add a second shield and will not
+                    extend the current one.
                   </p>
                 ) : null}
                 <p className={styles.note}>
@@ -1812,7 +1830,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                               : hackType === "electoral_interference"
                                 ? "Your Disinfo on this nation hits twice as hard for 24 hours (you and your AI Agents)."
                                 : hackType === "counter_hack"
-                                  ? "Free 15-minute job at 80% chance. Each shield lowers attacker success and makes their jobs longer. Failed shields do not fill the police bar."
+                                  ? "Free 15-minute job at 80% chance. One active shield lowers attacker success and makes their jobs longer. A second success does not add another shield. Failed shields do not fill the police bar."
                                   : "Uses one Parallel Threads slot. You get a notification when it ends."}
                   </p>
                 </details>

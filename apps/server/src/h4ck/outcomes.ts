@@ -38,12 +38,18 @@ import {
 } from "./packets.js";
 import {
   cancelActiveTemporaryEffectsOfType,
+  findActiveCounterHack,
   insertTemporaryEffect,
   listActiveTemporaryEffects,
+  lockCounterHackSubject,
 } from "./temporaryEffects.js";
 import type { HackJobRow } from "./types.js";
 
-/** Stack a Counter-hack shield on a player or company subject. */
+/**
+ * Plant one Counter-hack shield on a player or company subject.
+ * If a shield is already active, the new success does not add a second
+ * shield and does not refresh the existing expiry.
+ */
 export async function applyCounterHackSuccess(
   client: PoolClient,
   job: HackJobRow,
@@ -54,31 +60,74 @@ export async function applyCounterHackSuccess(
       reason: "Counter-hack only works on players or companies",
     };
   }
-  const expiresAt = new Date(Date.now() + COUNTER_HACK_EFFECT_MS);
-  const effect = await insertTemporaryEffect(
-    {
-      subjectKind: job.target_kind,
-      subjectId: job.target_id,
-      effectType: "counter_hack",
-      sourceAccountId: job.attacker_id,
-      sourceJobId: job.id,
-      payload: {
-        successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
-        successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
-        durationAdd: COUNTER_HACK_DURATION_ADD,
-      },
-      expiresAt,
-    },
+  await lockCounterHackSubject(client, job.target_kind, job.target_id);
+  const existing = await findActiveCounterHack(
+    job.target_kind,
+    job.target_id,
     client,
   );
-  return {
-    ok: true,
-    effectId: effect.id,
-    effectExpiresAt: effect.expiresAt,
-    successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
-    successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
-    durationAdd: COUNTER_HACK_DURATION_ADD,
-  };
+  if (existing) {
+    return {
+      ok: true,
+      shieldPlaced: false,
+      alreadyActive: true,
+      reason: "This target already has an active Counter-hack shield",
+      effectExpiresAt: existing.expiresAt,
+      successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
+      successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
+      durationAdd: COUNTER_HACK_DURATION_ADD,
+    };
+  }
+  const expiresAt = new Date(Date.now() + COUNTER_HACK_EFFECT_MS);
+  try {
+    const effect = await insertTemporaryEffect(
+      {
+        subjectKind: job.target_kind,
+        subjectId: job.target_id,
+        effectType: "counter_hack",
+        sourceAccountId: job.attacker_id,
+        sourceJobId: job.id,
+        payload: {
+          successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
+          successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
+          durationAdd: COUNTER_HACK_DURATION_ADD,
+        },
+        expiresAt,
+      },
+      client,
+    );
+    return {
+      ok: true,
+      shieldPlaced: true,
+      alreadyActive: false,
+      effectId: effect.id,
+      effectExpiresAt: effect.expiresAt,
+      successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
+      successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
+      durationAdd: COUNTER_HACK_DURATION_ADD,
+    };
+  } catch (err) {
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : "";
+    if (code !== "23505") throw err;
+    const raced = await findActiveCounterHack(
+      job.target_kind,
+      job.target_id,
+      client,
+    );
+    return {
+      ok: true,
+      shieldPlaced: false,
+      alreadyActive: true,
+      reason: "This target already has an active Counter-hack shield",
+      effectExpiresAt: raced?.expiresAt ?? null,
+      successChanceDeltaPp: COUNTER_HACK_SUCCESS_DELTA_PP,
+      successChanceFloor: COUNTER_HACK_SUCCESS_FLOOR,
+      durationAdd: COUNTER_HACK_DURATION_ADD,
+    };
+  }
 }
 
 /** Plant / refresh an attacker-scoped Electoral Interference buff on a nation. */

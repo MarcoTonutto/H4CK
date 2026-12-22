@@ -2148,7 +2148,7 @@ async function main() {
     );
   }
 
-  // Counter-hack: free shield, stack −15pp / +0.25 duration, no heat on fail.
+  // Counter-hack: free shield, one active per target, no heat on fail.
   {
     await pool.query(
       `DELETE FROM temporary_effects
@@ -2178,10 +2178,11 @@ async function main() {
       done.status === "succeeded" && done.result?.ok === true,
       "counter_hack ok",
     );
+    assert(done.result?.shieldPlaced === true, "first counter_hack plants a shield");
     const shields = (
       await listActiveTemporaryEffects("player", victimId)
     ).filter((e) => e.effectType === "counter_hack");
-    assert(shields.length >= 1, "counter_hack effect active");
+    assert(shields.length === 1, "one counter_hack effect active");
     assert(
       shields[0]!.payload.successChanceDeltaPp ===
         COUNTER_HACK_SUCCESS_DELTA_PP &&
@@ -2190,6 +2191,7 @@ async function main() {
         shields[0]!.payload.durationAdd === COUNTER_HACK_DURATION_ADD,
       "counter_hack payload sanitized",
     );
+    const firstExpiry = shields[0]!.expiresAt;
 
     let cooldownHit = false;
     try {
@@ -2205,31 +2207,58 @@ async function main() {
     }
     assert(cooldownHit, "same planter hits 12h cooldown");
 
-    // Second source can stack (insert directly; victim may lack H4CK).
-    await insertTemporaryEffect({
-      subjectKind: "player",
-      subjectId: victimId,
-      effectType: "counter_hack",
-      sourceAccountId: victimId,
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    await startHack(victimId, {
+      hackType: "counter_hack",
+      targetId: victimId,
+      targetKind: "player",
     });
-    const stacked = (
+    const second = await forceCompleteJob(victimId, "succeeded");
+    assert(
+      second.status === "succeeded" && second.result?.ok === true,
+      "second counter_hack roll can succeed",
+    );
+    assert(
+      second.result?.alreadyActive === true &&
+        second.result?.shieldPlaced === false,
+      "second success does not plant a second shield",
+    );
+    const afterSecond = (
       await listActiveTemporaryEffects("player", victimId)
     ).filter((e) => e.effectType === "counter_hack");
-    assert(stacked.length >= 2, "counter_hack shields stack from different sources");
+    assert(afterSecond.length === 1, "still one counter_hack shield");
+    assert(
+      afterSecond[0]!.expiresAt === firstExpiry,
+      "existing shield expiry is not refreshed",
+    );
+
+    let secondInsertRejected = false;
+    try {
+      await insertTemporaryEffect({
+        subjectKind: "player",
+        subjectId: victimId,
+        effectType: "counter_hack",
+        sourceAccountId: victimId,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      });
+    } catch (err) {
+      secondInsertRejected =
+        err instanceof Error &&
+        (err as { code?: string }).code === "23505";
+    }
+    assert(secondInsertRejected, "unique index rejects a second active shield");
 
     const boosted = applyTemporaryEffectsToEstimate({
       successChance: 0.747,
       durationMs: 100_000,
       attackerAccountId: attackerId,
-      effects: stacked.map((e) => ({
+      effects: afterSecond.map((e) => ({
         effectType: e.effectType,
         sourceAccountId: e.sourceAccountId,
         payload: e.payload,
       })),
     });
-    assert(boosted.successChance === 0.447, "two shields −15pp each");
-    assert(boosted.durationMs === 150_000, "two shields +0.25 duration each");
+    assert(boosted.successChance === 0.597, "one shield −15pp");
+    assert(boosted.durationMs === 125_000, "one shield +0.25 duration");
 
     // Fail: no heat.
     await pool.query(
