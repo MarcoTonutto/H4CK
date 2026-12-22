@@ -29,11 +29,12 @@ describe("durata e bottino furto", () => {
   });
 
   it("durata furto = max(pavimento, steal_raw × 2)", () => {
-    const floorNpc = 15;
+    const floorNpc = HACK_TIME_FLOOR_PLAYER_MIN;
     const floorHard = 120;
-    // Raw 480 → ×2 = 960 > 15
+    assert.equal(floorNpc, 30);
+    // Raw 480 → ×2 = 960 > 30
     assert.equal(stealMinutes(40, 10, floorNpc), 960);
-    // Raw piccolo: pavimento personaggio non giocante 15
+    // Raw piccolo: pavimento persona 30
     assert.equal(stealMinutes(0.1, 10, floorNpc), floorNpc);
     // Azienda/stato: pavimento 120
     assert.equal(hackTimeFloorMinutes("company"), floorHard);
@@ -43,13 +44,13 @@ describe("durata e bottino furto", () => {
     assert.equal(stealMinutes(1, 10, floorHard), floorHard);
   });
 
-  it("curva Sec 1 con server base = 24 minuti (pavimento persona 15)", () => {
-    // Prima (CafeWiFi a livello 2, senza server): max(15, 120×2/1×2) = 480 minuti = 8 ore
+  it("curva Sec 1 con server base = 30 minuti (pavimento persona 30)", () => {
+    // Prima (CafeWiFi a livello 2, senza server): max(30, 120×2/1×2) = 480 minuti = 8 ore
     assert.equal(stealMinutes(2, 1, HACK_TIME_FLOOR_PLAYER_MIN), 480);
-    // Curve Sec 1 + Bandwidth 10: max(15, 120×1/10×2) = 24 minuti
+    // Curve Sec 1 + Bandwidth 10: max(30, 120×1/10×2) = 30 minuti
     assert.equal(
       stealMinutes(1, axisStat(true, 0), HACK_TIME_FLOOR_PLAYER_MIN),
-      24,
+      30,
     );
   });
 
