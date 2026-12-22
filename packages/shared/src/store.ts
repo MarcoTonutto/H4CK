@@ -81,7 +81,7 @@ export const FIGA_PRICE = 0;
  * this is the app unlock cost only.
  */
 export const ENTREPENIOUR_PRICE = 100_000;
-/** Store unlock — Amarket (collectible cards album, packs, card trade) */
+/** Store unlock — Amarket (collectible cards inventory album and card trade) */
 export const AMARKET_PRICE = 5_000;
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
