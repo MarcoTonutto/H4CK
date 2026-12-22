@@ -4,10 +4,13 @@
  */
 import {
   GAMBERO_ACCOUNT_ID,
-  MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
   MISSIONS_STRONG_MIN_CHANCE,
   axisStat,
+  isMissionsSlightlyAboveChance,
+  isMissionsStrongChance,
+  missionsFeasibleHackTypes,
   stealSuccessChance,
+  type HackType,
   type MissionTargetRef,
   type TargetKind,
 } from "@h4ck/shared";
@@ -16,6 +19,7 @@ import {
   isNewbieProtected,
   markNewbieShieldEndedMany,
 } from "../h4ck/newbie.js";
+import { sumUsableScamQtyOnSubject } from "../h4ck/packets.js";
 import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 
@@ -169,33 +173,70 @@ function slightlyAbovePeer(
   peerSec: number,
 ): CandidateTarget[] {
   return rows.filter(
-    (row) =>
-      row.sec > peerSec && row.chance >= MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
+    (row) => row.sec > peerSec && isMissionsSlightlyAboveChance(row.chance),
   );
 }
 
 function strongPool(rows: CandidateTarget[], peerSec: number): CandidateTarget[] {
   const hard = rows.filter(
-    (row) =>
-      row.sec > peerSec &&
-      row.chance >= MISSIONS_STRONG_MIN_CHANCE &&
-      row.chance < MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
+    (row) => row.sec > peerSec && isMissionsStrongChance(row.chance),
   );
   if (hard.length > 0) return hard;
   return rows.filter(
-    (row) => row.sec > peerSec && row.chance >= MISSIONS_STRONG_MIN_CHANCE,
+    (row) =>
+      row.sec > peerSec &&
+      Math.round(row.chance * 100) >= MISSIONS_STRONG_MIN_CHANCE * 100,
   );
 }
 
 function fallbackPool(rows: CandidateTarget[]): CandidateTarget[] {
   const papable = rows.filter(
-    (row) => row.chance >= MISSIONS_STRONG_MIN_CHANCE,
+    (row) => Math.round(row.chance * 100) >= MISSIONS_STRONG_MIN_CHANCE * 100,
   );
   return papable.length > 0 ? papable : rows;
 }
 
-function toRef(row: CandidateTarget): MissionTargetRef {
-  return { kind: row.kind, id: row.id, label: row.label, done: false };
+function toRef(row: CandidateTarget, hackType: HackType): MissionTargetRef {
+  return {
+    kind: row.kind,
+    id: row.id,
+    label: row.label,
+    done: false,
+    hackType,
+  };
+}
+
+async function loadMoney(accountId: string): Promise<number> {
+  const { rows } = await query<{ money: string }>(
+    `SELECT money::text FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  return Math.max(0, Number(rows[0]?.money ?? 0));
+}
+
+function pickHackType(types: HackType[]): HackType {
+  if (types.length === 0) return "steal_data";
+  return types[Math.floor(Math.random() * types.length)]!;
+}
+
+async function assignHackTypes(
+  accountId: string,
+  rows: CandidateTarget[],
+): Promise<MissionTargetRef[]> {
+  const money = await loadMoney(accountId);
+  const out: MissionTargetRef[] = [];
+  for (const row of rows) {
+    const held = await sumUsableScamQtyOnSubject(accountId, row.kind, row.id);
+    const hackType = pickHackType(
+      missionsFeasibleHackTypes({
+        targetKind: row.kind,
+        money,
+        heldData: held,
+      }),
+    );
+    out.push(toRef(row, hackType));
+  }
+  return out;
 }
 
 export async function pickDailyTargets(
@@ -206,7 +247,7 @@ export async function pickDailyTargets(
   if (pool.length === 0) pool = fallbackPool(rows);
   if (pool.length === 0) return [];
   shuffleInPlace(pool);
-  return [toRef(pool[0]!)];
+  return assignHackTypes(accountId, [pool[0]!]);
 }
 
 export async function pickWeeklyTargets(
@@ -223,7 +264,7 @@ export async function pickWeeklyTargets(
   if (pool.length === 0) return [];
   shuffleInPlace(pool);
   const take = mode === "strong" ? 1 : Math.min(count, pool.length);
-  return pool.slice(0, take).map(toRef);
+  return assignHackTypes(accountId, pool.slice(0, take));
 }
 
 export async function listSocialPlayers(

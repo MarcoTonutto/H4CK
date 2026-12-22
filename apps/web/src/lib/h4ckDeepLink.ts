@@ -1,6 +1,7 @@
 import type {
   HackTarget,
   HackTargetCategory,
+  HackType,
   TargetKind,
 } from "@h4ck/shared";
 
@@ -9,6 +10,8 @@ export interface H4ckDeepLinkTarget {
   targetId: string;
   targetKind: TargetKind;
   targetLabel: string;
+  /** Optional action from Missions so H4CK opens on the asked job. */
+  hackType?: HackType;
 }
 
 export function hackTargetCategoryForKind(

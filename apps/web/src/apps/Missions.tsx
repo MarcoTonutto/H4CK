@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type {
-  MissionView,
-  MissionsStatusResponse,
-  MissionTargetRef,
+import {
+  missionTargetHackType,
+  missionsHackTypeLabel,
+  type HackType,
+  type MissionView,
+  type MissionsStatusResponse,
+  type MissionTargetRef,
 } from "@h4ck/shared";
 import { fetchMissions } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
@@ -15,6 +18,7 @@ interface Props {
     targetKind: MissionTargetRef["kind"];
     targetId: string;
     targetLabel: string;
+    hackType?: HackType;
   }) => void;
 }
 
@@ -61,7 +65,9 @@ function MissionCard({
           {mission.targets.map((target) => (
             <li key={`${target.kind}:${target.id}`}>
               <span>
-                {target.done ? "Done: " : "Steal: "}
+                {target.done
+                  ? "Done: "
+                  : `${missionsHackTypeLabel(missionTargetHackType(target))}: `}
                 {target.label}
               </span>
               {!target.done && onOpenH4ck ? (
@@ -73,6 +79,7 @@ function MissionCard({
                       targetKind: target.kind,
                       targetId: target.id,
                       targetLabel: target.label,
+                      hackType: missionTargetHackType(target),
                     })
                   }
                 >

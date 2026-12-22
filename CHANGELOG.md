@@ -19,6 +19,14 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Missions bands and mixed jobs (2026-12-22)
+
+- Daily and weekly-multiple targets use Steal success from **50%** to **80%**, slightly above the server Firewall
+- Strong weekly targets use Steal success from **30%** to **50%**. Multiple still means two targets
+- The mission week still starts on Monday UTC
+- Daily and weekly jobs mix Steal, Scam, and other H4CK actions that make sense for the player and the target. Rewards are unchanged
+- Secret jobs still complete Steal steps with a manual Steal
+
 ### Missions app and Gambero handoff (2026-12-22)
 
 - New free **Missions** app, opened by Gambero at the end of the tutorial

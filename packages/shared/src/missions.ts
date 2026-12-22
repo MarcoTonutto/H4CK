@@ -10,7 +10,14 @@ import {
   type ServerAxesLevels,
 } from "./serverhub.js";
 import { stealLootUpgradeCost } from "./steal-loot.js";
-import type { TargetKind } from "./hack-types.js";
+import type { HackType, TargetKind } from "./hack-types.js";
+import {
+  BLOCK_SERVICES_COST,
+  ELECTORAL_INTERFERENCE_COST,
+  HIDDEN_PORT_COST,
+  SABOTAGE_COST,
+  SABOTAGE_PACKETS_CONSUMED,
+} from "./hack.js";
 import { AI_RISK_HARD_MIN_CHANCE, AI_RISK_MID_MIN_CHANCE } from "./ai-risk.js";
 
 /** Store unlock for Missions (free; Gambero enables it at tutorial end). */
@@ -37,21 +44,42 @@ export const MISSIONS_SECRET_DATA_QTY_MAX = 100;
 
 /**
  * Steal success floor for "slightly above peer" daily / weekly-multi targets.
- * Reuses the AI Agents mid-band floor (50%).
+ * Inclusive lower bound of the 50% to 80% window (same floor as AI Agents mid).
  */
 export const MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE = AI_RISK_MID_MIN_CHANCE;
 
 /**
+ * Steal success ceiling for "slightly above peer" daily / weekly-multi targets.
+ * Inclusive: rounded H4CK percent may be 80.
+ */
+export const MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE = 0.8;
+
+/**
  * Steal success floor for a strong weekly target.
- * Reuses the AI Agents hard-band floor (30%).
+ * Inclusive lower bound of the 30% to 50% window (same floor as AI Agents hard).
  */
 export const MISSIONS_STRONG_MIN_CHANCE = AI_RISK_HARD_MIN_CHANCE;
 
 /**
- * CHOICE: "multiple" weekly targets means two distinct targets.
- * Marco asked for multiple targets without a count.
+ * Steal success ceiling for a strong weekly target.
+ * Inclusive: rounded H4CK percent may be 50.
  */
+export const MISSIONS_STRONG_MAX_CHANCE = MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE;
+
+/** Weekly "multiple" jobs ask for two distinct targets. */
 export const MISSIONS_WEEKLY_MULTI_COUNT = 2;
+
+/** Hack types Missions may assign on daily / weekly jobs. Counter-hack stays out. */
+export const MISSIONS_ASSIGNABLE_HACK_TYPES: readonly HackType[] = [
+  "steal_data",
+  "scam",
+  "spy",
+  "disinfo",
+  "hidden_port",
+  "sabotage",
+  "block_services",
+  "electoral_interference",
+] as const;
 
 export type MissionKind = "daily" | "weekly" | "secret";
 export type MissionStatus = "offered" | "completed" | "expired";
@@ -71,6 +99,82 @@ export interface MissionTargetRef {
   id: string;
   label: string;
   done: boolean;
+  /** Assigned H4CK action. Missing on older rows means Steal data. */
+  hackType?: HackType;
+}
+
+/** Rounded steal success percent, same rounding as the H4CK interface. */
+export function missionsStealSuccessPercent(chance: number): number {
+  return Math.round(Math.max(0, Math.min(1, chance)) * 100);
+}
+
+/** Daily / weekly-multi band: steal success from 50% to 80%, inclusive. */
+export function isMissionsSlightlyAboveChance(chance: number): boolean {
+  const pct = missionsStealSuccessPercent(chance);
+  return (
+    pct >= MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE * 100 &&
+    pct <= MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE * 100
+  );
+}
+
+/** Weekly strong band: steal success from 30% to 50%, inclusive. */
+export function isMissionsStrongChance(chance: number): boolean {
+  const pct = missionsStealSuccessPercent(chance);
+  return (
+    pct >= MISSIONS_STRONG_MIN_CHANCE * 100 &&
+    pct <= MISSIONS_STRONG_MAX_CHANCE * 100
+  );
+}
+
+export function missionTargetHackType(target: MissionTargetRef): HackType {
+  return target.hackType ?? "steal_data";
+}
+
+/** English action name shown in Missions briefs. */
+export function missionsHackTypeLabel(hackType: HackType): string {
+  if (hackType === "steal_data") return "Steal data";
+  if (hackType === "scam") return "Scam";
+  if (hackType === "spy") return "Spy";
+  if (hackType === "hidden_port") return "Hidden Port";
+  if (hackType === "sabotage") return "Sabotage";
+  if (hackType === "block_services") return "Block Services";
+  if (hackType === "electoral_interference") return "Electoral Interference";
+  if (hackType === "counter_hack") return "Counter-hack";
+  return "Disinfo";
+}
+
+/**
+ * Actions the player can start now on this target.
+ * Steal stays available as the always-on fallback. Counter-hack is never assigned.
+ */
+export function missionsFeasibleHackTypes(opts: {
+  targetKind: TargetKind;
+  money: number;
+  heldData: number;
+}): HackType[] {
+  const money = Math.max(0, opts.money);
+  const held = Math.max(0, Math.floor(opts.heldData));
+  const out: HackType[] = ["steal_data"];
+  if (held >= 1) out.push("scam");
+  if (opts.targetKind === "npc" || opts.targetKind === "player") {
+    out.push("spy");
+  }
+  if (opts.targetKind === "state") {
+    out.push("disinfo");
+    if (money >= BLOCK_SERVICES_COST) out.push("block_services");
+    if (money >= ELECTORAL_INTERFERENCE_COST) {
+      out.push("electoral_interference");
+    }
+  }
+  if (money >= HIDDEN_PORT_COST) out.push("hidden_port");
+  if (
+    opts.targetKind === "company" &&
+    money >= SABOTAGE_COST &&
+    held >= SABOTAGE_PACKETS_CONSUMED
+  ) {
+    out.push("sabotage");
+  }
+  return out;
 }
 
 export interface SecretMissionStep {
