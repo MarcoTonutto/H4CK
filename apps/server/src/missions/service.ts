@@ -13,7 +13,7 @@ import {
   missionsHackTypeLabel,
   missionsWeekStartUtc,
   missionsWeeklyRewardMoney,
-  mostExpensiveServerHubUpgradePrice,
+  cheapestServerHubUpgradePrice,
   secretPackForDifficulty,
   type HackJobView,
   type HackType,
@@ -296,7 +296,7 @@ async function ensureDaily(accountId: string): Promise<MissionRow | null> {
   if (existing) return existing;
   const targets = await pickDailyTargets(accountId);
   if (targets.length === 0) return null;
-  const price = mostExpensiveServerHubUpgradePrice(await loadLevels(accountId));
+  const price = cheapestServerHubUpgradePrice(await loadLevels(accountId));
   const reward = missionsDailyRewardMoney(price);
   const target = targets[0]!;
   return insertMission(accountId, {
@@ -327,7 +327,7 @@ async function ensureWeekly(accountId: string): Promise<MissionRow | null> {
     MISSIONS_WEEKLY_MULTI_COUNT,
   );
   if (targets.length === 0) return null;
-  const price = mostExpensiveServerHubUpgradePrice(await loadLevels(accountId));
+  const price = cheapestServerHubUpgradePrice(await loadLevels(accountId));
   const reward = missionsWeeklyRewardMoney(price);
   const brief =
     mode === "strong"
@@ -776,7 +776,7 @@ export async function getMissionsStatus(
   accountId: string,
 ): Promise<MissionsStatusResponse> {
   const unlocked = await ensureMissionsUnlocked(accountId);
-  const price = mostExpensiveServerHubUpgradePrice(await loadLevels(accountId));
+  const price = cheapestServerHubUpgradePrice(await loadLevels(accountId));
   if (!unlocked) {
     return {
       unlocked: false,
@@ -784,7 +784,7 @@ export async function getMissionsStatus(
       weekly: null,
       secret: null,
       nextSecretOn: null,
-      mostExpensiveUpgradePrice: price,
+      cheapestUpgradePrice: price,
     };
   }
   await refreshMissions(accountId);
@@ -817,7 +817,7 @@ export async function getMissionsStatus(
     nextSecretOn: stateRows[0]?.next_secret_on
       ? String(stateRows[0].next_secret_on).slice(0, 10)
       : null,
-    mostExpensiveUpgradePrice: price,
+    cheapestUpgradePrice: price,
   };
 }
 

@@ -26,13 +26,14 @@ export const MISSIONS_PRICE = 0;
 export const MISSIONS_APP_ID = "missions" as const;
 
 /**
- * Daily reward: one quarter of the most expensive next ServerHub upgrade
+ * Daily reward: one quarter of the cheapest next ServerHub upgrade
  * the player can buy now (Disk, CPU, Bandwidth, Firewall, Data Yield).
  */
 export const MISSIONS_DAILY_REWARD_DIVISOR = 4;
 
-/** Weekly reward: half of that same most expensive next upgrade, rounded. */
-export const MISSIONS_WEEKLY_REWARD_HALF = 0.5;
+/** Weekly reward: two thirds of that same cheapest next upgrade, rounded. */
+export const MISSIONS_WEEKLY_REWARD_NUMERATOR = 2;
+export const MISSIONS_WEEKLY_REWARD_DENOMINATOR = 3;
 
 /** Secret missions appear after a random wait in this inclusive day range. */
 export const MISSIONS_SECRET_WAIT_DAYS_MIN = 2;
@@ -212,7 +213,7 @@ export interface MissionsStatusResponse {
   weekly: MissionView | null;
   secret: MissionView | null;
   nextSecretOn: string | null;
-  mostExpensiveUpgradePrice: number;
+  cheapestUpgradePrice: number;
 }
 
 /**
@@ -236,28 +237,31 @@ export function serverHubNextUpgradePrices(
   return out;
 }
 
-/** Highest next ServerHub upgrade list price among buyable axes. */
-export function mostExpensiveServerHubUpgradePrice(
+/** Lowest next ServerHub upgrade list price among buyable axes. */
+export function cheapestServerHubUpgradePrice(
   levels: ServerAxesLevels,
 ): number {
   const prices = serverHubNextUpgradePrices(levels);
-  let max = 0;
+  let min = Number.POSITIVE_INFINITY;
   for (const row of prices) {
-    if (row.price > max) max = row.price;
+    if (row.price < min) min = row.price;
   }
-  return max;
+  return Number.isFinite(min) ? min : 0;
 }
 
-/** Daily Missions money: floor of one quarter of the top next upgrade. */
-export function missionsDailyRewardMoney(topUpgradePrice: number): number {
-  const price = Math.max(0, Math.floor(topUpgradePrice));
+/** Daily Missions money: floor of one quarter of the cheapest next upgrade. */
+export function missionsDailyRewardMoney(cheapestUpgradePrice: number): number {
+  const price = Math.max(0, Math.floor(cheapestUpgradePrice));
   return Math.floor(price / MISSIONS_DAILY_REWARD_DIVISOR);
 }
 
-/** Weekly Missions money: half of the top next upgrade, rounded. */
-export function missionsWeeklyRewardMoney(topUpgradePrice: number): number {
-  const price = Math.max(0, Math.floor(topUpgradePrice));
-  return Math.round(price * MISSIONS_WEEKLY_REWARD_HALF);
+/** Weekly Missions money: two thirds of the cheapest next upgrade, rounded. */
+export function missionsWeeklyRewardMoney(cheapestUpgradePrice: number): number {
+  const price = Math.max(0, Math.floor(cheapestUpgradePrice));
+  return Math.round(
+    (price * MISSIONS_WEEKLY_REWARD_NUMERATOR) /
+      MISSIONS_WEEKLY_REWARD_DENOMINATOR,
+  );
 }
 
 /** UTC Monday (YYYY-MM-DD) of the week that contains `gameDayUtc`. */

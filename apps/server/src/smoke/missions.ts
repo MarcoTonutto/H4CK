@@ -7,9 +7,9 @@ import {
   GAMBERO_STEAL_TARGET_ID,
   GAMBERO_STEAL_TARGET_KIND,
   INDUSTRY_SECTOR_IDS,
+  cheapestServerHubUpgradePrice,
   missionTargetHackType,
   missionsDailyRewardMoney,
-  mostExpensiveServerHubUpgradePrice,
   type MissionTargetRef,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
@@ -149,7 +149,7 @@ async function main() {
   const target = daily.targets[0];
   assert(target, "daily has a target");
   const expected = missionsDailyRewardMoney(
-    mostExpensiveServerHubUpgradePrice({
+    cheapestServerHubUpgradePrice({
       memoryLevel: 1,
       powerLevel: 0,
       speedLevel: 0,
