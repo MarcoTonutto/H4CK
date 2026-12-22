@@ -7,13 +7,13 @@ import {
   missionsFeasibleHackTypes,
   missionsWeekStartUtc,
   missionsWeeklyRewardMoney,
-  mostExpensiveServerHubUpgradePrice,
+  cheapestServerHubUpgradePrice,
   secretPackForDifficulty,
 } from "@h4ck/shared";
 
 describe("Missions rewards", () => {
-  it("picks the most expensive next ServerHub upgrade", () => {
-    const price = mostExpensiveServerHubUpgradePrice({
+  it("picks the cheapest next ServerHub upgrade", () => {
+    const price = cheapestServerHubUpgradePrice({
       memoryLevel: 1,
       powerLevel: 0,
       speedLevel: 0,
@@ -21,13 +21,27 @@ describe("Missions rewards", () => {
       lootLevel: 0,
     });
     // Disk 1→2 = 1000×11 = 11000; Data Yield first = 10000; CPU first = 2200
-    assert.equal(price, 11_000);
+    assert.equal(price, 2_200);
   });
 
-  it("pays a quarter daily and a rounded half weekly", () => {
-    assert.equal(missionsDailyRewardMoney(11_000), 2_750);
-    assert.equal(missionsWeeklyRewardMoney(11_000), 5_500);
-    assert.equal(missionsWeeklyRewardMoney(2_201), 1_101);
+  it("skips Data Yield at max level when picking the cheapest upgrade", () => {
+    const price = cheapestServerHubUpgradePrice({
+      memoryLevel: 2,
+      powerLevel: 2,
+      speedLevel: 3,
+      securityLevel: 2,
+      lootLevel: 20,
+    });
+    // CPU 2→3 and Firewall 2→3 = floor(2200×1.82^2) = 7287
+    assert.equal(price, 7_287);
+  });
+
+  it("pays a quarter daily and two thirds weekly, rounded", () => {
+    assert.equal(missionsDailyRewardMoney(2_200), 550);
+    assert.equal(missionsWeeklyRewardMoney(2_200), 1_467);
+    assert.equal(missionsWeeklyRewardMoney(3_300), 2_200);
+    assert.equal(missionsDailyRewardMoney(1_000), 250);
+    assert.equal(missionsWeeklyRewardMoney(1_000), 667);
   });
 
   it("uses Monday UTC as the week start", () => {

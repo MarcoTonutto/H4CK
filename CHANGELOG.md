@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Missions rewards (2026-12-22)
+
+- Daily Missions pay one quarter of the cheapest next ServerHub upgrade the player can buy now
+- Weekly Missions pay two thirds of that same cheapest upgrade, rounded
+
 ### Mail (2026-12-22)
 
 - Compose groups free data of the same subject into one row and uses a slider for the quantity to send
