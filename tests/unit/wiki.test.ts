@@ -118,6 +118,7 @@ import {
   WIKI_SECTION_IDS,
   buildGameWiki,
   flattenWikiEntries,
+  filterWikiSections,
   wikiSourceSet,
 } from "@h4ck/shared";
 
@@ -279,7 +280,7 @@ describe("Game Wiki catalog", () => {
     }
   });
 
-  it("lists all 23 nations and 23 NPC companies", () => {
+  it("lists all 23 nations and every world company", () => {
     assert.equal(WORLD_NATION_LIST.length, 23);
     assert.equal(WORLD_NPC_COMPANY_LIST.length, 23);
     const entries = flattenWikiEntries();
@@ -295,6 +296,10 @@ describe("Game Wiki catalog", () => {
         `Missing company ${company.companyId}`,
       );
     }
+    assert.ok(entries.some((row) => row.id === "world-company-company-softpay"));
+    assert.ok(
+      entries.some((row) => row.id === "world-company-company-quickloan"),
+    );
   });
 
   it("does not expose sensitive admin or auth symbols", () => {
@@ -355,10 +360,35 @@ describe("Game Wiki catalog", () => {
     );
   });
 
+  it("writes percentages as the word percent, with no percent sign", () => {
+    const sections = buildGameWiki();
+    const texts = sections.flatMap((section) => [
+      section.title,
+      section.chip,
+      section.summary,
+      ...section.guide,
+      ...section.entries.flatMap((row) => [
+        row.label,
+        row.value,
+        row.note ?? "",
+      ]),
+    ]);
+    for (const text of texts) {
+      assert.equal(text.includes("%"), false, `percent sign in: ${text}`);
+    }
+    assert.ok(texts.some((text) => text.includes("3 percent")));
+    assert.ok(texts.some((text) => text.includes("2 percent")));
+  });
+
   it("uses no long dash characters in player-facing copy", () => {
     const sections = buildGameWiki();
     for (const section of sections) {
-      for (const text of [section.title, section.summary]) {
+      for (const text of [
+        section.title,
+        section.chip,
+        section.summary,
+        ...section.guide,
+      ]) {
         assert.equal(text.includes("—"), false, `em dash in ${section.id}`);
         assert.equal(text.includes("–"), false, `en dash in ${section.id}`);
       }
@@ -377,5 +407,73 @@ describe("Game Wiki catalog", () => {
         }
       }
     }
+  });
+
+  it("explains recent BigBlackMarket, Virus, and Antivirus rules", () => {
+    const sections = buildGameWiki();
+    const blob = sections
+      .flatMap((section) => [
+        section.title,
+        section.summary,
+        ...section.guide,
+        ...section.entries.flatMap((row) => [
+          row.label,
+          row.value,
+          row.note ?? "",
+        ]),
+      ])
+      .join(" ")
+      .toLowerCase();
+    assert.equal(blob.includes("amarket is gone") || blob.includes("amarket is no longer"), true);
+    assert.equal(blob.includes("one row for each target"), true);
+    assert.equal(blob.includes("same tile"), true);
+    assert.equal(blob.includes("ready virus"), true);
+    assert.equal(blob.includes("not camouflaged"), true);
+    assert.equal(blob.includes("crafting"), true);
+    assert.equal(
+      blob.includes("half of the cheapest serverhub upgrade"),
+      true,
+    );
+    assert.equal(blob.includes("most expensive"), false);
+  });
+
+  it("filters by every search word and keeps topic hits", () => {
+    const virusHits = filterWikiSections("ready virus");
+    assert.ok(virusHits.length > 0);
+    assert.ok(
+      virusHits.some((section) =>
+        section.entries.some((row) =>
+          `${row.label} ${row.value} ${row.note ?? ""}`
+            .toLowerCase()
+            .includes("ready"),
+        ),
+      ),
+    );
+    const none = filterWikiSections("zzzz-no-such-wiki-word");
+    assert.equal(none.length, 0);
+    const market = filterWikiSections("bigblackmarket");
+    assert.ok(market.some((section) => section.id === "bigblackmarket"));
+    const readyVirus = filterWikiSections("ready virus");
+    const storeHit = readyVirus.find((section) => section.id === "store");
+    assert.ok(storeHit);
+    assert.equal(storeHit.entries.length, 1);
+    assert.equal(storeHit.entries[0]?.id, "store-bigblackmarket");
+    assert.ok(readyVirus.some((section) => section.id === "bigblackmarket"));
+    const already = filterWikiSections("already");
+    assert.ok(already.some((section) => section.id === "store"));
+    const readyOnly = filterWikiSections("ready");
+    assert.equal(
+      readyOnly.some(
+        (section) =>
+          section.id === "store" &&
+          section.guide.some((line) =>
+            line.toLowerCase().includes("already"),
+          ) &&
+          section.entries.length === buildGameWiki()[0]?.entries.length,
+      ),
+      false,
+    );
+    const bitch = filterWikiSections("bitch");
+    assert.ok(bitch.some((section) => section.id === "bitch"));
   });
 });

@@ -1,5 +1,5 @@
 /**
- * In-game Wiki catalog: player-facing weights and measures.
+ * In-game Wiki catalog: player-facing rules, written in plain English.
  * Every numeric value is read from shared constants (or formulas over them).
  * Do not paste magic numbers here.
  */
@@ -213,6 +213,7 @@ import {
   SYNDICATE_GROUP_STEAL_QTY_MAX,
   SYNDICATE_GROUP_STEAL_QTY_MIN,
   SYNDICATE_LEAVE_COOLDOWN_MS,
+  SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS,
   SYNDICATE_MAX_MEMBERS,
   SYNDICATE_UPGRADE_COMBAT_BASE_COST,
   SYNDICATE_UPGRADE_COSMETIC_BASE_COST,
@@ -305,6 +306,7 @@ import {
 } from "./stock-and-tonic.js";
 import {
   AI_AGENTS_PRICE,
+  AMARKET_PRICE,
   BIG_BLACK_MARKET_FEE_RATE,
   BIG_BLACK_MARKET_PRICE,
   BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS,
@@ -339,6 +341,7 @@ import {
 } from "./missions.js";
 import {
   HQ_NATION_MULT,
+  NPC_COMPANY_LABELS,
   WORLD_NATION_LIST,
   WORLD_NPC_COMPANY_LIST,
   nationSizeDataStock,
@@ -361,7 +364,11 @@ export interface WikiEntry {
 export interface WikiSection {
   id: string;
   title: string;
+  /** Short label for the topic filter chips */
+  chip: string;
   summary: string;
+  /** Plain explanation of what to do and what happens */
+  guide: readonly string[];
   entries: WikiEntry[];
 }
 
@@ -371,23 +378,26 @@ function money(n: number): string {
 
 function pct(fraction: number, digits = 0): string {
   const p = fraction * 100;
-  return `${p.toFixed(digits)}%`;
+  return `${p.toFixed(digits)} percent`;
 }
 
 function msToMinutes(ms: number): string {
-  return `${ms / 60_000} minutes`;
+  const minutes = ms / 60_000;
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }
 
 function msToHours(ms: number): string {
-  return `${ms / 3_600_000} hours`;
+  const hours = ms / 3_600_000;
+  return hours === 1 ? "1 hour" : `${hours} hours`;
 }
 
 function msToDays(ms: number): string {
-  return `${ms / 86_400_000} days`;
+  const days = ms / 86_400_000;
+  return days === 1 ? "1 day" : `${days} days`;
 }
 
 function ticksToSeconds(ticks: number): string {
-  return `${(ticks / FIGA_TICK_HZ).toFixed(2)} seconds (${ticks} ticks at ${FIGA_TICK_HZ} Hz)`;
+  return `${(ticks / FIGA_TICK_HZ).toFixed(2)} seconds`;
 }
 
 function entry(
@@ -399,6 +409,22 @@ function entry(
   note?: string,
 ): WikiEntry {
   return { id, label, value, sources, rawValues, note };
+}
+
+function jobPerkNote(jobId: string, perkDeferred: boolean): string {
+  if (jobId === "software_engineer") {
+    return `Your hacks take ${pct(1 - SOFTWARE_ENGINEER_TIME_FACTOR)} less time.`;
+  }
+  if (jobId === "network_technician") {
+    return `Your hacks get ${pct(NETWORK_TECH_SUCCESS_BONUS)} more chance to succeed.`;
+  }
+  if (jobId === "accountant") {
+    return `Many in-game purchases cost ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} less.`;
+  }
+  if (perkDeferred) {
+    return "This extra help is not in the game yet. You still get the daily pay.";
+  }
+  return "";
 }
 
 /**
@@ -568,6 +594,35 @@ export function buildGameWiki(): WikiSection[] {
     virus: "VIRUS_PRICE",
     antivirus: "ANTIVIRUS_PRICE",
   };
+  const storeNotes: Record<string, string> = {
+    moneybank:
+      "This is where you see your money and every payment. Download it from the Store. It is not already on the home screen.",
+    workworkwork:
+      "Pick a job and get paid every day. Gambero can open this app for free during the tutorial.",
+    h4ck: "Steal data, scam for money, spy, and do other hacks. Gambero can open this app for free during the tutorial.",
+    serverhub:
+      "Buy a server, grow Disk space, and make hacks faster and stronger. Gambero can open this app for free during the tutorial.",
+    bitch: "See who holds copies of your data, then delete those copies.",
+    aiagents:
+      "Helpers that steal, scam, or spread disinformation while you do other things.",
+    bigblackmarket:
+      "The market for data, collectible cards, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
+    entrepeniour: "Start your own company and look after your team.",
+    globalnews23:
+      "Read about the nations, what people like, and which nations are friends. Download it from the Store.",
+    figa: "A one button fight. Guard when you wait. Strike when the other fighter is open. Download it from the Store.",
+    stockandtonic:
+      "Buy and sell shares in player companies and in world companies.",
+    deaddropdonut:
+      "Buy upgrades that make failed hacks raise Interception less.",
+    syndicatecoordinator:
+      "Make or join a hacker crew. Share a vault, attack together, and chat.",
+    missions:
+      "Daily, weekly, and secret jobs after the tutorial. Gambero opens this app at the end of the tutorial.",
+    mail: "Write to other players. You can send money, data, cards, or a virus.",
+    virus: "Make a virus, wait while it builds, and camouflage it if you want.",
+    antivirus: "Scan your system for viruses and remove the ones you pick.",
+  };
   const storeEntries: WikiEntry[] = STORE_CATALOG_LIST.map((listing) =>
     entry(
       `store-${listing.id}`,
@@ -575,44 +630,61 @@ export function buildGameWiki(): WikiSection[] {
       listing.free ? "Free" : `${money(listing.price)} money`,
       [storeSourceById[listing.id] ?? "STORE_CATALOG"],
       [listing.price],
-      listing.blurb,
+      storeNotes[listing.id] ?? listing.blurb,
     ),
   );
 
   storeEntries.push(
     entry(
       "store-accountant-discount",
-      "Accountant purchase discount",
+      "Accountant job discount",
       pct(ACCOUNTANT_PURCHASE_DISCOUNT),
       ["ACCOUNTANT_PURCHASE_DISCOUNT"],
       [ACCOUNTANT_PURCHASE_DISCOUNT],
-      "Applies to Store unlocks and many in-game purchases while employed as Accountant.",
+      "If you work as Accountant, many Store unlocks and other purchases cost a little less.",
+    ),
+    entry(
+      "store-amarket-gone",
+      "Amarket is gone",
+      "Not in the Store",
+      ["AMARKET_PRICE"],
+      [AMARKET_PRICE],
+      `Amarket is no longer an app. Cards and the album live in BigBlackMarket. If you paid ${money(AMARKET_PRICE)} money for Amarket, that money is not given back.`,
     ),
   );
+
+  const bandWords: Record<(typeof SECURITY_BAND_IDS)[number], string> = {
+    soft: "soft",
+    easy: "easy",
+    mid: "medium",
+    hard: "hard",
+    elite: "elite",
+  };
 
   const securityBandEntries: WikiEntry[] = SECURITY_BAND_IDS.flatMap((band) => [
     entry(
       `defense-npc-band-${band}`,
-      `Person target band ${band}`,
-      `Security ${NPC_SECURITY_BANDS[band].minSec} to ${NPC_SECURITY_BANDS[band].maxSec}`,
+      `${bandWords[band]} people`,
+      `Security level ${NPC_SECURITY_BANDS[band].minSec} to ${NPC_SECURITY_BANDS[band].maxSec}`,
       ["NPC_SECURITY_BANDS"],
       [
         NPC_SECURITY_BANDS[band].minSec,
         NPC_SECURITY_BANDS[band].maxSec,
         band,
       ],
+      "A higher security level makes the hack harder and slower.",
     ),
     entry(
       `defense-company-band-${band}`,
-      `Company target band ${band}`,
-      `Security ${COMPANY_SECURITY_BANDS[band].minSec} to ${COMPANY_SECURITY_BANDS[band].maxSec}`,
+      `${bandWords[band]} companies`,
+      `Security level ${COMPANY_SECURITY_BANDS[band].minSec} to ${COMPANY_SECURITY_BANDS[band].maxSec}`,
       ["COMPANY_SECURITY_BANDS"],
       [
         COMPANY_SECURITY_BANDS[band].minSec,
         COMPANY_SECURITY_BANDS[band].maxSec,
         band,
       ],
-      "Company security equals 100 plus production.",
+      "Company security level is 100 plus how much the workers produce.",
     ),
   ]);
 
@@ -620,10 +692,10 @@ export function buildGameWiki(): WikiSection[] {
     entry(
       `www-job-${job.id}`,
       job.name,
-      `${money(job.dailySalary)} money per day`,
+      `${money(job.dailySalary)} money each day`,
       ["JOB_LIST"],
       [job.dailySalary, job.id],
-      job.perkDeferred ? `${job.perk} (perk deferred)` : job.perk,
+      jobPerkNote(job.id, job.perkDeferred),
     ),
   );
 
@@ -631,7 +703,7 @@ export function buildGameWiki(): WikiSection[] {
     entry(
       `world-nation-${nation.id}`,
       nation.name,
-      `Size ${nation.size}, hack difficulty ${nation.hackDifficulty}, bloc ${nation.bloc}`,
+      `${nation.size} nation, ${nation.hackDifficulty} to hack`,
       ["WORLD_NATION_LIST"],
       [
         nation.id,
@@ -639,7 +711,7 @@ export function buildGameWiki(): WikiSection[] {
         nationSizeDataStock(nation.size),
         nationSizeMoney(nation.size),
       ],
-      `Seed data stock ${nationSizeDataStock(nation.size)}, seed money ${money(nationSizeMoney(nation.size))}.`,
+      `Group: ${nation.bloc}. At the start this nation holds ${nationSizeDataStock(nation.size)} data and ${money(nationSizeMoney(nation.size))} money.`,
     ),
   );
 
@@ -647,11 +719,31 @@ export function buildGameWiki(): WikiSection[] {
     entry(
       `world-company-${row.companyId}`,
       row.companyLabel,
-      `Seated in ${row.nationName}`,
+      `Sits in ${row.nationName}`,
       ["WORLD_NPC_COMPANY_LIST", "NPC_COMPANY_LABELS"],
       [row.companyId, row.companyLabel, row.nationId],
+      "This is a world company, not a company started by a player.",
     ),
   );
+
+  const seatedCompanyIds = new Set(
+    WORLD_NPC_COMPANY_LIST.map((row) => row.companyId),
+  );
+  const extraCompanyEntries: WikiEntry[] = Object.entries(NPC_COMPANY_LABELS)
+    .filter(([companyId]) => !seatedCompanyIds.has(companyId))
+    .map(([companyId, label]) =>
+      entry(
+        `world-company-${companyId}`,
+        label,
+        "World company with no nation seat",
+        ["NPC_COMPANY_LABELS"],
+        [companyId, label],
+        "You can still hack this company and buy its shares on Stock&Tonic.",
+      ),
+    );
+
+  const worldCompanyCount =
+    WORLD_NPC_COMPANY_LIST.length + extraCompanyEntries.length;
 
   const amarketSeriesEntries: WikiEntry[] = AMARKET_SERIES.map((series) =>
     entry(
@@ -660,126 +752,145 @@ export function buildGameWiki(): WikiSection[] {
       `${series.rarity}, ${series.cards.length} cards`,
       ["AMARKET_SERIES"],
       [series.id, series.rarity, series.cards.length],
+      "Collect every card in this set to get the set prize.",
     ),
   );
 
   return [
     {
       id: "store",
-      title: "Store unlocks",
+      title: "Store",
+      chip: "Store",
       summary:
-        "App unlock prices from the Store catalog. Free apps still need a download.",
+        "The Store is where you get apps. Some apps are free. You still download them.",
+      guide: [
+        "Open the Store from the home screen. Tap an app, then tap Get.",
+        "A free app still needs that tap. It will not appear by itself, except apps Gambero gives you.",
+        "UserFaces is already on your home screen. Admin is not in the Store.",
+        "Amarket is not in the Store. Cards live in BigBlackMarket.",
+      ],
       entries: storeEntries,
     },
     {
       id: "serverhub",
       title: "ServerHub",
+      chip: "ServerHub",
       summary:
-        "Disk capacity, axis upgrades (CPU, Bandwidth, Firewall), Backup, and daily upkeep.",
+        "ServerHub is your computer. It holds data, makes hacks stronger, and can back data up.",
+      guide: [
+        "Without a server you can hold only a little data, and your hack power is weak.",
+        "Buy the first server. Then raise Disk, CPU, Bandwidth, Firewall, and Data Yield.",
+        "Disk is how much data you can hold. CPU is hack power. Bandwidth is hack speed. Firewall is your defense. Data Yield is how much data a steal brings.",
+        "At midnight the server asks for a daily fee. Keep some money ready.",
+      ],
       entries: [
         entry(
           "serverhub-first-server",
-          "First server cost",
+          "First server",
           `${money(FIRST_SERVER_COST)} money`,
           ["FIRST_SERVER_COST"],
           [FIRST_SERVER_COST],
+          "Pay this once to turn the server on.",
         ),
         entry(
           "serverhub-disk-no-server",
-          "Disk capacity without a server",
-          `${MEMORY_CAP_NO_SERVER} data units`,
+          "Disk space with no server",
+          `${MEMORY_CAP_NO_SERVER} data`,
           ["MEMORY_CAP_NO_SERVER"],
           [MEMORY_CAP_NO_SERVER],
+          "If Disk is full, you cannot steal more data until you sell or delete some.",
         ),
         entry(
           "serverhub-disk-first",
-          "Disk capacity with first server",
-          `${MEMORY_CAP_FIRST_SERVER} data units`,
+          "Disk space with the first server",
+          `${MEMORY_CAP_FIRST_SERVER} data`,
           ["MEMORY_CAP_FIRST_SERVER"],
           [MEMORY_CAP_FIRST_SERVER],
         ),
         entry(
           "serverhub-disk-per-level",
-          "Disk capacity multiplier per Disk level",
-          `×${MEMORY_CAP_PER_LEVEL}`,
+          "Each Disk level multiplies space by",
+          `${MEMORY_CAP_PER_LEVEL} times`,
           ["MEMORY_CAP_PER_LEVEL"],
           [MEMORY_CAP_PER_LEVEL],
         ),
         entry(
           "serverhub-disk-cost-mult",
-          "Disk upgrade cost multiplier",
-          `×${MEMORY_COST_MULT}`,
+          "Each Disk upgrade costs this many times the last one",
+          `${MEMORY_COST_MULT} times`,
           ["MEMORY_COST_MULT"],
           [MEMORY_COST_MULT],
         ),
         entry(
           "serverhub-axis-base",
-          "Combat axis base with a server",
+          "CPU, Bandwidth, and Firewall with a server",
           String(SERVER_AXIS_BASE),
           ["SERVER_AXIS_BASE"],
           [SERVER_AXIS_BASE],
+          "This is the starting value after you buy a server.",
         ),
         entry(
           "serverhub-axis-growth",
-          "Combat axis growth per level",
-          `×${SERVER_AXIS_GROWTH}`,
+          "Each CPU, Bandwidth, or Firewall level grows the value by",
+          `${SERVER_AXIS_GROWTH} times`,
           ["SERVER_AXIS_GROWTH"],
           [SERVER_AXIS_GROWTH],
         ),
         entry(
           "serverhub-no-server-axis",
-          "Combat axis without a server",
+          "CPU, Bandwidth, and Firewall with no server",
           String(NO_SERVER_AXIS_STAT),
           ["NO_SERVER_AXIS_STAT"],
           [NO_SERVER_AXIS_STAT],
         ),
         entry(
           "serverhub-upgrade-base",
-          "First CPU / Bandwidth / Firewall upgrade cost",
+          "First CPU, Bandwidth, or Firewall upgrade",
           `${money(AXIS_UPGRADE_BASE_COST)} money`,
           ["AXIS_UPGRADE_BASE_COST"],
           [AXIS_UPGRADE_BASE_COST],
         ),
         entry(
           "serverhub-cpu-firewall-mult",
-          "CPU and Firewall upgrade cost multiplier",
-          `×${AXIS_UPGRADE_COST_MULT}`,
+          "Each later CPU or Firewall upgrade costs",
+          `${AXIS_UPGRADE_COST_MULT} times the last one`,
           ["AXIS_UPGRADE_COST_MULT"],
           [AXIS_UPGRADE_COST_MULT],
         ),
         entry(
           "serverhub-bandwidth-mult",
-          "Bandwidth upgrade cost multiplier",
-          `×${SPEED_UPGRADE_COST_MULT}`,
+          "Each later Bandwidth upgrade costs",
+          `${SPEED_UPGRADE_COST_MULT} times the last one`,
           ["SPEED_UPGRADE_COST_MULT"],
           [SPEED_UPGRADE_COST_MULT],
         ),
         entry(
           "serverhub-sample-cpu0",
-          "Sample: CPU upgrade from level 0",
+          "Example: first CPU upgrade",
           `${money(axisUpgradeCost(0, "power"))} money`,
           ["AXIS_UPGRADE_BASE_COST", "axisUpgradeCost"],
           [axisUpgradeCost(0, "power")],
         ),
         entry(
           "serverhub-backup",
-          "Backup cost",
-          `${money(BACKUP_COST)} money (first Backup free via Gambero)`,
+          "Backup",
+          `${money(BACKUP_COST)} money. The first Backup is free from Gambero.`,
           ["BACKUP_COST"],
           [BACKUP_COST],
+          "A Backup copies data so police cannot take that copy.",
         ),
         entry(
           "serverhub-upkeep-base",
-          "Daily upkeep base",
+          "Daily server fee starts at",
           `${SERVER_UPKEEP_BASE} money`,
           ["SERVER_UPKEEP_BASE"],
           [SERVER_UPKEEP_BASE],
-          "Charged at 00:00 UTC as floor(base × growth^average combat level).",
+          "The game takes this at midnight. The fee grows as CPU, Bandwidth, and Firewall grow.",
         ),
         entry(
           "serverhub-upkeep-growth",
-          "Daily upkeep growth",
-          `×${SERVER_UPKEEP_GROWTH}`,
+          "Daily fee growth",
+          `${SERVER_UPKEEP_GROWTH} times`,
           ["SERVER_UPKEEP_GROWTH"],
           [SERVER_UPKEEP_GROWTH],
         ),
@@ -787,155 +898,168 @@ export function buildGameWiki(): WikiSection[] {
     },
     {
       id: "hack",
-      title: "H4CK timing and success",
+      title: "H4CK",
+      chip: "H4CK",
       summary:
-        "Steal, Scam, Spy, and Disinformation timing, success chance, Parallel Threads, and special ops costs.",
+        "H4CK is where you pick a target, then pick a job. Wait until the job ends. Then you see if it worked.",
+      guide: [
+        "First pick who you want to hit. Then pick the job. Some jobs need data from that target. Some jobs cost money.",
+        "Steal copies data. Scam uses your data on that target to take money. Spy shows hidden facts about a person. Disinformation nudges what a nation likes.",
+        "You can stop a running manual hack. You get back the money and the reserved data. Nothing happens to the target.",
+        "History shows hacks that already finished, including hacks from AI Agents.",
+      ],
       entries: [
         entry(
           "hack-time-sec-per-speed",
-          "Steal raw time scale (seconds per speed unit)",
+          "Base time grows with target security and shrinks with Bandwidth",
           String(HACK_TIME_SEC_PER_SPEED),
           ["HACK_TIME_SEC_PER_SPEED"],
           [HACK_TIME_SEC_PER_SPEED],
-          "Raw minutes ≈ (security × this) / Bandwidth speed.",
+          "A harder target takes longer. Faster Bandwidth makes the same target faster.",
         ),
         entry(
           "hack-steal-time-mult",
-          "Steal duration multiplier",
-          `×${STEAL_TIME_MULT}`,
+          "Steal takes this many times the base time",
+          `${STEAL_TIME_MULT} times`,
           ["STEAL_TIME_MULT"],
           [STEAL_TIME_MULT],
         ),
         entry(
           "hack-disinfo-time-mult",
-          "Disinformation duration multiplier",
-          `×${DISINFO_TIME_MULT}`,
+          "Disinformation takes this many times the base time",
+          `${DISINFO_TIME_MULT} times`,
           ["DISINFO_TIME_MULT"],
           [DISINFO_TIME_MULT],
         ),
         entry(
           "hack-floor-player",
-          "Minimum Steal / Spy / Disinfo minutes vs players",
+          "Shortest Steal, Spy, or Hidden Port against a player or a game person",
           `${HACK_TIME_FLOOR_PLAYER_MIN} minutes`,
           ["HACK_TIME_FLOOR_PLAYER_MIN"],
           [HACK_TIME_FLOOR_PLAYER_MIN],
+          "Even an easy person target waits at least this long, after the tutorial.",
         ),
         entry(
           "hack-floor-hard",
-          "Minimum Steal minutes vs hard world targets",
+          "Shortest Steal against a company or a nation",
           `${HACK_TIME_FLOOR_HARD_MIN} minutes`,
           ["HACK_TIME_FLOOR_HARD_MIN"],
           [HACK_TIME_FLOOR_HARD_MIN],
         ),
         entry(
           "hack-scam-duration",
-          "Scam duration range",
+          "How long a Scam lasts",
           `${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} minutes`,
           ["SCAM_DURATION_MIN_MINUTES", "SCAM_DURATION_MAX_MINUTES"],
           [SCAM_DURATION_MIN_MINUTES, SCAM_DURATION_MAX_MINUTES],
         ),
         entry(
           "hack-success-divisor",
-          "Success chance security divisor",
+          "Success uses your CPU against the target security level",
           String(HACK_SUCCESS_SEC_DIVISOR),
           ["HACK_SUCCESS_SEC_DIVISOR"],
           [HACK_SUCCESS_SEC_DIVISOR],
+          "More CPU helps. A higher security level hurts. There is no free success floor.",
         ),
         entry(
           "hack-success-exponent",
-          "Success chance exponent",
+          "Success curve strength",
           String(HACK_SUCCESS_EXPONENT),
           ["HACK_SUCCESS_EXPONENT"],
           [HACK_SUCCESS_EXPONENT],
-          "Chance = clamp(0..1, (power / (security / divisor))^exponent). No floor.",
         ),
         entry(
           "hack-sample-success-peer",
-          "Sample success: power 10 vs security 10",
+          "Example: your power 10 against security 10",
           pct(hackSuccessChance(10, 10), 1),
           ["HACK_SUCCESS_SEC_DIVISOR", "HACK_SUCCESS_EXPONENT", "hackSuccessChance"],
           [hackSuccessChance(10, 10)],
         ),
         entry(
           "hack-network-tech-bonus",
-          "Network Technician success bonus",
+          "Network Technician extra success",
           pct(NETWORK_TECH_SUCCESS_BONUS),
           ["NETWORK_TECH_SUCCESS_BONUS"],
           [NETWORK_TECH_SUCCESS_BONUS],
         ),
         entry(
           "hack-software-engineer-time",
-          "Software Engineer time factor",
-          `×${SOFTWARE_ENGINEER_TIME_FACTOR}`,
+          "Software Engineer time",
+          `${SOFTWARE_ENGINEER_TIME_FACTOR} times the usual time`,
           ["SOFTWARE_ENGINEER_TIME_FACTOR"],
           [SOFTWARE_ENGINEER_TIME_FACTOR],
+          "Hacks finish a little sooner.",
         ),
         entry(
           "hack-spy-bonus",
-          "Spy success bonus over Steal chance",
-          `+${pct(SPY_SUCCESS_BONUS)}`,
+          "Spy extra success on top of Steal",
+          pct(SPY_SUCCESS_BONUS),
           ["SPY_SUCCESS_BONUS"],
           [SPY_SUCCESS_BONUS],
+          "Spy works only on people. It costs no money and uses no data.",
         ),
         entry(
           "hack-spy-cap",
-          "Spy success chance cap",
+          "Spy success cannot go above",
           pct(SPY_SUCCESS_CHANCE_CAP),
           ["SPY_SUCCESS_CHANCE_CAP"],
           [SPY_SUCCESS_CHANCE_CAP],
         ),
         entry(
           "hack-eta-green",
-          "Estimate band: green max duration",
+          "Green time light: shorter than",
           msToMinutes(HACK_ETA_GREEN_MAX_MS),
           ["HACK_ETA_GREEN_MAX_MS"],
           [HACK_ETA_GREEN_MAX_MS],
         ),
         entry(
           "hack-eta-yellow",
-          "Estimate band: yellow max duration",
+          "Yellow time light: up to",
           msToMinutes(HACK_ETA_YELLOW_MAX_MS),
           ["HACK_ETA_YELLOW_MAX_MS"],
           [HACK_ETA_YELLOW_MAX_MS],
+          "Longer than this is a red time light.",
         ),
         entry(
           "hack-success-green",
-          "Estimate band: green min success",
+          "Green success light starts at",
           pct(HACK_SUCCESS_GREEN_MIN_CHANCE),
           ["HACK_SUCCESS_GREEN_MIN_CHANCE"],
           [HACK_SUCCESS_GREEN_MIN_CHANCE],
         ),
         entry(
           "hack-success-yellow",
-          "Estimate band: yellow min success",
+          "Yellow success light starts at",
           pct(HACK_SUCCESS_YELLOW_MIN_CHANCE),
           ["HACK_SUCCESS_YELLOW_MIN_CHANCE"],
           [HACK_SUCCESS_YELLOW_MIN_CHANCE],
+          "Below this is a red success light.",
         ),
         entry(
           "hack-parallel-base-slots",
-          "Parallel Threads base manual slots",
+          "Manual hacks you can run at once, with no upgrade",
           String(PARALLEL_THREADS_BASE_SLOTS),
           ["PARALLEL_THREADS_BASE_SLOTS"],
           [PARALLEL_THREADS_BASE_SLOTS],
         ),
         entry(
           "hack-parallel-base-cost",
-          "Parallel Threads first upgrade cost",
+          "First Parallel Threads upgrade",
           `${money(PARALLEL_THREADS_BASE_COST)} money`,
           ["PARALLEL_THREADS_BASE_COST"],
           [PARALLEL_THREADS_BASE_COST],
+          "Each upgrade lets you run one more manual hack at the same time.",
         ),
         entry(
           "hack-parallel-mult",
-          "Parallel Threads cost multiplier",
-          `×${PARALLEL_THREADS_COST_MULTIPLIER} each level`,
+          "Each later Parallel Threads upgrade costs",
+          `${PARALLEL_THREADS_COST_MULTIPLIER} times the last one`,
           ["PARALLEL_THREADS_COST_MULTIPLIER"],
           [PARALLEL_THREADS_COST_MULTIPLIER],
         ),
         entry(
           "hack-parallel-sample",
-          "Parallel Threads sample costs (levels 1 to 4)",
+          "Parallel Threads prices for upgrades 1 to 4",
           [1, 2, 3, 4]
             .map((n) => money(parallelThreadsUpgradeCost(n)))
             .join(", "),
@@ -948,31 +1072,32 @@ export function buildGameWiki(): WikiSection[] {
           `${money(HIDDEN_PORT_COST)} money`,
           ["HIDDEN_PORT_COST"],
           [HIDDEN_PORT_COST],
+          "If it works, later hacks on that same target are easier and faster for a while.",
         ),
         entry(
           "hack-hidden-port-effect",
-          "Hidden Port duration",
+          "Hidden Port lasts",
           msToHours(HIDDEN_PORT_EFFECT_MS),
           ["HIDDEN_PORT_EFFECT_MS"],
           [HIDDEN_PORT_EFFECT_MS],
         ),
         entry(
           "hack-hidden-port-delta",
-          "Hidden Port success delta",
-          `+${HIDDEN_PORT_SUCCESS_DELTA_PP} percentage points`,
+          "Hidden Port extra success",
+          `${HIDDEN_PORT_SUCCESS_DELTA_PP} percentage points`,
           ["HIDDEN_PORT_SUCCESS_DELTA_PP"],
           [HIDDEN_PORT_SUCCESS_DELTA_PP],
         ),
         entry(
           "hack-hidden-port-duration-mult",
-          "Hidden Port duration multiplier",
-          `×${HIDDEN_PORT_DURATION_MULT}`,
+          "Hidden Port later hack time",
+          `${HIDDEN_PORT_DURATION_MULT} times the usual time`,
           ["HIDDEN_PORT_DURATION_MULT"],
           [HIDDEN_PORT_DURATION_MULT],
         ),
         entry(
           "hack-hidden-port-cap",
-          "Hidden Port success cap",
+          "Hidden Port success cannot go above",
           pct(HIDDEN_PORT_SUCCESS_CHANCE_CAP),
           ["HIDDEN_PORT_SUCCESS_CHANCE_CAP"],
           [HIDDEN_PORT_SUCCESS_CHANCE_CAP],
@@ -983,24 +1108,25 @@ export function buildGameWiki(): WikiSection[] {
           `${money(SABOTAGE_COST)} money`,
           ["SABOTAGE_COST"],
           [SABOTAGE_COST],
+          "Sabotage works only on companies. You also need data from that company.",
         ),
         entry(
           "hack-sabotage-packets",
-          "Sabotage data reserved",
-          `${SABOTAGE_PACKETS_CONSUMED} units`,
+          "Sabotage data used",
+          `${SABOTAGE_PACKETS_CONSUMED} data`,
           ["SABOTAGE_PACKETS_CONSUMED"],
           [SABOTAGE_PACKETS_CONSUMED],
         ),
         entry(
           "hack-sabotage-income",
-          "Sabotage income reduction",
-          `${SABOTAGE_INCOME_REDUCTION_PCT}%`,
+          "Each Sabotage success cuts company income by",
+          `${SABOTAGE_INCOME_REDUCTION_PCT} percent`,
           ["SABOTAGE_INCOME_REDUCTION_PCT"],
           [SABOTAGE_INCOME_REDUCTION_PCT],
         ),
         entry(
           "hack-sabotage-effect",
-          "Sabotage duration",
+          "Sabotage lasts",
           msToHours(SABOTAGE_EFFECT_MS),
           ["SABOTAGE_EFFECT_MS"],
           [SABOTAGE_EFFECT_MS],
@@ -1011,17 +1137,18 @@ export function buildGameWiki(): WikiSection[] {
           `${money(BLOCK_SERVICES_COST)} money`,
           ["BLOCK_SERVICES_COST"],
           [BLOCK_SERVICES_COST],
+          "Block Services works only on nations.",
         ),
         entry(
           "hack-block-services-income",
-          "Block Services income reduction",
-          `${BLOCK_SERVICES_INCOME_REDUCTION_PCT}%`,
+          "Each Block Services success cuts income in that nation by",
+          `${BLOCK_SERVICES_INCOME_REDUCTION_PCT} percent`,
           ["BLOCK_SERVICES_INCOME_REDUCTION_PCT"],
           [BLOCK_SERVICES_INCOME_REDUCTION_PCT],
         ),
         entry(
           "hack-block-services-effect",
-          "Block Services duration",
+          "Block Services lasts",
           msToHours(BLOCK_SERVICES_EFFECT_MS),
           ["BLOCK_SERVICES_EFFECT_MS"],
           [BLOCK_SERVICES_EFFECT_MS],
@@ -1032,17 +1159,18 @@ export function buildGameWiki(): WikiSection[] {
           `${money(ELECTORAL_INTERFERENCE_COST)} money`,
           ["ELECTORAL_INTERFERENCE_COST"],
           [ELECTORAL_INTERFERENCE_COST],
+          "This makes your Disinformation on that nation stronger for a while.",
         ),
         entry(
           "hack-electoral-shift",
-          "Electoral Interference Disinfo shift multiplier",
-          `×${ELECTORAL_DISINFO_SHIFT_MULT}`,
+          "Electoral Interference makes Disinformation",
+          `${ELECTORAL_DISINFO_SHIFT_MULT} times stronger`,
           ["ELECTORAL_DISINFO_SHIFT_MULT"],
           [ELECTORAL_DISINFO_SHIFT_MULT],
         ),
         entry(
           "hack-electoral-effect",
-          "Electoral Interference duration",
+          "Electoral Interference lasts",
           msToHours(ELECTORAL_INTERFERENCE_EFFECT_MS),
           ["ELECTORAL_INTERFERENCE_EFFECT_MS"],
           [ELECTORAL_INTERFERENCE_EFFECT_MS],
@@ -1053,94 +1181,101 @@ export function buildGameWiki(): WikiSection[] {
           pct(COUNTER_HACK_SUCCESS_CHANCE),
           ["COUNTER_HACK_SUCCESS_CHANCE"],
           [COUNTER_HACK_SUCCESS_CHANCE],
+          "Counter-hack is free. Use it on yourself, your company, or another player.",
         ),
         entry(
           "hack-counter-job",
-          "Counter-hack job duration",
+          "Counter-hack job time",
           msToMinutes(COUNTER_HACK_JOB_MS),
           ["COUNTER_HACK_JOB_MS"],
           [COUNTER_HACK_JOB_MS],
         ),
         entry(
           "hack-counter-effect",
-          "Counter-hack effect duration",
+          "Counter-hack shield lasts",
           msToHours(COUNTER_HACK_EFFECT_MS),
           ["COUNTER_HACK_EFFECT_MS"],
           [COUNTER_HACK_EFFECT_MS],
         ),
         entry(
           "hack-counter-cooldown",
-          "Counter-hack cooldown",
+          "Wait before the same person can Counter-hack the same target again",
           msToHours(COUNTER_HACK_COOLDOWN_MS),
           ["COUNTER_HACK_COOLDOWN_MS"],
           [COUNTER_HACK_COOLDOWN_MS],
         ),
         entry(
           "hack-counter-delta",
-          "Counter-hack success penalty on victim",
-          `${COUNTER_HACK_SUCCESS_DELTA_PP} percentage points`,
+          "While the shield is on, attackers lose",
+          `${Math.abs(COUNTER_HACK_SUCCESS_DELTA_PP)} percentage points of success`,
           ["COUNTER_HACK_SUCCESS_DELTA_PP"],
           [COUNTER_HACK_SUCCESS_DELTA_PP],
         ),
         entry(
           "hack-counter-floor",
-          "Counter-hack success floor on victim",
+          "Attacker success cannot fall below",
           pct(COUNTER_HACK_SUCCESS_FLOOR),
           ["COUNTER_HACK_SUCCESS_FLOOR"],
           [COUNTER_HACK_SUCCESS_FLOOR],
         ),
         entry(
           "hack-counter-duration-add",
-          "Counter-hack duration add on victim",
-          `+${pct(COUNTER_HACK_DURATION_ADD)}`,
+          "While the shield is on, attacker hacks take",
+          `${pct(COUNTER_HACK_DURATION_ADD)} longer`,
           ["COUNTER_HACK_DURATION_ADD"],
           [COUNTER_HACK_DURATION_ADD],
         ),
         entry(
           "hack-counter-max-active",
-          "Counter-hack shields active per target",
+          "Counter-hack shields on one target",
           String(COUNTER_HACK_MAX_ACTIVE),
           ["COUNTER_HACK_MAX_ACTIVE"],
           [COUNTER_HACK_MAX_ACTIVE],
-          "A successful Counter-hack does not add a second shield while one is already active, and does not refresh the existing shield.",
+          "A new success does not add a second shield. It also does not restart the shield that is already on.",
         ),
       ],
     },
     {
       id: "defense",
-      title: "Defense and security bands",
+      title: "Defense and security",
+      chip: "Defense",
       summary:
-        "Security bands for person and company targets, available money curves, and special tutorial targets.",
+        "Every target has a security level. A higher level makes hacks harder.",
+      guide: [
+        "People, companies, and nations do not share the same security level.",
+        "A player with no server is very easy. A player with a server uses Firewall as the security level.",
+        "DunaTheDog is the tutorial person. HardenedRack is a very hard person.",
+      ],
       entries: [
         ...securityBandEntries,
         entry(
           "defense-npc-money-range",
-          "Person target available money range",
+          "Money a game person can have",
           `${money(NPC_AVAILABLE_MONEY_MIN)} to ${money(NPC_AVAILABLE_MONEY_MAX)}`,
           ["NPC_AVAILABLE_MONEY_MIN", "NPC_AVAILABLE_MONEY_MAX"],
           [NPC_AVAILABLE_MONEY_MIN, NPC_AVAILABLE_MONEY_MAX],
-          `Linear in security from ${NPC_MONEY_SEC_MIN} to ${NPC_MONEY_SEC_MAX}.`,
+          `This grows with security level from ${NPC_MONEY_SEC_MIN} to ${NPC_MONEY_SEC_MAX}. A scam does not empty that money.`,
         ),
         entry(
           "defense-company-money-range",
-          "Company target available money range",
+          "Money a world company can have",
           `${money(COMPANY_AVAILABLE_MONEY_MIN)} to ${money(COMPANY_AVAILABLE_MONEY_MAX)}`,
           ["COMPANY_AVAILABLE_MONEY_MIN", "COMPANY_AVAILABLE_MONEY_MAX"],
           [COMPANY_AVAILABLE_MONEY_MIN, COMPANY_AVAILABLE_MONEY_MAX],
-          `Linear in security from ${COMPANY_MONEY_SEC_MIN} to ${COMPANY_MONEY_SEC_MAX}.`,
+          `This grows with security level from ${COMPANY_MONEY_SEC_MIN} to ${COMPANY_MONEY_SEC_MAX}.`,
         ),
         entry(
           "defense-hardened-rack",
           HARDENED_RACK_NPC_LABEL,
-          `Security ${HARDENED_RACK_NPC_SEC}, available money ${money(HARDENED_RACK_NPC_MONEY)}`,
+          `Security level ${HARDENED_RACK_NPC_SEC}, money ${money(HARDENED_RACK_NPC_MONEY)}`,
           ["HARDENED_RACK_NPC_SEC", "HARDENED_RACK_NPC_MONEY"],
           [HARDENED_RACK_NPC_SEC, HARDENED_RACK_NPC_MONEY],
-          "Strongest seeded person target.",
+          "This is the hardest game person in the starting world.",
         ),
         entry(
           "defense-duna",
           DUNA_THE_DOG_NPC_LABEL,
-          `Security ${DUNA_THE_DOG_NPC_SEC}, available money ${money(DUNA_THE_DOG_NPC_MONEY)}, Steal ${DUNA_THE_DOG_STEAL_DURATION_MS / 1000}s during Gambero tutorial then normal person floor (${HACK_TIME_FLOOR_PLAYER_MIN} min minimum)`,
+          `Security level ${DUNA_THE_DOG_NPC_SEC}, money ${money(DUNA_THE_DOG_NPC_MONEY)}`,
           [
             "DUNA_THE_DOG_NPC_SEC",
             "DUNA_THE_DOG_NPC_MONEY",
@@ -1153,176 +1288,192 @@ export function buildGameWiki(): WikiSection[] {
             DUNA_THE_DOG_STEAL_DURATION_MS,
             HACK_TIME_FLOOR_PLAYER_MIN,
           ],
-          "Tutorial person target from Gambero. Short Steal only while onboarding is unfinished.",
+          `During the Gambero tutorial, a Steal on DunaTheDog takes ${DUNA_THE_DOG_STEAL_DURATION_MS / 1000} seconds. After the tutorial it waits at least ${HACK_TIME_FLOOR_PLAYER_MIN} minutes, like other people.`,
         ),
       ],
     },
     {
       id: "steal-scam-data",
       title: "Steal, Scam, and data",
+      chip: "Data",
       summary:
-        "Loot ranges, NPC sale price, Scam take curve, Disinformation shift, and newbie protection.",
+        "Steal copies data onto your Disk. Scam burns that data to take money. You sell data in BigBlackMarket.",
+      guide: [
+        "A successful Steal copies data. The target does not lose that data. You can steal the same target again.",
+        "Scam needs data you already hold on that target. Pick how much data to use. That data is locked while the Scam runs. If the Scam works, the data is used up.",
+        "Sell data in BigBlackMarket. H4CK does not sell data.",
+        "New players are protected for a while. After the shield ends, it never comes back.",
+      ],
       entries: [
         entry(
           "steal-qty",
-          "Steal data yield at Data Yield level 0",
-          `${STEAL_QTY_MIN} to ${STEAL_QTY_MAX} units`,
+          "Data from one Steal at Data Yield level 0",
+          `${STEAL_QTY_MIN} to ${STEAL_QTY_MAX} data`,
           ["STEAL_QTY_MIN", "STEAL_QTY_MAX"],
           [STEAL_QTY_MIN, STEAL_QTY_MAX],
-          "Higher ServerHub Data Yield levels raise min/max with ceil(10×1.32^k) and ceil(20×1.32^k) (same growth). Personal and AI Agents only; syndicate group steal keeps its own range.",
+          "Raise Data Yield in ServerHub to get more data from each Steal. Group steals in a syndicate use their own amount.",
         ),
         entry(
           "steal-loot-max",
-          "Data Yield max level",
+          "Highest Data Yield level",
           String(STEAL_LOOT_MAX_LEVEL),
           ["STEAL_LOOT_MAX_LEVEL"],
           [STEAL_LOOT_MAX_LEVEL],
         ),
         entry(
           "steal-loot-cost",
-          "Data Yield first upgrade cost",
-          `${money(STEAL_LOOT_BASE_COST)} money then ×${STEAL_LOOT_COST_MULT}`,
+          "First Data Yield upgrade",
+          `${money(STEAL_LOOT_BASE_COST)} money, then ${STEAL_LOOT_COST_MULT} times more each level`,
           ["STEAL_LOOT_BASE_COST", "STEAL_LOOT_COST_MULT"],
           [STEAL_LOOT_BASE_COST, STEAL_LOOT_COST_MULT],
         ),
         entry(
           "steal-loot-sample-15",
-          "Steal yield at Data Yield level 15",
-          `${stealQtyMinForLevel(15)} to ${stealQtyMaxForLevel(15)} units`,
+          "Data from one Steal at Data Yield level 15",
+          `${stealQtyMinForLevel(15)} to ${stealQtyMaxForLevel(15)} data`,
           ["stealQtyMinForLevel", "stealQtyMaxForLevel"],
           [stealQtyMinForLevel(15), stealQtyMaxForLevel(15)],
         ),
         entry(
           "steal-loot-sample-20",
-          "Steal yield at Data Yield level 20",
-          `${stealQtyMinForLevel(20)} to ${stealQtyMaxForLevel(20)} units`,
+          "Data from one Steal at Data Yield level 20",
+          `${stealQtyMinForLevel(20)} to ${stealQtyMaxForLevel(20)} data`,
           ["stealQtyMinForLevel", "stealQtyMaxForLevel"],
           [stealQtyMinForLevel(20), stealQtyMaxForLevel(20)],
         ),
         entry(
           "steal-npc-sale",
-          "NPC data sale price (BigBlackMarket)",
-          `${money(NPC_DATA_SALE_PRICE_PER_UNIT)} money per unit`,
+          "Game buyer price in BigBlackMarket",
+          `${money(NPC_DATA_SALE_PRICE_PER_UNIT)} money for each data`,
           ["NPC_DATA_SALE_PRICE_PER_UNIT"],
           [NPC_DATA_SALE_PRICE_PER_UNIT],
+          "This sale is instant. You do not wait for another player.",
         ),
         entry(
           "scam-pct-min",
-          "Scam take at 1 data unit",
+          "Scam take with 1 data",
           pct(SCAM_PCT_MIN),
           ["SCAM_PCT_MIN"],
           [SCAM_PCT_MIN],
         ),
         entry(
           "scam-pct-cap",
-          "Scam take cap",
+          "Biggest Scam take",
           pct(SCAM_PCT_CAP),
           ["SCAM_PCT_CAP"],
           [SCAM_PCT_CAP],
-          `Reached at ${SCAM_PACKETS_FOR_CAP} data units. Data is burned on success.`,
+          `You reach this take at ${SCAM_PACKETS_FOR_CAP} data. The data is used up when the Scam works.`,
         ),
         entry(
           "scam-packets-for-cap",
-          "Data units for Scam take cap",
+          "Data needed for the biggest Scam take",
           String(SCAM_PACKETS_FOR_CAP),
           ["SCAM_PACKETS_FOR_CAP"],
           [SCAM_PACKETS_FOR_CAP],
         ),
         entry(
           "scam-sample-15",
-          "Sample Scam take at 15 data units",
+          "Example Scam take with 15 data",
           pct(scamPctFromPackets(15), 2),
           ["SCAM_PCT_MIN", "SCAM_PCT_CAP", "SCAM_PACKETS_FOR_CAP", "scamPctFromPackets"],
           [scamPctFromPackets(15)],
         ),
         entry(
           "scam-sample-1000",
-          "Sample Scam take at 1000 data units",
+          "Example Scam take with 1000 data",
           pct(scamPctFromPackets(1000), 2),
           ["SCAM_PCT_MIN", "SCAM_PCT_CAP", "SCAM_PACKETS_FOR_CAP", "scamPctFromPackets"],
           [scamPctFromPackets(1000)],
         ),
         entry(
           "disinfo-soft-cap",
-          "Disinformation data soft cap",
+          "Disinformation data that counts toward the full push",
           String(DISINFO_DATA_SOFT_CAP),
           ["DISINFO_DATA_SOFT_CAP"],
           [DISINFO_DATA_SOFT_CAP],
+          "Holding more than this does not push harder.",
         ),
         entry(
           "disinfo-floor",
-          "Disinformation shift floor",
+          "Smallest Disinformation push",
           `${DISINFO_SHIFT_FLOOR_PCT} percentage points`,
           ["DISINFO_SHIFT_FLOOR_PCT"],
           [DISINFO_SHIFT_FLOOR_PCT],
         ),
         entry(
           "disinfo-sample-shift",
-          "Sample Disinformation shift at 1000 data",
+          "Example Disinformation push with 1000 data",
           `${disinfoShiftPct(1000).toFixed(3)} percentage points`,
           ["DISINFO_DATA_SOFT_CAP", "DISINFO_SHIFT_FLOOR_PCT", "disinfoShiftPct"],
           [disinfoShiftPct(1000)],
         ),
         entry(
           "disinfo-daily-drift",
-          "Daily product preference drift",
-          `±${DISINFO_DAILY_DRIFT_PCT} percentage points`,
+          "Daily random change in what a nation likes",
+          `up to ${DISINFO_DAILY_DRIFT_PCT} percentage points either way`,
           ["DISINFO_DAILY_DRIFT_PCT"],
           [DISINFO_DAILY_DRIFT_PCT],
         ),
         entry(
           "disinfo-strength-mult",
-          "Disinformation difficulty mult on strongest nations",
-          `up to ×${DISINFO_STRENGTH_MULT_MAX}`,
+          "Hardest nations make Disinformation",
+          `up to ${DISINFO_STRENGTH_MULT_MAX} times harder`,
           ["DISINFO_STRENGTH_MULT_MAX"],
           [DISINFO_STRENGTH_MULT_MAX],
         ),
         entry(
           "disinfo-friend-top",
-          "Friend nations shown from preference similarity",
+          "Friend nations shown from similar likes",
           String(DISINFO_FRIEND_TOP_K),
           ["DISINFO_FRIEND_TOP_K"],
           [DISINFO_FRIEND_TOP_K],
         ),
         entry(
           "nation-recharge-frac",
-          "Nation daily recharge from company production",
+          "Nation money refill each day from company work",
           pct(NATION_DAILY_FROM_COMPANY_PROD_FRAC),
           ["NATION_DAILY_FROM_COMPANY_PROD_FRAC"],
           [NATION_DAILY_FROM_COMPANY_PROD_FRAC],
-          "Not deducted from company cash.",
+          "The companies do not lose that money. The nation gains it.",
         ),
         entry(
           "newbie-data",
-          "Newbie protection data threshold",
-          `Under ${NEWBIE_DATA_THRESHOLD} total data`,
+          "New player shield while you hold less than",
+          `${NEWBIE_DATA_THRESHOLD} data`,
           ["NEWBIE_DATA_THRESHOLD"],
           [NEWBIE_DATA_THRESHOLD],
-          "Once any exit condition fires, the shield never returns (even if data drops again).",
+          "When any shield rule ends, the shield stays gone, even if you later hold less data.",
         ),
         entry(
           "newbie-days",
-          "Newbie protection duration",
+          "New player shield lasts",
           `${NEWBIE_PROTECTION_DAYS} play days`,
           ["NEWBIE_PROTECTION_DAYS"],
           [NEWBIE_PROTECTION_DAYS],
-          "Once lost, gone for good.",
         ),
         entry(
           "newbie-cpu-exit",
-          "Newbie protection ends early at CPU level",
+          "New player shield also ends at CPU level",
           String(NEWBIE_POWER_LEVEL_EXIT),
           ["NEWBIE_POWER_LEVEL_EXIT"],
           [NEWBIE_POWER_LEVEL_EXIT],
-          "Once lost, gone for good.",
         ),
       ],
     },
     {
       id: "bigblackmarket",
       title: "BigBlackMarket",
+      chip: "Market",
       summary:
-        "Data marketplace fees, listing lifetime, NPC sale, and bounty rules that share the same fee and lifetime.",
+        "BigBlackMarket is the only market and inventory for data, cards, and viruses.",
+      guide: [
+        "The app has three tabs: Store, Inventory, and Bounty. There is no Sell tab.",
+        "Store shows data, cards, and viruses in one list. The tiles look the same. Filters named All, Data, Cards, and Viruses show one kind.",
+        "Cards sold by the game and cards sold by players use the same tile. You cannot tell them apart from the tile.",
+        "Inventory shows one data row for each target, with the total amount you hold. Cards and viruses stay one row each.",
+        "Tap a row to open it. From that page you sell. Data can go to the game buyer, or onto a player list. A virus can be listed only if it is ready and not camouflaged.",
+        "Bounty is a buy order. You ask for data, a card, or a ready virus, and you lock the money until someone fills it.",
+      ],
       entries: [
         entry(
           "bbm-unlock",
@@ -1333,40 +1484,72 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "bbm-fee",
-          "Buyer and seller fee each",
-          pct(BIG_BLACK_MARKET_FEE_RATE),
+          "Buyer fee and seller fee",
+          `${pct(BIG_BLACK_MARKET_FEE_RATE)} each`,
           ["BIG_BLACK_MARKET_FEE_RATE"],
           [BIG_BLACK_MARKET_FEE_RATE],
+          "This fee is for player sales of data, cards, and viruses, and for Bounty.",
         ),
         entry(
           "bbm-ttl",
-          "Listing and bounty lifetime",
+          "A list or a Bounty stays up for",
           `${MARKET_LISTING_TTL_DAYS} days`,
           ["MARKET_LISTING_TTL_DAYS"],
           [MARKET_LISTING_TTL_DAYS],
         ),
         entry(
           "bbm-npc-sale",
-          "Instant NPC buyer",
-          `${money(NPC_DATA_SALE_PRICE_PER_UNIT)} money per data unit`,
+          "Game buyer pays",
+          `${money(NPC_DATA_SALE_PRICE_PER_UNIT)} money for each data`,
           ["NPC_DATA_SALE_PRICE_PER_UNIT"],
           [NPC_DATA_SALE_PRICE_PER_UNIT],
+          "Open the data row in Inventory, then sell to the game buyer.",
+        ),
+        entry(
+          "bbm-inventory-group",
+          "Inventory data rows",
+          "One row for each target",
+          ["MARKET_LISTING_TTL_DAYS"],
+          ["one-row-per-target"],
+          "The row shows the total data you hold from that target. Tap it to sell some or all of the free data.",
+        ),
+        entry(
+          "bbm-store-one-list",
+          "Store list",
+          "Data, cards, and viruses together",
+          ["BIG_BLACK_MARKET_PRICE"],
+          ["one-store-list"],
+          "All three kinds use the same tile. Game cards and player cards look the same.",
+        ),
+        entry(
+          "bbm-virus-sale",
+          "Selling a virus",
+          "Only a ready virus that is not camouflaged",
+          ["BIG_BLACK_MARKET_FEE_RATE"],
+          ["ready-uncamouflaged"],
+          "A camouflaged virus stays in Inventory. It cannot go on the market. If a camouflaged virus was already listed, the list closes and the virus comes back to the seller.",
         ),
         entry(
           "bbm-bounty-note",
           "Bounty fill rule",
-          "All or nothing at the posted unit price",
+          "All or nothing, at the posted price",
           ["MARKET_LISTING_TTL_DAYS", "BIG_BLACK_MARKET_FEE_RATE"],
           ["all-or-nothing"],
-          "Escrow equals buyer total (price plus fee). Cancel or expiry refunds escrow.",
+          "The money is locked when you post the Bounty. If you cancel it, or it runs out of time, you get that money back. Virus Bounty needs ready viruses of the same type, not camouflaged.",
         ),
       ],
     },
     {
       id: "bitch",
       title: "B.I.T.C.H.",
+      chip: "B.I.T.C.H.",
       summary:
-        "Continuous delete prepaid fees, upgrade curve, and delete-per-hour ranges.",
+        "B.I.T.C.H. shows who holds copies of your data, and can delete those copies.",
+      guide: [
+        "Scan to see holders. Then delete copies if you want.",
+        "Continuous delete runs for the hours you pay in advance. Stopping early does not give the money back.",
+        "Each upgrade makes continuous delete faster, and also more expensive each hour.",
+      ],
       entries: [
         entry(
           "bitch-unlock",
@@ -1377,22 +1560,22 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "bitch-hourly-l0",
-          "Continuous delete hourly fee at level 0",
+          "Continuous delete price each hour at level 0",
           `${money(BITCH_CONTINUOUS_DELETE_HOURLY_FEE)} money`,
           ["BITCH_CONTINUOUS_DELETE_HOURLY_FEE"],
           [BITCH_CONTINUOUS_DELETE_HOURLY_FEE],
-          "Doubles each upgrade level.",
+          "Each upgrade doubles this hourly price.",
         ),
         entry(
           "bitch-hourly-l1",
-          "Continuous delete hourly fee at level 1",
+          "Continuous delete price each hour at level 1",
           `${money(bitchContinuousDeleteHourlyFee(1))} money`,
           ["BITCH_CONTINUOUS_DELETE_HOURLY_FEE", "bitchContinuousDeleteHourlyFee"],
           [bitchContinuousDeleteHourlyFee(1)],
         ),
         entry(
           "bitch-duration",
-          "Prepaid duration bounds",
+          "Hours you can pay in advance",
           `${BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS} to ${BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS} hours`,
           [
             "BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS",
@@ -1405,14 +1588,14 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "bitch-delete-range-l0",
-          "Deletes per hour at level 0",
+          "Deletes each hour at level 0",
           `${BITCH_DELETE_PER_HOUR_MIN} to ${BITCH_DELETE_PER_HOUR_MAX}`,
           ["BITCH_DELETE_PER_HOUR_MIN", "BITCH_DELETE_PER_HOUR_MAX"],
           [BITCH_DELETE_PER_HOUR_MIN, BITCH_DELETE_PER_HOUR_MAX],
         ),
         entry(
           "bitch-delete-range-l1",
-          "Deletes per hour at level 1",
+          "Deletes each hour at level 1",
           `${bitchDeletePerHourRange(1).min} to ${bitchDeletePerHourRange(1).max}`,
           [
             "BITCH_DELETE_UPGRADE_MIN_BONUS",
@@ -1426,35 +1609,35 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "bitch-upgrade-min-bonus",
-          "Upgrade bonus to delete-per-hour minimum",
-          `+${BITCH_DELETE_UPGRADE_MIN_BONUS} per level`,
+          "Each upgrade adds to the lowest deletes each hour",
+          String(BITCH_DELETE_UPGRADE_MIN_BONUS),
           ["BITCH_DELETE_UPGRADE_MIN_BONUS"],
           [BITCH_DELETE_UPGRADE_MIN_BONUS],
         ),
         entry(
           "bitch-upgrade-max-bonus",
-          "Upgrade bonus to delete-per-hour maximum",
-          `+${BITCH_DELETE_UPGRADE_MAX_BONUS} per level`,
+          "Each upgrade adds to the highest deletes each hour",
+          String(BITCH_DELETE_UPGRADE_MAX_BONUS),
           ["BITCH_DELETE_UPGRADE_MAX_BONUS"],
           [BITCH_DELETE_UPGRADE_MAX_BONUS],
         ),
         entry(
           "bitch-upgrade-base",
-          "First continuous-delete upgrade cost",
+          "First continuous delete upgrade",
           `${money(BITCH_DELETE_UPGRADE_BASE_COST)} money`,
           ["BITCH_DELETE_UPGRADE_BASE_COST"],
           [BITCH_DELETE_UPGRADE_BASE_COST],
         ),
         entry(
           "bitch-upgrade-mult",
-          "Continuous-delete upgrade cost multiplier",
-          `×${BITCH_DELETE_UPGRADE_COST_MULT}`,
+          "Each later upgrade costs",
+          `${BITCH_DELETE_UPGRADE_COST_MULT} times the last one`,
           ["BITCH_DELETE_UPGRADE_COST_MULT"],
           [BITCH_DELETE_UPGRADE_COST_MULT],
         ),
         entry(
           "bitch-upgrade-sample",
-          "Sample upgrade cost level 0 to 1",
+          "Example: upgrade from level 0 to 1",
           `${money(bitchDeleteUpgradeCost(1))} money`,
           ["BITCH_DELETE_UPGRADE_BASE_COST", "bitchDeleteUpgradeCost"],
           [bitchDeleteUpgradeCost(1)],
@@ -1464,8 +1647,16 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "ai-agents",
       title: "AI Agents",
+      chip: "AI Agents",
       summary:
-        "Roster cap, purchase curve, prepaid run cost, and risk bands by success chance. Steal/scam pick uniformly among eligible player, NPC, company (world or player-founded), and state targets; skip newbie-shielded players and the agent owner.",
+        "AI Agents run Steal, Scam, or Disinformation while you do other work.",
+      guide: [
+        "The first agent comes with the app. Later agents cost more and more.",
+        "Pay in advance for the days you want an agent to work. Then pick the job and the risk.",
+        "Easy means a high chance of success. Hard means a lower chance. The agent picks a fair random target from the ones that fit.",
+        "Agents skip you, your own company, and players who still have the new player shield.",
+        "Hack alerts from agents start off. You can turn alerts on for one agent.",
+      ],
       entries: [
         entry(
           "ai-unlock",
@@ -1476,29 +1667,29 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "ai-max",
-          "Maximum agents owned",
+          "Most agents you can own",
           String(AI_AGENT_MAX_OWNED),
           ["AI_AGENT_MAX_OWNED"],
           [AI_AGENT_MAX_OWNED],
         ),
         entry(
           "ai-base-cost",
-          "Second agent purchase cost",
+          "Second agent",
           `${money(AI_AGENT_BASE_COST)} money`,
           ["AI_AGENT_BASE_COST"],
           [AI_AGENT_BASE_COST],
-          "First agent is free with the app unlock. Later slots use base × radix^(n-2).",
+          `The first agent is free with the app. After that, each new agent costs ${AI_AGENT_COST_RADIX} times the one before.`,
         ),
         entry(
           "ai-radix",
-          "Purchase cost radix",
-          String(AI_AGENT_COST_RADIX),
+          "Later agent price grows by",
+          `${AI_AGENT_COST_RADIX} times`,
           ["AI_AGENT_COST_RADIX"],
           [AI_AGENT_COST_RADIX],
         ),
         entry(
           "ai-purchase-table",
-          "Purchase costs for agents 1 to 5",
+          "Price for agents 1 to 5",
           [1, 2, 3, 4, 5]
             .map((n) => `${n}: ${money(aiAgentPurchaseCost(n))}`)
             .join("; "),
@@ -1507,63 +1698,65 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "ai-run-days",
-          "Prepaid run duration bounds",
+          "Days you can pay in advance",
           `${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days`,
           ["AI_AGENT_RUN_DAYS_MIN", "AI_AGENT_RUN_DAYS_MAX"],
           [AI_AGENT_RUN_DAYS_MIN, AI_AGENT_RUN_DAYS_MAX],
         ),
         entry(
           "ai-run-day1",
-          "Run cost for 1 day",
+          "Run price for 1 day",
           `${money(AI_AGENT_RUN_COST_DAY1)} money`,
           ["AI_AGENT_RUN_COST_DAY1"],
           [AI_AGENT_RUN_COST_DAY1],
         ),
         entry(
           "ai-run-day30",
-          "Run cost for 30 days",
+          "Run price for 30 days",
           `${money(AI_AGENT_RUN_COST_DAY30)} money`,
           ["AI_AGENT_RUN_COST_DAY30"],
           [AI_AGENT_RUN_COST_DAY30],
         ),
         entry(
           "ai-run-sample",
-          "Sample run cost for 7 days",
+          "Example run price for 7 days",
           `${money(aiAgentRunCost(7))} money`,
           ["AI_AGENT_RUN_COST_DAY1", "aiAgentRunCost"],
           [aiAgentRunCost(7)],
         ),
         entry(
           "ai-heat-scale",
-          "Agent heat scale vs manual",
-          `×${AI_AGENT_HEAT_SCALE}`,
+          "Failed agent hacks raise Interception",
+          AI_AGENT_HEAT_SCALE === 1
+            ? "the same as your own failed hacks"
+            : `${AI_AGENT_HEAT_SCALE} times your own failed hacks`,
           ["AI_AGENT_HEAT_SCALE"],
           [AI_AGENT_HEAT_SCALE],
         ),
         entry(
           "ai-risk-easy",
-          "Easy risk band minimum success",
+          "Easy risk needs success of at least",
           pct(AI_RISK_EASY_MIN_CHANCE),
           ["AI_RISK_EASY_MIN_CHANCE"],
           [AI_RISK_EASY_MIN_CHANCE],
         ),
         entry(
           "ai-risk-mid",
-          "Mid risk band minimum success",
+          "Medium risk needs success of at least",
           pct(AI_RISK_MID_MIN_CHANCE),
           ["AI_RISK_MID_MIN_CHANCE"],
           [AI_RISK_MID_MIN_CHANCE],
         ),
         entry(
           "ai-risk-hard",
-          "Hard risk band minimum success",
+          "Hard risk needs success of at least",
           pct(AI_RISK_HARD_MIN_CHANCE),
           ["AI_RISK_HARD_MIN_CHANCE"],
           [AI_RISK_HARD_MIN_CHANCE],
         ),
         entry(
           "ai-hard-steal-days",
-          "Hard Steal planning horizon",
+          "Hard Steal will not pick a job longer than",
           `${AI_HARD_STEAL_MAX_DAYS} days`,
           ["AI_HARD_STEAL_MAX_DAYS"],
           [AI_HARD_STEAL_MAX_DAYS],
@@ -1573,8 +1766,15 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "stock-and-tonic",
       title: "Stock&Tonic",
+      chip: "Stock",
       summary:
-        "IPO gates, share split, fees, founder lock, and fair-value blend knobs.",
+        "Stock&Tonic is the share market for player companies and world companies.",
+      guide: [
+        "A player company can put shares on the market after it is old enough and has enough cash.",
+        "World companies are already on the market.",
+        "Buying and selling both cost a small fee.",
+        "The founder cannot sell right after the company goes on the market, and cannot buy the founder own shares.",
+      ],
       entries: [
         entry(
           "stock-unlock",
@@ -1585,29 +1785,29 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "stock-ipo-cash",
-          "IPO minimum company cash",
+          "Company cash needed to go on the market",
           `${money(STOCK_IPO_MIN_CASH)} money`,
           ["STOCK_IPO_MIN_CASH"],
           [STOCK_IPO_MIN_CASH],
         ),
         entry(
           "stock-ipo-age",
-          "IPO minimum company age",
+          "Company age needed to go on the market",
           `${STOCK_IPO_MIN_AGE_DAYS} days`,
           ["STOCK_IPO_MIN_AGE_DAYS"],
           [STOCK_IPO_MIN_AGE_DAYS],
         ),
         entry(
           "stock-shares",
-          "Shares created at IPO",
+          "Shares made when a player company goes on the market",
           money(STOCK_IPO_TOTAL_SHARES),
           ["STOCK_IPO_TOTAL_SHARES"],
           [STOCK_IPO_TOTAL_SHARES],
         ),
         entry(
           "stock-bank-share",
-          "Bank share of IPO shares",
-          `${STOCK_IPO_BANK_SHARE_NUM}/${STOCK_IPO_BANK_SHARE_DEN} (${money(stockIpoBankShares())} shares)`,
+          "Shares the game bank keeps",
+          `${STOCK_IPO_BANK_SHARE_NUM} out of ${STOCK_IPO_BANK_SHARE_DEN} (${money(stockIpoBankShares())} shares)`,
           [
             "STOCK_IPO_BANK_SHARE_NUM",
             "STOCK_IPO_BANK_SHARE_DEN",
@@ -1619,81 +1819,83 @@ export function buildGameWiki(): WikiSection[] {
             stockIpoBankShares(),
             stockIpoFounderShares(),
           ],
+          `The founder keeps ${money(stockIpoFounderShares())} shares.`,
         ),
         entry(
           "stock-fee",
-          "Buy and sell fee",
+          "Buy fee and sell fee",
           pct(STOCK_AND_TONIC_FEE_RATE),
           ["STOCK_AND_TONIC_FEE_RATE"],
           [STOCK_AND_TONIC_FEE_RATE],
         ),
         entry(
           "stock-founder-lock",
-          "Founder sell lock after IPO",
-          `${STOCK_FOUNDER_SELL_LOCK_DAYS} days`,
+          "Founder cannot sell for",
+          `${STOCK_FOUNDER_SELL_LOCK_DAYS} days after the company goes on the market`,
           ["STOCK_FOUNDER_SELL_LOCK_DAYS"],
           [STOCK_FOUNDER_SELL_LOCK_DAYS],
         ),
         entry(
           "stock-founder-buy-own",
-          "Founder may buy own shares",
+          "Founder can buy the founder own shares",
           STOCK_FOUNDER_CAN_BUY_OWN ? "Yes" : "No",
           ["STOCK_FOUNDER_CAN_BUY_OWN"],
           [STOCK_FOUNDER_CAN_BUY_OWN],
         ),
         entry(
           "stock-dividend-lock",
-          "Automatic dividend value lock",
+          "Automatic dividend amount stays locked for",
           `${STOCK_DIVIDEND_VALUE_LOCK_DAYS} days after each change`,
           ["STOCK_DIVIDEND_VALUE_LOCK_DAYS"],
           [STOCK_DIVIDEND_VALUE_LOCK_DAYS],
         ),
         entry(
           "stock-earnings-days",
-          "Fair value earnings multiple",
-          `${STOCK_EARNINGS_MULTIPLE_DAYS} days of trailing daily net`,
+          "Fair price looks at",
+          `${STOCK_EARNINGS_MULTIPLE_DAYS} days of recent daily profit`,
           ["STOCK_EARNINGS_MULTIPLE_DAYS"],
           [STOCK_EARNINGS_MULTIPLE_DAYS],
         ),
         entry(
           "stock-ema",
-          "Daily net EMA alpha",
+          "Daily profit is smoothed with",
           String(STOCK_NET_EMA_ALPHA),
           ["STOCK_NET_EMA_ALPHA"],
           [STOCK_NET_EMA_ALPHA],
+          "This mix keeps yesterday and today from jumping the fair price too hard.",
         ),
         entry(
           "stock-fair-blend",
-          "Midnight fair-value blend alpha",
+          "Midnight fair price mix",
           String(STOCK_FAIR_BLEND_ALPHA),
           ["STOCK_FAIR_BLEND_ALPHA"],
           [STOCK_FAIR_BLEND_ALPHA],
         ),
         entry(
           "stock-trade-impact-scale",
-          "Trade impact share scale",
+          "Trade size that starts to move the price",
           money(STOCK_TRADE_IMPACT_SCALE),
           ["STOCK_TRADE_IMPACT_SCALE"],
           [STOCK_TRADE_IMPACT_SCALE],
         ),
         entry(
           "stock-trade-impact-max",
-          "Max fractional trade impact",
+          "Biggest price move from one trade",
           pct(STOCK_TRADE_IMPACT_MAX),
           ["STOCK_TRADE_IMPACT_MAX"],
           [STOCK_TRADE_IMPACT_MAX],
         ),
         entry(
           "stock-daily-move",
-          "Max daily price move vs previous close",
-          `±${pct(STOCK_MAX_DAILY_MOVE)}`,
+          "Biggest daily price move from the last close",
+          `up to ${pct(STOCK_MAX_DAILY_MOVE)} either way`,
           ["STOCK_MAX_DAILY_MOVE"],
           [STOCK_MAX_DAILY_MOVE],
         ),
         entry(
           "stock-price-floor",
-          "Absolute price floor",
-          `${STOCK_PRICE_FLOOR} money per share`,
+          "Lowest share price",
+          `${STOCK_PRICE_FLOOR} money for each share`,
           ["STOCK_PRICE_FLOOR"],
           [STOCK_PRICE_FLOOR],
         ),
@@ -1702,8 +1904,15 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "entrepeniour",
       title: "Entrepeniour and companies",
+      chip: "Company",
       summary:
-        "Founding, seats, salaries, productivity, HQ move, and closing rules.",
+        "Entrepeniour is where you start a company, hire people, and pay them.",
+      guide: [
+        "Starting a company is free. The paid part is the Entrepeniour app.",
+        "A new company has a small team limit. Extra seats raise that limit and cost a lot.",
+        "Workers get paid at midnight. If the company cannot pay everyone, nobody is paid that day.",
+        "If company cash stays below zero for too many days, the company closes.",
+      ],
       entries: [
         entry(
           "entre-unlock",
@@ -1714,154 +1923,156 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "entre-founding",
-          "Company founding cash cost",
-          `${money(COMPANY_FOUNDING_COST)} money`,
+          "Cost to start a company",
+          COMPANY_FOUNDING_COST === 0
+            ? "Free"
+            : `${money(COMPANY_FOUNDING_COST)} money`,
           ["COMPANY_FOUNDING_COST"],
           [COMPANY_FOUNDING_COST],
         ),
         entry(
           "entre-initial-cap",
-          "Initial employee seats",
+          "Starting worker seats",
           String(INITIAL_EMPLOYEE_CAP),
           ["INITIAL_EMPLOYEE_CAP"],
           [INITIAL_EMPLOYEE_CAP],
         ),
         entry(
           "entre-cap-per-seat",
-          "Extra employees per additional seat building",
+          "Extra workers from each extra seat",
           String(EMPLOYEE_CAP_PER_EXTRA_SEAT),
           ["EMPLOYEE_CAP_PER_EXTRA_SEAT"],
           [EMPLOYEE_CAP_PER_EXTRA_SEAT],
         ),
         entry(
           "entre-seat-open-base",
-          "First extra seat cost",
+          "First extra seat",
           `${money(SEAT_OPEN_BASE_COST)} money`,
           ["SEAT_OPEN_BASE_COST"],
           [SEAT_OPEN_BASE_COST],
         ),
         entry(
           "entre-seat-open-mult",
-          "Extra seat cost multiplier",
-          `×${SEAT_OPEN_COST_MULTIPLIER}`,
+          "Each later extra seat costs",
+          `${SEAT_OPEN_COST_MULTIPLIER} times the last one`,
           ["SEAT_OPEN_COST_MULTIPLIER"],
           [SEAT_OPEN_COST_MULTIPLIER],
         ),
         entry(
           "entre-seat-sample",
-          "Sample first extra seat cost",
+          "Example first extra seat",
           `${money(nextSeatOpenCost(1))} money`,
           ["SEAT_OPEN_BASE_COST", "SEAT_OPEN_COST_MULTIPLIER", "nextSeatOpenCost"],
           [nextSeatOpenCost(1)],
         ),
         entry(
           "entre-seat-mgmt",
-          "Daily management cost per extra seat",
+          "Daily cost for each seat",
           `${money(SEAT_DAILY_MANAGEMENT_COST)} money`,
           ["SEAT_DAILY_MANAGEMENT_COST"],
           [SEAT_DAILY_MANAGEMENT_COST],
         ),
         entry(
           "entre-hq-move",
-          "HQ move cost",
+          "Move the main office",
           `${money(HQ_MOVE_COST)} money`,
           ["HQ_MOVE_COST"],
           [HQ_MOVE_COST],
         ),
         entry(
           "entre-hq-nation-mult",
-          "HQ nation preference multiplier",
-          `×${HQ_NATION_MULT}`,
+          "Main office nation bonus",
+          `${HQ_NATION_MULT} times`,
           ["HQ_NATION_MULT"],
           [HQ_NATION_MULT],
         ),
         entry(
           "entre-salary-min",
-          "Minimum daily salary per person",
+          "Lowest daily pay for one person",
           `${money(MIN_EMPLOYEE_DAILY_SALARY)} money`,
           ["MIN_EMPLOYEE_DAILY_SALARY"],
           [MIN_EMPLOYEE_DAILY_SALARY],
         ),
         entry(
           "entre-salary-max",
-          "Maximum daily salary per person",
-          "No design cap (technical safe integer only)",
+          "Highest daily pay for one person",
+          "No game limit. Only a computer number limit.",
           ["MAX_EMPLOYEE_DAILY_SALARY"],
           [MAX_EMPLOYEE_DAILY_SALARY],
         ),
         entry(
           "entre-salary-default",
-          "Default employee daily salary",
+          "Starting daily pay for a worker",
           `${money(DEFAULT_EMPLOYEE_DAILY_SALARY)} money`,
           ["DEFAULT_EMPLOYEE_DAILY_SALARY"],
           [DEFAULT_EMPLOYEE_DAILY_SALARY],
         ),
         entry(
           "entre-income-per-prod",
-          "Income per production unit scale",
+          "Income scale from worker output",
           String(COMPANY_INCOME_PER_PROD),
           ["COMPANY_INCOME_PER_PROD"],
           [COMPANY_INCOME_PER_PROD],
         ),
         entry(
           "entre-income-exponent",
-          "Income production exponent",
+          "Income curve from worker output",
           String(COMPANY_INCOME_PROD_EXPONENT),
           ["COMPANY_INCOME_PROD_EXPONENT"],
           [COMPANY_INCOME_PROD_EXPONENT],
         ),
         entry(
           "entre-prod-min",
-          "Employee production minimum",
+          "Lowest worker output",
           String(EMPLOYEE_PROD_MIN),
           ["EMPLOYEE_PROD_MIN"],
           [EMPLOYEE_PROD_MIN],
         ),
         entry(
           "entre-prod-cap",
-          "Employee production base cap",
+          "Usual top worker output",
           String(EMPLOYEE_PROD_BASE_CAP),
           ["EMPLOYEE_PROD_BASE_CAP"],
           [EMPLOYEE_PROD_BASE_CAP],
         ),
         entry(
           "entre-prod-login",
-          "Production gain on login day",
-          `+${EMPLOYEE_PROD_LOGIN_GAIN}`,
+          "Output gained on a day the worker logs in",
+          String(EMPLOYEE_PROD_LOGIN_GAIN),
           ["EMPLOYEE_PROD_LOGIN_GAIN"],
           [EMPLOYEE_PROD_LOGIN_GAIN],
         ),
         entry(
           "entre-prod-miss",
-          "Production loss on missed day",
-          `-${EMPLOYEE_PROD_MISS_LOSS}`,
+          "Output lost on a missed day",
+          String(EMPLOYEE_PROD_MISS_LOSS),
           ["EMPLOYEE_PROD_MISS_LOSS"],
           [EMPLOYEE_PROD_MISS_LOSS],
         ),
         entry(
           "entre-prod-overdrive",
-          "Production overdrive gain",
-          `+${EMPLOYEE_PROD_OVERDRIVE_GAIN}`,
+          "Extra output gain",
+          String(EMPLOYEE_PROD_OVERDRIVE_GAIN),
           ["EMPLOYEE_PROD_OVERDRIVE_GAIN"],
           [EMPLOYEE_PROD_OVERDRIVE_GAIN],
         ),
         entry(
           "entre-invest-min",
-          "Minimum company invest",
+          "Smallest money gift into the company",
           `${money(MIN_COMPANY_INVEST)} money`,
           ["MIN_COMPANY_INVEST"],
           [MIN_COMPANY_INVEST],
         ),
         entry(
           "entre-neg-warn",
-          "Negative cash warning days",
+          "Warning after this many days below zero",
           String(COMPANY_NEGATIVE_WARNING_DAYS),
           ["COMPANY_NEGATIVE_WARNING_DAYS"],
           [COMPANY_NEGATIVE_WARNING_DAYS],
         ),
         entry(
           "entre-neg-close",
-          "Negative cash close days",
+          "Company closes after this many days below zero",
           String(COMPANY_NEGATIVE_CLOSE_DAYS),
           ["COMPANY_NEGATIVE_CLOSE_DAYS"],
           [COMPANY_NEGATIVE_CLOSE_DAYS],
@@ -1871,8 +2082,15 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "figa",
       title: "F.I.G.A.",
+      chip: "F.I.G.A.",
       summary:
-        "One-button duel timing, scoring, champion prize, and computer opponent curve.",
+        "F.I.G.A. is a one button fight. Wait to guard. Tap to strike.",
+      guide: [
+        "The fight starts with 3, 2, 1, GO.",
+        "If you do not tap, you guard. If you tap, you strike, then you are open for a moment.",
+        "If the other fighter blocks you twice in a row, the guard breaks.",
+        "Win fights to climb levels and score. The best score sits on the board. When first place changes, the new first place gets a prize.",
+      ],
       entries: [
         entry(
           "figa-unlock",
@@ -1883,29 +2101,29 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "figa-champion",
-          "Champion prize on first-place change",
+          "Prize when first place changes",
           `${money(FIGA_CHAMPION_PRIZE)} money`,
           ["FIGA_CHAMPION_PRIZE"],
           [FIGA_CHAMPION_PRIZE],
         ),
         entry(
           "figa-leaderboard",
-          "Leaderboard size",
+          "Board size",
           `Top ${FIGA_LEADERBOARD_TOP}`,
           ["FIGA_LEADERBOARD_TOP"],
           [FIGA_LEADERBOARD_TOP],
         ),
         entry(
           "figa-points",
-          "Base points per fight level",
-          `${FIGA_LEVEL_BASE_POINTS_PER_LEVEL} × level`,
+          "Base points for a fight",
+          `${FIGA_LEVEL_BASE_POINTS_PER_LEVEL} times the fight level`,
           ["FIGA_LEVEL_BASE_POINTS_PER_LEVEL"],
           [FIGA_LEVEL_BASE_POINTS_PER_LEVEL],
         ),
         entry(
           "figa-speed-bonus-frac",
-          "Max speed bonus fraction of base points",
-          `${FIGA_SPEED_BONUS_MAX_FRAC_NUM}/${FIGA_SPEED_BONUS_MAX_FRAC_DEN}`,
+          "Biggest speed bonus",
+          `${FIGA_SPEED_BONUS_MAX_FRAC_NUM} out of ${FIGA_SPEED_BONUS_MAX_FRAC_DEN} of the base points`,
           [
             "FIGA_SPEED_BONUS_MAX_FRAC_NUM",
             "FIGA_SPEED_BONUS_MAX_FRAC_DEN",
@@ -1914,99 +2132,100 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "figa-speed-full",
-          "Full speed bonus combat window",
+          "Full speed bonus if the fight lasts",
           ticksToSeconds(FIGA_SPEED_BONUS_FULL_TICKS),
           ["FIGA_SPEED_BONUS_FULL_TICKS", "FIGA_TICK_HZ"],
           [FIGA_SPEED_BONUS_FULL_TICKS],
         ),
         entry(
           "figa-speed-zero",
-          "Zero speed bonus combat window",
+          "No speed bonus if the fight lasts",
           ticksToSeconds(FIGA_SPEED_BONUS_ZERO_TICKS),
           ["FIGA_SPEED_BONUS_ZERO_TICKS", "FIGA_TICK_HZ"],
           [FIGA_SPEED_BONUS_ZERO_TICKS],
         ),
         entry(
           "figa-max-level",
-          "Technical fight level cap per run",
+          "Most fights the game will save in one run",
           String(FIGA_MAX_LEVEL),
           ["FIGA_MAX_LEVEL"],
           [FIGA_MAX_LEVEL],
-          "Gameplay levels are otherwise unlimited.",
+          "The fights themselves can keep going. This is only a save limit.",
         ),
         entry(
           "figa-player-hp",
-          "Player maximum health",
+          "Your health",
           String(FIGA_PLAYER_MAX_HP),
           ["FIGA_PLAYER_MAX_HP"],
           [FIGA_PLAYER_MAX_HP],
         ),
         entry(
           "figa-enemy-hp",
-          "Enemy base health",
+          "First enemy health",
           String(FIGA_ENEMY_BASE_HP),
           ["FIGA_ENEMY_BASE_HP"],
           [FIGA_ENEMY_BASE_HP],
         ),
         entry(
           "figa-enemy-growth",
-          "Enemy health growth per round",
-          `×${FIGA_ENEMY_HP_GROWTH_NUM}/${FIGA_ENEMY_HP_GROWTH_DEN}`,
+          "Enemy health growth each round",
+          `${FIGA_ENEMY_HP_GROWTH_NUM} / ${FIGA_ENEMY_HP_GROWTH_DEN}`,
           ["FIGA_ENEMY_HP_GROWTH_NUM", "FIGA_ENEMY_HP_GROWTH_DEN"],
           [FIGA_ENEMY_HP_GROWTH_NUM, FIGA_ENEMY_HP_GROWTH_DEN],
         ),
         entry(
           "figa-damage",
-          "Damage per landed strike",
+          "Damage from one landed strike",
           String(FIGA_DAMAGE),
           ["FIGA_DAMAGE"],
           [FIGA_DAMAGE],
         ),
         entry(
           "figa-attack",
-          "Strike window",
+          "Strike time",
           ticksToSeconds(FIGA_ATTACK_TICKS),
           ["FIGA_ATTACK_TICKS", "FIGA_TICK_HZ"],
           [FIGA_ATTACK_TICKS],
         ),
         entry(
           "figa-exposed",
-          "Exposed window after strike",
+          "Open time after a strike",
           ticksToSeconds(FIGA_EXPOSED_TICKS),
           ["FIGA_EXPOSED_TICKS", "FIGA_TICK_HZ"],
           [FIGA_EXPOSED_TICKS],
         ),
         entry(
           "figa-guard-break",
-          "Guard breaks after blocked hits",
+          "Guard breaks after this many blocked hits in a row",
           String(FIGA_GUARD_BREAK_HITS),
           ["FIGA_GUARD_BREAK_HITS"],
           [FIGA_GUARD_BREAK_HITS],
         ),
         entry(
           "figa-countdown",
-          "Countdown labels",
+          "Start words",
           FIGA_COUNTDOWN_LABELS.join(", "),
           ["FIGA_COUNTDOWN_LABELS"],
           [...FIGA_COUNTDOWN_LABELS],
         ),
         entry(
           "figa-ai-tau",
-          "Computer difficulty log tau",
+          "Computer fighter gets harder slowly, first knob",
           String(FIGA_AI_LOG_TAU),
           ["FIGA_AI_LOG_TAU"],
           [FIGA_AI_LOG_TAU],
+          "Early wins make the computer a bit sharper. Later wins add less.",
         ),
         entry(
           "figa-ai-kappa",
-          "Computer difficulty log kappa",
+          "Computer fighter gets harder slowly, second knob",
           String(FIGA_AI_LOG_KAPPA),
           ["FIGA_AI_LOG_KAPPA"],
           [FIGA_AI_LOG_KAPPA],
         ),
         entry(
           "figa-ai-react-easy",
-          "Computer reaction (easy)",
+          "Easy computer reaction time",
           `${ticksToSeconds(FIGA_AI_REACT_MIN_TICKS_EASY)} to ${ticksToSeconds(FIGA_AI_REACT_MAX_TICKS_EASY)}`,
           [
             "FIGA_AI_REACT_MIN_TICKS_EASY",
@@ -2016,7 +2235,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "figa-ai-react-hard",
-          "Computer reaction (hard)",
+          "Hard computer reaction time",
           `${ticksToSeconds(FIGA_AI_REACT_MIN_TICKS_HARD)} to ${ticksToSeconds(FIGA_AI_REACT_MAX_TICKS_HARD)}`,
           [
             "FIGA_AI_REACT_MIN_TICKS_HARD",
@@ -2026,14 +2245,14 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "figa-ai-miss-easy",
-          "Computer miss-opening chance (easy)",
+          "Easy computer miss chance when you are open",
           pct(FIGA_AI_MISS_OPENING_CHANCE_EASY),
           ["FIGA_AI_MISS_OPENING_CHANCE_EASY"],
           [FIGA_AI_MISS_OPENING_CHANCE_EASY],
         ),
         entry(
           "figa-ai-miss-hard",
-          "Computer miss-opening chance (hard)",
+          "Hard computer miss chance when you are open",
           pct(FIGA_AI_MISS_OPENING_CHANCE_HARD),
           ["FIGA_AI_MISS_OPENING_CHANCE_HARD"],
           [FIGA_AI_MISS_OPENING_CHANCE_HARD],
@@ -2043,41 +2262,49 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "collectible-cards",
       title: "Collectible cards",
+      chip: "Cards",
       summary:
-        "Cards live in BigBlackMarket. Set prizes, play drop chance, rarity weights, official Store rotation, and trade fees.",
+        "Cards live in BigBlackMarket. There is no Amarket app.",
+      guide: [
+        "You need BigBlackMarket installed to get cards from play, to open the album, and to claim set prizes.",
+        "While you play, some actions can drop a card. The album sits in Inventory.",
+        "When a set is complete, you get the prize. Each card in the set loses one copy, so you can fill the set again.",
+        "Buy cards in the BigBlackMarket Store, from players, or from a Bounty. The game does not sell card packs.",
+      ],
       entries: [
         entry(
           "amarket-prize-common",
-          "Set prize (common)",
+          "Prize for a common set",
           `${money(AMARKET_SERIES_PRIZE_COMMON)} money`,
           ["AMARKET_SERIES_PRIZE_COMMON"],
           [AMARKET_SERIES_PRIZE_COMMON],
         ),
         entry(
           "amarket-prize-uncommon",
-          "Set prize (uncommon)",
+          "Prize for an uncommon set",
           `${money(AMARKET_SERIES_PRIZE_UNCOMMON)} money`,
           ["AMARKET_SERIES_PRIZE_UNCOMMON"],
           [AMARKET_SERIES_PRIZE_UNCOMMON],
         ),
         entry(
           "amarket-prize-rare",
-          "Set prize (rare)",
+          "Prize for a rare set",
           `${money(AMARKET_SERIES_PRIZE_RARE)} money`,
           ["AMARKET_SERIES_PRIZE_RARE"],
           [AMARKET_SERIES_PRIZE_RARE],
         ),
         entry(
           "amarket-play-drop",
-          "Card drop chance while playing",
+          "Chance to get a card while playing",
           `1 in ${AMARKET_PLAY_DROP_ONE_IN}`,
           ["AMARKET_PLAY_DROP_CHANCE", "AMARKET_PLAY_DROP_ONE_IN"],
           [AMARKET_PLAY_DROP_CHANCE, AMARKET_PLAY_DROP_ONE_IN],
+          "This needs BigBlackMarket installed. A finished virus craft can drop a card too.",
         ),
         entry(
           "amarket-play-weights",
-          "Play drop rarity weights",
-          `common ${AMARKET_PLAY_RARITY_WEIGHTS.common}%, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon}%, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare}%`,
+          "When a card drops, the rarity chances are",
+          `common ${AMARKET_PLAY_RARITY_WEIGHTS.common} percent, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon} percent, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare} percent`,
           ["AMARKET_PLAY_RARITY_WEIGHTS"],
           [
             AMARKET_PLAY_RARITY_WEIGHTS.common,
@@ -2087,7 +2314,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-store-rotation",
-          "Store offer rotation",
+          "Game card offers change",
           `Every ${AMARKET_STORE_ROTATION_DAYS} days, ${AMARKET_STORE_OFFER_COUNT_MIN} to ${AMARKET_STORE_OFFER_COUNT_MAX} offers`,
           [
             "AMARKET_STORE_ROTATION_DAYS",
@@ -2102,7 +2329,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-store-prices",
-          "Store offer prices by rarity",
+          "Game card prices",
           `common ${money(AMARKET_STORE_PRICE_COMMON)}, uncommon ${money(AMARKET_STORE_PRICE_UNCOMMON)}, rare ${money(AMARKET_STORE_PRICE_RARE)}`,
           [
             "AMARKET_STORE_PRICE_COMMON",
@@ -2117,14 +2344,14 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-suggest-window",
-          "Suggested price sales window",
-          `Last ${AMARKET_SUGGESTED_SALES_WINDOW} sales, floor after fewer than ${AMARKET_SUGGESTED_MIN_SALES}`,
+          "Suggested price looks at",
+          `The last ${AMARKET_SUGGESTED_SALES_WINDOW} sales. If there are fewer than ${AMARKET_SUGGESTED_MIN_SALES} sales, the floor price is used.`,
           ["AMARKET_SUGGESTED_SALES_WINDOW", "AMARKET_SUGGESTED_MIN_SALES"],
           [AMARKET_SUGGESTED_SALES_WINDOW, AMARKET_SUGGESTED_MIN_SALES],
         ),
         entry(
           "amarket-suggest-floors",
-          "Suggested price floors",
+          "Suggested floor prices",
           `common ${money(AMARKET_SUGGESTED_FLOOR_COMMON)}, uncommon ${money(AMARKET_SUGGESTED_FLOOR_UNCOMMON)}, rare ${money(AMARKET_SUGGESTED_FLOOR_RARE)}`,
           [
             "AMARKET_SUGGESTED_FLOOR_COMMON",
@@ -2139,21 +2366,21 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-ttl",
-          "Card listing and bounty lifetime",
+          "Card list and card Bounty stay up for",
           `${AMARKET_CARD_LISTING_TTL_DAYS} days`,
           ["AMARKET_CARD_LISTING_TTL_DAYS", "MARKET_LISTING_TTL_DAYS"],
           [AMARKET_CARD_LISTING_TTL_DAYS],
         ),
         entry(
           "amarket-fee",
-          "Card trade fee each side",
+          "Card trade fee on each side",
           pct(BIG_BLACK_MARKET_FEE_RATE),
           ["BIG_BLACK_MARKET_FEE_RATE"],
           [BIG_BLACK_MARKET_FEE_RATE],
         ),
         entry(
           "amarket-series-count",
-          "Series count",
+          "Number of sets",
           String(AMARKET_SERIES.length),
           ["AMARKET_SERIES"],
           [AMARKET_SERIES.length],
@@ -2164,8 +2391,14 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "workworkwork",
       title: "WorkWorkWork",
+      chip: "Jobs",
       summary:
-        "NPC job salaries, partial absence pay, and Store unlock for the job board.",
+        "WorkWorkWork is the job board. Take a job, log in, and get paid.",
+      guide: [
+        "Pick one game job, or work at a player company. You cannot do both at once.",
+        "If you miss a day, you may still get part of the pay for a while.",
+        "The Gambero tutorial job step finishes with any current job, even a job at another player company.",
+      ],
       entries: [
         entry(
           "www-unlock",
@@ -2177,14 +2410,14 @@ export function buildGameWiki(): WikiSection[] {
         ...jobEntries,
         entry(
           "www-partial",
-          "Partial salary rate after a missed day",
+          "Pay after a missed day",
           pct(SALARY_PARTIAL_RATE),
           ["SALARY_PARTIAL_RATE"],
           [SALARY_PARTIAL_RATE],
         ),
         entry(
           "www-absence-cap",
-          "Maximum consecutive absence partials",
+          "Missed days that can still pay a part",
           `${SALARY_ABSENCE_CAP_DAYS} days`,
           ["SALARY_ABSENCE_CAP_DAYS"],
           [SALARY_ABSENCE_CAP_DAYS],
@@ -2194,32 +2427,55 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "world",
       title: "World",
+      chip: "World",
       summary:
-        "Twenty-three nations and the twenty-three seeded NPC companies seated one per nation.",
+        "The world has nations and world companies. Players can also start their own companies.",
+      guide: [
+        "There are 23 nations. Each nation has one world company that sits there.",
+        "Two more world companies have no nation seat: SoftPay Inc. and QuickLoan Co.",
+        "Stock&Tonic lists all of these world companies, plus player companies that go on the market.",
+      ],
       entries: [
         entry(
           "world-nation-count",
-          "Nation count",
+          "Nations",
           String(WORLD_NATION_LIST.length),
           ["WORLD_NATION_LIST"],
           [WORLD_NATION_LIST.length],
         ),
         entry(
           "world-company-count",
-          "Seeded NPC company count",
+          "World companies with a nation seat",
           String(WORLD_NPC_COMPANY_LIST.length),
           ["WORLD_NPC_COMPANY_LIST"],
           [WORLD_NPC_COMPANY_LIST.length],
         ),
+        entry(
+          "world-company-total",
+          "All world companies",
+          String(worldCompanyCount),
+          ["NPC_COMPANY_LABELS", "WORLD_NPC_COMPANY_LIST"],
+          [worldCompanyCount],
+          "This count includes the two world companies that have no nation seat.",
+        ),
         ...nationEntries,
         ...companyEntries,
+        ...extraCompanyEntries,
       ],
     },
     {
       id: "syndicate",
       title: "Syndicate Coordinator",
+      chip: "Syndicate",
       summary:
-        "Hacker crews: unlock, create cost, join requests, roster cap, leave cooldown, group-attack slots, shared steal rolls, vault discount cap, Quiet Channel history, upgrade costs.",
+        "A syndicate is a hacker crew. You share a vault, attack together, and chat.",
+      guide: [
+        "Buy the app, then pay from your own money to start a crew. Or search and ask to join.",
+        "The leader or the Vice can accept or refuse a join request.",
+        "Group attacks need empty seats. Company attacks and nation attacks use different seat counts.",
+        "More than one group attack can be open on the same target, up to the crew limit.",
+        "Cipher chat opens from the top bar while you are in a crew. Company chat opens from the top bar while you work at a player company.",
+      ],
       entries: [
         entry(
           "syn-unlock",
@@ -2230,68 +2486,73 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "syn-create-cost",
-          "Found a syndicate (player wallet)",
-          `${money(SYNDICATE_CREATE_COST)} money`,
+          "Start a syndicate",
+          `${money(SYNDICATE_CREATE_COST)} money from your wallet`,
           ["SYNDICATE_CREATE_COST"],
           [SYNDICATE_CREATE_COST],
         ),
         entry(
           "syn-max-members",
-          "Max members per syndicate",
+          "Most members in one syndicate",
           String(SYNDICATE_MAX_MEMBERS),
           ["SYNDICATE_MAX_MEMBERS"],
           [SYNDICATE_MAX_MEMBERS],
         ),
         entry(
           "syn-leave-cooldown",
-          "Leave / kick cooldown",
+          "Wait after leaving or being kicked",
           msToHours(SYNDICATE_LEAVE_COOLDOWN_MS),
           ["SYNDICATE_LEAVE_COOLDOWN_MS"],
           [SYNDICATE_LEAVE_COOLDOWN_MS],
-          "Also applies after expulsion. Join requests keep the same gate.",
+          "You cannot join another syndicate until this wait ends.",
         ),
         entry(
           "syn-slots-company",
-          "Group-attack slots (company)",
+          "Seats in a company group attack",
           String(SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY),
           ["SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY"],
           [SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY],
-          "Provisional starter (easy to retune).",
         ),
         entry(
           "syn-slots-nation",
-          "Group-attack slots (nation)",
+          "Seats in a nation group attack",
           String(SYNDICATE_GROUP_ATTACK_SLOTS_NATION),
           ["SYNDICATE_GROUP_ATTACK_SLOTS_NATION"],
           [SYNDICATE_GROUP_ATTACK_SLOTS_NATION],
-          "Provisional starter (easy to retune).",
+        ),
+        entry(
+          "syn-max-attacks",
+          "Most group attacks open at once",
+          String(SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS),
+          ["SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS"],
+          [SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS],
         ),
         entry(
           "syn-prep",
-          "Preparation lock after slots fill",
+          "Wait after every seat is filled",
           msToHours(SYNDICATE_GROUP_ATTACK_PREP_MS),
           ["SYNDICATE_GROUP_ATTACK_PREP_MS"],
           [SYNDICATE_GROUP_ATTACK_PREP_MS],
         ),
         entry(
           "syn-steal-qty",
-          "Group steal packet roll",
+          "Data from a group Steal",
           `${SYNDICATE_GROUP_STEAL_QTY_MIN} to ${SYNDICATE_GROUP_STEAL_QTY_MAX}`,
           ["SYNDICATE_GROUP_STEAL_QTY_MIN", "SYNDICATE_GROUP_STEAL_QTY_MAX"],
           [SYNDICATE_GROUP_STEAL_QTY_MIN, SYNDICATE_GROUP_STEAL_QTY_MAX],
-          "Lands in shared syndicate inventory only.",
+          "This data goes to the syndicate inventory, not to your own Disk.",
         ),
         entry(
           "syn-discount-cap",
-          "Purchase discount cap (syndicate + Accountant)",
+          "Biggest purchase discount from syndicate plus Accountant",
           pct(SYNDICATE_DISCOUNT_CAP),
           ["SYNDICATE_DISCOUNT_CAP"],
           [SYNDICATE_DISCOUNT_CAP],
         ),
         entry(
           "syn-upgrade-combat",
-          "Combat upgrade first level (vault)",
-          `${money(SYNDICATE_UPGRADE_COMBAT_BASE_COST)} ×${SYNDICATE_UPGRADE_COST_MULT}, max ${SYNDICATE_UPGRADE_MAX_LEVEL}`,
+          "First combat upgrade from the vault",
+          `${money(SYNDICATE_UPGRADE_COMBAT_BASE_COST)} money, then ${SYNDICATE_UPGRADE_COST_MULT} times more, up to level ${SYNDICATE_UPGRADE_MAX_LEVEL}`,
           [
             "SYNDICATE_UPGRADE_COMBAT_BASE_COST",
             "SYNDICATE_UPGRADE_COST_MULT",
@@ -2305,8 +2566,8 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "syn-upgrade-cosmetic",
-          "Cosmetic upgrade first level (vault)",
-          `${money(SYNDICATE_UPGRADE_COSMETIC_BASE_COST)} ×${SYNDICATE_UPGRADE_COST_MULT}, max ${SYNDICATE_UPGRADE_MAX_LEVEL}`,
+          "First look upgrade from the vault",
+          `${money(SYNDICATE_UPGRADE_COSMETIC_BASE_COST)} money, then ${SYNDICATE_UPGRADE_COST_MULT} times more, up to level ${SYNDICATE_UPGRADE_MAX_LEVEL}`,
           [
             "SYNDICATE_UPGRADE_COSMETIC_BASE_COST",
             "SYNDICATE_UPGRADE_COST_MULT",
@@ -2320,8 +2581,8 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "syn-chat-history",
-          "Group chat history keep",
-          `${SYNDICATE_CHAT_HISTORY_BASE} + ${SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL} per Quiet Channel level`,
+          "Crew chat keeps",
+          `${SYNDICATE_CHAT_HISTORY_BASE} messages, plus ${SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL} for each Quiet Channel level`,
           [
             "SYNDICATE_CHAT_HISTORY_BASE",
             "SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL",
@@ -2330,19 +2591,19 @@ export function buildGameWiki(): WikiSection[] {
             SYNDICATE_CHAT_HISTORY_BASE,
             SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL,
           ],
-          "Cipher also opens from the OS header icon while you are in a syndicate. Unread stays on that icon, not the Messages tray. Each message shows time, sender name under the time, and the sender avatar.",
+          "Unread crew messages stay on the Cipher icon, not on the Messages tray.",
         ),
         entry(
           "company-chat-history",
-          "Company chat history keep",
+          "Company chat keeps",
           String(COMPANY_CHAT_HISTORY_LIMIT),
           ["COMPANY_CHAT_HISTORY_LIMIT", "SYNDICATE_CHAT_HISTORY_BASE"],
           [COMPANY_CHAT_HISTORY_LIMIT],
-          "Same base keep as Cipher without Quiet Channel. Header icon while employed at a player company; unread stays on that icon, not the Messages tray.",
+          "Unread company messages stay on the company icon, not on the Messages tray.",
         ),
         entry(
           "company-chat-max",
-          "Company chat message max length",
+          "Longest company chat message",
           String(COMPANY_CHAT_MESSAGE_MAX),
           ["COMPANY_CHAT_MESSAGE_MAX", "CHAT_MESSAGE_MAX"],
           [COMPANY_CHAT_MESSAGE_MAX],
@@ -2351,57 +2612,61 @@ export function buildGameWiki(): WikiSection[] {
     },
     {
       id: "progression",
-      title: "Progression and Interception",
+      title: "Progress, Interception, and Missions",
+      chip: "Progress",
       summary:
-        "Dynamic Interception bumps on failed hacks, Dead Drop Donut upgrades, police lock, Gambero final reward, and related progress gates.",
+        "Failed hacks raise Interception. Police can lock you. Missions give jobs after the tutorial.",
+      guide: [
+        "When a hack fails, Interception goes up. Harder targets raise it more.",
+        "If Interception gets high enough, police can lock you and take data that is not backed up.",
+        "Dead Drop Donut upgrades stay even if you remove the app. You need the app to buy more.",
+        "After the tutorial, Gambero opens Missions. There is one daily job, one weekly job, and secret jobs.",
+      ],
       entries: [
         entry(
           "prog-intercept-formula",
-          "Failed hack Interception bump formula",
-          "min + (max - min) x (1 - p)",
+          "How a failed hack raises Interception",
+          "The rise sits between a low number and a high number. A harder fail sits closer to the high number.",
           ["interceptionFailBump", "hackSuccessChance"],
           [],
-          "p is the raw success chance from security versus power only (no job perks, shields, or hidden port). Dead Drop Donut then multiplies the bump. Counter-hack failures add none.",
+          "Dead Drop Donut can then shrink that rise. A failed Counter-hack does not raise Interception.",
         ),
         entry(
           "prog-intercept-person",
-          "Failed hack Interception bump (people)",
+          "Failed hack Interception rise against people",
           `${pct(INTERCEPTION_FAIL_PERSON_MIN)} to ${pct(INTERCEPTION_FAIL_PERSON_MAX)}`,
           ["INTERCEPTION_FAIL_PERSON_MIN", "INTERCEPTION_FAIL_PERSON_MAX"],
           [INTERCEPTION_FAIL_PERSON_MIN, INTERCEPTION_FAIL_PERSON_MAX],
-          "Band for players and person non-player characters. Blends by raw fail chance.",
         ),
         entry(
           "prog-intercept-company",
-          "Failed hack Interception bump (companies)",
+          "Failed hack Interception rise against companies",
           `${pct(INTERCEPTION_FAIL_COMPANY_MIN)} to ${pct(INTERCEPTION_FAIL_COMPANY_MAX)}`,
           ["INTERCEPTION_FAIL_COMPANY_MIN", "INTERCEPTION_FAIL_COMPANY_MAX"],
           [INTERCEPTION_FAIL_COMPANY_MIN, INTERCEPTION_FAIL_COMPANY_MAX],
-          "Same blend formula as people. Harder targets push toward the top of the band.",
         ),
         entry(
           "prog-intercept-nation",
-          "Failed hack Interception bump (nations)",
+          "Failed hack Interception rise against nations",
           `${pct(INTERCEPTION_FAIL_NATION_MIN)} to ${pct(INTERCEPTION_FAIL_NATION_MAX)}`,
           ["INTERCEPTION_FAIL_NATION_MIN", "INTERCEPTION_FAIL_NATION_MAX"],
           [INTERCEPTION_FAIL_NATION_MIN, INTERCEPTION_FAIL_NATION_MAX],
-          "Same blend formula. Counter-hack failures add no Interception.",
         ),
         entry(
           "prog-tracking-decay",
-          "Interception full decay window (base)",
+          "Time for Interception to fall back to zero",
           msToDays(TRACKING_DECAY_MS),
           ["TRACKING_DECAY_MS"],
           [TRACKING_DECAY_MS],
-          "Lay Low shortens this window. Each level keeps 10 percent less of the base duration.",
+          "Lay Low makes this wait shorter.",
         ),
         entry(
           "prog-tracking-after-police",
-          "Interception after police raid (base)",
+          "Interception left after a police raid",
           pct(TRACKING_AFTER_POLICE),
           ["TRACKING_AFTER_POLICE"],
           [TRACKING_AFTER_POLICE],
-          "Burner Identity multiplies this starting value. Each level keeps 10 percent less.",
+          "Burner Identity can lower this leftover amount.",
         ),
         entry(
           "prog-dead-drop-price",
@@ -2409,26 +2674,25 @@ export function buildGameWiki(): WikiSection[] {
           `${money(DEAD_DROP_DONUT_PRICE)} money`,
           ["DEAD_DROP_DONUT_PRICE"],
           [DEAD_DROP_DONUT_PRICE],
-          "Not preinstalled. Upgrades stay after uninstall; buying more needs the app.",
         ),
         entry(
           "prog-dead-drop-max",
-          "Dead Drop Donut max level per upgrade",
+          "Highest level on each Dead Drop Donut upgrade",
           String(DEAD_DROP_DONUT_MAX_LEVEL),
           ["DEAD_DROP_DONUT_MAX_LEVEL"],
           [DEAD_DROP_DONUT_MAX_LEVEL],
         ),
         entry(
           "prog-dead-drop-reduction",
-          "Dead Drop Donut keep cut per level",
+          "Each Dead Drop Donut level cuts the effect by",
           pct(DEAD_DROP_DONUT_REDUCTION_PER_LEVEL),
           ["DEAD_DROP_DONUT_REDUCTION_PER_LEVEL"],
           [DEAD_DROP_DONUT_REDUCTION_PER_LEVEL],
-          "Keep factor equals 1 minus 0.10 times level. At level 5 half the effect remains.",
+          "At the highest level, half of the original effect is still left.",
         ),
         entry(
           "prog-dead-drop-costs",
-          "Dead Drop Donut level prices (all four lines)",
+          "Dead Drop Donut level prices, same for all four upgrades",
           DEAD_DROP_DONUT_LEVEL_COSTS.map((c) => money(c)).join(", "),
           ["DEAD_DROP_DONUT_LEVEL_COSTS"],
           [...DEAD_DROP_DONUT_LEVEL_COSTS],
@@ -2436,36 +2700,36 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "prog-company-level-proxy",
-          "Company level proxy per data stock",
+          "Old company level stand-in from data stock",
           String(COMPANY_LEVEL_PER_DATA_STOCK),
           ["COMPANY_LEVEL_PER_DATA_STOCK"],
           [COMPANY_LEVEL_PER_DATA_STOCK],
-          "Fallback for seeded companies without a stored security rating. Not used in the Interception blend directly.",
+          "This is only a fallback for world companies that have no stored security level.",
         ),
         entry(
           "prog-police-base",
-          "Police lock base duration",
+          "Police lock starts at",
           msToMinutes(POLICE_LOCK_BASE_MS),
           ["POLICE_LOCK_BASE_MS"],
           [POLICE_LOCK_BASE_MS],
         ),
         entry(
           "prog-police-per-data",
-          "Police lock extra per 10 data confiscated",
+          "Extra police lock for each 10 data taken",
           msToMinutes(POLICE_LOCK_PER_10_DATA_MS),
           ["POLICE_LOCK_PER_10_DATA_MS"],
           [POLICE_LOCK_PER_10_DATA_MS],
         ),
         entry(
           "prog-police-cap",
-          "Police lock maximum",
+          "Longest police lock",
           msToHours(POLICE_LOCK_CAP_MS),
           ["POLICE_LOCK_CAP_MS"],
           [POLICE_LOCK_CAP_MS],
         ),
         entry(
           "prog-gambero-final",
-          "Gambero final onboarding mission reward",
+          "Gambero last tutorial prize",
           `${money(GAMBERO_FINAL_MISSION_REWARD)} money`,
           ["GAMBERO_FINAL_MISSION_REWARD"],
           [GAMBERO_FINAL_MISSION_REWARD],
@@ -2479,16 +2743,15 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "prog-missions-daily-share",
-          "Daily Missions reward share of the cheapest ServerHub upgrade",
-          `1/${MISSIONS_DAILY_REWARD_DIVISOR}`,
+          "Daily Missions prize",
+          `1/${MISSIONS_DAILY_REWARD_DIVISOR} of the cheapest ServerHub upgrade you can buy now`,
           ["MISSIONS_DAILY_REWARD_DIVISOR"],
           [MISSIONS_DAILY_REWARD_DIVISOR],
-          "Pays one quarter of the cheapest next ServerHub upgrade the player can buy now.",
         ),
         entry(
           "prog-missions-weekly-share",
-          "Weekly Missions reward share of the cheapest ServerHub upgrade",
-          `${MISSIONS_WEEKLY_REWARD_NUMERATOR}/${MISSIONS_WEEKLY_REWARD_DENOMINATOR}, rounded`,
+          "Weekly Missions prize",
+          `${MISSIONS_WEEKLY_REWARD_NUMERATOR}/${MISSIONS_WEEKLY_REWARD_DENOMINATOR} of that same cheapest upgrade, rounded`,
           [
             "MISSIONS_WEEKLY_REWARD_NUMERATOR",
             "MISSIONS_WEEKLY_REWARD_DENOMINATOR",
@@ -2497,12 +2760,11 @@ export function buildGameWiki(): WikiSection[] {
             MISSIONS_WEEKLY_REWARD_NUMERATOR,
             MISSIONS_WEEKLY_REWARD_DENOMINATOR,
           ],
-          "Pays two thirds of the cheapest next ServerHub upgrade the player can buy now, rounded.",
         ),
         entry(
           "prog-missions-daily-chance",
-          "Daily Missions steal success window",
-          `${Math.round(MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE * 100)}% to ${Math.round(MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE * 100)}%`,
+          "Daily Missions Steal success window",
+          `${Math.round(MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE * 100)} percent to ${Math.round(MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE * 100)} percent`,
           [
             "MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE",
             "MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE",
@@ -2511,32 +2773,32 @@ export function buildGameWiki(): WikiSection[] {
             MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
             MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE,
           ],
-          "Daily and weekly multiple targets sit slightly above the server Firewall. Steal success uses the same rounded percent as H4CK.",
+          "Daily jobs, and weekly jobs with two targets, pick targets a little above your Firewall.",
         ),
         entry(
           "prog-missions-strong-chance",
-          "Weekly strong Missions steal success window",
-          `${Math.round(MISSIONS_STRONG_MIN_CHANCE * 100)}% to ${Math.round(MISSIONS_STRONG_MAX_CHANCE * 100)}%`,
+          "Weekly hard Missions Steal success window",
+          `${Math.round(MISSIONS_STRONG_MIN_CHANCE * 100)} percent to ${Math.round(MISSIONS_STRONG_MAX_CHANCE * 100)} percent`,
           ["MISSIONS_STRONG_MIN_CHANCE", "MISSIONS_STRONG_MAX_CHANCE"],
           [MISSIONS_STRONG_MIN_CHANCE, MISSIONS_STRONG_MAX_CHANCE],
         ),
         entry(
           "prog-missions-weekly-multi",
-          "Weekly Missions multiple target count",
+          "Weekly Missions two target count",
           String(MISSIONS_WEEKLY_MULTI_COUNT),
           ["MISSIONS_WEEKLY_MULTI_COUNT"],
           [MISSIONS_WEEKLY_MULTI_COUNT],
         ),
         entry(
           "prog-missions-secret-wait",
-          "Secret Missions wait",
+          "Wait between secret Missions",
           `${MISSIONS_SECRET_WAIT_DAYS_MIN} to ${MISSIONS_SECRET_WAIT_DAYS_MAX} days`,
           ["MISSIONS_SECRET_WAIT_DAYS_MIN", "MISSIONS_SECRET_WAIT_DAYS_MAX"],
           [MISSIONS_SECRET_WAIT_DAYS_MIN, MISSIONS_SECRET_WAIT_DAYS_MAX],
         ),
         entry(
           "prog-missions-secret-data",
-          "Secret Missions data reward",
+          "Secret Missions data prize",
           `${MISSIONS_SECRET_DATA_QTY_MIN} to ${MISSIONS_SECRET_DATA_QTY_MAX} data`,
           ["MISSIONS_SECRET_DATA_QTY_MIN", "MISSIONS_SECRET_DATA_QTY_MAX"],
           [MISSIONS_SECRET_DATA_QTY_MIN, MISSIONS_SECRET_DATA_QTY_MAX],
@@ -2546,8 +2808,16 @@ export function buildGameWiki(): WikiSection[] {
     {
       id: "virus-mail",
       title: "Mail, Virus, and Antivirus",
+      chip: "Mail",
       summary:
-        "Mail is free. Virus and Antivirus unlock from Store. Virus actions never notify the infected player.",
+        "Mail sends letters and gifts. Virus makes trouble for other players. Antivirus finds and removes viruses.",
+      guide: [
+        "Mail is free. Write a title. Money, data, cards, and viruses stay on the letter until the other player downloads them.",
+        "Virus uses tabs: Create, Camouflage, and Infections. If a virus is building, Crafting is the first tab and shows a dial. If nothing is building, Crafting is hidden.",
+        "You sell viruses only in BigBlackMarket, and only if the virus is ready and not camouflaged.",
+        "A camouflaged virus looks like a gift. If someone else downloads it, they get the virus.",
+        `Antivirus scan costs half of the cheapest ServerHub upgrade you can buy now, rounded down. Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price.`,
+      ],
       entries: [
         entry(
           "mail-unlock",
@@ -2555,7 +2825,7 @@ export function buildGameWiki(): WikiSection[] {
           MAIL_PRICE === 0 ? "Free" : `${money(MAIL_PRICE)} money`,
           ["MAIL_PRICE"],
           [MAIL_PRICE],
-          "Write a title and message. Money, data, cards, and viruses stay on the mail until the recipient downloads them.",
+          "A letter stays closed until you open it. You can reply from an open letter.",
         ),
         entry(
           "virus-unlock",
@@ -2572,17 +2842,24 @@ export function buildGameWiki(): WikiSection[] {
           [ANTIVIRUS_PRICE],
         ),
         entry(
+          "virus-tabs",
+          "Virus tabs",
+          "Create, Camouflage, Infections. Crafting only while a virus is building.",
+          ["VIRUS_CREATE_MS"],
+          ["crafting-tab-while-building"],
+        ),
+        entry(
           "virus-create-data",
-          "Virus creation data cost",
+          "Data needed to make a virus",
           `${VIRUS_CREATE_DATA_COST} data`,
           ["VIRUS_CREATE_DATA_COST"],
           [VIRUS_CREATE_DATA_COST],
-          "The data can come from different people.",
+          "The data can come from different targets.",
         ),
         ...VIRUS_TYPE_IDS.map((id) =>
           entry(
             `virus-create-${id}`,
-            `${VIRUS_TYPE_NAMES[id]} creation time`,
+            `Time to make ${VIRUS_TYPE_NAMES[id]}`,
             msToDays(VIRUS_CREATE_MS[id]),
             ["VIRUS_CREATE_MS"],
             [VIRUS_CREATE_MS[id], id],
@@ -2590,42 +2867,40 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "virus-cash-siphon",
-          "Cash Siphon daily take",
+          "Cash Siphon takes each day",
           pct(VIRUS_MONEY_STEAL_FRACTION),
           ["VIRUS_MONEY_STEAL_FRACTION"],
           [VIRUS_MONEY_STEAL_FRACTION],
-          "Each day, of the infected player's money. The infected player is not notified.",
+          "It takes this share of the infected player money. The infected player is not told.",
         ),
         entry(
           "virus-data-siphon",
-          "Data Siphon daily take",
+          "Data Siphon takes each day",
           `${VIRUS_DATA_STEAL_MIN} to ${VIRUS_DATA_STEAL_MAX} data`,
           ["VIRUS_DATA_STEAL_MIN", "VIRUS_DATA_STEAL_MAX"],
           [VIRUS_DATA_STEAL_MIN, VIRUS_DATA_STEAL_MAX],
         ),
         entry(
           "virus-slow-hack",
-          "Slow Hack duration multiplier",
-          `x${VIRUS_HACK_DURATION_MULT}`,
+          "Slow Hack makes the infected player hacks",
+          `${VIRUS_HACK_DURATION_MULT} times longer`,
           ["VIRUS_HACK_DURATION_MULT"],
           [VIRUS_HACK_DURATION_MULT],
-          "Hacks launched by the infected player take this much longer.",
         ),
         entry(
           "virus-dull-hack",
-          "Dull Hack success change",
-          `-${pct(VIRUS_HACK_SUCCESS_DELTA_PP)}`,
+          "Dull Hack cuts the infected player hack success by",
+          pct(VIRUS_HACK_SUCCESS_DELTA_PP),
           ["VIRUS_HACK_SUCCESS_DELTA_PP"],
           [VIRUS_HACK_SUCCESS_DELTA_PP],
-          "Percentage points on hacks launched by the infected player.",
         ),
         entry(
           "virus-thin-loot",
-          "Thin Loot steal keep",
+          "Thin Loot leaves the infected player with",
           pct(VIRUS_STEAL_LOOT_KEEP),
           ["VIRUS_STEAL_LOOT_KEEP"],
           [VIRUS_STEAL_LOOT_KEEP],
-          "Data the infected player steals is reduced by 5%.",
+          "The infected player keeps this share of the data they steal.",
         ),
         entry(
           "virus-camouflage-cost",
@@ -2633,41 +2908,56 @@ export function buildGameWiki(): WikiSection[] {
           `${money(VIRUS_CAMOUFLAGE_COST)} money`,
           ["VIRUS_CAMOUFLAGE_COST"],
           [VIRUS_CAMOUFLAGE_COST],
-          "Always 4 hours. Lasts forever. Recamouflage costs the same and waits 4 hours again.",
+          `Camouflage takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. After that it stays. You can pay again to camouflage again, and wait again.`,
         ),
         entry(
           "virus-camouflage-time",
-          "Camouflage duration",
+          "Camouflage wait",
           msToHours(VIRUS_CAMOUFLAGE_MS),
           ["VIRUS_CAMOUFLAGE_MS"],
           [VIRUS_CAMOUFLAGE_MS],
         ),
         entry(
+          "virus-sell-rule",
+          "Selling a virus",
+          "Only in BigBlackMarket, and only if it is ready and not camouflaged",
+          ["VIRUS_PRICE"],
+          ["ready-uncamouflaged"],
+        ),
+        entry(
           "virus-card-drop",
-          "Card drop when a virus finishes crafting",
+          "Card drop when a virus finishes building",
           `1 in ${AMARKET_PLAY_DROP_ONE_IN} if BigBlackMarket is installed`,
           ["AMARKET_PLAY_DROP_CHANCE", "AMARKET_PLAY_DROP_ONE_IN"],
           [AMARKET_PLAY_DROP_CHANCE, AMARKET_PLAY_DROP_ONE_IN],
-          `Same play drop as other qualifying actions. Rarity common ${AMARKET_PLAY_RARITY_WEIGHTS.common}%, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon}%, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare}%.`,
+          `The card is common ${AMARKET_PLAY_RARITY_WEIGHTS.common} percent, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon} percent, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare} percent.`,
+        ),
+        entry(
+          "antivirus-scan-cost",
+          "Antivirus scan price",
+          "Half of the cheapest ServerHub upgrade you can buy now, rounded down",
+          ["AXIS_UPGRADE_BASE_COST", "ACCOUNTANT_PURCHASE_DISCOUNT"],
+          [AXIS_UPGRADE_BASE_COST, ACCOUNTANT_PURCHASE_DISCOUNT],
+          `Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price.`,
         ),
         entry(
           "antivirus-scan-base",
-          "Antivirus scan base time",
+          "Antivirus scan time",
           msToHours(ANTIVIRUS_SCAN_BASE_MS),
           ["ANTIVIRUS_SCAN_BASE_MS"],
           [ANTIVIRUS_SCAN_BASE_MS],
-          "Plus 12 hours for each virus found. Scan cost is half the cheapest ServerHub upgrade available now.",
+          "The scan also adds extra time for each virus it finds.",
         ),
         entry(
           "antivirus-scan-extra",
-          "Antivirus scan extra time per virus found",
+          "Extra scan time for each virus found",
           msToHours(ANTIVIRUS_SCAN_PER_VIRUS_MS),
           ["ANTIVIRUS_SCAN_PER_VIRUS_MS"],
           [ANTIVIRUS_SCAN_PER_VIRUS_MS],
         ),
         entry(
           "antivirus-remove",
-          "Antivirus remove one virus",
+          "Remove one virus",
           `${money(ANTIVIRUS_REMOVE_COST)} money`,
           ["ANTIVIRUS_REMOVE_COST"],
           [ANTIVIRUS_REMOVE_COST],
@@ -2695,29 +2985,52 @@ export function wikiSourceSet(
   return set;
 }
 
+function wikiSearchTokens(query: string): string[] {
+  return query
+    .trim()
+    .toLowerCase()
+    .replace(/\./g, "")
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+}
+
+function wikiSearchHaystack(text: string): string {
+  return text.toLowerCase().replace(/\./g, "");
+}
+
+function wikiTokenStartsWord(blob: string, token: string): boolean {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}`).test(blob);
+}
+
+function wikiBlobMatches(blob: string, tokens: readonly string[]): boolean {
+  const haystack = wikiSearchHaystack(blob);
+  return tokens.every((token) => wikiTokenStartsWord(haystack, token));
+}
+
+function wikiSectionBlob(section: WikiSection): string {
+  return [section.title, section.chip, section.summary, ...section.guide].join(
+    " ",
+  );
+}
+
+function wikiEntryBlob(row: WikiEntry): string {
+  return [row.label, row.value, row.note ?? ""].join(" ");
+}
+
 /** Case-insensitive filter used by the Wiki UI search box. */
 export function filterWikiSections(
   query: string,
   sections: readonly WikiSection[] = buildGameWiki(),
 ): WikiSection[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...sections];
+  const tokens = wikiSearchTokens(query);
+  if (tokens.length === 0) return [...sections];
   return sections
     .map((section) => {
-      const sectionHit =
-        section.title.toLowerCase().includes(q) ||
-        section.summary.toLowerCase().includes(q);
-      const entries = section.entries.filter((row) => {
-        const blob = [
-          row.label,
-          row.value,
-          row.note ?? "",
-          ...row.sources,
-        ]
-          .join(" ")
-          .toLowerCase();
-        return blob.includes(q);
-      });
+      const sectionHit = wikiBlobMatches(wikiSectionBlob(section), tokens);
+      const entries = section.entries.filter((row) =>
+        wikiBlobMatches(wikiEntryBlob(row), tokens),
+      );
       if (sectionHit) return { ...section, entries: section.entries };
       if (entries.length === 0) return null;
       return { ...section, entries };
