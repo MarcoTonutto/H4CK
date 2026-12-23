@@ -42,6 +42,11 @@ import {
   DataIcon,
   VirusIcon,
 } from "./BbmInventoryIcons";
+import {
+  findInventoryDataGroup,
+  groupInventoryDataByTarget,
+  inventoryDataGroupStatus,
+} from "../lib/bbmInventoryGroups";
 import styles from "./BigBlackMarket.module.css";
 
 function formatMoney(value: number): string {
@@ -292,7 +297,11 @@ function CardListingRow({
 }
 
 export type BbmDetailTarget =
-  | { kind: "data"; id: string }
+  | {
+      kind: "data";
+      subjectKind: MarketPacketOption["subjectKind"];
+      subjectId: string;
+    }
   | { kind: "virus"; id: string }
   | { kind: "card"; id: string };
 
@@ -316,8 +325,8 @@ export function BbmInventory({
   onOpen: (target: BbmDetailTarget) => void;
 }) {
   const q = query.trim().toLowerCase();
-  const dataRows = packets.filter((p) =>
-    !q ? true : p.subjectLabel.toLowerCase().includes(q),
+  const dataRows = groupInventoryDataByTarget(packets).filter((group) =>
+    !q ? true : group.subjectLabel.toLowerCase().includes(q),
   );
   const virusRows = viruses.filter((v) => {
     if (!q) return true;
@@ -349,24 +358,26 @@ export function BbmInventory({
             <p className={styles.empty}>No data in inventory.</p>
           ) : (
             <ul className={styles.list}>
-              {dataRows.map((packet) => (
-                <li key={packet.id}>
+              {dataRows.map((group) => (
+                <li key={group.key}>
                   <button
                     type="button"
                     className={styles.rowButton}
-                    onClick={() => onOpen({ kind: "data", id: packet.id })}
+                    onClick={() =>
+                      onOpen({
+                        kind: "data",
+                        subjectKind: group.subjectKind,
+                        subjectId: group.subjectId,
+                      })
+                    }
                   >
                     <DataIcon />
                     <div className={styles.rowInfo}>
                       <p className={styles.rowTitle}>
-                        {packet.subjectLabel} · ×{packet.qty}
+                        {group.subjectLabel} · ×{group.qty}
                       </p>
                       <p className={styles.rowMeta}>
-                        {packet.listed
-                          ? "Listed on BigBlackMarket"
-                          : packet.usableForScamSale
-                            ? "Ready"
-                            : "Cannot be sold"}
+                        {inventoryDataGroupStatus(group)}
                       </p>
                     </div>
                   </button>
@@ -564,9 +575,9 @@ export function BbmItemDetail({
   const [cardPrice, setCardPrice] = useState("");
   const [virusPrice, setVirusPrice] = useState("");
 
-  const packet =
+  const dataGroup =
     target.kind === "data"
-      ? (packets.find((row) => row.id === target.id) ?? null)
+      ? findInventoryDataGroup(packets, target.subjectKind, target.subjectId)
       : null;
   const virus =
     target.kind === "virus"
@@ -574,11 +585,15 @@ export function BbmItemDetail({
       : null;
   const card =
     target.kind === "card" ? findAlbumCard(cards, target.id) : null;
-  const dataListing =
-    packet == null
-      ? null
-      : (listings.find((row) => row.mine && row.packetId === packet.id) ??
-        null);
+  const dataListings =
+    dataGroup == null
+      ? []
+      : listings.filter(
+          (row) =>
+            row.mine &&
+            row.subjectKind === dataGroup.subjectKind &&
+            row.subjectId === dataGroup.subjectId,
+        );
   const cardListings =
     card == null
       ? []
@@ -596,9 +611,8 @@ export function BbmItemDetail({
             row.mine && row.listingKind === "virus" && row.id === virus.id,
         ) ?? null);
 
-  const maxQty = packet?.qty ?? 1;
-  const canSellData =
-    packet != null && packet.usableForScamSale && !packet.listed;
+  const maxQty = dataGroup?.availableQty ?? 1;
+  const canSellData = dataGroup != null && dataGroup.availableQty > 0;
   const perUnitParsed = Number(pricePerUnit);
   const perUnitOk = Number.isInteger(perUnitParsed) && perUnitParsed >= 0;
   const listTotal = perUnitOk ? perUnitParsed * qty : 0;
@@ -611,16 +625,21 @@ export function BbmItemDetail({
     setCardQty("1");
     setCardPrice("");
     setVirusPrice("");
-  }, [target.kind, target.id]);
+  }, [
+    target.kind,
+    target.kind === "data" ? target.subjectKind : "",
+    target.kind === "data" ? target.subjectId : target.id,
+  ]);
 
+  const availableQty = dataGroup?.availableQty ?? 0;
   useEffect(() => {
-    if (!packet || !canSellData) return;
+    if (!canSellData) return;
     setQty((prev) => {
       if (prev < 1) return 1;
-      if (prev > packet.qty) return packet.qty;
+      if (prev > availableQty) return availableQty;
       return prev;
     });
-  }, [packet, canSellData]);
+  }, [availableQty, canSellData]);
 
   async function run(key: string, action: () => Promise<void>) {
     setBusy(key);
@@ -635,7 +654,7 @@ export function BbmItemDetail({
   }
 
   if (target.kind === "data") {
-    if (!packet) {
+    if (!dataGroup) {
       return (
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>Data</h2>
@@ -643,6 +662,40 @@ export function BbmItemDetail({
         </section>
       );
     }
+    const listedBlock =
+      dataGroup.listedQty > 0 ? (
+        <>
+          <p className={styles.hint}>
+            {canSellData
+              ? `${dataGroup.listedQty} of this data is listed on BigBlackMarket. Cancel a listing to sell that part or use it.`
+              : "This data is listed on BigBlackMarket. Cancel the listing to sell it or use it."}
+          </p>
+          {dataListings.map((dataListing) => (
+            <div key={dataListing.id}>
+              <p className={styles.meta}>
+                Listed for {formatMoney(dataListing.price)} ·{" "}
+                {dataListing.dataQty} data
+              </p>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy !== null}
+                onClick={() => {
+                  void run(`cancel-data:${dataListing.id}`, async () => {
+                    await cancelMarketListing(dataListing.id);
+                  });
+                }}
+              >
+                <BusyLabel
+                  busy={busy === `cancel-data:${dataListing.id}`}
+                  idle="Cancel listing"
+                  pending="Cancelling..."
+                />
+              </button>
+            </div>
+          ))}
+        </>
+      ) : null;
     return (
       <section className={styles.panel}>
         <div className={styles.detailHero}>
@@ -650,54 +703,26 @@ export function BbmItemDetail({
           <div>
             <h2 className={styles.panelTitle}>
               <SubjectName
-                label={packet.subjectLabel}
-                kind={packet.subjectKind}
+                label={dataGroup.subjectLabel}
+                kind={dataGroup.subjectKind}
               />
             </h2>
             <p className={styles.meta}>
-              {packet.qty} data · {subjectKindLabel(packet.subjectKind)}
+              {dataGroup.qty} data · {subjectKindLabel(dataGroup.subjectKind)}
             </p>
-          </div>
-        </div>
-        {packet.listed ? (
-          <>
-            <p className={styles.hint}>
-              This data is listed on BigBlackMarket. Cancel the listing to sell
-              it or use it.
-            </p>
-            {dataListing ? (
+            {dataGroup.listedQty > 0 ? (
               <p className={styles.meta}>
-                Listed for {formatMoney(dataListing.price)} · {dataListing.dataQty}{" "}
-                data
+                {dataGroup.availableQty} free to sell · {dataGroup.listedQty}{" "}
+                listed
               </p>
             ) : null}
-            <button
-              type="button"
-              className={styles.secondary}
-              disabled={busy !== null || !dataListing}
-              onClick={() => {
-                if (!dataListing) return;
-                void run(`cancel-data:${dataListing.id}`, async () => {
-                  await cancelMarketListing(dataListing.id);
-                });
-              }}
-            >
-              <BusyLabel
-                busy={
-                  dataListing != null && busy === `cancel-data:${dataListing.id}`
-                }
-                idle="Cancel listing"
-                pending="Cancelling..."
-              />
-            </button>
-          </>
-        ) : !canSellData ? (
-          <p className={styles.hint}>This data cannot be sold.</p>
-        ) : (
+          </div>
+        </div>
+        {canSellData ? (
           <>
             <p className={styles.hint}>
               {sellToPlayers
-                ? `List ${qty} of your ${maxQty} data on ${packet.subjectLabel}.`
+                ? `List ${qty} of your ${maxQty} data on ${dataGroup.subjectLabel}.`
                 : `Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data.`}
             </p>
             <div className={styles.switchRow}>
@@ -794,7 +819,8 @@ export function BbmItemDetail({
                     }
                     void run("list-data", async () => {
                       await createMarketListing({
-                        packetId: packet.id,
+                        subjectKind: dataGroup.subjectKind,
+                        subjectId: dataGroup.subjectId,
                         qty: sellQty,
                         price: perUnitParsed * sellQty,
                       });
@@ -831,7 +857,8 @@ export function BbmItemDetail({
                     }
                     void run("sell-data", async () => {
                       await sellPacketNpc({
-                        packetId: packet.id,
+                        subjectKind: dataGroup.subjectKind,
+                        subjectId: dataGroup.subjectId,
                         qty: sellQty,
                       });
                     });
@@ -845,7 +872,12 @@ export function BbmItemDetail({
                 </button>
               </>
             )}
+            {listedBlock}
           </>
+        ) : dataGroup.listedQty > 0 ? (
+          listedBlock
+        ) : (
+          <p className={styles.hint}>This data cannot be sold.</p>
         )}
       </section>
     );
