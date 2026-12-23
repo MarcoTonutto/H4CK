@@ -78,14 +78,17 @@ describe("security headers", () => {
 });
 
 describe("auth rate limit", () => {
-  it("locks an email after too many failed logins", async () => {
+  it("allows 10 failed logins per email, then locks", async () => {
+    assert.equal(AUTH_RATE_LIMIT.loginMaxFailuresPerAccount, 10);
     const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
     const email = `rate-lock-${Date.now()}@example.com`;
     await resetAuthRateLimitForTests(ip, email);
-    for (let i = 0; i < AUTH_RATE_LIMIT.loginMaxFailuresPerAccount; i++) {
+    for (let i = 0; i < AUTH_RATE_LIMIT.loginMaxFailuresPerAccount - 1; i++) {
       await assertLoginNotLimited(ip, email);
       await recordLoginFailure(ip, email);
     }
+    await assertLoginNotLimited(ip, email);
+    await recordLoginFailure(ip, email);
     await assert.rejects(
       () => assertLoginNotLimited(ip, email),
       (err: unknown) => {

@@ -2,7 +2,7 @@
  * Login and registration rate limits (Redis, in-memory fallback).
  *
  * CHOICE (security parameters, not game design):
- * - Login: 5 failed tries per email per 15 minutes, then 15 minute pause.
+ * - Login: 10 failed tries per email per 15 minutes, then 15 minute pause.
  * - Login: 20 tries per IP per 15 minutes (includes successes: bcrypt cost).
  * - Register: 5 tries per IP per hour, 3 per email per hour.
  * Shared across processes via Redis. If Redis is down, a process-local map
@@ -11,7 +11,7 @@
 import { redis } from "../redis.js";
 
 export const AUTH_RATE_LIMIT = {
-  loginMaxFailuresPerAccount: 5,
+  loginMaxFailuresPerAccount: 10,
   loginAccountWindowSeconds: 15 * 60,
   loginLockoutSeconds: 15 * 60,
   loginMaxAttemptsPerIp: 20,
