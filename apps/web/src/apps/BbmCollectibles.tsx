@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   AMARKET_CARD_BACK_PATH,
   BIG_BLACK_MARKET_FEE_RATE,
@@ -33,6 +33,7 @@ import {
   fillMarketVirusBounty,
   listVirusOnMarket,
   sellPacketNpc,
+  sellPacketNpcBatch,
 } from "../api/client";
 import { BusyLabel } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
@@ -46,7 +47,16 @@ import {
   findInventoryDataGroup,
   groupInventoryDataByTarget,
   inventoryDataGroupStatus,
+  type InventoryDataGroup,
 } from "../lib/bbmInventoryGroups";
+import {
+  BBM_DATA_LONG_PRESS_MOVE_CANCEL_PX,
+  BBM_DATA_LONG_PRESS_MS,
+  BBM_SELL_BATCH_MAX_LINES,
+  inventoryDataCanSelect,
+  pruneInventorySelection,
+  selectedInventoryDataSale,
+} from "../lib/bbmInventorySelect";
 import styles from "./BigBlackMarket.module.css";
 
 function formatMoney(value: number): string {
@@ -445,29 +455,197 @@ export type BbmDetailTarget =
   | { kind: "virus"; id: string }
   | { kind: "card"; id: string };
 
+function DataInventoryRow({
+  group,
+  selected,
+  onOpen,
+  onToggleSelect,
+}: {
+  group: InventoryDataGroup;
+  selected: boolean;
+  onOpen: () => void;
+  onToggleSelect: () => void;
+}) {
+  const canSelect = inventoryDataCanSelect(group);
+  const pressRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    timer: ReturnType<typeof setTimeout> | null;
+    longPressFired: boolean;
+  } | null>(null);
+
+  function clearPress() {
+    const press = pressRef.current;
+    if (press?.timer) clearTimeout(press.timer);
+    pressRef.current = null;
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
+    clearPress();
+    const press = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      timer: null as ReturnType<typeof setTimeout> | null,
+      longPressFired: false,
+    };
+    if (canSelect) {
+      press.timer = setTimeout(() => {
+        press.timer = null;
+        press.longPressFired = true;
+        onToggleSelect();
+      }, BBM_DATA_LONG_PRESS_MS);
+    }
+    pressRef.current = press;
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const press = pressRef.current;
+    if (!press || press.pointerId !== event.pointerId || press.longPressFired) {
+      return;
+    }
+    const dx = event.clientX - press.startX;
+    const dy = event.clientY - press.startY;
+    if (Math.hypot(dx, dy) >= BBM_DATA_LONG_PRESS_MOVE_CANCEL_PX) {
+      clearPress();
+    }
+  }
+
+  function onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+    const press = pressRef.current;
+    if (!press || press.pointerId !== event.pointerId) return;
+    const longPressFired = press.longPressFired;
+    clearPress();
+    if (!longPressFired) onOpen();
+  }
+
+  return (
+    <li
+      className={styles.dataSelectRow}
+      data-selected={selected ? "true" : "false"}
+      data-testid="bbm-inventory-data-row"
+    >
+      {canSelect ? (
+        <label className={styles.dataSelectCheck}>
+          <input
+            type="checkbox"
+            checked={selected}
+            aria-label={`Select data on ${group.subjectLabel}`}
+            data-testid="bbm-inventory-data-check"
+            onChange={() => onToggleSelect()}
+            onClick={(event) => event.stopPropagation()}
+          />
+        </label>
+      ) : (
+        <span className={styles.dataSelectCheck} aria-hidden="true" />
+      )}
+      <button
+        type="button"
+        className={styles.dataSelectOpen}
+        data-testid="bbm-inventory-data-open"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={clearPress}
+        onContextMenu={(event) => {
+          if (canSelect) event.preventDefault();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onOpen();
+          }
+        }}
+      >
+        <DataDossier kind={group.subjectKind} size="row" />
+        <div className={styles.rowInfo}>
+          <p className={styles.rowTitle}>
+            {group.subjectLabel} · ×{group.qty}
+          </p>
+          <p className={styles.rowMeta}>{inventoryDataGroupStatus(group)}</p>
+        </div>
+      </button>
+    </li>
+  );
+}
+
 export function BbmInventory({
   packets,
   viruses,
   cards,
   query,
   kind,
+  busy,
   onKind,
   onQuery,
   onOpen,
+  onReload,
+  onError,
+  setBusy,
 }: {
   packets: MarketPacketOption[];
   viruses: VirusItemView[];
   cards: AmarketStatusResponse | null;
   query: string;
   kind: StoreKind;
+  busy: string | null;
   onKind: (kind: StoreKind) => void;
   onQuery: (query: string) => void;
   onOpen: (target: BbmDetailTarget) => void;
+  onReload: () => Promise<void>;
+  onError: (message: string) => void;
+  setBusy: (value: string | null) => void;
 }) {
   const q = query.trim().toLowerCase();
   const dataRows = groupInventoryDataByTarget(packets).filter((group) =>
     !q ? true : group.subjectLabel.toLowerCase().includes(q),
   );
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const sale = selectedInventoryDataSale(dataRows, selectedKeys);
+
+  useEffect(() => {
+    setSelectedKeys((prev) => {
+      const next = pruneInventorySelection(prev, dataRows);
+      if (next.size === prev.size && [...next].every((key) => prev.has(key))) {
+        return prev;
+      }
+      return next;
+    });
+  }, [packets, query]);
+
+  function toggleSelect(key: string) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  async function sellSelected() {
+    if (sale.lines.length === 0) {
+      onError("Select at least one data row to sell");
+      return;
+    }
+    if (sale.lines.length > BBM_SELL_BATCH_MAX_LINES) {
+      onError(
+        `You can sell data from at most ${BBM_SELL_BATCH_MAX_LINES} rows in one sale`,
+      );
+      return;
+    }
+    setBusy("sell-data-batch");
+    try {
+      await sellPacketNpcBatch({ lines: sale.lines });
+      setSelectedKeys(new Set());
+      await onReload();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not sell data");
+    } finally {
+      setBusy(null);
+    }
+  }
   const virusRows = viruses.filter((v) => {
     if (!q) return true;
     const name = v.youAreCreator || !v.camouflaged ? v.name : "Camouflaged item";
@@ -497,33 +675,70 @@ export function BbmInventory({
           {dataRows.length === 0 ? (
             <p className={styles.empty}>No data in inventory.</p>
           ) : (
-            <ul className={styles.list}>
-              {dataRows.map((group) => (
-                <li key={group.key}>
-                  <button
-                    type="button"
-                    className={styles.rowButton}
-                    onClick={() =>
+            <>
+              <p className={styles.hint}>
+                Select data with the box, or hold a row. Then sell the selected
+                data in one sale for {formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)}{" "}
+                per data. A tap still opens the detail.
+              </p>
+              <ul className={`${styles.list} ${styles.dataSelectList}`}>
+                {dataRows.map((group) => (
+                  <DataInventoryRow
+                    key={group.key}
+                    group={group}
+                    selected={selectedKeys.has(group.key)}
+                    onToggleSelect={() => {
+                      if (!inventoryDataCanSelect(group)) return;
+                      toggleSelect(group.key);
+                    }}
+                    onOpen={() =>
                       onOpen({
                         kind: "data",
                         subjectKind: group.subjectKind,
                         subjectId: group.subjectId,
                       })
                     }
-                  >
-                    <DataDossier kind={group.subjectKind} size="row" />
-                    <div className={styles.rowInfo}>
-                      <p className={styles.rowTitle}>
-                        {group.subjectLabel} · ×{group.qty}
-                      </p>
-                      <p className={styles.rowMeta}>
-                        {inventoryDataGroupStatus(group)}
-                      </p>
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                  />
+                ))}
+              </ul>
+              {sale.lines.length > 0 ? (
+                <div
+                  className={styles.dataSelectBar}
+                  data-testid="bbm-inventory-data-sell-bar"
+                >
+                  <p className={styles.meta}>
+                    {sale.lines.length} selected · {sale.qty} data · you get{" "}
+                    {formatMoney(sale.paid)}
+                  </p>
+                  <div className={styles.dataSelectActions}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={busy !== null}
+                      onClick={() => setSelectedKeys(new Set())}
+                    >
+                      Clear selection
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.primary}
+                      disabled={
+                        busy !== null ||
+                        sale.lines.length > BBM_SELL_BATCH_MAX_LINES
+                      }
+                      data-testid="bbm-inventory-data-sell"
+                      onClick={() => void sellSelected()}
+                    >
+                      <BusyLabel
+                        busy={busy === "sell-data-batch"}
+                        idle={`Sell now · ${formatMoney(sale.paid)}`}
+                        pending="Selling..."
+                      />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </>
           )}
         </section>
       ) : null}

@@ -462,9 +462,13 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 cards={cards}
                 query={inventoryQuery}
                 kind={inventoryKind}
+                busy={busy}
                 onKind={setInventoryKind}
                 onQuery={setInventoryQuery}
                 onOpen={setDetail}
+                onReload={reload}
+                onError={setError}
+                setBusy={setBusy}
               />
             ) : null}
 
