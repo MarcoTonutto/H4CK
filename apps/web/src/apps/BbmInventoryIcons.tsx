@@ -1,9 +1,90 @@
-export function DataIcon() {
+import type { TargetKind } from "@h4ck/shared";
+import {
+  DATA_DOSSIER_STORE_SRC,
+  dataDossierAlt,
+  dataDossierFamily,
+} from "../lib/bbmDataDossier";
+import { VirusUsbStick } from "./BbmVirusUsb";
+
+export function DataDossier({
+  kind,
+  size,
+}: {
+  kind: TargetKind | string;
+  size: "store" | "row" | "detail";
+}) {
+  const family = dataDossierFamily(kind);
+  const alt = dataDossierAlt(family);
+  if (size === "store") {
+    return (
+      <img
+        src={DATA_DOSSIER_STORE_SRC[family]}
+        alt={alt}
+        data-testid="bbm-store-data-preview"
+        data-dossier={family}
+      />
+    );
+  }
+  if (size === "detail") {
+    return (
+      <img
+        src={DATA_DOSSIER_STORE_SRC[family]}
+        alt={alt}
+        width={168}
+        height={224}
+        data-testid="bbm-inventory-data-preview"
+        data-dossier={family}
+      />
+    );
+  }
   return (
-    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-      <rect x="4" y="6" width="24" height="20" rx="2" fill="#13202c" stroke="#6fd9a0" />
-      <path d="M8 12h16M8 16h12M8 20h14" stroke="#6fd9a0" strokeWidth="1.6" />
+    <svg
+      viewBox="0 0 32 32"
+      width="28"
+      height="28"
+      role="img"
+      aria-label={alt}
+      data-testid="bbm-inventory-data-preview"
+      data-dossier={family}
+    >
+      <rect x="3" y="4" width="26" height="25" rx="2" fill="#1b2834" stroke="#6fd9a0" strokeWidth="1.4" />
+      <path d="M6 7.5h20v3.2H6z" fill="#d7d0c2" />
+      <rect x="7" y="12.2" width="18" height="14.2" rx="1.2" fill="#cfc6b4" />
+      {family === "person" ? (
+        <>
+          <circle cx="16" cy="17.2" r="3.1" fill="#1a1a1a" />
+          <path d="M10.4 25.4c.8-3.6 2.8-5.2 5.6-5.2s4.8 1.6 5.6 5.2" fill="#1a1a1a" />
+        </>
+      ) : null}
+      {family === "company" ? (
+        <path
+          d="M10.2 25.2V16.4h4.1v-2.3h7.5v11.1h-2.3v-3.4h-1.6v3.4zm5.2-8.8h1.5v1.6h-1.5zm2.6 0h1.5v1.6H18zm-2.6 2.8h1.5v1.6h-1.5zm2.6 0h1.5v1.6H18z"
+          fill="#1a1a1a"
+        />
+      ) : null}
+      {family === "nation" ? (
+        <>
+          <path d="M11.2 14.2v11.2" stroke="#1a1a1a" strokeWidth="1.8" />
+          <path d="M12.2 14.6h10.2l-2.2 3.3 2.2 3.3H12.2z" fill="#1a1a1a" />
+        </>
+      ) : null}
     </svg>
+  );
+}
+
+export function VirusUsb({
+  virusType,
+  size,
+}: {
+  virusType: string;
+  size: "store" | "row" | "detail";
+}) {
+  return (
+    <VirusUsbStick
+      virusType={virusType}
+      rotate={size === "store"}
+      size={size}
+    />
   );
 }
 

@@ -13,6 +13,8 @@ import {
   VIRUS_CREATE_MS,
   VIRUS_PRICE,
   VIRUS_TYPE_BLURBS,
+  VIRUS_TYPE_COLORS,
+  VIRUS_TYPE_IDS,
   antivirusScanCost,
   antivirusScanDurationMs,
   cheapestAvailableServerHubUpgrade,
@@ -46,6 +48,12 @@ describe("virus mail antivirus", () => {
       VIRUS_TYPE_BLURBS.dull_hack,
       "Hacks launched by the infected player lose 5 percentage points of success.",
     );
+    assert.equal(VIRUS_TYPE_COLORS.cash_siphon, "#d4af37");
+    assert.equal(VIRUS_TYPE_COLORS.data_siphon, "#3cbf6a");
+    assert.equal(VIRUS_TYPE_COLORS.slow_hack, "#3d8fd6");
+    assert.equal(VIRUS_TYPE_COLORS.dull_hack, "#9aa3ad");
+    assert.equal(VIRUS_TYPE_COLORS.thin_loot, "#e08a3c");
+    assert.equal(Object.keys(VIRUS_TYPE_COLORS).length, VIRUS_TYPE_IDS.length);
   });
 
   it("stacks hack and loot effects", () => {

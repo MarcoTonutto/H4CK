@@ -1,0 +1,151 @@
+.scene {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  perspective: 480px;
+}
+
+.sceneRow {
+  width: 28px;
+  height: 28px;
+  perspective: none;
+}
+
+.sceneDetail {
+  width: 88px;
+  height: 140px;
+  flex-shrink: 0;
+}
+
+.stick {
+  position: relative;
+  width: 42px;
+  height: 96px;
+  transform-style: preserve-3d;
+  transform: rotateX(-18deg) rotateY(-34deg);
+}
+
+.sceneRow .stick {
+  width: 12px;
+  height: 26px;
+  transform: none;
+}
+
+.sceneDetail .stick {
+  width: 42px;
+  height: 96px;
+  transform: rotateX(-18deg) rotateY(-34deg);
+}
+
+.rotate {
+  animation: usbSpin 10s linear infinite;
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px 4px 3px 3px;
+}
+
+.front,
+.back {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 20%), transparent 30%),
+    var(--usb-color);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 28%);
+}
+
+.front {
+  transform: translateZ(6px);
+}
+
+.back {
+  transform: rotateY(180deg) translateZ(6px);
+}
+
+.left,
+.right {
+  width: 14px;
+  left: 14px;
+  background: color-mix(in srgb, var(--usb-color) 70%, #000);
+}
+
+.left {
+  transform: rotateY(-90deg) translateZ(21px);
+}
+
+.right {
+  transform: rotateY(90deg) translateZ(21px);
+}
+
+.top,
+.bottom {
+  height: 14px;
+  top: 41px;
+  background: color-mix(in srgb, var(--usb-color) 58%, #000);
+}
+
+.top {
+  transform: rotateX(90deg) translateZ(48px);
+}
+
+.bottom {
+  transform: rotateX(-90deg) translateZ(48px);
+}
+
+.sceneRow .left,
+.sceneRow .right,
+.sceneRow .top,
+.sceneRow .bottom,
+.sceneRow .back {
+  display: none;
+}
+
+.sceneRow .front {
+  transform: none;
+}
+
+.plug {
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  top: -18px;
+  height: 20px;
+  transform: translateZ(6px);
+  background: linear-gradient(180deg, #e8edf3, #8b949f);
+  border-radius: 2px 2px 0 0;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 22%);
+}
+
+.sceneRow .plug {
+  left: 3px;
+  right: 3px;
+  top: -5px;
+  height: 6px;
+  transform: none;
+}
+
+.plugMark {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 30%;
+  height: 22%;
+  background: #2a3038;
+}
+
+@keyframes usbSpin {
+  from {
+    transform: rotateX(-18deg) rotateY(0deg);
+  }
+  to {
+    transform: rotateX(-18deg) rotateY(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate {
+    animation: none;
+  }
+}

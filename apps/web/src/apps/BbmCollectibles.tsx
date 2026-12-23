@@ -6,6 +6,7 @@ import {
   NPC_DATA_SALE_PRICE_PER_UNIT,
   VIRUS_TYPE_IDS,
   VIRUS_TYPE_NAMES,
+  isVirusTypeId,
   amarketCardBuyerTotal,
   bigBlackMarketBuyerTotal,
   npcSalePrice,
@@ -38,8 +39,8 @@ import { PlayerName } from "../components/PlayerName";
 import { SubjectName } from "../components/SubjectName";
 import {
   CamouflagedVirusIcon,
-  DataIcon,
-  VirusIcon,
+  DataDossier,
+  VirusUsb,
 } from "./BbmInventoryIcons";
 import {
   findInventoryDataGroup,
@@ -162,6 +163,7 @@ type StoreTile =
       sortName: string;
       listingId: string;
       virusName: string;
+      virusType: string;
       sellerNick: string;
       qty: number;
       buyerPays: number;
@@ -278,6 +280,7 @@ export function BbmStore({
         sortName: virusName,
         listingId: listing.id,
         virusName,
+        virusType: listing.virusType ?? "",
         sellerNick: listing.sellerNick,
         qty: listing.qty,
         buyerPays: amarketCardBuyerTotal(listing.price),
@@ -332,11 +335,13 @@ export function BbmStore({
                     data-testid="bbm-store-card-preview"
                   />
                 ) : tile.kind === "virus" ? (
-                  <VirusIcon />
+                  isVirusTypeId(tile.virusType) ? (
+                    <VirusUsb virusType={tile.virusType} size="store" />
+                  ) : null
                 ) : tile.listing.mine && tile.listing.camouflagedVirus ? (
                   <CamouflagedVirusIcon />
                 ) : (
-                  <DataIcon />
+                  <DataDossier kind={tile.listing.subjectKind} size="store" />
                 )}
               </div>
               <strong>
@@ -506,7 +511,7 @@ export function BbmInventory({
                       })
                     }
                   >
-                    <DataIcon />
+                    <DataDossier kind={group.subjectKind} size="row" />
                     <div className={styles.rowInfo}>
                       <p className={styles.rowTitle}>
                         {group.subjectLabel} · ×{group.qty}
@@ -538,7 +543,11 @@ export function BbmInventory({
                       className={styles.rowButton}
                       onClick={() => onOpen({ kind: "virus", id: virus.id })}
                     >
-                      {camouflaged ? <CamouflagedVirusIcon /> : <VirusIcon />}
+                      {camouflaged ? (
+                        <CamouflagedVirusIcon />
+                      ) : (
+                        <VirusUsb virusType={virus.virusType} size="row" />
+                      )}
                       <div className={styles.rowInfo}>
                         <p className={styles.rowTitle}>
                           {virus.youAreCreator || !virus.camouflaged
@@ -834,7 +843,7 @@ export function BbmItemDetail({
     return (
       <section className={styles.panel}>
         <div className={styles.detailHero}>
-          <DataIcon />
+          <DataDossier kind={dataGroup.subjectKind} size="detail" />
           <div>
             <h2 className={styles.panelTitle}>
               <SubjectName
@@ -1179,7 +1188,11 @@ export function BbmItemDetail({
   return (
     <section className={styles.panel}>
       <div className={styles.detailHero}>
-        {camouflaged ? <CamouflagedVirusIcon /> : <VirusIcon />}
+        {camouflaged ? (
+          <CamouflagedVirusIcon />
+        ) : (
+          <VirusUsb virusType={virus.virusType} size="detail" />
+        )}
         <div>
           <h2 className={styles.panelTitle}>
             {virus.youAreCreator || !virus.camouflaged
@@ -1472,7 +1485,7 @@ export function BbmBountyExtras({
           <ul className={styles.list}>
             {virusBounties.map((bounty) => (
               <li key={bounty.id} className={styles.row}>
-                <VirusIcon />
+                <VirusUsb virusType={bounty.virusType} size="row" />
                 <div className={styles.rowInfo}>
                   <p className={styles.rowTitle}>
                     {bounty.virusName} · ×{bounty.qty}
