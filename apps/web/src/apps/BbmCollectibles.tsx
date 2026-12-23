@@ -1,16 +1,20 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AMARKET_CARD_BACK_PATH,
+  BIG_BLACK_MARKET_FEE_RATE,
+  NPC_DATA_SALE_PRICE_PER_UNIT,
   VIRUS_TYPE_IDS,
   VIRUS_TYPE_NAMES,
   amarketCardBuyerTotal,
   bigBlackMarketBuyerTotal,
+  npcSalePrice,
   type AmarketListingView,
   type AmarketStatusResponse,
+  type MarketListing,
+  type MarketPacketOption,
   type MarketVirusBounty,
   type VirusItemStatus,
   type VirusItemView,
-  type VirusStatusResponse,
   type VirusTypeId,
 } from "@h4ck/shared";
 import {
@@ -18,16 +22,20 @@ import {
   buyAmarketStoreOffer,
   cancelAmarketBounty,
   cancelAmarketListing,
+  cancelMarketListing,
   cancelMarketVirusBounty,
   createAmarketBounty,
   createAmarketListing,
+  createMarketListing,
   createMarketVirusBounty,
   fillAmarketBounty,
   fillMarketVirusBounty,
   listVirusOnMarket,
+  sellPacketNpc,
 } from "../api/client";
 import { BusyLabel } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
+import { SubjectName } from "../components/SubjectName";
 import {
   CamouflagedVirusIcon,
   DataIcon,
@@ -282,6 +290,11 @@ function CardListingRow({
   );
 }
 
+export type BbmDetailTarget =
+  | { kind: "data"; id: string }
+  | { kind: "virus"; id: string }
+  | { kind: "card"; id: string };
+
 export function BbmInventory({
   packets,
   viruses,
@@ -290,19 +303,16 @@ export function BbmInventory({
   kind,
   onKind,
   onQuery,
+  onOpen,
 }: {
-  packets: Array<{
-    id: string;
-    subjectLabel: string;
-    qty: number;
-    listed: boolean;
-  }>;
+  packets: MarketPacketOption[];
   viruses: VirusItemView[];
   cards: AmarketStatusResponse | null;
   query: string;
   kind: StoreKind;
   onKind: (kind: StoreKind) => void;
   onQuery: (query: string) => void;
+  onOpen: (target: BbmDetailTarget) => void;
 }) {
   const q = query.trim().toLowerCase();
   const dataRows = packets.filter((p) =>
@@ -339,16 +349,26 @@ export function BbmInventory({
           ) : (
             <ul className={styles.list}>
               {dataRows.map((packet) => (
-                <li key={packet.id} className={styles.row}>
-                  <DataIcon />
-                  <div className={styles.rowInfo}>
-                    <p className={styles.rowTitle}>
-                      {packet.subjectLabel} · ×{packet.qty}
-                    </p>
-                    <p className={styles.rowMeta}>
-                      {packet.listed ? "Listed or reserved" : "Ready"}
-                    </p>
-                  </div>
+                <li key={packet.id}>
+                  <button
+                    type="button"
+                    className={styles.rowButton}
+                    onClick={() => onOpen({ kind: "data", id: packet.id })}
+                  >
+                    <DataIcon />
+                    <div className={styles.rowInfo}>
+                      <p className={styles.rowTitle}>
+                        {packet.subjectLabel} · ×{packet.qty}
+                      </p>
+                      <p className={styles.rowMeta}>
+                        {packet.listed
+                          ? "Listed on BigBlackMarket"
+                          : packet.usableForScamSale
+                            ? "Ready"
+                            : "Cannot be sold"}
+                      </p>
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -365,21 +385,27 @@ export function BbmInventory({
               {virusRows.map((virus) => {
                 const camouflaged = virus.camouflaged;
                 return (
-                  <li key={virus.id} className={styles.row}>
-                    {camouflaged ? <CamouflagedVirusIcon /> : <VirusIcon />}
-                    <div className={styles.rowInfo}>
-                      <p className={styles.rowTitle}>
-                        {virus.youAreCreator || !virus.camouflaged
-                          ? virus.name
-                          : "Camouflaged item"}
-                      </p>
-                      <p className={styles.rowMeta}>
-                        {virusStatusLabel(virus.status)}
-                        {camouflaged && virus.status !== "camouflaged"
-                          ? " · camouflaged"
-                          : ""}
-                      </p>
-                    </div>
+                  <li key={virus.id}>
+                    <button
+                      type="button"
+                      className={styles.rowButton}
+                      onClick={() => onOpen({ kind: "virus", id: virus.id })}
+                    >
+                      {camouflaged ? <CamouflagedVirusIcon /> : <VirusIcon />}
+                      <div className={styles.rowInfo}>
+                        <p className={styles.rowTitle}>
+                          {virus.youAreCreator || !virus.camouflaged
+                            ? virus.name
+                            : "Camouflaged item"}
+                        </p>
+                        <p className={styles.rowMeta}>
+                          {virusStatusLabel(virus.status)}
+                          {camouflaged && virus.status !== "camouflaged"
+                            ? " · camouflaged"
+                            : ""}
+                        </p>
+                      </div>
+                    </button>
                   </li>
                 );
               })}
@@ -409,17 +435,29 @@ export function BbmInventory({
                         : true,
                     )
                     .map((card) => (
-                      <li key={card.cardId} className={styles.cardTile}>
-                        <img
-                          src={card.owned ? card.imagePath : AMARKET_CARD_BACK_PATH}
-                          alt={card.owned ? card.name : "Hidden card"}
-                        />
-                        <strong>{card.owned ? card.name : "???"}</strong>
-                        <span>
-                          {card.owned
-                            ? `×${card.qty}${card.listedQty ? ` · listed ${card.listedQty}` : ""}`
-                            : "Missing"}
-                        </span>
+                      <li key={card.cardId}>
+                        <button
+                          type="button"
+                          className={styles.cardTileButton}
+                          onClick={() =>
+                            onOpen({ kind: "card", id: card.cardId })
+                          }
+                        >
+                          <img
+                            src={
+                              card.owned
+                                ? card.imagePath
+                                : AMARKET_CARD_BACK_PATH
+                            }
+                            alt={card.owned ? card.name : "Hidden card"}
+                          />
+                          <strong>{card.owned ? card.name : "???"}</strong>
+                          <span>
+                            {card.owned
+                              ? `×${card.qty}${card.listedQty ? ` · listed ${card.listedQty}` : ""}`
+                              : "Missing"}
+                          </span>
+                        </button>
                       </li>
                     ))}
                 </ul>
@@ -434,47 +472,154 @@ export function BbmInventory({
   );
 }
 
-export function BbmSellExtras({
-  cards,
+function SellSwitch({
+  on,
+  disabled,
+  label,
+  onToggle,
+}: {
+  on: boolean;
+  disabled?: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.sellSwitch}
+      data-on={on}
+      disabled={disabled}
+      aria-pressed={on}
+      aria-label={label}
+      onClick={onToggle}
+    >
+      <span className={styles.sellSwitchKnob} />
+    </button>
+  );
+}
+
+function subjectKindLabel(kind: MarketPacketOption["subjectKind"]): string {
+  if (kind === "player") return "Player";
+  if (kind === "npc") return "Person";
+  if (kind === "company") return "Company";
+  if (kind === "state") return "Nation";
+  return kind;
+}
+
+function findAlbumCard(
+  cards: AmarketStatusResponse | null,
+  cardId: string,
+): {
+  cardId: string;
+  name: string;
+  imagePath: string;
+  seriesName: string;
+  rarity: string;
+  qty: number;
+  listedQty: number;
+  availableQty: number;
+  owned: boolean;
+} | null {
+  for (const series of cards?.series ?? []) {
+    const card = series.cards.find((row) => row.cardId === cardId);
+    if (card) {
+      return {
+        ...card,
+        seriesName: series.name,
+        rarity: series.rarity,
+      };
+    }
+  }
+  return null;
+}
+
+export function BbmItemDetail({
+  target,
+  packets,
+  listings,
   viruses,
+  cards,
+  feeRate,
   busy,
   onReload,
   onError,
   setBusy,
 }: {
+  target: BbmDetailTarget;
+  packets: MarketPacketOption[];
+  listings: MarketListing[];
+  viruses: VirusItemView[];
   cards: AmarketStatusResponse | null;
-  viruses: VirusStatusResponse | null;
+  feeRate: number;
   busy: string | null;
   onReload: () => Promise<void>;
   onError: (message: string) => void;
   setBusy: (value: string | null) => void;
 }) {
-  const [cardId, setCardId] = useState("");
+  const [qty, setQty] = useState(1);
+  const [pricePerUnit, setPricePerUnit] = useState("130");
+  const [sellToPlayers, setSellToPlayers] = useState(false);
   const [cardQty, setCardQty] = useState("1");
   const [cardPrice, setCardPrice] = useState("");
-  const [virusId, setVirusId] = useState("");
   const [virusPrice, setVirusPrice] = useState("");
 
-  const listableCards = useMemo(() => {
-    const out: Array<{ cardId: string; name: string; available: number }> = [];
-    for (const series of cards?.series ?? []) {
-      for (const card of series.cards) {
-        if (card.availableQty > 0) {
-          out.push({
-            cardId: card.cardId,
-            name: card.name,
-            available: card.availableQty,
-          });
-        }
-      }
-    }
-    return out;
-  }, [cards]);
+  const packet =
+    target.kind === "data"
+      ? (packets.find((row) => row.id === target.id) ?? null)
+      : null;
+  const virus =
+    target.kind === "virus"
+      ? (viruses.find((row) => row.id === target.id) ?? null)
+      : null;
+  const card =
+    target.kind === "card" ? findAlbumCard(cards, target.id) : null;
+  const dataListing =
+    packet == null
+      ? null
+      : (listings.find((row) => row.mine && row.packetId === packet.id) ??
+        null);
+  const cardListings =
+    card == null
+      ? []
+      : (cards?.listings ?? []).filter(
+          (row) =>
+            row.mine &&
+            row.listingKind !== "virus" &&
+            row.cardId === card.cardId,
+        );
+  const virusListing =
+    virus == null
+      ? null
+      : ((cards?.listings ?? []).find(
+          (row) =>
+            row.mine && row.listingKind === "virus" && row.id === virus.id,
+        ) ?? null);
 
-  const listableViruses = (viruses?.inventory ?? []).filter(
-    (v) => v.status === "ready" && !v.camouflaged,
-  );
-  const myCardListings = (cards?.listings ?? []).filter((l) => l.mine);
+  const maxQty = packet?.qty ?? 1;
+  const canSellData =
+    packet != null && packet.usableForScamSale && !packet.listed;
+  const perUnitParsed = Number(pricePerUnit);
+  const perUnitOk = Number.isInteger(perUnitParsed) && perUnitParsed >= 0;
+  const listTotal = perUnitOk ? perUnitParsed * qty : 0;
+  const feePct = Math.round((feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100);
+
+  useEffect(() => {
+    setQty(1);
+    setPricePerUnit("130");
+    setSellToPlayers(false);
+    setCardQty("1");
+    setCardPrice("");
+    setVirusPrice("");
+  }, [target.kind, target.id]);
+
+  useEffect(() => {
+    if (!packet || !canSellData) return;
+    setQty((prev) => {
+      if (prev < 1) return 1;
+      if (prev > packet.qty) return packet.qty;
+      return prev;
+    });
+  }, [packet, canSellData]);
 
   async function run(key: string, action: () => Promise<void>) {
     setBusy(key);
@@ -488,135 +633,473 @@ export function BbmSellExtras({
     }
   }
 
-  return (
-    <>
+  if (target.kind === "data") {
+    if (!packet) {
+      return (
+        <section className={styles.panel}>
+          <h2 className={styles.panelTitle}>Data</h2>
+          <p className={styles.empty}>This data is no longer in inventory.</p>
+        </section>
+      );
+    }
+    return (
       <section className={styles.panel}>
-        <h2 className={styles.panelTitle}>Sell a card</h2>
-        <label className={styles.label}>
-          Card
-          <select
-            className={styles.input}
-            value={cardId}
-            onChange={(e) => setCardId(e.target.value)}
-          >
-            <option value="">Choose card</option>
-            {listableCards.map((card) => (
-              <option key={card.cardId} value={card.cardId}>
-                {card.name} (×{card.available})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={styles.label}>
-          Quantity
-          <input
-            className={styles.input}
-            value={cardQty}
-            onChange={(e) => setCardQty(e.target.value)}
-          />
-        </label>
-        <label className={styles.label}>
-          Total price
-          <input
-            className={styles.input}
-            value={cardPrice}
-            onChange={(e) => setCardPrice(e.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          className={styles.primary}
-          disabled={busy !== null || !cardId}
-          onClick={() =>
-            void run("list-card", async () => {
-              await createAmarketListing({
-                cardId,
-                qty: Number(cardQty),
-                price: Number(cardPrice),
-              });
-            })
-          }
-        >
-          List card
-        </button>
-      </section>
-      <section className={styles.panel}>
-        <h2 className={styles.panelTitle}>Sell a virus</h2>
-        <p className={styles.meta}>
-          Only a ready virus that is not camouflaged can be listed. A
-          camouflaged virus stays in inventory and cannot be sold here.
-        </p>
-        <label className={styles.label}>
-          Virus
-          <select
-            className={styles.input}
-            value={virusId}
-            onChange={(e) => setVirusId(e.target.value)}
-          >
-            <option value="">Choose virus</option>
-            {listableViruses.map((virus) => (
-              <option key={virus.id} value={virus.id}>
-                {virus.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={styles.label}>
-          Total price
-          <input
-            className={styles.input}
-            value={virusPrice}
-            onChange={(e) => setVirusPrice(e.target.value)}
-          />
-        </label>
-        <button
-          type="button"
-          className={styles.primary}
-          disabled={busy !== null || !virusId}
-          onClick={() =>
-            void run("list-virus", async () => {
-              await listVirusOnMarket(virusId, Number(virusPrice) || 0);
-            })
-          }
-        >
-          List virus
-        </button>
-      </section>
-      <section className={styles.panel}>
-        <h2 className={styles.panelTitle}>Your card and virus listings</h2>
-        {myCardListings.length === 0 ? (
-          <p className={styles.empty}>No card or plain virus listings.</p>
+        <div className={styles.detailHero}>
+          <DataIcon />
+          <div>
+            <h2 className={styles.panelTitle}>
+              <SubjectName
+                label={packet.subjectLabel}
+                kind={packet.subjectKind}
+              />
+            </h2>
+            <p className={styles.meta}>
+              {packet.qty} data · {subjectKindLabel(packet.subjectKind)}
+            </p>
+          </div>
+        </div>
+        {packet.listed ? (
+          <>
+            <p className={styles.hint}>
+              This data is listed on BigBlackMarket. Cancel the listing to sell
+              it or use it.
+            </p>
+            {dataListing ? (
+              <p className={styles.meta}>
+                Listed for {formatMoney(dataListing.price)} · {dataListing.dataQty}{" "}
+                data
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busy !== null || !dataListing}
+              onClick={() => {
+                if (!dataListing) return;
+                void run(`cancel-data:${dataListing.id}`, async () => {
+                  await cancelMarketListing(dataListing.id);
+                });
+              }}
+            >
+              <BusyLabel
+                busy={
+                  dataListing != null && busy === `cancel-data:${dataListing.id}`
+                }
+                idle="Cancel listing"
+                pending="Cancelling..."
+              />
+            </button>
+          </>
+        ) : !canSellData ? (
+          <p className={styles.hint}>This data cannot be sold.</p>
         ) : (
-          <ul className={styles.list}>
-            {myCardListings.map((listing) => (
-              <li key={listing.id} className={styles.row}>
-                <div className={styles.rowInfo}>
-                  <p className={styles.rowTitle}>
-                    {listing.listingKind === "virus"
-                      ? (listing.virusName ?? listing.cardName)
-                      : listing.cardName}{" "}
-                    · ×{listing.qty}
-                  </p>
-                  <p className={styles.rowMeta}>{formatMoney(listing.price)}</p>
-                </div>
+          <>
+            <p className={styles.hint}>
+              {sellToPlayers
+                ? `List ${qty} of your ${maxQty} data on ${packet.subjectLabel}.`
+                : `Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data.`}
+            </p>
+            <div className={styles.switchRow}>
+              <div className={styles.switchCopy}>
+                <p className={styles.switchTitle}>Sell to players</p>
+                <p className={styles.switchHint}>
+                  {sellToPlayers
+                    ? "List for players. Data stays on Disk until someone buys."
+                    : `Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data.`}
+                </p>
+              </div>
+              <SellSwitch
+                on={sellToPlayers}
+                disabled={busy !== null}
+                label="Sell to players"
+                onToggle={() => setSellToPlayers((value) => !value)}
+              />
+            </div>
+            <div className={styles.label}>
+              <span id="bbm-detail-qty-label">
+                How many data · {qty} of {maxQty}
+              </span>
+              <div className={styles.qtyRow}>
+                <input
+                  className={styles.range}
+                  type="range"
+                  min={1}
+                  max={maxQty}
+                  step={1}
+                  value={Math.min(qty, maxQty)}
+                  disabled={busy !== null}
+                  aria-labelledby="bbm-detail-qty-label"
+                  onChange={(e) => setQty(Number(e.target.value))}
+                />
+                <input
+                  className={styles.qtyInput}
+                  type="number"
+                  min={1}
+                  max={maxQty}
+                  step={1}
+                  value={qty}
+                  disabled={busy !== null}
+                  aria-label="How many data"
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    if (!Number.isFinite(next)) return;
+                    setQty(Math.floor(next));
+                  }}
+                />
+              </div>
+            </div>
+            {sellToPlayers ? (
+              <>
+                <label className={styles.label}>
+                  Price per data
+                  <input
+                    className={styles.input}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={pricePerUnit}
+                    disabled={busy !== null}
+                    onChange={(e) => setPricePerUnit(e.target.value)}
+                  />
+                </label>
+                <p className={styles.meta}>
+                  Listing total {formatMoney(listTotal)}. Buyer and seller each
+                  pay a {feePct} percent fee when it sells.
+                </p>
                 <button
                   type="button"
-                  className={styles.secondary}
-                  disabled={busy !== null}
-                  onClick={() =>
-                    void run(`cancel-card:${listing.id}`, async () => {
-                      await cancelAmarketListing(listing.id);
-                    })
+                  className={styles.primary}
+                  disabled={
+                    busy !== null ||
+                    qty < 1 ||
+                    qty > maxQty ||
+                    !perUnitOk
                   }
+                  onClick={() => {
+                    const sellQty = Math.floor(qty);
+                    if (
+                      !Number.isInteger(sellQty) ||
+                      sellQty < 1 ||
+                      sellQty > maxQty
+                    ) {
+                      onError(
+                        `Choose how many data to sell (1 to ${maxQty})`,
+                      );
+                      return;
+                    }
+                    if (!perUnitOk) {
+                      onError(
+                        "Price per data must be a whole number of 0 or more",
+                      );
+                      return;
+                    }
+                    void run("list-data", async () => {
+                      await createMarketListing({
+                        packetId: packet.id,
+                        qty: sellQty,
+                        price: perUnitParsed * sellQty,
+                      });
+                    });
+                  }}
                 >
-                  Cancel
+                  <BusyLabel
+                    busy={busy === "list-data"}
+                    idle={`List for players · ${formatMoney(listTotal)}`}
+                    pending="Listing..."
+                  />
                 </button>
-              </li>
-            ))}
-          </ul>
+              </>
+            ) : (
+              <>
+                <p className={styles.meta}>
+                  You get {formatMoney(npcSalePrice(Math.max(0, qty)))}.
+                </p>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={busy !== null || qty < 1 || qty > maxQty}
+                  onClick={() => {
+                    const sellQty = Math.floor(qty);
+                    if (
+                      !Number.isInteger(sellQty) ||
+                      sellQty < 1 ||
+                      sellQty > maxQty
+                    ) {
+                      onError(
+                        `Choose how many data to sell (1 to ${maxQty})`,
+                      );
+                      return;
+                    }
+                    void run("sell-data", async () => {
+                      await sellPacketNpc({
+                        packetId: packet.id,
+                        qty: sellQty,
+                      });
+                    });
+                  }}
+                >
+                  <BusyLabel
+                    busy={busy === "sell-data"}
+                    idle={`Sell now · ${formatMoney(npcSalePrice(Math.max(0, qty)))}`}
+                    pending="Selling..."
+                  />
+                </button>
+              </>
+            )}
+          </>
         )}
       </section>
-    </>
+    );
+  }
+
+  if (target.kind === "card") {
+    if (!card) {
+      return (
+        <section className={styles.panel}>
+          <h2 className={styles.panelTitle}>Card</h2>
+          <p className={styles.empty}>This card is no longer in the album.</p>
+        </section>
+      );
+    }
+    const available = card.availableQty;
+    return (
+      <section className={styles.panel}>
+        <div className={styles.detailCard}>
+          <img
+            src={card.owned ? card.imagePath : AMARKET_CARD_BACK_PATH}
+            alt={card.owned ? card.name : "Hidden card"}
+          />
+          <h2 className={styles.panelTitle}>
+            {card.owned ? card.name : "???"}
+          </h2>
+          <p className={styles.meta}>
+            {card.seriesName} · {card.rarity}
+          </p>
+          <p className={styles.meta}>
+            {card.owned
+              ? `${card.qty} held · ${available} free to sell${
+                  card.listedQty ? ` · ${card.listedQty} listed` : ""
+                }`
+              : "Missing"}
+          </p>
+        </div>
+        {!card.owned ? (
+          <p className={styles.hint}>
+            You do not own this card yet. It cannot be sold.
+          </p>
+        ) : (
+          <>
+            {cardListings.length > 0 ? (
+              <ul className={styles.list}>
+                {cardListings.map((listing) => (
+                  <li key={listing.id} className={styles.row}>
+                    <div className={styles.rowInfo}>
+                      <p className={styles.rowTitle}>
+                        Listed · ×{listing.qty}
+                      </p>
+                      <p className={styles.rowMeta}>
+                        {formatMoney(listing.price)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={busy !== null}
+                      onClick={() =>
+                        void run(`cancel-card:${listing.id}`, async () => {
+                          await cancelAmarketListing(listing.id);
+                        })
+                      }
+                    >
+                      <BusyLabel
+                        busy={busy === `cancel-card:${listing.id}`}
+                        idle="Cancel"
+                        pending="Cancelling..."
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {available > 0 ? (
+              <>
+                <label className={styles.label}>
+                  Quantity
+                  <input
+                    className={styles.input}
+                    type="number"
+                    min={1}
+                    max={available}
+                    step={1}
+                    value={cardQty}
+                    disabled={busy !== null}
+                    onChange={(e) => setCardQty(e.target.value)}
+                  />
+                </label>
+                <label className={styles.label}>
+                  Total price
+                  <input
+                    className={styles.input}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={cardPrice}
+                    disabled={busy !== null}
+                    onChange={(e) => setCardPrice(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={busy !== null}
+                  onClick={() => {
+                    const sellQty = Number(cardQty);
+                    const price = Number(cardPrice);
+                    if (
+                      !Number.isInteger(sellQty) ||
+                      sellQty < 1 ||
+                      sellQty > available
+                    ) {
+                      onError(
+                        `Choose how many cards to list (1 to ${available})`,
+                      );
+                      return;
+                    }
+                    if (!Number.isInteger(price) || price < 0) {
+                      onError(
+                        "Total price must be a whole number of 0 or more",
+                      );
+                      return;
+                    }
+                    void run("list-card", async () => {
+                      await createAmarketListing({
+                        cardId: card.cardId,
+                        qty: sellQty,
+                        price,
+                      });
+                    });
+                  }}
+                >
+                  <BusyLabel
+                    busy={busy === "list-card"}
+                    idle="List card"
+                    pending="Listing..."
+                  />
+                </button>
+              </>
+            ) : (
+              <p className={styles.hint}>
+                Every copy of this card is listed. Cancel a listing to sell a
+                copy again.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  if (!virus) {
+    return (
+      <section className={styles.panel}>
+        <h2 className={styles.panelTitle}>Virus</h2>
+        <p className={styles.empty}>This virus is no longer in inventory.</p>
+      </section>
+    );
+  }
+
+  const canListVirus = virus.status === "ready" && !virus.camouflaged;
+  const camouflaged = virus.camouflaged;
+  return (
+    <section className={styles.panel}>
+      <div className={styles.detailHero}>
+        {camouflaged ? <CamouflagedVirusIcon /> : <VirusIcon />}
+        <div>
+          <h2 className={styles.panelTitle}>
+            {virus.youAreCreator || !virus.camouflaged
+              ? virus.name
+              : "Camouflaged item"}
+          </h2>
+          <p className={styles.meta}>
+            {virusStatusLabel(virus.status)}
+            {camouflaged && virus.status !== "camouflaged"
+              ? " · camouflaged"
+              : ""}
+          </p>
+        </div>
+      </div>
+      {virus.status === "listed_market" || virus.status === "listed_amarket" ? (
+        <>
+          <p className={styles.hint}>
+            This virus is listed on BigBlackMarket.
+            {virusListing
+              ? ` Price ${formatMoney(virusListing.price)}.`
+              : ""}
+          </p>
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={busy !== null}
+            onClick={() =>
+              void run(`cancel-virus:${virus.id}`, async () => {
+                await cancelAmarketListing(virus.id);
+              })
+            }
+          >
+            <BusyLabel
+              busy={busy === `cancel-virus:${virus.id}`}
+              idle="Cancel listing"
+              pending="Cancelling..."
+            />
+          </button>
+        </>
+      ) : canListVirus ? (
+        <>
+          <p className={styles.hint}>
+            Only a ready virus that is not camouflaged can be listed.
+          </p>
+          <label className={styles.label}>
+            Total price
+            <input
+              className={styles.input}
+              type="number"
+              min={0}
+              step={1}
+              value={virusPrice}
+              disabled={busy !== null}
+              onChange={(e) => setVirusPrice(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={busy !== null}
+            onClick={() => {
+              const price = Number(virusPrice);
+              if (!Number.isInteger(price) || price < 0) {
+                onError("Total price must be a whole number of 0 or more");
+                return;
+              }
+              void run("list-virus", async () => {
+                await listVirusOnMarket(virus.id, price);
+              });
+            }}
+          >
+            <BusyLabel
+              busy={busy === "list-virus"}
+              idle="List virus"
+              pending="Listing..."
+            />
+          </button>
+        </>
+      ) : (
+        <p className={styles.hint}>
+          {camouflaged
+            ? "A camouflaged virus cannot be listed. It stays in inventory."
+            : "Only a ready virus that is not camouflaged can be listed."}
+        </p>
+      )}
+    </section>
   );
 }
 

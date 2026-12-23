@@ -81,10 +81,7 @@ function cardName(cardId: string | null): string | null {
 function toView(row: VirusRow, viewerId: string): VirusItemView {
   const youAreCreator = row.creator_account_id === viewerId;
   const camouflaged =
-    row.status === "camouflaged" ||
-    row.status === "listed_amarket" ||
-    row.status === "listed_market" ||
-    (row.status === "in_mail" && row.camouflaged_at != null);
+    row.camouflaged_at != null || row.status === "camouflaged";
   return {
     id: row.id,
     virusType: row.virus_type,
