@@ -82,3 +82,23 @@ input {
     transition-duration: 0.01ms !important;
   }
 }
+
+/*
+  App shells stay full stage. Content already caps at 720px.
+  Home control and the rest of each app header stay inside that column.
+  Top bars that sit with the header follow the same column.
+  Phone stages are narrower than 720px, so they stay full width.
+*/
+[data-app] > header,
+[data-app="bitch"] > :first-child,
+[data-app="workworkwork"] > header + *,
+[data-app="workworkwork"] > header + * + *,
+[data-app="globalnews23"] > header + *,
+[data-app="deaddropdonut"] > header + *,
+[data-app="deaddropdonut"] > header + * + *,
+[data-app="syndicatecoordinator"] > nav {
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin-inline: auto;
+  box-sizing: border-box;
+}

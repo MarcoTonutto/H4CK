@@ -147,7 +147,11 @@ export function DeadDropDonutApp({ onClose }: Props) {
   const tunnelLive = Boolean(data?.installed);
 
   return (
-    <section className={styles.shell} aria-label="Dead Drop Donut">
+    <section
+      className={styles.shell}
+      data-app="deaddropdonut"
+      aria-label="Dead Drop Donut"
+    >
       <header className={styles.header}>
         <button type="button" className={styles.home} onClick={onClose}>
           Home
