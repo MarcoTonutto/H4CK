@@ -795,5 +795,7 @@
   .detailAction .buy,
   .detailAction .installed {
     min-width: 96px;
+    min-height: 44px;
+    height: 44px;
   }
 }

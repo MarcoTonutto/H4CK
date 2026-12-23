@@ -30,6 +30,7 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 - Each Store app has a product page with the name, what the app does, the price or Free, Get or Buy, and phone screenshots
 - Tap an app in the list to open the page, then go back to the list
+- BigBlackMarket screenshots show data dossiers and colored virus USB sticks
 
 ### Wiki (2026-12-23)
 

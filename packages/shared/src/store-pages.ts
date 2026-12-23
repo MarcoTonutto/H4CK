@@ -52,8 +52,8 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
       "A job takes time. You can stop a running manual hack and get the start costs back. History lists hacks that already finished, including jobs from AI Agents. Sell stolen data in BigBlackMarket.",
     ],
     screenshots: [
-      shot("h4ck.webp", "H4CK new operation with target search"),
-      shot("h4ck-history.webp", "H4CK History filters for finished hacks"),
+      shot("h4ck.webp", "H4CK new operation with a searched target"),
+      shot("h4ck-history.webp", "H4CK History with finished hacks"),
     ],
   },
   serverhub: {
@@ -80,13 +80,13 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
   },
   aiagents: {
     id: "aiagents",
-    subtitle: "Bots that run hacks while you work",
+    subtitle: "Agents that run hacks while you work",
     about: [
       "AI Agents run Steal, Scam, or Disinformation while you do other work. The first agent comes with the app. Later agents cost more.",
       "Pay in advance for the days you want an agent to work, then pick the job and the risk. Easy jobs have a higher chance of success. The agent picks a target that fits. Agents skip you, your company, and players who still have the new player shield. Alerts for an agent start off. You can turn them on for that agent.",
     ],
     screenshots: [
-      shot("aiagents.webp", "AI Agents idle bot ready to start a run"),
+      shot("aiagents.webp", "AI Agents idle agent ready to start a run"),
     ],
   },
   bigblackmarket: {
@@ -97,10 +97,13 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
       "Open a row in Inventory to sell. Data can go to the game buyer or onto a player listing. A virus can be listed only when it is ready and not camouflaged. Bounty is a buy order: you lock the money until someone fills it.",
     ],
     screenshots: [
-      shot("bigblackmarket.webp", "BigBlackMarket Store list of cards"),
+      shot(
+        "bigblackmarket.webp",
+        "BigBlackMarket Store with a data dossier and a virus USB stick",
+      ),
       shot(
         "bigblackmarket-inventory.webp",
-        "BigBlackMarket Inventory with data, viruses, and album",
+        "BigBlackMarket Inventory with data dossiers, colored virus USB sticks, and album",
       ),
     ],
   },
@@ -112,7 +115,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
       "After the company exists you hire, set pay, open extra seats, and watch cash. Workers are paid at midnight. If cash cannot cover everyone, nobody is paid that day. When the company is old enough and has enough cash, you can put shares on Stock&Tonic.",
     ],
     screenshots: [
-      shot("entrepeniour.webp", "Entrepeniour form to found a company"),
+      shot("entrepeniour.webp", "Entrepeniour company overview and cash"),
     ],
   },
   globalnews23: {
@@ -147,7 +150,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     ],
     screenshots: [
       shot("stockandtonic.webp", "Stock&Tonic Market list of world companies"),
-      shot("stockandtonic-portfolio.webp", "Stock&Tonic Portfolio with no holdings yet"),
+      shot("stockandtonic-portfolio.webp", "Stock&Tonic Portfolio with shares held"),
     ],
   },
   deaddropdonut: {
@@ -172,7 +175,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     screenshots: [
       shot(
         "syndicatecoordinator.webp",
-        "Syndicate Coordinator gate to find or start a crew",
+        "Syndicate Coordinator seal board and roster",
       ),
     ],
   },
@@ -195,7 +198,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
       "A letter needs a title. You can attach money, data, a card, or a virus. Those things stay on the letter until the other player downloads them. From an open letter you can reply.",
     ],
     screenshots: [
-      shot("mail.webp", "Mail Inbox with no letters yet"),
+      shot("mail.webp", "Mail Inbox with an unread letter"),
       shot("mail-compose.webp", "Mail Compose with title, message, and attachments"),
     ],
   },
