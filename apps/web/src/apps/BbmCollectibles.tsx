@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   AMARKET_CARD_BACK_PATH,
   BIG_BLACK_MARKET_FEE_RATE,
+  MARKET_LISTING_TTL_DAYS,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   VIRUS_TYPE_IDS,
   VIRUS_TYPE_NAMES,
@@ -703,9 +704,7 @@ export function BbmItemDetail({
               <div className={styles.switchCopy}>
                 <p className={styles.switchTitle}>Sell to players</p>
                 <p className={styles.switchHint}>
-                  {sellToPlayers
-                    ? "List for players. Data stays on Disk until someone buys."
-                    : `Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data.`}
+                  {`List for players at a price per data. Buyer and seller each pay a ${feePct} percent fee. Data stays on Disk until someone buys. The listing lasts ${MARKET_LISTING_TTL_DAYS} days.`}
                 </p>
               </div>
               <SellSwitch
