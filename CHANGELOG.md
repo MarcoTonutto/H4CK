@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Wiki (2026-12-23)
+
+- Wiki pages explain each app in short everyday sentences
+- Search matches every typed word at once, and topic buttons stay easy to tap
+- Wiki copy now matches current BigBlackMarket, Virus, card, and Antivirus scan rules
+
 ### Antivirus scan price (2026-12-23)
 
 - Scan list price is half of the cheapest ServerHub upgrade the player can buy now, rounded down
