@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### B.I.T.C.H. home icon (2026-12-23)
+
+- The B.I.T.C.H. icon on the home screen is square, like the other app icons
+- Store list and the B.I.T.C.H. product page already showed a square icon
+
 ### Virus creation data choice (2026-12-23)
 
 - Creating a virus still costs 5000 data

@@ -49,6 +49,12 @@
   position: sticky;
   top: 0;
   z-index: 3;
+  /* Same 720px header column as the other apps. Do not key this off
+     [data-app="bitch"]: the home icon button uses that attribute too. */
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin-inline: auto;
+  box-sizing: border-box;
 }
 
 .header {
