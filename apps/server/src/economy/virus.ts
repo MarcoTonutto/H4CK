@@ -13,6 +13,7 @@ import {
   VIRUS_TYPE_NAMES,
   isVirusTypeId,
   purchasePrice,
+  type VirusCraftDataChoice,
   type VirusDisguiseKind,
   type VirusItemStatus,
   type VirusItemView,
@@ -22,7 +23,11 @@ import {
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
-import { lockAllUsableScamPackets } from "../h4ck/packets.js";
+import {
+  consumeScamPacketsLocked,
+  listUsableScamQtyBySubject,
+  lockUsableScamPacketsOnSubject,
+} from "../h4ck/packets.js";
 import { maybeGrantAmarketPlayDrop } from "./amarket.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
@@ -170,39 +175,84 @@ export async function completeDueVirusWork(): Promise<number> {
   }
 }
 
-async function consumeCreateData(
-  client: PoolClient,
-  accountId: string,
-): Promise<void> {
-  const packets = await lockAllUsableScamPackets(client, accountId);
-  const have = packets.reduce((sum, p) => sum + p.qty, 0);
-  if (have < VIRUS_CREATE_DATA_COST) {
+function normalizeCraftDataChoice(
+  raw: VirusCraftDataChoice[] | undefined,
+): VirusCraftDataChoice[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw httpError("Choose which free data to use", 400, "NO_DATA_CHOICE");
+  }
+  const seen = new Set<string>();
+  const choices: VirusCraftDataChoice[] = [];
+  for (const row of raw) {
+    const qty = Math.floor(Number(row.qty));
+    if (!Number.isInteger(qty) || qty < 1) {
+      throw httpError("Choose a whole data quantity of at least 1", 400);
+    }
+    const subjectKind = row.subjectKind;
+    const subjectId = String(row.subjectId ?? "").trim();
+    if (
+      subjectKind !== "npc" &&
+      subjectKind !== "player" &&
+      subjectKind !== "company" &&
+      subjectKind !== "state"
+    ) {
+      throw httpError("Choose which free data to use", 400);
+    }
+    if (!subjectId) {
+      throw httpError("Choose which free data to use", 400);
+    }
+    const key = `${subjectKind}:${subjectId}`;
+    if (seen.has(key)) {
+      throw httpError("Choose each data target only once", 400);
+    }
+    seen.add(key);
+    choices.push({ subjectKind, subjectId, qty });
+  }
+  const total = choices.reduce((sum, row) => sum + row.qty, 0);
+  if (total !== VIRUS_CREATE_DATA_COST) {
     throw httpError(
-      `Need ${VIRUS_CREATE_DATA_COST} data. You have ${have}.`,
+      `Choose exactly ${VIRUS_CREATE_DATA_COST} data. You chose ${total}.`,
       400,
       "INSUFFICIENT_DATA",
     );
   }
-  let remaining = VIRUS_CREATE_DATA_COST;
-  for (const packet of packets) {
-    if (remaining <= 0) break;
-    const take = Math.min(packet.qty, remaining);
-    if (take >= packet.qty) {
-      await client.query(`DELETE FROM data_packets WHERE id = $1`, [packet.id]);
-    } else {
-      await client.query(`UPDATE data_packets SET qty = qty - $2 WHERE id = $1`, [
-        packet.id,
-        take,
-      ]);
+  return choices.sort((a, b) => {
+    const kind = a.subjectKind.localeCompare(b.subjectKind);
+    return kind !== 0 ? kind : a.subjectId.localeCompare(b.subjectId);
+  });
+}
+
+async function consumeCreateData(
+  client: PoolClient,
+  accountId: string,
+  rawChoice: VirusCraftDataChoice[] | undefined,
+): Promise<void> {
+  const choices = normalizeCraftDataChoice(rawChoice);
+  for (const choice of choices) {
+    const packets = await lockUsableScamPacketsOnSubject(
+      client,
+      accountId,
+      choice.subjectKind,
+      choice.subjectId,
+    );
+    const have = packets.reduce((sum, packet) => sum + packet.qty, 0);
+    if (have < choice.qty) {
+      throw httpError(
+        `Not enough free data on that target. You have ${have}.`,
+        400,
+        "INSUFFICIENT_DATA",
+      );
     }
-    remaining -= take;
+    const taken = await consumeScamPacketsLocked(
+      client,
+      accountId,
+      packets,
+      choice.qty,
+    );
+    if (taken !== choice.qty) {
+      throw httpError("Not enough free data on that target", 400, "INSUFFICIENT_DATA");
+    }
   }
-  await client.query(
-    `UPDATE player_state
-     SET memory_used = GREATEST(0, memory_used - $2), updated_at = now()
-     WHERE account_id = $1`,
-    [accountId, VIRUS_CREATE_DATA_COST],
-  );
 }
 
 export async function getVirusStatus(
@@ -265,12 +315,14 @@ export async function getVirusStatus(
      ORDER BY obtained_at DESC`,
     [accountId],
   );
+  const craftData = await listUsableScamQtyBySubject(accountId);
 
   return {
     installed,
     money: Number(moneyRows[0]?.money ?? 0),
     dataHeld: Number(moneyRows[0]?.memory_used ?? 0),
     createDataCost: VIRUS_CREATE_DATA_COST,
+    craftData,
     camouflageCost: VIRUS_CAMOUFLAGE_COST,
     camouflageCostNow: purchasePrice(VIRUS_CAMOUFLAGE_COST, accountantDiscount),
     types: VIRUS_TYPE_IDS.map((id) => ({
@@ -315,6 +367,7 @@ export async function getVirusStatus(
 export async function startVirusCraft(
   accountId: string,
   virusType: string,
+  dataChoice: VirusCraftDataChoice[],
 ): Promise<VirusStatusResponse> {
   await requireVirusApp(accountId);
   await assertAccountNotPoliceLocked(accountId);
@@ -329,7 +382,7 @@ export async function startVirusCraft(
       `SELECT account_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
-    await consumeCreateData(client, accountId);
+    await consumeCreateData(client, accountId, dataChoice);
     const ends = new Date(Date.now() + VIRUS_CREATE_MS[virusType]);
     await client.query(
       `INSERT INTO viruses (

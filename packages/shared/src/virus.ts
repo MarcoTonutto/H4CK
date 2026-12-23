@@ -243,11 +243,27 @@ export interface VirusInfectionView {
   infectedAt: string;
 }
 
+/** One free-data row the player can spend to create a virus. */
+export interface VirusCraftDataChoice {
+  subjectKind: TargetKind;
+  subjectId: string;
+  qty: number;
+}
+
+export interface VirusCraftDataRow {
+  subjectKind: TargetKind;
+  subjectId: string;
+  subjectLabel: string;
+  qty: number;
+}
+
 export interface VirusStatusResponse {
   installed: boolean;
   money: number;
   dataHeld: number;
   createDataCost: number;
+  /** Free data grouped by target, same usable rules as virus creation. */
+  craftData: VirusCraftDataRow[];
   camouflageCost: number;
   camouflageCostNow: number;
   types: Array<{

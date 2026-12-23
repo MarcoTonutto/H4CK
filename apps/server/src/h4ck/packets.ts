@@ -236,6 +236,40 @@ export async function lockUsableScamPacketsOnSubject(
 }
 
 /**
+ * Free usable data grouped by target. Same filters as virus creation consume.
+ */
+export async function listUsableScamQtyBySubject(accountId: string): Promise<
+  Array<{
+    subjectKind: TargetKind;
+    subjectId: string;
+    subjectLabel: string;
+    qty: number;
+  }>
+> {
+  const { rows } = await query<{
+    subject_kind: TargetKind;
+    subject_id: string;
+    subject_label: string;
+    qty: number;
+  }>(
+    `SELECT dp.subject_kind, dp.subject_id, MIN(dp.subject_label) AS subject_label,
+            SUM(dp.qty)::int AS qty
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND ${USABLE_FREE_SQL}
+     GROUP BY dp.subject_kind, dp.subject_id
+     ORDER BY MIN(dp.subject_label) ASC, dp.subject_kind ASC, dp.subject_id ASC`,
+    [accountId],
+  );
+  return rows.map((row) => ({
+    subjectKind: row.subject_kind,
+    subjectId: row.subject_id,
+    subjectLabel: row.subject_label,
+    qty: Math.max(0, Math.floor(row.qty)),
+  }));
+}
+
+/**
  * Lock every free usable packet for an account (all subjects).
  * Same filters as {@link lockUsableScamPacketsOnSubject}.
  */

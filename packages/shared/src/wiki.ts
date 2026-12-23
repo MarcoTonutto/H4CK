@@ -2854,7 +2854,7 @@ export function buildGameWiki(): WikiSection[] {
           `${VIRUS_CREATE_DATA_COST} data`,
           ["VIRUS_CREATE_DATA_COST"],
           [VIRUS_CREATE_DATA_COST],
-          "The data can come from different targets.",
+          "You choose which free data to use. The data can come from different targets.",
         ),
         ...VIRUS_TYPE_IDS.map((id) =>
           entry(

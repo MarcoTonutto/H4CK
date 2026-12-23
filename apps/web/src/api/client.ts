@@ -1773,10 +1773,17 @@ export function fetchVirus(): Promise<VirusStatusResponse> {
   return request<VirusStatusResponse>("/api/virus");
 }
 
-export function craftVirus(virusType: string): Promise<VirusStatusResponse> {
+export function craftVirus(
+  virusType: string,
+  data: Array<{
+    subjectKind: "npc" | "player" | "company" | "state";
+    subjectId: string;
+    qty: number;
+  }>,
+): Promise<VirusStatusResponse> {
   return request<VirusStatusResponse>("/api/virus/craft", {
     method: "POST",
-    body: JSON.stringify({ virusType }),
+    body: JSON.stringify({ virusType, data }),
   });
 }
 

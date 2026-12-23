@@ -22,6 +22,15 @@ function errorMessage(err: unknown): string {
 
 const craftSchema = z.object({
   virusType: z.string().min(1),
+  data: z
+    .array(
+      z.object({
+        subjectKind: z.enum(["npc", "player", "company", "state"]),
+        subjectId: z.string().min(1).max(80),
+        qty: z.number().int().min(1),
+      }),
+    )
+    .min(1),
 });
 
 const camouflageSchema = z.object({
@@ -56,7 +65,11 @@ export async function virusRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: "Invalid body" });
     }
     try {
-      return await startVirusCraft(user.id, parsed.data.virusType);
+      return await startVirusCraft(
+        user.id,
+        parsed.data.virusType,
+        parsed.data.data,
+      );
     } catch (err: unknown) {
       return reply.status(errorStatus(err)).send({ error: errorMessage(err) });
     }
