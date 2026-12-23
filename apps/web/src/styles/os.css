@@ -90,7 +90,6 @@ input {
   Phone stages are narrower than 720px, so they stay full width.
 */
 [data-app] > header,
-[data-app="bitch"] > :first-child,
 [data-app="workworkwork"] > header + *,
 [data-app="workworkwork"] > header + * + *,
 [data-app="globalnews23"] > header + *,
