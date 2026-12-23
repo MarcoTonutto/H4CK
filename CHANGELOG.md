@@ -22,7 +22,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 ### Virus creation data choice (2026-12-23)
 
 - Creating a virus still costs 5000 data
-- The player chooses which free data to use, grouped by target, with a quantity slider
+- The player chooses which free data to use, grouped by target
+- Create has search, compact rows, a writable quantity, Use all, and Fill remaining
+- Virus type is a compact list so the data rows stay on screen
+- The selected total and Create virus stay in a bar at the bottom of Create
 - Reserved data, listed data, and data already used by other jobs cannot be chosen
 - The chosen quantities must add up to 5000. Data can come from different targets
 
