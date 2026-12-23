@@ -169,6 +169,51 @@
   color: #1a2740;
 }
 
+.toField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 140px;
+  flex: 1;
+  width: 100%;
+  font-size: 0.82rem;
+  color: #334155;
+}
+
+.suggestList {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid #7b8eaa;
+  background: #fffdf8;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.suggestItem {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  border: none;
+  border-bottom: 1px solid #e4dcc8;
+  padding: 8px 12px;
+  background: #fffdf8;
+  text-align: left;
+  font: inherit;
+  color: #1a2740;
+  cursor: pointer;
+}
+
+.suggestItem:last-child {
+  border-bottom: none;
+}
+
+.suggestItem:active,
+.suggestItem:focus-visible {
+  background: #eef4fb;
+}
+
 .dataQtyBox {
   min-width: 180px;
 }

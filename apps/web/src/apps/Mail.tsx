@@ -4,11 +4,14 @@ import {
   downloadMailAttachments,
   fetchMail,
   markMailRead,
+  searchUserFaces,
   sendMail,
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Mail.module.css";
+
+const TO_SEARCH_DEBOUNCE_MS = 180;
 
 interface Props {
   onClose: () => void;
@@ -49,6 +52,10 @@ export function MailApp({ onClose }: Props) {
   const [tab, setTab] = useState<"inbox" | "sent" | "compose">("inbox");
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [toNick, setToNick] = useState("");
+  const [toHits, setToHits] = useState<Array<{ id: string; nick: string }>>([]);
+  const [toSearchBusy, setToSearchBusy] = useState(false);
+  const [toSearchSettled, setToSearchSettled] = useState(false);
+  const [toPicked, setToPicked] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [money, setMoney] = useState("0");
@@ -100,7 +107,56 @@ export function MailApp({ onClose }: Props) {
     setCardId("");
     setVirusId("");
     setReplyToNick(null);
+    setToHits([]);
+    setToSearchBusy(false);
+    setToSearchSettled(false);
+    setToPicked(false);
   }
+
+  useEffect(() => {
+    if (tab !== "compose" || replyToNick || toPicked) {
+      setToHits([]);
+      setToSearchBusy(false);
+      setToSearchSettled(false);
+      return;
+    }
+    let cancelled = false;
+    const q = toNick.trim();
+    if (q.length < 1) {
+      setToHits([]);
+      setToSearchSettled(false);
+      setToSearchBusy(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+    const handle = window.setTimeout(() => {
+      setToSearchBusy(true);
+      void searchUserFaces(q)
+        .then((res) => {
+          if (cancelled) return;
+          setToHits(
+            res.results
+              .filter((hit) => hit.kind === "player")
+              .map((hit) => ({ id: hit.id, nick: hit.nick })),
+          );
+          setToSearchSettled(true);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : "Name search failed");
+          setToHits([]);
+          setToSearchSettled(true);
+        })
+        .finally(() => {
+          if (!cancelled) setToSearchBusy(false);
+        });
+    }, TO_SEARCH_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [tab, replyToNick, toNick, toPicked]);
 
   async function onSend() {
     setBusy(true);
@@ -325,14 +381,66 @@ export function MailApp({ onClose }: Props) {
           <section className={styles.panel}>
             <h2>{replyToNick ? `Reply to ${replyToNick}` : "New mail"}</h2>
             <div className={styles.row}>
-              <label>
-                To (UserFaces name)
+              <div className={styles.toField}>
+                <label htmlFor="mail-compose-to">To (UserFaces name)</label>
                 <input
+                  id="mail-compose-to"
                   value={replyToNick ?? toNick}
-                  onChange={(e) => setToNick(e.target.value)}
+                  onChange={(e) => {
+                    setToNick(e.target.value);
+                    setToPicked(false);
+                    setToSearchSettled(false);
+                  }}
                   readOnly={Boolean(replyToNick)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={
+                    replyToNick ? undefined : "Part of a UserFaces name"
+                  }
+                  aria-autocomplete={replyToNick ? undefined : "list"}
+                  aria-controls={
+                    replyToNick ? undefined : "mail-to-suggestions"
+                  }
+                  aria-expanded={
+                    !replyToNick &&
+                    !toPicked &&
+                    toNick.trim().length > 0 &&
+                    toHits.length > 0
+                  }
                 />
-              </label>
+                {!replyToNick && !toPicked && toNick.trim().length > 0 ? (
+                  <div
+                    id="mail-to-suggestions"
+                    className={styles.suggestList}
+                    role="listbox"
+                    aria-label="Matching UserFaces names"
+                    aria-live="polite"
+                  >
+                    {toSearchBusy && !toSearchSettled ? (
+                      <p className={styles.meta}>Searching...</p>
+                    ) : null}
+                    {toSearchSettled && toHits.length === 0 ? (
+                      <p className={styles.meta}>No matching names.</p>
+                    ) : null}
+                    {toHits.map((hit) => (
+                      <button
+                        key={hit.id}
+                        type="button"
+                        className={styles.suggestItem}
+                        role="option"
+                        onClick={() => {
+                          setToNick(hit.nick);
+                          setToPicked(true);
+                          setToHits([]);
+                          setToSearchSettled(false);
+                        }}
+                      >
+                        {hit.nick}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
             </div>
             <div className={styles.row}>
               <label>
