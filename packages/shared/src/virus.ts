@@ -73,6 +73,15 @@ export const VIRUS_TYPE_BLURBS: Record<VirusTypeId, string> = {
   thin_loot: "Data the infected player steals is reduced by 5%.",
 };
 
+/** USB stick colors chosen by Marco for each virus type. */
+export const VIRUS_TYPE_COLORS: Record<VirusTypeId, string> = {
+  cash_siphon: "#d4af37",
+  data_siphon: "#3cbf6a",
+  slow_hack: "#3d8fd6",
+  dull_hack: "#9aa3ad",
+  thin_loot: "#e08a3c",
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const VIRUS_CREATE_MS: Record<VirusTypeId, number> = {

@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### BigBlackMarket data and virus images (2026-12-23)
+
+- Data in Store and Inventory uses illustrated dossiers: person, company, and nation
+- Uncamouflaged viruses show a USB stick colored by type: Cash Siphon gold, Data Siphon green, Slow Hack blue, Dull Hack gray, Thin Loot orange
+- Store USB sticks rotate slowly. Inventory USB sticks stay still. Camouflaged viruses stay a gift
+
 ### Wiki (2026-12-23)
 
 - Wiki pages explain each app in short everyday sentences
