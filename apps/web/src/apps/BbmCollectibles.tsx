@@ -472,7 +472,7 @@ export function BbmSellExtras({
   }, [cards]);
 
   const listableViruses = (viruses?.inventory ?? []).filter(
-    (v) => v.status === "ready" || v.status === "camouflaged",
+    (v) => v.status === "ready" && !v.camouflaged,
   );
   const myCardListings = (cards?.listings ?? []).filter((l) => l.mine);
 
@@ -542,6 +542,10 @@ export function BbmSellExtras({
       </section>
       <section className={styles.panel}>
         <h2 className={styles.panelTitle}>Sell a virus</h2>
+        <p className={styles.meta}>
+          Only a ready virus that is not camouflaged can be listed. A
+          camouflaged virus stays in inventory and cannot be sold here.
+        </p>
         <label className={styles.label}>
           Virus
           <select
@@ -553,7 +557,6 @@ export function BbmSellExtras({
             {listableViruses.map((virus) => (
               <option key={virus.id} value={virus.id}>
                 {virus.name}
-                {virus.camouflaged ? " · camouflaged" : ""}
               </option>
             ))}
           </select>

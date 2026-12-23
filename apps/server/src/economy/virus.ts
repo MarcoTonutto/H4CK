@@ -3,7 +3,6 @@
  */
 import {
   AMARKET_CARDS_BY_ID,
-  AMARKET_SERIES_BY_ID,
   MARKET_LISTING_TTL_DAYS,
   VIRUS_CAMOUFLAGE_COST,
   VIRUS_CAMOUFLAGE_MS,
@@ -146,6 +145,16 @@ export async function completeDueVirusWork(): Promise<number> {
        WHERE status IN ('listed_amarket', 'listed_market')
          AND listing_expires_at IS NOT NULL
          AND listing_expires_at <= now()`,
+    );
+    // A camouflaged virus is a trap. It cannot stay listed on BigBlackMarket.
+    await client.query(
+      `UPDATE viruses
+       SET status = 'camouflaged',
+           listing_price = NULL,
+           listing_expires_at = NULL,
+           updated_at = now()
+       WHERE status IN ('listed_amarket', 'listed_market')
+         AND camouflaged_at IS NOT NULL`,
     );
     await client.query("COMMIT");
     for (const row of crafted) {
@@ -583,15 +592,9 @@ export async function listVirusOnMarket(
   if (!row || row.owner_account_id !== accountId) {
     throw httpError("Virus not found", 404);
   }
-  const camouflaged =
-    row.status === "camouflaged" &&
-    (row.disguise_kind === "card" ||
-      row.disguise_kind === "data" ||
-      row.disguise_kind === "card_and_data");
-  const plain = row.status === "ready";
-  if (!camouflaged && !plain) {
+  if (row.status !== "ready" || row.camouflaged_at != null) {
     throw httpError(
-      "List a ready virus, or a camouflaged virus",
+      "List a ready virus that is not camouflaged",
       400,
     );
   }
@@ -602,7 +605,9 @@ export async function listVirusOnMarket(
          listing_price = $2,
          listing_expires_at = $3,
          updated_at = now()
-     WHERE id = $1`,
+     WHERE id = $1
+       AND status = 'ready'
+       AND camouflaged_at IS NULL`,
     [virusId, price, expires.toISOString()],
   );
 }
@@ -725,6 +730,10 @@ export async function buyVirusListing(
     }
     if (row.owner_account_id === buyerId) {
       throw httpError("Cannot buy your own listing", 400);
+    }
+    if (row.camouflaged_at != null) {
+      await client.query("ROLLBACK");
+      return false;
     }
     if (!(await isAppInstalled(buyerId, "bigblackmarket"))) {
       throw httpError(
@@ -860,36 +869,10 @@ export async function listAmarketVirusListings(viewerId: string): Promise<
      JOIN accounts a ON a.id = v.owner_account_id AND a.anonymized_at IS NULL
      WHERE v.status = 'listed_market'
        AND v.listing_expires_at > now()
-       AND (
-         v.camouflaged_at IS NULL
-         OR v.disguise_kind IN ('card', 'card_and_data')
-       )`,
+       AND v.camouflaged_at IS NULL`,
   );
   return rows.map((row) => {
     const mine = row.owner_account_id === viewerId;
-    const camouflaged = row.camouflaged_at != null;
-    if (camouflaged && row.disguise_card_id) {
-      const def = AMARKET_CARDS_BY_ID.get(row.disguise_card_id);
-      const series = def ? AMARKET_SERIES_BY_ID.get(def.seriesId) : undefined;
-      return {
-        id: row.id,
-        sellerAccountId: row.owner_account_id,
-        sellerNick: row.seller_nick ?? "Unknown",
-        cardId: row.disguise_card_id,
-        cardName: def?.name ?? row.disguise_card_id,
-        seriesId: def?.seriesId ?? "",
-        rarity: series?.rarity ?? "common",
-        imagePath: def?.imagePath ?? "",
-        qty: 1,
-        price: Number(row.listing_price ?? 0),
-        status: "active" as const,
-        createdAt: row.created_at.toISOString(),
-        expiresAt: (row.listing_expires_at ?? row.created_at).toISOString(),
-        mine,
-        listingKind: "card" as const,
-        camouflagedVirus: mine ? true : undefined,
-      };
-    }
     return {
       id: row.id,
       sellerAccountId: row.owner_account_id,
@@ -912,7 +895,7 @@ export async function listAmarketVirusListings(viewerId: string): Promise<
   });
 }
 
-export async function listMarketVirusListings(viewerId: string): Promise<
+export async function listMarketVirusListings(_viewerId: string): Promise<
   Array<{
     id: string;
     sellerAccountId: string;
@@ -931,42 +914,7 @@ export async function listMarketVirusListings(viewerId: string): Promise<
   }>
 > {
   await completeDueVirusWork();
-  const { rows } = await pool.query<
-    VirusRow & { seller_nick: string | null }
-  >(
-    `SELECT v.*, p.nick AS seller_nick
-     FROM viruses v
-     LEFT JOIN userfaces_profiles p ON p.account_id = v.owner_account_id
-     JOIN accounts a ON a.id = v.owner_account_id AND a.anonymized_at IS NULL
-     WHERE v.status = 'listed_market'
-       AND v.listing_expires_at > now()
-       AND v.camouflaged_at IS NOT NULL
-       AND v.disguise_kind = 'data'`,
-  );
-  return rows.map((row) => {
-    const mine = row.owner_account_id === viewerId;
-    const kind = row.disguise_subject_kind;
-    const subjectKind =
-      kind === "npc" || kind === "player" || kind === "company" || kind === "state"
-        ? kind
-        : "player";
-    return {
-      id: row.id,
-      sellerAccountId: row.owner_account_id,
-      sellerNick: row.seller_nick ?? "Unknown",
-      packetId: row.id,
-      subjectKind,
-      subjectId: row.disguise_subject_id ?? "",
-      subjectLabel: row.disguise_subject_label ?? "Data",
-      dataQty: row.disguise_data_qty,
-      price: Number(row.listing_price ?? 0),
-      status: "active" as const,
-      createdAt: row.created_at.toISOString(),
-      expiresAt: (row.listing_expires_at ?? row.created_at).toISOString(),
-      mine,
-      camouflagedVirus: mine ? true : undefined,
-    };
-  });
+  return [];
 }
 
 export type { VirusRow };

@@ -118,6 +118,7 @@ function migrationFile(name: string): string {
  * 091 adds Mail, Virus, Antivirus tables, infections, and mail messages.
  * 093 adds per-agent hack notification preference (default off).
  * 094 moves card trade onto BigBlackMarket and adds virus bounties.
+ * 095 closes BigBlackMarket listings of camouflaged viruses and returns them.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -538,6 +539,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "094_bbm_cards_virus_bounties",
     resolveSql: () => migrationFile("094_bbm_cards_virus_bounties.sql"),
+  },
+  {
+    id: "095_unlist_camouflaged_viruses",
+    resolveSql: () => migrationFile("095_unlist_camouflaged_viruses.sql"),
   },
 ];
 
