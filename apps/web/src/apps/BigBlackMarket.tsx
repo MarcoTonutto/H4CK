@@ -3,7 +3,6 @@ import type {
   HackTarget,
   MarketBounty,
   MarketBountySubjectKind,
-  MarketListing,
   MarketPacketOption,
   MarketStatusResponse,
   AmarketStatusResponse,
@@ -29,13 +28,12 @@ import {
 } from "../api/client";
 import {
   BbmBountyExtras,
-  BbmCardStore,
   BbmInventory,
   BbmItemDetail,
+  BbmStore,
   BbmStoreFilters,
   type BbmDetailTarget,
 } from "./BbmCollectibles";
-import { DataIcon, CamouflagedVirusIcon } from "./BbmInventoryIcons";
 import { PlayerName } from "../components/PlayerName";
 import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
@@ -169,32 +167,6 @@ export function BigBlackMarketApp({ onClose }: Props) {
       cancelled = true;
     };
   }, [tab, bountyKind]);
-
-  async function onBuy(listing: MarketListing) {
-    setBusy(`buy:${listing.id}`);
-    setError(null);
-    try {
-      await buyMarketListing(listing.id);
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Buy failed");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function onCancel(listing: MarketListing) {
-    setBusy(`cancel:${listing.id}`);
-    setError(null);
-    try {
-      await cancelMarketListing(listing.id);
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Cancel failed");
-    } finally {
-      setBusy(null);
-    }
-  }
 
   async function onSearchBountyTarget() {
     const q = bountyQuery.trim();
@@ -462,107 +434,24 @@ export function BigBlackMarketApp({ onClose }: Props) {
                 onKind={setStoreKind}
                 onQuery={setStoreQuery}
               />
-              {storeKind === "all" || storeKind === "data" ? (
-              <section className={styles.panel}>
-                <h2 className={styles.panelTitle}>Data listings</h2>
-                {data.listings.filter((row) => {
-                  const q = storeQuery.trim().toLowerCase();
-                  if (!q) return true;
-                  return `${row.subjectLabel} ${row.sellerNick}`.toLowerCase().includes(q);
-                }).length === 0 ? (
-                  <p className={styles.empty}>
-                    No matching data listings. Open a data item in Inventory to
-                    list it.
-                  </p>
-                ) : (
-                  <ul className={styles.list}>
-                    {data.listings
-                      .filter((row) => {
-                        const q = storeQuery.trim().toLowerCase();
-                        if (!q) return true;
-                        return `${row.subjectLabel} ${row.sellerNick}`
-                          .toLowerCase()
-                          .includes(q);
-                      })
-                      .map((row) => (
-                      <li key={row.id} className={styles.row}>
-                        {row.mine && row.camouflagedVirus ? (
-                          <CamouflagedVirusIcon />
-                        ) : (
-                          <DataIcon />
-                        )}
-                        <div className={styles.rowInfo}>
-                          <p className={styles.rowTitle}>
-                            <SubjectName
-                              label={row.subjectLabel}
-                              kind={row.subjectKind}
-                            />{" "}
-                            · ×{row.dataQty}
-                          </p>
-                          <p className={styles.rowMeta}>
-                            <PlayerName nick={row.sellerNick} />
-                            {row.mine ? " (you)" : ""} ·{" "}
-                            {formatMoney(row.price)} ·{" "}
-                            {formatExpiry(row.expiresAt)}
-                          </p>
-                        </div>
-                        {row.mine ? (
-                          <button
-                            type="button"
-                            className={styles.secondary}
-                            disabled={busy !== null}
-                            aria-busy={busy === `cancel:${row.id}`}
-                            onClick={() => void onCancel(row)}
-                          >
-                            <BusyLabel
-                              busy={busy === `cancel:${row.id}`}
-                              idle="Cancel"
-                              pending="…"
-                            />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className={styles.primary}
-                            disabled={
-                              busy !== null ||
-                              data.memory.full ||
-                              data.money < bigBlackMarketBuyerTotal(row.price)
-                            }
-                            aria-busy={busy === `buy:${row.id}`}
-                            onClick={() => void onBuy(row)}
-                          >
-                            <BusyLabel
-                              busy={busy === `buy:${row.id}`}
-                              idle={`Buy · ${formatMoney(bigBlackMarketBuyerTotal(row.price))}`}
-                              pending="Buying…"
-                            />
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-              ) : null}
-              {(storeKind === "all" ||
-                storeKind === "cards" ||
-                storeKind === "viruses") &&
-              cards ? (
-                <BbmCardStore
-                  cards={cards}
-                  query={storeQuery}
-                  kind={storeKind}
-                  busy={busy}
-                  money={data.money}
-                  onReload={reload}
-                  onError={setError}
-                  setBusy={setBusy}
-                />
-              ) : null}
-              {(storeKind === "cards" || storeKind === "viruses") && !cards ? (
-                <p className={styles.empty}>Card album is unavailable.</p>
-              ) : null}
+              <BbmStore
+                dataListings={data.listings}
+                cards={cards}
+                query={storeQuery}
+                kind={storeKind}
+                busy={busy}
+                money={data.money}
+                diskFull={data.memory.full}
+                onBuyData={async (listing) => {
+                  await buyMarketListing(listing.id);
+                }}
+                onCancelData={async (listing) => {
+                  await cancelMarketListing(listing.id);
+                }}
+                onReload={reload}
+                onError={setError}
+                setBusy={setBusy}
+              />
               </>
             ) : null}
 

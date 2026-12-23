@@ -19,6 +19,13 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### BigBlackMarket Store listings (2026-12-23)
+
+- Store shows data, cards, and viruses in one list with the same tile
+- Existing All, Data, Cards, and Viruses filters still show one type
+- Game cards and player cards share the same tile and card preview
+- Card tiles do not show whether the seller is the game or a player
+
 ### AI Agents hack notifications (2026-12-22)
 
 - Agent hacks no longer send completion alerts by default

@@ -9,7 +9,6 @@ import {
   amarketCardBuyerTotal,
   bigBlackMarketBuyerTotal,
   npcSalePrice,
-  type AmarketListingView,
   type AmarketStatusResponse,
   type MarketListing,
   type MarketPacketOption,
@@ -114,48 +113,185 @@ export function BbmStoreFilters({
   );
 }
 
-export function BbmCardStore({
+function formatExpiry(iso: string): string {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return "expired";
+  const hours = Math.ceil(ms / (60 * 60 * 1000));
+  if (hours < 48) {
+    return `${hours} ${hours === 1 ? "hour" : "hours"} left`;
+  }
+  const days = Math.ceil(hours / 24);
+  return `${days} ${days === 1 ? "day" : "days"} left`;
+}
+
+type StoreTile =
+  | {
+      key: string;
+      kind: "data";
+      sortName: string;
+      listing: MarketListing;
+      qty: number;
+      buyerPays: number;
+    }
+  | {
+      key: string;
+      kind: "card-offer";
+      sortName: string;
+      cardId: string;
+      cardName: string;
+      rarity: string;
+      imagePath: string;
+      qty: number;
+      buyerPays: number;
+      purchased: boolean;
+    }
+  | {
+      key: string;
+      kind: "card-listing";
+      sortName: string;
+      listingId: string;
+      cardName: string;
+      rarity: string;
+      imagePath: string;
+      qty: number;
+      buyerPays: number;
+    }
+  | {
+      key: string;
+      kind: "virus";
+      sortName: string;
+      listingId: string;
+      virusName: string;
+      sellerNick: string;
+      qty: number;
+      buyerPays: number;
+    };
+
+export function BbmStore({
+  dataListings,
   cards,
   query,
   kind,
   busy,
   money,
+  diskFull,
+  onBuyData,
+  onCancelData,
   onReload,
   onError,
   setBusy,
 }: {
-  cards: AmarketStatusResponse;
+  dataListings: MarketListing[];
+  cards: AmarketStatusResponse | null;
   query: string;
   kind: StoreKind;
   busy: string | null;
   money: number;
+  diskFull: boolean;
+  onBuyData: (listing: MarketListing) => Promise<void>;
+  onCancelData: (listing: MarketListing) => Promise<void>;
   onReload: () => Promise<void>;
   onError: (message: string) => void;
   setBusy: (value: string | null) => void;
 }) {
   const q = query.trim().toLowerCase();
+  const showData = kind === "all" || kind === "data";
   const showCards = kind === "all" || kind === "cards";
   const showViruses = kind === "all" || kind === "viruses";
-  const offers = !showCards
-    ? []
-    : cards.storeOffers.filter((offer) =>
-        !q
-          ? true
-          : `${offer.cardName} ${offer.rarity} official`.toLowerCase().includes(q),
-      );
-  const listings = cards.listings.filter((listing) => {
-    if (listing.mine) return false;
-    if (listing.listingKind === "virus") {
-      if (!showViruses) return false;
-    } else if (!showCards) {
-      return false;
+
+  const tiles: StoreTile[] = [];
+
+  if (showData) {
+    for (const listing of dataListings) {
+      if (
+        q &&
+        !`${listing.subjectLabel} ${listing.sellerNick}`.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      tiles.push({
+        key: `data:${listing.id}`,
+        kind: "data",
+        sortName: listing.subjectLabel,
+        listing,
+        qty: listing.dataQty,
+        buyerPays: bigBlackMarketBuyerTotal(listing.price),
+      });
     }
-    if (!q) return true;
-    const title =
-      listing.listingKind === "virus"
-        ? (listing.virusName ?? listing.cardName)
-        : listing.cardName;
-    return `${title} ${listing.sellerNick} ${listing.rarity}`.toLowerCase().includes(q);
+  }
+
+  if (showCards && cards) {
+    for (const offer of cards.storeOffers) {
+      if (q && !`${offer.cardName} ${offer.rarity}`.toLowerCase().includes(q)) {
+        continue;
+      }
+      tiles.push({
+        key: `offer:${offer.cardId}`,
+        kind: "card-offer",
+        sortName: offer.cardName,
+        cardId: offer.cardId,
+        cardName: offer.cardName,
+        rarity: offer.rarity,
+        imagePath: offer.imagePath,
+        qty: 1,
+        buyerPays: offer.price,
+        purchased: offer.purchasedByViewer,
+      });
+    }
+    for (const listing of cards.listings) {
+      if (listing.mine) continue;
+      if (listing.listingKind === "virus") continue;
+      if (
+        q &&
+        !`${listing.cardName} ${listing.rarity}`.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      tiles.push({
+        key: `listing:${listing.id}`,
+        kind: "card-listing",
+        sortName: listing.cardName,
+        listingId: listing.id,
+        cardName: listing.cardName,
+        rarity: listing.rarity,
+        imagePath: listing.imagePath,
+        qty: listing.qty,
+        buyerPays: amarketCardBuyerTotal(listing.price),
+      });
+    }
+  }
+
+  if (showViruses && cards) {
+    for (const listing of cards.listings) {
+      if (listing.mine) continue;
+      if (listing.listingKind !== "virus") continue;
+      const virusName = listing.virusName ?? listing.cardName;
+      if (
+        q &&
+        !`${virusName} ${listing.sellerNick}`.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      tiles.push({
+        key: `virus:${listing.id}`,
+        kind: "virus",
+        sortName: virusName,
+        listingId: listing.id,
+        virusName,
+        sellerNick: listing.sellerNick,
+        qty: listing.qty,
+        buyerPays: amarketCardBuyerTotal(listing.price),
+      });
+    }
+  }
+
+  tiles.sort((left, right) => {
+    const byName = left.sortName.localeCompare(right.sortName);
+    if (byName !== 0) return byName;
+    if (left.buyerPays !== right.buyerPays) {
+      return left.buyerPays - right.buyerPays;
+    }
+    return left.key.localeCompare(right.key);
   });
 
   async function run(key: string, action: () => Promise<void>) {
@@ -170,129 +306,128 @@ export function BbmCardStore({
     }
   }
 
+  const cardsUnavailable =
+    (kind === "cards" || kind === "viruses") && cards == null;
+
   return (
-    <>
-      {showCards ? (
-      <section className={styles.panel}>
-        <h2 className={styles.panelTitle}>Official cards</h2>
-        <p className={styles.hint}>
-          Featured cards rotate every 3 UTC days. Next change on{" "}
-          {cards.storeRotation.nextChangeOnUtc}.
-        </p>
-        {offers.length === 0 ? (
-          <p className={styles.empty}>No matching official cards.</p>
-        ) : (
-          <ul className={styles.cardGrid}>
-            {offers.map((offer) => (
-              <li key={offer.cardId} className={styles.cardTile}>
-                <img src={offer.imagePath} alt={offer.cardName} />
-                <strong>{offer.cardName}</strong>
+    <section className={styles.panel} data-testid="bbm-store-listings">
+      {cardsUnavailable ? (
+        <p className={styles.empty}>Card album is unavailable.</p>
+      ) : tiles.length === 0 ? (
+        <p className={styles.empty}>No matching listings.</p>
+      ) : (
+        <ul className={styles.cardGrid}>
+          {tiles.map((tile) => (
+            <li
+              key={tile.key}
+              className={styles.cardTile}
+              data-testid="bbm-store-item"
+              data-kind={tile.kind}
+            >
+              <div className={styles.cardTilePreview}>
+                {tile.kind === "card-offer" || tile.kind === "card-listing" ? (
+                  <img
+                    src={tile.imagePath}
+                    alt={tile.cardName}
+                    data-testid="bbm-store-card-preview"
+                  />
+                ) : tile.kind === "virus" ? (
+                  <VirusIcon />
+                ) : tile.listing.mine && tile.listing.camouflagedVirus ? (
+                  <CamouflagedVirusIcon />
+                ) : (
+                  <DataIcon />
+                )}
+              </div>
+              <strong>
+                {tile.kind === "data" ? (
+                  <SubjectName
+                    label={tile.listing.subjectLabel}
+                    kind={tile.listing.subjectKind}
+                  />
+                ) : tile.kind === "virus" ? (
+                  tile.virusName
+                ) : (
+                  tile.cardName
+                )}
+              </strong>
+              <span>
+                {tile.kind === "card-offer" || tile.kind === "card-listing"
+                  ? `${tile.rarity} · ×${tile.qty}`
+                  : `×${tile.qty}`}
+              </span>
+              {tile.kind === "data" ? (
+                <>
+                  <span>
+                    <PlayerName nick={tile.listing.sellerNick} />
+                    {tile.listing.mine ? " (you)" : ""}
+                  </span>
+                  <span>{formatExpiry(tile.listing.expiresAt)}</span>
+                </>
+              ) : null}
+              {tile.kind === "virus" ? (
                 <span>
-                  {offer.rarity} · {formatMoney(offer.price)}
+                  <PlayerName nick={tile.sellerNick} />
                 </span>
+              ) : null}
+              <span>{formatMoney(tile.buyerPays)}</span>
+              {tile.kind === "data" && tile.listing.mine ? (
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void run(tile.key, async () => {
+                      await onCancelData(tile.listing);
+                    })
+                  }
+                >
+                  <BusyLabel
+                    busy={busy === tile.key}
+                    idle="Cancel"
+                    pending="Cancelling…"
+                  />
+                </button>
+              ) : (
                 <button
                   type="button"
                   className={styles.primary}
                   disabled={
                     busy !== null ||
-                    offer.purchasedByViewer ||
-                    money < offer.price
+                    (tile.kind === "card-offer" && tile.purchased) ||
+                    money < tile.buyerPays ||
+                    (tile.kind === "data" && diskFull)
                   }
                   onClick={() =>
-                    void run(`store:${offer.cardId}`, async () => {
-                      await buyAmarketStoreOffer(offer.cardId);
+                    void run(tile.key, async () => {
+                      if (tile.kind === "data") {
+                        await onBuyData(tile.listing);
+                        return;
+                      }
+                      if (tile.kind === "card-offer") {
+                        await buyAmarketStoreOffer(tile.cardId);
+                        return;
+                      }
+                      await buyAmarketListing(tile.listingId);
                     })
                   }
                 >
                   <BusyLabel
-                    busy={busy === `store:${offer.cardId}`}
-                    idle={offer.purchasedByViewer ? "Bought" : "Buy"}
+                    busy={busy === tile.key}
+                    idle={
+                      tile.kind === "card-offer" && tile.purchased
+                        ? "Bought"
+                        : "Buy"
+                    }
                     pending="Buying…"
                   />
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      ) : null}
-      <section className={styles.panel}>
-        <h2 className={styles.panelTitle}>
-          {kind === "viruses"
-            ? "Virus listings"
-            : kind === "cards"
-              ? "Card listings"
-              : "Card and virus listings"}
-        </h2>
-        {listings.length === 0 ? (
-          <p className={styles.empty}>No matching card or virus listings.</p>
-        ) : (
-          <ul className={styles.list}>
-            {listings.map((listing) => (
-              <CardListingRow
-                key={listing.id}
-                listing={listing}
-                busy={busy}
-                money={money}
-                onBuy={() =>
-                  void run(`buy-card:${listing.id}`, async () => {
-                    await buyAmarketListing(listing.id);
-                  })
-                }
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
-  );
-}
-
-function CardListingRow({
-  listing,
-  busy,
-  money,
-  onBuy,
-}: {
-  listing: AmarketListingView;
-  busy: string | null;
-  money: number;
-  onBuy: () => void;
-}) {
-  const title =
-    listing.listingKind === "virus"
-      ? (listing.virusName ?? listing.cardName)
-      : listing.cardName;
-  return (
-    <li className={styles.row}>
-      <div className={styles.rowInfo}>
-        <p className={styles.rowTitle}>
-          {listing.mine && listing.camouflagedVirus ? (
-            <CamouflagedVirusIcon />
-          ) : listing.listingKind === "virus" ? (
-            <VirusIcon />
-          ) : null}
-          {title} · ×{listing.qty}
-        </p>
-        <p className={styles.rowMeta}>
-          <PlayerName nick={listing.sellerNick} /> · {formatMoney(listing.price)}
-        </p>
-      </div>
-      <button
-        type="button"
-        className={styles.primary}
-        disabled={
-          busy !== null || money < amarketCardBuyerTotal(listing.price)
-        }
-        onClick={onBuy}
-      >
-        <BusyLabel
-          busy={busy === `buy-card:${listing.id}`}
-          idle={`Buy · ${formatMoney(amarketCardBuyerTotal(listing.price))}`}
-          pending="Buying…"
-        />
-      </button>
-    </li>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
