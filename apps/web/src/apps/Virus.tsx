@@ -14,7 +14,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Page = "hub" | "create" | "crafting" | "camouflage" | "infections";
+type Page = "create" | "crafting" | "camouflage" | "infections";
 
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
@@ -101,12 +101,23 @@ function CraftMeter({
   );
 }
 
+function virusTabs(hasCrafting: boolean): { id: Page; label: string }[] {
+  const tabs: { id: Page; label: string }[] = [];
+  if (hasCrafting) tabs.push({ id: "crafting", label: "Crafting" });
+  tabs.push(
+    { id: "create", label: "Create" },
+    { id: "camouflage", label: "Camouflage" },
+    { id: "infections", label: "Infections" },
+  );
+  return tabs;
+}
+
 export function VirusApp({ onClose }: Props) {
   const [data, setData] = useState<VirusStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [page, setPage] = useState<Page>("hub");
+  const [page, setPage] = useState<Page | null>(null);
   const [craftType, setCraftType] = useState<VirusTypeId>("data_siphon");
   const [camoId, setCamoId] = useState("");
   const [disguiseKind, setDisguiseKind] = useState<VirusDisguiseKind>("card");
@@ -136,6 +147,22 @@ export function VirusApp({ onClose }: Props) {
     return () => window.clearInterval(id);
   }, []);
 
+  const hasCrafting = Boolean(data?.crafting.length);
+  const tabs = useMemo(() => virusTabs(hasCrafting), [hasCrafting]);
+  const activePage: Page =
+    page && (page !== "crafting" || hasCrafting)
+      ? page
+      : hasCrafting
+        ? "crafting"
+        : "create";
+
+  useEffect(() => {
+    if (!data?.installed) return;
+    if (page === null || (page === "crafting" && !hasCrafting)) {
+      setPage(hasCrafting ? "crafting" : "create");
+    }
+  }, [data, hasCrafting, page]);
+
   const phase = resolveLoadPhase({
     loading,
     error,
@@ -164,12 +191,8 @@ export function VirusApp({ onClose }: Props) {
     <div className={styles.shell} data-app="virus">
       <div className={styles.scanlines} aria-hidden="true" />
       <header className={styles.header}>
-        <button
-          type="button"
-          className={styles.back}
-          onClick={() => (page === "hub" ? onClose() : setPage("hub"))}
-        >
-          {page === "hub" ? "Home" : "Back"}
+        <button type="button" className={styles.back} onClick={onClose}>
+          Home
         </button>
         <div className={styles.titleBlock}>
           <p className={styles.kicker}>Unauthorized payload bench</p>
@@ -189,47 +212,43 @@ export function VirusApp({ onClose }: Props) {
         {data && !data.installed ? (
           <p className={styles.meta}>Buy Virus from Store.</p>
         ) : null}
-        {data?.installed && page === "hub" ? (
-          <nav className={styles.hub} aria-label="Virus tools">
+        {data?.installed ? (
+          <>
             <p className={styles.meta}>
               Ready viruses, data, and cards live in BigBlackMarket. This bench
               only builds and disguises payloads.
             </p>
-            {(
-              [
-                ["create", "Create", "Spend data. Compile a new virus."],
-                [
-                  "crafting",
-                  "Crafting",
-                  data.crafting.length
-                    ? `${data.crafting.length} in progress`
-                    : "Nothing compiling",
-                ],
-                ["camouflage", "Camouflage", "Dress a virus as a card or data."],
-                [
-                  "infections",
-                  "Infections",
-                  data.outgoingInfections.length
-                    ? `${data.outgoingInfections.length} active`
-                    : "None started",
-                ],
-              ] as const
-            ).map(([id, title, hint]) => (
-              <button
-                key={id}
-                type="button"
-                className={styles.hubBtn}
-                onClick={() => setPage(id)}
-              >
-                <span className={styles.hubTitle}>{title}</span>
-                <span className={styles.hubHint}>{hint}</span>
-              </button>
-            ))}
-          </nav>
+            <nav
+              className={styles.tabs}
+              role="tablist"
+              aria-label="Virus tools"
+            >
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  id={`virus-tab-${tab.id}`}
+                  className={styles.tab}
+                  aria-selected={activePage === tab.id}
+                  aria-controls={`virus-panel-${tab.id}`}
+                  data-active={activePage === tab.id ? "true" : "false"}
+                  onClick={() => setPage(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+          </>
         ) : null}
 
-        {data?.installed && page === "create" ? (
-          <section className={styles.panel}>
+        {data?.installed && activePage === "create" ? (
+          <section
+            className={styles.panel}
+            role="tabpanel"
+            id="virus-panel-create"
+            aria-labelledby="virus-tab-create"
+          >
             <h2>Create</h2>
             <p className={styles.meta}>
               Costs {data.createDataCost} data. You hold {data.dataHeld}.
@@ -266,23 +285,29 @@ export function VirusApp({ onClose }: Props) {
           </section>
         ) : null}
 
-        {data?.installed && page === "crafting" ? (
-          <section className={styles.panel}>
+        {data?.installed && activePage === "crafting" && hasCrafting ? (
+          <section
+            className={styles.panel}
+            role="tabpanel"
+            id="virus-panel-crafting"
+            aria-labelledby="virus-tab-crafting"
+          >
             <h2>Crafting</h2>
-            {data.crafting.length === 0 ? (
-              <p className={styles.meta}>Nothing in progress.</p>
-            ) : (
-              <div className={styles.meterList}>
-                {data.crafting.map((v) => (
-                  <CraftMeter key={v.id} item={v} now={now} />
-                ))}
-              </div>
-            )}
+            <div className={styles.meterList}>
+              {data.crafting.map((v) => (
+                <CraftMeter key={v.id} item={v} now={now} />
+              ))}
+            </div>
           </section>
         ) : null}
 
-        {data?.installed && page === "camouflage" ? (
-          <section className={styles.panel}>
+        {data?.installed && activePage === "camouflage" ? (
+          <section
+            className={styles.panel}
+            role="tabpanel"
+            id="virus-panel-camouflage"
+            aria-labelledby="virus-tab-camouflage"
+          >
             <h2>Camouflage</h2>
             <p className={styles.meta}>
               Costs {formatMoney(data.camouflageCostNow)} and takes 4 hours.
@@ -379,8 +404,13 @@ export function VirusApp({ onClose }: Props) {
           </section>
         ) : null}
 
-        {data?.installed && page === "infections" ? (
-          <section className={styles.panel}>
+        {data?.installed && activePage === "infections" ? (
+          <section
+            className={styles.panel}
+            role="tabpanel"
+            id="virus-panel-infections"
+            aria-labelledby="virus-tab-infections"
+          >
             <h2>Active infections you started</h2>
             {data.outgoingInfections.length === 0 ? (
               <p className={styles.meta}>None.</p>
