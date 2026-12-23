@@ -170,6 +170,7 @@
   border: 1px solid #ff4d6d;
   color: #ffb3c1;
   padding: 10px;
+  margin: 0 0 8px;
 }
 
 .typeGrid {
@@ -241,11 +242,75 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   width: 100%;
+  scroll-margin-bottom: 16px;
 }
 
 .btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.craftDataList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.craftDataRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #e7b8d4;
+  font-size: 0.8rem;
+}
+
+.craftDataValue {
+  font-variant-numeric: tabular-nums;
+  color: #9dff6a;
+}
+
+.craftDataSlider {
+  width: 100%;
+  accent-color: #9dff6a;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.craftDataSlider::-webkit-slider-runnable-track {
+  height: 8px;
+  background: #1a0a18;
+  border: 1px solid #ff2ea6;
+}
+
+.craftDataSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -11px;
+  background: #9dff6a;
+  border: 2px solid #ff2ea6;
+  cursor: pointer;
+}
+
+.craftDataSlider::-moz-range-track {
+  height: 8px;
+  background: #1a0a18;
+  border: 1px solid #ff2ea6;
+}
+
+.craftDataSlider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  background: #9dff6a;
+  border: 2px solid #ff2ea6;
+  cursor: pointer;
 }
 
 .meterList {

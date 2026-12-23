@@ -19,6 +19,13 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Virus creation data choice (2026-12-23)
+
+- Creating a virus still costs 5000 data
+- The player chooses which free data to use, grouped by target, with a quantity slider
+- Reserved data, listed data, and data already used by other jobs cannot be chosen
+- The chosen quantities must add up to 5000. Data can come from different targets
+
 ### BigBlackMarket data and virus images (2026-12-23)
 
 - Data in Store and Inventory uses illustrated dossiers: person, company, and nation

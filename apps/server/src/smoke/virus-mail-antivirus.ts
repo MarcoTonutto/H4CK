@@ -22,6 +22,7 @@ import { installStoreApp } from "../economy/store.js";
 import {
   completeDueVirusWork,
   getVirusStatus,
+  startVirusCamouflage,
   startVirusCraft,
 } from "../economy/virus.js";
 import { cancelHack, startHack } from "../h4ck/service.js";
@@ -84,27 +85,125 @@ async function main() {
   assert(avInstall.paid === ANTIVIRUS_PRICE, "Antivirus Store price");
   await installStoreApp(a.id, "bigblackmarket");
 
+  const dunaChoice = (qty: number) => [
+    { subjectKind: "npc" as const, subjectId: "npc-duna-the-dog", qty },
+  ];
+
   let craftBlocked = false;
   try {
-    await startVirusCraft(a.id, "data_siphon");
+    await startVirusCraft(a.id, "data_siphon", dunaChoice(VIRUS_CREATE_DATA_COST));
   } catch {
     craftBlocked = true;
   }
   assert(craftBlocked, "craft needs 5000 data");
 
+  let missingChoice = false;
+  try {
+    await startVirusCraft(a.id, "data_siphon", []);
+  } catch {
+    missingChoice = true;
+  }
+  assert(missingChoice, "craft needs a data choice");
+
   await pool.query(
-    `UPDATE player_state SET memory_cap = 10000, memory_used = $2 WHERE account_id = $1`,
-    [a.id, VIRUS_CREATE_DATA_COST],
+    `UPDATE player_state SET memory_cap = 20000, memory_used = 6200 WHERE account_id = $1`,
+    [a.id],
   );
   await pool.query(
     `INSERT INTO data_packets (
        owner_account_id, subject_kind, subject_id, subject_label,
        qty, source, usable_for_scam_sale, still_occupies_memory
-     ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', $2, 'steal', TRUE, TRUE)`,
-    [a.id, VIRUS_CREATE_DATA_COST],
+     ) VALUES
+       ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 3000, 'steal', TRUE, TRUE),
+       ($1, 'npc', 'npc-softpay', 'SoftPay', 2500, 'steal', TRUE, TRUE),
+       ($1, 'npc', 'npc-listed', 'ListedTarget', 400, 'steal', TRUE, TRUE),
+       ($1, 'npc', 'npc-reserved', 'ReservedTarget', 300, 'steal', TRUE, TRUE)`,
+    [a.id],
   );
-  const crafted = await startVirusCraft(a.id, "data_siphon");
+  const { rows: listedRows } = await pool.query<{ id: string }>(
+    `SELECT id FROM data_packets
+     WHERE owner_account_id = $1 AND subject_id = 'npc-listed'`,
+    [a.id],
+  );
+  await pool.query(
+    `INSERT INTO market_listings (
+       seller_account_id, packet_id, subject_kind, subject_id, subject_label,
+       data_qty, price, status, expires_at
+     ) VALUES ($1, $2, 'npc', 'npc-listed', 'ListedTarget', 400, 100, 'active', now() + interval '7 days')`,
+    [a.id, listedRows[0]!.id],
+  );
+  await pool.query(
+    `UPDATE data_packets
+     SET reserved_by_virus_id = gen_random_uuid()
+     WHERE owner_account_id = $1 AND subject_id = 'npc-reserved'`,
+    [a.id],
+  );
+
+  const beforeCraft = await getVirusStatus(a.id);
+  assert(
+    beforeCraft.craftData.some(
+      (row) => row.subjectId === "npc-duna-the-dog" && row.qty === 3000,
+    ),
+    "craft lists free DunaTheDog data",
+  );
+  assert(
+    !beforeCraft.craftData.some((row) => row.subjectId === "npc-listed"),
+    "listed data is not free to craft",
+  );
+  assert(
+    !beforeCraft.craftData.some((row) => row.subjectId === "npc-reserved"),
+    "reserved data is not free to craft",
+  );
+
+  let shortChoice = false;
+  try {
+    await startVirusCraft(a.id, "data_siphon", dunaChoice(3000));
+  } catch {
+    shortChoice = true;
+  }
+  assert(shortChoice, "craft refuses a quantity below 5000");
+
+  let listedChoice = false;
+  try {
+    await startVirusCraft(a.id, "data_siphon", [
+      { subjectKind: "npc", subjectId: "npc-listed", qty: 400 },
+      { subjectKind: "npc", subjectId: "npc-duna-the-dog", qty: 3000 },
+      { subjectKind: "npc", subjectId: "npc-softpay", qty: 1600 },
+    ]);
+  } catch {
+    listedChoice = true;
+  }
+  assert(listedChoice, "craft refuses listed data");
+
+  let reservedChoice = false;
+  try {
+    await startVirusCraft(a.id, "data_siphon", [
+      { subjectKind: "npc", subjectId: "npc-reserved", qty: 300 },
+      { subjectKind: "npc", subjectId: "npc-duna-the-dog", qty: 3000 },
+      { subjectKind: "npc", subjectId: "npc-softpay", qty: 1700 },
+    ]);
+  } catch {
+    reservedChoice = true;
+  }
+  assert(reservedChoice, "craft refuses reserved data");
+
+  const crafted = await startVirusCraft(a.id, "data_siphon", [
+    { subjectKind: "npc", subjectId: "npc-duna-the-dog", qty: 3000 },
+    { subjectKind: "npc", subjectId: "npc-softpay", qty: 2000 },
+  ]);
   assert(crafted.crafting.length === 1, "craft started");
+  const leftoverSoft = await pool.query<{ qty: number }>(
+    `SELECT COALESCE(SUM(qty), 0)::int AS qty FROM data_packets
+     WHERE owner_account_id = $1 AND subject_id = 'npc-softpay'`,
+    [a.id],
+  );
+  assert(leftoverSoft.rows[0]?.qty === 500, "craft uses only the chosen SoftPay quantity");
+  const leftoverDuna = await pool.query<{ qty: number }>(
+    `SELECT COALESCE(SUM(qty), 0)::int AS qty FROM data_packets
+     WHERE owner_account_id = $1 AND subject_id = 'npc-duna-the-dog'`,
+    [a.id],
+  );
+  assert(leftoverDuna.rows[0]?.qty === 0, "craft consumes the chosen DunaTheDog data");
   await pool.query(
     `UPDATE viruses SET craft_ends_at = now() - interval '1 second'
      WHERE owner_account_id = $1 AND status = 'crafting'`,
@@ -116,6 +215,25 @@ async function main() {
   assert(
     afterCraft.inventory.some((item) => item.status === "ready"),
     "crafted virus is ready",
+  );
+  const readyVirus = afterCraft.inventory.find((item) => item.status === "ready");
+  assert(readyVirus, "ready virus id");
+  const camoPacket = afterCraft.packets.find(
+    (packet) => packet.subjectLabel === "SoftPay" && packet.qty >= 1,
+  );
+  assert(camoPacket, "leftover SoftPay packet for camouflage");
+  await fund(a.id, 1_000_000);
+  const camouflaged = await startVirusCamouflage(a.id, {
+    virusId: readyVirus.id,
+    disguiseKind: "data",
+    packetId: camoPacket.id,
+    dataQty: 1,
+  });
+  assert(
+    camouflaged.inventory.some(
+      (item) => item.id === readyVirus.id && item.status === "camouflaging",
+    ),
+    "camouflage still starts from a chosen packet",
   );
   const { rows: dropRows } = await pool.query<{ kind: string; detail: { source?: string } }>(
     `SELECT kind, detail FROM amarket_audit_log

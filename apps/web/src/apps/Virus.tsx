@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  VirusCraftDataRow,
   VirusDisguiseKind,
   VirusItemView,
   VirusStatusResponse,
@@ -101,6 +102,10 @@ function CraftMeter({
   );
 }
 
+function craftDataKey(row: Pick<VirusCraftDataRow, "subjectKind" | "subjectId">) {
+  return `${row.subjectKind}:${row.subjectId}`;
+}
+
 function virusTabs(hasCrafting: boolean): { id: Page; label: string }[] {
   const tabs: { id: Page; label: string }[] = [];
   if (hasCrafting) tabs.push({ id: "crafting", label: "Crafting" });
@@ -119,6 +124,8 @@ export function VirusApp({ onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState<Page | null>(null);
   const [craftType, setCraftType] = useState<VirusTypeId>("data_siphon");
+  const [craftQty, setCraftQty] = useState<Record<string, number>>({});
+  const createButtonRef = useRef<HTMLButtonElement | null>(null);
   const [camoId, setCamoId] = useState("");
   const [disguiseKind, setDisguiseKind] = useState<VirusDisguiseKind>("card");
   const [cardId, setCardId] = useState("");
@@ -175,6 +182,43 @@ export function VirusApp({ onClose }: Props) {
     [data, craftType],
   );
 
+  const selectedCraftData = useMemo(() => {
+    if (!data) return [];
+    return data.craftData
+      .map((row) => {
+        const key = craftDataKey(row);
+        const qty = Math.min(
+          row.qty,
+          Math.max(0, Math.floor(craftQty[key] ?? 0)),
+        );
+        return { ...row, chosen: qty };
+      })
+      .filter((row) => row.chosen > 0);
+  }, [craftQty, data]);
+
+  const selectedCraftTotal = selectedCraftData.reduce(
+    (sum, row) => sum + row.chosen,
+    0,
+  );
+
+  useEffect(() => {
+    if (!data) return;
+    setCraftQty((prev) => {
+      const next: Record<string, number> = {};
+      for (const row of data.craftData) {
+        const key = craftDataKey(row);
+        const current = Math.floor(prev[key] ?? 0);
+        if (current > 0) next[key] = Math.min(row.qty, current);
+      }
+      return next;
+    });
+  }, [data]);
+
+  useEffect(() => {
+    if (!error) return;
+    createButtonRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+
   async function run(action: () => Promise<VirusStatusResponse>) {
     setBusy(true);
     setError(null);
@@ -204,7 +248,7 @@ export function VirusApp({ onClose }: Props) {
       </header>
       <div className={styles.body}>
         {phase === "loading" ? <LoadingBlock label="Loading Virus..." /> : null}
-        {error ? (
+        {error && activePage !== "create" ? (
           <div className={styles.error} role="alert">
             {error}
           </div>
@@ -233,7 +277,10 @@ export function VirusApp({ onClose }: Props) {
                   aria-selected={activePage === tab.id}
                   aria-controls={`virus-panel-${tab.id}`}
                   data-active={activePage === tab.id ? "true" : "false"}
-                  onClick={() => setPage(tab.id)}
+                  onClick={() => {
+                    setError(null);
+                    setPage(tab.id);
+                  }}
                 >
                   {tab.label}
                 </button>
@@ -251,7 +298,8 @@ export function VirusApp({ onClose }: Props) {
           >
             <h2>Create</h2>
             <p className={styles.meta}>
-              Costs {data.createDataCost} data. You hold {data.dataHeld}.
+              Costs {data.createDataCost} data. You hold {data.dataHeld}. Choose
+              which free data to use. The data can come from different targets.
             </p>
             <div className={styles.typeGrid}>
               {data.types.map((t) => (
@@ -268,13 +316,75 @@ export function VirusApp({ onClose }: Props) {
               ))}
             </div>
             <p className={styles.meta}>{selectedType?.blurb}</p>
+            {data.craftData.length === 0 ? (
+              <p className={styles.meta}>No free data to use.</p>
+            ) : (
+              <div className={styles.craftDataList}>
+                {data.craftData.map((row) => {
+                  const key = craftDataKey(row);
+                  const chosen = Math.min(
+                    row.qty,
+                    Math.max(0, Math.floor(craftQty[key] ?? 0)),
+                  );
+                  return (
+                    <label key={key} className={styles.craftDataRow}>
+                      <span>
+                        {row.subjectLabel} ×{row.qty}
+                      </span>
+                      <strong className={styles.craftDataValue}>
+                        Using {chosen} of {row.qty}
+                      </strong>
+                      <input
+                        className={styles.craftDataSlider}
+                        type="range"
+                        min={0}
+                        max={Math.max(0, row.qty)}
+                        step={1}
+                        value={chosen}
+                        disabled={busy || row.qty < 1}
+                        aria-label={`Data to use from ${row.subjectLabel}`}
+                        onChange={(e) => {
+                          setError(null);
+                          setCraftQty((prev) => ({
+                            ...prev,
+                            [key]: Number(e.target.value),
+                          }));
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            <p className={styles.meta}>
+              Selected {selectedCraftTotal} of {data.createDataCost} data.
+            </p>
+            {error ? (
+              <div className={styles.error} role="alert">
+                {error}
+              </div>
+            ) : null}
             <button
               type="button"
               className={styles.btn}
               disabled={busy}
+              ref={createButtonRef}
               onClick={() =>
                 void run(async () => {
-                  const next = await craftVirus(craftType);
+                  if (selectedCraftTotal !== data.createDataCost) {
+                    throw new Error(
+                      `Choose exactly ${data.createDataCost} data. You chose ${selectedCraftTotal}.`,
+                    );
+                  }
+                  const next = await craftVirus(
+                    craftType,
+                    selectedCraftData.map((row) => ({
+                      subjectKind: row.subjectKind,
+                      subjectId: row.subjectId,
+                      qty: row.chosen,
+                    })),
+                  );
+                  setCraftQty({});
                   setPage("crafting");
                   return next;
                 })
