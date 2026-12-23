@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Store product pages (2026-12-23)
+
+- Each Store app has a product page with name, simple English copy, price or Free, Get or Buy, and real phone screenshots
+- Tap a catalog row or a featured app to open the page, then return to the list
+- Prices and unlock rules are unchanged
+
 ### BigBlackMarket data and virus images (2026-12-23)
 
 - Data in Store and Inventory uses illustrated dossiers: person, company, and nation
