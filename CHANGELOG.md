@@ -24,6 +24,8 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - Wiki pages explain each app in short everyday sentences
 - Search matches every typed word at once, and topic buttons stay easy to tap
 - Wiki copy now matches current BigBlackMarket, Virus, card, and Antivirus scan rules
+- Wiki percentages are written as the word percent, with no percent sign
+- Topic chips on a narrow screen say that the row can be swiped, and the active topic stays in view
 
 ### Antivirus scan price (2026-12-23)
 

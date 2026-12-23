@@ -360,6 +360,26 @@ describe("Game Wiki catalog", () => {
     );
   });
 
+  it("writes percentages as the word percent, with no percent sign", () => {
+    const sections = buildGameWiki();
+    const texts = sections.flatMap((section) => [
+      section.title,
+      section.chip,
+      section.summary,
+      ...section.guide,
+      ...section.entries.flatMap((row) => [
+        row.label,
+        row.value,
+        row.note ?? "",
+      ]),
+    ]);
+    for (const text of texts) {
+      assert.equal(text.includes("%"), false, `percent sign in: ${text}`);
+    }
+    assert.ok(texts.some((text) => text.includes("3 percent")));
+    assert.ok(texts.some((text) => text.includes("2 percent")));
+  });
+
   it("uses no long dash characters in player-facing copy", () => {
     const sections = buildGameWiki();
     for (const section of sections) {

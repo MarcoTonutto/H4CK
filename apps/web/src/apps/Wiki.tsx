@@ -17,6 +17,8 @@ export function WikiApp({ onClose }: Props) {
   const searchRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLElement>(null);
   const tocRef = useRef<HTMLElement>(null);
+  const [tocMoreLeft, setTocMoreLeft] = useState(false);
+  const [tocMoreRight, setTocMoreRight] = useState(false);
   const searching = query.trim().length > 0;
 
   const searched = useMemo(
@@ -40,6 +42,27 @@ export function WikiApp({ onClose }: Props) {
     bodyRef.current?.scrollTo({ top: 0 });
   }, [activeSection, query]);
 
+  function updateTocOverflow() {
+    const toc = tocRef.current;
+    if (!toc) return;
+    const maxScroll = toc.scrollWidth - toc.clientWidth;
+    setTocMoreLeft(toc.scrollLeft > 4);
+    setTocMoreRight(maxScroll > 4 && toc.scrollLeft < maxScroll - 4);
+  }
+
+  useEffect(() => {
+    const toc = tocRef.current;
+    if (!toc) return;
+    updateTocOverflow();
+    toc.addEventListener("scroll", updateTocOverflow, { passive: true });
+    const observer = new ResizeObserver(updateTocOverflow);
+    observer.observe(toc);
+    return () => {
+      toc.removeEventListener("scroll", updateTocOverflow);
+      observer.disconnect();
+    };
+  }, []);
+
   useEffect(() => {
     const active = tocRef.current?.querySelector('[aria-pressed="true"]');
     active?.scrollIntoView({
@@ -47,6 +70,8 @@ export function WikiApp({ onClose }: Props) {
       block: "nearest",
       behavior: "smooth",
     });
+    const frame = window.requestAnimationFrame(updateTocOverflow);
+    return () => window.cancelAnimationFrame(frame);
   }, [activeSection]);
 
   function clearSearch() {
@@ -116,31 +141,41 @@ export function WikiApp({ onClose }: Props) {
             : `${visible.length} ${visible.length === 1 ? "topic" : "topics"}, ${resultCount} ${resultCount === 1 ? "fact" : "facts"}.`}
         </p>
 
-        <nav className={styles.toc} aria-label="Wiki topics" ref={tocRef}>
-          <button
-            type="button"
-            className={!activeSection ? styles.tocItemActive : styles.tocItem}
-            aria-pressed={!activeSection}
-            onClick={() => setActiveSection(null)}
-          >
-            All
-          </button>
-          {catalog.map((section) => (
+        {tocMoreLeft || tocMoreRight ? (
+          <p className={styles.tocHint}>Swipe the row to see more topics.</p>
+        ) : null}
+
+        <div
+          className={styles.tocWrap}
+          data-more-left={tocMoreLeft ? "true" : "false"}
+          data-more-right={tocMoreRight ? "true" : "false"}
+        >
+          <nav className={styles.toc} aria-label="Wiki topics" ref={tocRef}>
             <button
-              key={section.id}
               type="button"
-              className={
-                activeSection === section.id
-                  ? styles.tocItemActive
-                  : styles.tocItem
-              }
-              aria-pressed={activeSection === section.id}
-              onClick={() => setActiveSection(section.id)}
+              className={!activeSection ? styles.tocItemActive : styles.tocItem}
+              aria-pressed={!activeSection}
+              onClick={() => setActiveSection(null)}
             >
-              {section.chip}
+              All
             </button>
-          ))}
-        </nav>
+            {catalog.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                className={
+                  activeSection === section.id
+                    ? styles.tocItemActive
+                    : styles.tocItem
+                }
+                aria-pressed={activeSection === section.id}
+                onClick={() => setActiveSection(section.id)}
+              >
+                {section.chip}
+              </button>
+            ))}
+          </nav>
+        </div>
       </div>
 
       <main className={styles.body} ref={bodyRef}>

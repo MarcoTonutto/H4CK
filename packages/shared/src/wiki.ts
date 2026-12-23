@@ -378,7 +378,7 @@ function money(n: number): string {
 
 function pct(fraction: number, digits = 0): string {
   const p = fraction * 100;
-  return `${p.toFixed(digits)}%`;
+  return `${p.toFixed(digits)} percent`;
 }
 
 function msToMinutes(ms: number): string {
@@ -1120,7 +1120,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "hack-sabotage-income",
           "Each Sabotage success cuts company income by",
-          `${SABOTAGE_INCOME_REDUCTION_PCT}%`,
+          `${SABOTAGE_INCOME_REDUCTION_PCT} percent`,
           ["SABOTAGE_INCOME_REDUCTION_PCT"],
           [SABOTAGE_INCOME_REDUCTION_PCT],
         ),
@@ -1142,7 +1142,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "hack-block-services-income",
           "Each Block Services success cuts income in that nation by",
-          `${BLOCK_SERVICES_INCOME_REDUCTION_PCT}%`,
+          `${BLOCK_SERVICES_INCOME_REDUCTION_PCT} percent`,
           ["BLOCK_SERVICES_INCOME_REDUCTION_PCT"],
           [BLOCK_SERVICES_INCOME_REDUCTION_PCT],
         ),
@@ -2304,7 +2304,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "amarket-play-weights",
           "When a card drops, the rarity chances are",
-          `common ${AMARKET_PLAY_RARITY_WEIGHTS.common}%, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon}%, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare}%`,
+          `common ${AMARKET_PLAY_RARITY_WEIGHTS.common} percent, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon} percent, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare} percent`,
           ["AMARKET_PLAY_RARITY_WEIGHTS"],
           [
             AMARKET_PLAY_RARITY_WEIGHTS.common,
@@ -2764,7 +2764,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "prog-missions-daily-chance",
           "Daily Missions Steal success window",
-          `${Math.round(MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE * 100)}% to ${Math.round(MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE * 100)}%`,
+          `${Math.round(MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE * 100)} percent to ${Math.round(MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE * 100)} percent`,
           [
             "MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE",
             "MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE",
@@ -2778,7 +2778,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "prog-missions-strong-chance",
           "Weekly hard Missions Steal success window",
-          `${Math.round(MISSIONS_STRONG_MIN_CHANCE * 100)}% to ${Math.round(MISSIONS_STRONG_MAX_CHANCE * 100)}%`,
+          `${Math.round(MISSIONS_STRONG_MIN_CHANCE * 100)} percent to ${Math.round(MISSIONS_STRONG_MAX_CHANCE * 100)} percent`,
           ["MISSIONS_STRONG_MIN_CHANCE", "MISSIONS_STRONG_MAX_CHANCE"],
           [MISSIONS_STRONG_MIN_CHANCE, MISSIONS_STRONG_MAX_CHANCE],
         ),
@@ -2930,7 +2930,7 @@ export function buildGameWiki(): WikiSection[] {
           `1 in ${AMARKET_PLAY_DROP_ONE_IN} if BigBlackMarket is installed`,
           ["AMARKET_PLAY_DROP_CHANCE", "AMARKET_PLAY_DROP_ONE_IN"],
           [AMARKET_PLAY_DROP_CHANCE, AMARKET_PLAY_DROP_ONE_IN],
-          `The card is common ${AMARKET_PLAY_RARITY_WEIGHTS.common}%, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon}%, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare}%.`,
+          `The card is common ${AMARKET_PLAY_RARITY_WEIGHTS.common} percent, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon} percent, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare} percent.`,
         ),
         entry(
           "antivirus-scan-cost",
