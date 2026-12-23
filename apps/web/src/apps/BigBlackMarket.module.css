@@ -781,11 +781,24 @@
   min-width: 0;
 }
 
-.cardTile img {
+.cardTilePreview {
   width: 100%;
   aspect-ratio: 3 / 4;
-  object-fit: cover;
+  display: grid;
+  place-items: center;
   background: #080a0e;
+  overflow: hidden;
+}
+
+.cardTilePreview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cardTilePreview svg {
+  width: 48px;
+  height: 48px;
 }
 
 .cardTile strong {
@@ -798,8 +811,10 @@
   color: var(--bbm-dim);
 }
 
-.cardTile .primary {
+.cardTile .primary,
+.cardTile .secondary {
   width: 100%;
+  white-space: normal;
 }
 
 .seriesBlock {
