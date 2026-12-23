@@ -8,6 +8,7 @@ import {
   type AmarketListingView,
   type AmarketStatusResponse,
   type MarketVirusBounty,
+  type VirusItemStatus,
   type VirusItemView,
   type VirusStatusResponse,
   type VirusTypeId,
@@ -36,6 +37,18 @@ import styles from "./BigBlackMarket.module.css";
 
 function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
+}
+
+function virusStatusLabel(status: VirusItemStatus): string {
+  if (status === "ready") return "Ready";
+  if (status === "camouflaged") return "Camouflaged";
+  if (status === "camouflaging") return "Camouflaging";
+  if (status === "listed_market" || status === "listed_amarket") {
+    return "Listed on BigBlackMarket";
+  }
+  if (status === "crafting") return "Crafting";
+  if (status === "in_mail") return "In Mail";
+  return status;
 }
 
 type StoreKind = "all" | "data" | "cards" | "viruses";
@@ -361,8 +374,10 @@ export function BbmInventory({
                           : "Camouflaged item"}
                       </p>
                       <p className={styles.rowMeta}>
-                        {virus.status}
-                        {camouflaged ? " · camouflaged" : ""}
+                        {virusStatusLabel(virus.status)}
+                        {camouflaged && virus.status !== "camouflaged"
+                          ? " · camouflaged"
+                          : ""}
                       </p>
                     </div>
                   </li>

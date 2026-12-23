@@ -65,9 +65,11 @@ function formatExpiry(iso: string): string {
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return "expired";
   const hours = Math.ceil(ms / (60 * 60 * 1000));
-  if (hours < 48) return `${hours}h left`;
+  if (hours < 48) {
+    return `${hours} ${hours === 1 ? "hour" : "hours"} left`;
+  }
   const days = Math.ceil(hours / 24);
-  return `${days}d left`;
+  return `${days} ${days === 1 ? "day" : "days"} left`;
 }
 
 function subjectKindLabel(kind: MarketPacketOption["subjectKind"]): string {
@@ -725,7 +727,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
             <details className={styles.metaDetails}>
               <summary>Details</summary>
               <p className={styles.meta}>
-                {`Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data, or list for players. On player sales, buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)}% fee.`}
+                {`Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data, or list for players. On player sales, buyer and seller each pay a ${Math.round(BIG_BLACK_MARKET_FEE_RATE * 100)} percent fee.`}
               </p>
             </details>
           </section>
@@ -1020,8 +1022,8 @@ export function BigBlackMarketApp({ onClose }: Props) {
                           seller each pay a{" "}
                           {Math.round(
                             (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
-                          )}
-                          % fee when it sells.
+                          )}{" "}
+                          percent fee when it sells.
                         </p>
 
                         <button
@@ -1397,8 +1399,8 @@ export function BigBlackMarketApp({ onClose }: Props) {
                     {formatMoney(bountyEscrow)} (includes your{" "}
                     {Math.round(
                       (data.feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100,
-                    )}
-                    % fee). Filler receives{" "}
+                    )}{" "}
+                    percent fee). Filler receives{" "}
                     {formatMoney(bigBlackMarketSellerPayout(bountyTotal))} after
                     their fee.
                   </p>

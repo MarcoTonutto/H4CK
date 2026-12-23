@@ -249,31 +249,113 @@
 
 .meterCard {
   border: 1px solid #ff2ea6;
-  padding: 10px;
-  background: #0b0610;
+  padding: 12px;
+  background:
+    linear-gradient(180deg, rgb(255 46 166 / 10%), transparent 40%),
+    #0b0610;
+  box-shadow: inset 0 0 24px rgb(157 255 106 / 8%);
 }
 
 .meterHead {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   color: #ff9ad8;
+}
+
+.craftStage {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.craftDial {
+  --craft-pct: 0;
+  position: relative;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at center, #07040a 57%, transparent 58%),
+    conic-gradient(
+      from -90deg,
+      #9dff6a 0,
+      #ff2ea6 calc(var(--craft-pct) * 1%),
+      #2a1024 calc(var(--craft-pct) * 1%),
+      #2a1024 100%
+    );
+  box-shadow:
+    0 0 22px rgb(255 46 166 / 40%),
+    inset 0 0 18px rgb(157 255 106 / 18%);
+  animation: craftPulse 2.6s ease-in-out infinite;
+}
+
+.craftOrbit {
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  border: 1px dashed rgb(157 255 106 / 55%);
+  animation: craftSpin 7s linear infinite;
+}
+
+.craftCore {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  color: #9dff6a;
+  text-shadow: 0 0 12px rgb(157 255 106 / 55%);
+}
+
+.craftCore strong {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.craftCore em {
+  margin-top: 4px;
+  font-style: normal;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ff9ad8;
+}
+
+.craftReadout {
+  min-width: 0;
 }
 
 .meterTrack {
   position: relative;
-  height: 18px;
+  height: 22px;
+  margin-top: 10px;
   border: 1px solid #6b2158;
-  background: #07040a;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #120814 0 10px,
+      #1a0a18 10px 11px
+    );
   overflow: hidden;
 }
 
 .meterFill {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #7a1458, #ff2ea6 55%, #9dff6a);
-  box-shadow: 0 0 12px rgb(255 46 166 / 55%);
+  background:
+    linear-gradient(90deg, #7a1458, #ff2ea6 48%, #9dff6a),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 8px,
+      rgb(7 4 10 / 35%) 8px 10px
+    );
+  box-shadow: 0 0 16px rgb(255 46 166 / 65%);
   transition: width 400ms linear;
 }
 
@@ -283,15 +365,32 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgb(157 255 106 / 35%) 50%,
+    rgb(157 255 106 / 45%) 50%,
     transparent 100%
   );
-  animation: virusScan 1.8s linear infinite;
+  animation: virusScan 1.6s linear infinite;
+}
+
+.meterTicks {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 11px,
+    rgb(7 4 10 / 55%) 11px 12px
+  );
 }
 
 .meterPct {
-  margin: 8px 0 0;
+  margin: 0;
   color: #9dff6a;
+  font-variant-numeric: tabular-nums;
+}
+
+.meterLeft {
+  margin: 6px 0 0;
+  color: #ff9ad8;
   font-variant-numeric: tabular-nums;
 }
 
@@ -310,13 +409,52 @@
   }
 }
 
+@keyframes craftSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes craftPulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 16px rgb(255 46 166 / 28%),
+      inset 0 0 14px rgb(157 255 106 / 12%);
+  }
+  50% {
+    box-shadow:
+      0 0 28px rgb(255 46 166 / 55%),
+      inset 0 0 22px rgb(157 255 106 / 28%);
+  }
+}
+
+@media (max-width: 420px) {
+  .craftStage {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .craftReadout {
+    width: 100%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .meterFill {
     transition: none;
   }
 
-  .meterScan {
+  .meterScan,
+  .craftOrbit,
+  .craftDial {
     animation: none;
+  }
+
+  .meterScan {
     display: none;
   }
 }

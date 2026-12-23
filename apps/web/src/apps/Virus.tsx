@@ -20,15 +20,26 @@ function formatMoney(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
+function unitLabel(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 function formatLeft(ms: number): string {
   if (ms <= 0) return "finishing";
   const totalSec = Math.ceil(ms / 1000);
   const days = Math.floor(totalSec / 86_400);
   const hours = Math.floor((totalSec % 86_400) / 3600);
   const minutes = Math.floor((totalSec % 3600) / 60);
-  if (days > 0) return `${days}d ${hours}h left`;
-  if (hours > 0) return `${hours}h ${minutes}m left`;
-  return `${Math.max(1, minutes)}m left`;
+  if (days > 0) {
+    return `${unitLabel(days, "day", "days")} ${unitLabel(hours, "hour", "hours")} left`;
+  }
+  if (hours > 0) {
+    return `${unitLabel(hours, "hour", "hours")} ${unitLabel(minutes, "minute", "minutes")} left`;
+  }
+  if (minutes > 0) {
+    return `${unitLabel(minutes, "minute", "minutes")} left`;
+  }
+  return "less than 1 minute left";
 }
 
 function progressOf(startedAt: string | null, endsAt: string | null, now: number) {
@@ -49,24 +60,43 @@ function CraftMeter({
   now: number;
 }) {
   const { pct, leftMs } = progressOf(item.craftStartedAt, item.craftEndsAt, now);
+  const rounded = Math.round(pct);
+  const remaining = formatLeft(leftMs);
   return (
     <article className={styles.meterCard}>
       <div className={styles.meterHead}>
         <strong>{item.name}</strong>
-        <span>{formatLeft(leftMs)}</span>
+        <span>{remaining}</span>
       </div>
       <div
-        className={styles.meterTrack}
+        className={styles.craftStage}
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(pct)}
+        aria-valuenow={rounded}
+        aria-valuetext={`${rounded} percent compiled, ${remaining}`}
         aria-label={`${item.name} craft progress`}
       >
-        <span className={styles.meterFill} style={{ width: `${pct}%` }} />
-        <span className={styles.meterScan} aria-hidden="true" />
+        <div
+          className={styles.craftDial}
+          style={{ ["--craft-pct" as string]: String(pct) }}
+        >
+          <span className={styles.craftOrbit} aria-hidden="true" />
+          <span className={styles.craftCore}>
+            <strong>{rounded}</strong>
+            <em>percent</em>
+          </span>
+        </div>
+        <div className={styles.craftReadout}>
+          <p className={styles.meterPct}>{rounded} percent compiled</p>
+          <p className={styles.meterLeft}>{remaining}</p>
+          <div className={styles.meterTrack} aria-hidden="true">
+            <span className={styles.meterFill} style={{ width: `${pct}%` }} />
+            <span className={styles.meterScan} />
+            <span className={styles.meterTicks} />
+          </div>
+        </div>
       </div>
-      <p className={styles.meterPct}>{Math.round(pct)}% compiled</p>
     </article>
   );
 }
