@@ -15,6 +15,9 @@ import {
   VIRUS_TYPE_BLURBS,
   antivirusScanCost,
   antivirusScanDurationMs,
+  cheapestAvailableServerHubUpgrade,
+  memoryUpgradeCost,
+  purchasePrice,
   applyVirusHackMods,
   applyVirusStealLootQty,
   virusHackModsFromCounts,
@@ -60,15 +63,47 @@ describe("virus mail antivirus", () => {
     assert.equal(virusMoneyStealAmount(1000), 50);
   });
 
-  it("prices scan at half the top available ServerHub upgrade", () => {
-    const cost = antivirusScanCost(false, {
+  it("prices scan at half the cheapest available ServerHub upgrade", () => {
+    const noServerLevels = {
       memoryLevel: 0,
       powerLevel: 0,
       speedLevel: 0,
       securityLevel: 0,
       lootLevel: 0,
-    });
-    assert.ok(cost != null && cost > 0);
+    };
+    const cheapestNoServer = cheapestAvailableServerHubUpgrade(
+      false,
+      noServerLevels,
+    );
+    assert.equal(cheapestNoServer, memoryUpgradeCost(0));
+    assert.equal(
+      antivirusScanCost(false, noServerLevels),
+      Math.floor((cheapestNoServer ?? 0) / 2),
+    );
+    assert.equal(antivirusScanCost(false, noServerLevels), 500);
+    assert.equal(
+      purchasePrice(antivirusScanCost(false, noServerLevels) ?? 0, true),
+      485,
+    );
+
+    const afterFirstServer = {
+      memoryLevel: 1,
+      powerLevel: 0,
+      speedLevel: 0,
+      securityLevel: 0,
+      lootLevel: 0,
+    };
+    const cheapestAfterFirst = cheapestAvailableServerHubUpgrade(
+      true,
+      afterFirstServer,
+    );
+    assert.equal(cheapestAfterFirst, 2_200);
+    assert.equal(antivirusScanCost(true, afterFirstServer), 1_100);
+    assert.equal(
+      purchasePrice(antivirusScanCost(true, afterFirstServer) ?? 0, true),
+      1_067,
+    );
+
     assert.equal(antivirusScanDurationMs(0), 24 * 60 * 60 * 1000);
     assert.equal(antivirusScanDurationMs(2), 48 * 60 * 60 * 1000);
   });

@@ -7,6 +7,7 @@ import {
   MAIL_PRICE,
   VIRUS_CREATE_DATA_COST,
   VIRUS_PRICE,
+  antivirusScanCost,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
@@ -164,7 +165,33 @@ async function main() {
   assert(virusStatus.installed, "virus installed");
   const av = await getAntivirusStatus(a.id);
   assert(av.installed, "antivirus installed");
+  const { rows: scanState } = await pool.query<{
+    has_server: boolean;
+    memory_level: number;
+    power_level: number;
+    speed_level: number;
+    security_level: number;
+    loot_level: number;
+  }>(
+    `SELECT has_server, memory_level, power_level, speed_level, security_level,
+            loot_level
+     FROM player_state WHERE account_id = $1`,
+    [a.id],
+  );
+  const expectedScan = antivirusScanCost(Boolean(scanState[0]?.has_server), {
+    memoryLevel: scanState[0]?.memory_level ?? 0,
+    powerLevel: scanState[0]?.power_level ?? 0,
+    speedLevel: scanState[0]?.speed_level ?? 0,
+    securityLevel: scanState[0]?.security_level ?? 0,
+    lootLevel: scanState[0]?.loot_level ?? 0,
+  });
+  assert(expectedScan != null && expectedScan > 0, "scan list price exists");
+  assert(
+    av.scanCost === expectedScan,
+    "scan list price matches cheapest upgrade",
+  );
   assert(av.scanCostNow != null && av.scanCostNow > 0, "scan has a price");
+  assert(av.cheapestUpgrade != null, "cheapest ServerHub upgrade is listed");
 
   await installStoreApp(a.id, "h4ck");
   await pool.query(

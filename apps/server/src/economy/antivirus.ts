@@ -6,7 +6,7 @@ import {
   VIRUS_TYPE_NAMES,
   antivirusScanCost,
   antivirusScanDurationMs,
-  mostExpensiveAvailableServerHubUpgrade,
+  cheapestAvailableServerHubUpgrade,
   purchasePrice,
   type AntivirusFindingView,
   type AntivirusStatusResponse,
@@ -109,7 +109,7 @@ export async function getAntivirusStatus(
   };
   const hasServer = Boolean(state?.has_server);
   const scanCost = antivirusScanCost(hasServer, levels);
-  const mostExpensiveUpgrade = mostExpensiveAvailableServerHubUpgrade(
+  const cheapestUpgrade = cheapestAvailableServerHubUpgrade(
     hasServer,
     levels,
   );
@@ -135,7 +135,7 @@ export async function getAntivirusStatus(
     scanCost,
     scanCostNow:
       scanCost == null ? null : purchasePrice(scanCost, accountantDiscount),
-    mostExpensiveUpgrade,
+    cheapestUpgrade,
     removeCost: ANTIVIRUS_REMOVE_COST,
     removeCostNow: purchasePrice(ANTIVIRUS_REMOVE_COST, accountantDiscount),
     scan: scan
