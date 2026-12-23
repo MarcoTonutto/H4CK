@@ -48,7 +48,6 @@ import { AiAgentsApp } from "./apps/AiAgents";
 import { BitchApp } from "./apps/Bitch";
 import { FigaApp } from "./apps/Figa";
 import { StockAndTonicApp } from "./apps/StockAndTonic";
-import { AmarketApp } from "./apps/Amarket";
 import { DeadDropDonutApp } from "./apps/DeadDropDonut";
 import { MailApp } from "./apps/Mail";
 import { VirusApp } from "./apps/Virus";
@@ -459,9 +458,6 @@ export function App() {
     }
     if (openApp === "stockandtonic") {
       return <StockAndTonicApp onClose={() => setOpenApp(null)} />;
-    }
-    if (openApp === "amarket") {
-      return <AmarketApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "deaddropdonut") {
       return <DeadDropDonutApp onClose={() => setOpenApp(null)} />;

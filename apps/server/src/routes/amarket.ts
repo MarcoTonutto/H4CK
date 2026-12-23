@@ -145,7 +145,7 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
       const boughtVirus = await buyVirusListing(
         user.id,
         body.data.listingId,
-        "amarket",
+        "market",
       );
       if (boughtVirus) {
         const { getAmarketStatus } = await import("../economy/amarket.js");

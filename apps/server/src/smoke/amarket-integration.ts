@@ -34,6 +34,7 @@ import {
 } from "../economy/amarket.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 async function makeAccount(tag: string, money: number): Promise<string> {
   const email = `ami-${tag}-${Date.now()}-${Math.random().toString(16).slice(2)}@test.local`;
@@ -58,6 +59,7 @@ async function makeAccount(tag: string, money: number): Promise<string> {
      VALUES ($1, $2, lower($2), '')`,
     [id.id, nick],
   );
+  await markGamberoTutorialDone(id.id);
   return id.id;
 }
 
@@ -82,9 +84,9 @@ async function main() {
   const buyer = await makeAccount("b", 2_000_000);
   const buyer2 = await makeAccount("c", 2_000_000);
 
-  await installStoreApp(seller, "amarket");
-  await installStoreApp(buyer, "amarket");
-  await installStoreApp(buyer2, "amarket");
+  await installStoreApp(seller, "bigblackmarket");
+  await installStoreApp(buyer, "bigblackmarket");
+  await installStoreApp(buyer2, "bigblackmarket");
 
   await markAttendanceAndPay(seller);
   const stLogin = await getAmarketStatus(seller);
@@ -293,7 +295,7 @@ async function main() {
 
   const featured = stStore.storeOffers[0]!;
   const broke = await makeAccount("broke", featured.price - 1);
-  await installStoreApp(broke, "amarket");
+  await installStoreApp(broke, "bigblackmarket");
   let fundsFail = false;
   try {
     await buyAmarketStoreOffer(broke, featured.cardId);
@@ -329,8 +331,8 @@ async function main() {
   const featured2 = stStore.storeOffers[1]!;
   const raceA = await makeAccount("sra", featured2.price + 50_000);
   const raceB = await makeAccount("srb", featured2.price + 50_000);
-  await installStoreApp(raceA, "amarket");
-  await installStoreApp(raceB, "amarket");
+  await installStoreApp(raceA, "bigblackmarket");
+  await installStoreApp(raceB, "bigblackmarket");
   await pool.query(
     `UPDATE player_state SET money = $2 WHERE account_id = $1`,
     [raceA, featured2.price],

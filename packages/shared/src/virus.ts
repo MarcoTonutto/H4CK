@@ -218,7 +218,9 @@ export interface VirusItemView {
   disguiseCardId: string | null;
   disguiseCardName: string | null;
   disguiseDataQty: number;
+  craftStartedAt: string | null;
   craftEndsAt: string | null;
+  camouflageStartedAt: string | null;
   camouflageEndsAt: string | null;
   createdAt: string;
 }

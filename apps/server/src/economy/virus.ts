@@ -2,7 +2,6 @@
  * Virus app: craft, camouflage, inventory, Amarket and BigBlackMarket listings.
  */
 import {
-  AMARKET_CARD_LISTING_TTL_DAYS,
   AMARKET_CARDS_BY_ID,
   AMARKET_SERIES_BY_ID,
   MARKET_LISTING_TTL_DAYS,
@@ -44,7 +43,9 @@ interface VirusRow {
   disguise_subject_kind: string | null;
   disguise_subject_id: string | null;
   disguise_subject_label: string | null;
+  craft_started_at: Date | null;
   craft_ends_at: Date | null;
+  camouflage_started_at: Date | null;
   camouflage_ends_at: Date | null;
   camouflaged_at: Date | null;
   listing_price: string | null;
@@ -98,7 +99,13 @@ function toView(row: VirusRow, viewerId: string): VirusItemView {
     disguiseCardId: youAreCreator ? row.disguise_card_id : null,
     disguiseCardName: youAreCreator ? cardName(row.disguise_card_id) : null,
     disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
+    craftStartedAt: row.craft_started_at
+      ? row.craft_started_at.toISOString()
+      : null,
     craftEndsAt: row.craft_ends_at ? row.craft_ends_at.toISOString() : null,
+    camouflageStartedAt: row.camouflage_started_at
+      ? row.camouflage_started_at.toISOString()
+      : null,
     camouflageEndsAt: row.camouflage_ends_at
       ? row.camouflage_ends_at.toISOString()
       : null,
@@ -545,49 +552,11 @@ export async function startVirusCamouflage(
 }
 
 export async function listVirusOnAmarket(
-  accountId: string,
-  virusId: string,
-  price: number,
+  _accountId: string,
+  _virusId: string,
+  _price: number,
 ): Promise<void> {
-  await requireVirusApp(accountId);
-  if (!(await isAppInstalled(accountId, "amarket"))) {
-    throw httpError("Amarket is not installed. Buy it from Store", 403);
-  }
-  await assertAccountNotPoliceLocked(accountId);
-  if (!Number.isInteger(price) || price < 0) {
-    throw httpError("Price must be a whole number", 400);
-  }
-  await completeDueVirusWork();
-  const { rows } = await pool.query<VirusRow>(
-    `SELECT * FROM viruses WHERE id = $1`,
-    [virusId],
-  );
-  const row = rows[0];
-  if (!row || row.owner_account_id !== accountId) {
-    throw httpError("Virus not found", 404);
-  }
-  const camouflagedCard =
-    row.status === "camouflaged" &&
-    (row.disguise_kind === "card" || row.disguise_kind === "card_and_data");
-  const plain = row.status === "ready";
-  if (!camouflagedCard && !plain) {
-    throw httpError(
-      "List a plain virus, or a camouflaged virus that looks like a card",
-      400,
-    );
-  }
-  const expires = new Date(
-    Date.now() + AMARKET_CARD_LISTING_TTL_DAYS * 86_400_000,
-  );
-  await pool.query(
-    `UPDATE viruses
-     SET status = 'listed_amarket',
-         listing_price = $2,
-         listing_expires_at = $3,
-         updated_at = now()
-     WHERE id = $1`,
-    [virusId, price, expires.toISOString()],
-  );
+  throw httpError("List viruses on BigBlackMarket", 400);
 }
 
 export async function listVirusOnMarket(
@@ -595,7 +564,6 @@ export async function listVirusOnMarket(
   virusId: string,
   price: number,
 ): Promise<void> {
-  await requireVirusApp(accountId);
   if (!(await isAppInstalled(accountId, "bigblackmarket"))) {
     throw httpError(
       "BigBlackMarket is not installed. Buy it from Store",
@@ -615,12 +583,15 @@ export async function listVirusOnMarket(
   if (!row || row.owner_account_id !== accountId) {
     throw httpError("Virus not found", 404);
   }
-  if (
-    row.status !== "camouflaged" ||
-    (row.disguise_kind !== "data" && row.disguise_kind !== "card_and_data")
-  ) {
+  const camouflaged =
+    row.status === "camouflaged" &&
+    (row.disguise_kind === "card" ||
+      row.disguise_kind === "data" ||
+      row.disguise_kind === "card_and_data");
+  const plain = row.status === "ready";
+  if (!camouflaged && !plain) {
     throw httpError(
-      "Only a camouflaged virus that looks like data can be listed on BigBlackMarket",
+      "List a ready virus, or a camouflaged virus",
       400,
     );
   }
@@ -648,7 +619,7 @@ export async function cancelVirusListing(
   if (!row || row.owner_account_id !== accountId) {
     throw httpError("Listing not found", 404);
   }
-  if (row.status !== "listed_amarket" && row.status !== "listed_market") {
+  if (row.status !== "listed_market") {
     throw httpError("Listing not found", 404);
   }
   await pool.query(
@@ -744,8 +715,7 @@ export async function buyVirusListing(
       [listingId],
     );
     const row = rows[0];
-    const wantStatus = venue === "amarket" ? "listed_amarket" : "listed_market";
-    if (!row || row.status !== wantStatus) {
+    if (!row || row.status !== "listed_market") {
       await client.query("ROLLBACK");
       return false;
     }
@@ -756,30 +726,17 @@ export async function buyVirusListing(
     if (row.owner_account_id === buyerId) {
       throw httpError("Cannot buy your own listing", 400);
     }
-    const venueApp = venue === "amarket" ? "amarket" : "bigblackmarket";
-    if (!(await isAppInstalled(buyerId, venueApp))) {
+    if (!(await isAppInstalled(buyerId, "bigblackmarket"))) {
       throw httpError(
-        venue === "amarket"
-          ? "Amarket is not installed. Buy it from Store"
-          : "BigBlackMarket is not installed. Buy it from Store",
+        "BigBlackMarket is not installed. Buy it from Store",
         403,
       );
     }
     const price = Number(row.listing_price ?? 0);
-    const {
-      amarketCardBuyerTotal,
-      amarketCardSellerPayout,
-      bigBlackMarketBuyerTotal,
-      bigBlackMarketSellerPayout,
-    } = await import("@h4ck/shared");
-    const buyerTotal =
-      venue === "amarket"
-        ? amarketCardBuyerTotal(price)
-        : bigBlackMarketBuyerTotal(price);
-    const sellerPayout =
-      venue === "amarket"
-        ? amarketCardSellerPayout(price)
-        : bigBlackMarketSellerPayout(price);
+    const { bigBlackMarketBuyerTotal, bigBlackMarketSellerPayout } =
+      await import("@h4ck/shared");
+    const buyerTotal = bigBlackMarketBuyerTotal(price);
+    const sellerPayout = bigBlackMarketSellerPayout(price);
     const camouflagedPreview = row.camouflaged_at != null;
     if (camouflagedPreview) {
       const { isNewbieShieldBlockingViruses } = await import(
@@ -815,16 +772,16 @@ export async function buyVirusListing(
       client,
       buyerId,
       -buyerTotal,
-      venue === "amarket" ? "amarket_buy" : "market_buy",
-      venue === "amarket" ? "Amarket buy" : "Data bought from player",
+      "market_buy",
+      "Bought from player",
     );
     if (sellerPayout > 0) {
       await applyMoneyDelta(
         client,
         row.owner_account_id,
         sellerPayout,
-        venue === "amarket" ? "amarket_sale" : "market_sale",
-        venue === "amarket" ? "Amarket sale" : "Data sold to player",
+        "market_sale",
+        "Sold to player",
       );
     }
     const camouflaged = row.camouflaged_at != null;
@@ -901,8 +858,12 @@ export async function listAmarketVirusListings(viewerId: string): Promise<
      FROM viruses v
      LEFT JOIN userfaces_profiles p ON p.account_id = v.owner_account_id
      JOIN accounts a ON a.id = v.owner_account_id AND a.anonymized_at IS NULL
-     WHERE v.status = 'listed_amarket'
-       AND v.listing_expires_at > now()`,
+     WHERE v.status = 'listed_market'
+       AND v.listing_expires_at > now()
+       AND (
+         v.camouflaged_at IS NULL
+         OR v.disguise_kind IN ('card', 'card_and_data')
+       )`,
   );
   return rows.map((row) => {
     const mine = row.owner_account_id === viewerId;
@@ -978,7 +939,9 @@ export async function listMarketVirusListings(viewerId: string): Promise<
      LEFT JOIN userfaces_profiles p ON p.account_id = v.owner_account_id
      JOIN accounts a ON a.id = v.owner_account_id AND a.anonymized_at IS NULL
      WHERE v.status = 'listed_market'
-       AND v.listing_expires_at > now()`,
+       AND v.listing_expires_at > now()
+       AND v.camouflaged_at IS NOT NULL
+       AND v.disguise_kind = 'data'`,
   );
   return rows.map((row) => {
     const mine = row.owner_account_id === viewerId;

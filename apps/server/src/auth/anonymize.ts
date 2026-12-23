@@ -322,6 +322,10 @@ export async function anonymizeAccount(opts: {
     await cancelOpenListings(client, opts.accountId);
     await cancelOpenBounties(client, opts.accountId);
     await cancelOpenAmarketOrders(client, opts.accountId);
+    const { cancelClosedAccountVirusBounties } = await import(
+      "../economy/virusBounty.js"
+    );
+    await cancelClosedAccountVirusBounties(client, opts.accountId);
     await client.query(
       `UPDATE viruses
        SET status = CASE
@@ -332,7 +336,7 @@ export async function anonymizeAccount(opts: {
            listing_expires_at = NULL,
            updated_at = now()
        WHERE owner_account_id = $1
-         AND status IN ('listed_amarket', 'listed_market')`,
+         AND status = 'listed_market'`,
       [opts.accountId],
     );
     await client.query(

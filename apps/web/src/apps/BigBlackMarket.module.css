@@ -757,3 +757,59 @@
 .npcBatchLines li {
   padding: 2px 0;
 }
+
+.filterBlock {
+  margin: 0 0 16px;
+}
+
+.cardGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+
+.cardTile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--bbm-line);
+  background: rgb(16 20 27 / 80%);
+  padding: 8px;
+  min-width: 0;
+}
+
+.cardTile img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  background: #080a0e;
+}
+
+.cardTile strong {
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.cardTile span {
+  font-size: 0.7rem;
+  color: var(--bbm-dim);
+}
+
+.cardTile .primary {
+  width: 100%;
+}
+
+.seriesBlock {
+  margin: 0 0 16px;
+}
+
+.seriesBlock:last-child {
+  margin-bottom: 0;
+}
+
+.row svg {
+  flex-shrink: 0;
+}

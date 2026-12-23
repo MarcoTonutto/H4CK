@@ -305,7 +305,6 @@ import {
 } from "./stock-and-tonic.js";
 import {
   AI_AGENTS_PRICE,
-  AMARKET_PRICE,
   BIG_BLACK_MARKET_FEE_RATE,
   BIG_BLACK_MARKET_PRICE,
   BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS,
@@ -417,7 +416,6 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "STOCK_AND_TONIC_PRICE",
   "BITCH_PRICE",
   "ENTREPENIOUR_PRICE",
-  "AMARKET_PRICE",
   "ACCOUNTANT_PURCHASE_DISCOUNT",
   "STEAL_QTY_MIN",
   "STEAL_QTY_MAX",
@@ -539,7 +537,7 @@ export const WIKI_SECTION_IDS = [
   "stock-and-tonic",
   "entrepeniour",
   "figa",
-  "amarket",
+  "collectible-cards",
   "workworkwork",
   "world",
   "syndicate",
@@ -563,7 +561,6 @@ export function buildGameWiki(): WikiSection[] {
     globalnews23: "GLOBALNEWS23_PRICE",
     figa: "FIGA_PRICE",
     stockandtonic: "STOCK_AND_TONIC_PRICE",
-    amarket: "AMARKET_PRICE",
     deaddropdonut: "DEAD_DROP_DONUT_PRICE",
     syndicatecoordinator: "SYNDICATE_COORDINATOR_PRICE",
     missions: "MISSIONS_STORE_PRICE",
@@ -2044,18 +2041,11 @@ export function buildGameWiki(): WikiSection[] {
       ],
     },
     {
-      id: "amarket",
-      title: "Amarket",
+      id: "collectible-cards",
+      title: "Collectible cards",
       summary:
-        "Set prizes, play drop chance, rarity weights, store rotation, and trade fees.",
+        "Cards live in BigBlackMarket. Set prizes, play drop chance, rarity weights, official Store rotation, and trade fees.",
       entries: [
-        entry(
-          "amarket-unlock",
-          "Store unlock",
-          `${money(AMARKET_PRICE)} money`,
-          ["AMARKET_PRICE"],
-          [AMARKET_PRICE],
-        ),
         entry(
           "amarket-prize-common",
           "Set prize (common)",
@@ -2655,7 +2645,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "virus-card-drop",
           "Card drop when a virus finishes crafting",
-          `1 in ${AMARKET_PLAY_DROP_ONE_IN} if Amarket is installed`,
+          `1 in ${AMARKET_PLAY_DROP_ONE_IN} if BigBlackMarket is installed`,
           ["AMARKET_PLAY_DROP_CHANCE", "AMARKET_PLAY_DROP_ONE_IN"],
           [AMARKET_PLAY_DROP_CHANCE, AMARKET_PLAY_DROP_ONE_IN],
           `Same play drop as other qualifying actions. Rarity common ${AMARKET_PLAY_RARITY_WEIGHTS.common}%, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon}%, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare}%.`,

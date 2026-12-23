@@ -62,21 +62,21 @@ export function moneyMoveReason(kind: string, memo: string): string {
     case "bounty_refund":
       return trimmed || "BigBlackMarket bounty refund";
     case "amarket_pack":
-      return trimmed || "Amarket pack";
+      return trimmed || "Card pack";
     case "amarket_series_prize":
-      return trimmed || "Amarket series prize";
+      return trimmed || "Card set prize";
     case "amarket_buy":
-      return trimmed || "Amarket card purchase";
+      return trimmed || "Card purchase";
     case "amarket_sale":
-      return trimmed || "Amarket card sale";
+      return trimmed || "Card sale";
     case "amarket_bounty_escrow":
-      return trimmed || "Amarket bounty posted";
+      return trimmed || "Card bounty posted";
     case "amarket_bounty_payout":
-      return trimmed || "Amarket bounty filled";
+      return trimmed || "Card bounty filled";
     case "amarket_bounty_refund":
-      return trimmed || "Amarket bounty refund";
+      return trimmed || "Card bounty refund";
     case "amarket_store_buy":
-      return trimmed || "Amarket Store card";
+      return trimmed || "Official card Store";
     case "company_found":
       return trimmed || "Company founding";
     case "company_invest":

@@ -40,8 +40,8 @@ const KIND_FALLBACK: Record<OsNotificationKind, NotificationSkinId> = {
   syndicate_join_accepted: "syndicatecoordinator",
   syndicate_join_rejected: "syndicatecoordinator",
   admin_warning: "system",
-  amarket_card: "amarket",
-  amarket_pack: "amarket",
+  amarket_card: "bigblackmarket",
+  amarket_pack: "bigblackmarket",
   mail_message: "mail",
 };
 
@@ -77,8 +77,6 @@ export function notificationSkinLabel(skin: NotificationSkinId): string {
       return "B.I.T.C.H.";
     case "bigblackmarket":
       return "BigBlackMarket";
-    case "amarket":
-      return "Amarket";
     case "aiagents":
       return "AI Agents";
     case "entrepeniour":

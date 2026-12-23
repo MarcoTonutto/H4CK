@@ -236,7 +236,8 @@ async function main() {
       serverhub: "Grow Disk space, speed up hacks, and back up data.",
       bitch: "Find who holds your data and remove those copies.",
       aiagents: "Run steal and scam jobs while you do other work.",
-      bigblackmarket: "Turn your data into money.",
+      bigblackmarket:
+        "Trade data, collectible cards, and viruses. Your inventory lives here.",
       entrepeniour: "Found your company and manage your team.",
       globalnews23: "Read the world: nations, products, and friends.",
       figa: "One button duel: guard when still, strike when they are open, climb the arena leaderboard.",

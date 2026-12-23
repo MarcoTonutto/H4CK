@@ -2,7 +2,6 @@
  * Amarket: inventory album, card listings/bounties, store offers, play drops.
  */
 import {
-  AMARKET_APP_ID,
   AMARKET_CARD_LISTING_TTL_DAYS,
   AMARKET_CARDS_BY_ID,
   AMARKET_PLAY_DROP_ONE_IN,
@@ -43,11 +42,11 @@ import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
 
 async function requireAmarket(accountId: string): Promise<void> {
-  const installed = await isAppInstalled(accountId, AMARKET_APP_ID);
+  const installed = await isAppInstalled(accountId, "bigblackmarket");
   if (!installed) {
     throw Object.assign(
-      new Error("Amarket is not installed. Buy it from Store"),
-      { statusCode: 403, code: "AMARKET_NOT_INSTALLED" },
+      new Error("BigBlackMarket is not installed. Buy it from Store"),
+      { statusCode: 403, code: "MARKET_NOT_INSTALLED" },
     );
   }
 }
@@ -98,7 +97,7 @@ async function notifyAmarketCard(
         kind: "amarket_card",
         title: "New card",
         body,
-        href: { app: "amarket" },
+        href: { app: "bigblackmarket" },
         meta: { cardId, qty },
       },
       client,
@@ -121,7 +120,7 @@ async function notifyAmarketPack(
         kind: "amarket_pack",
         title: "New pack",
         body: `You received a ${label}.`,
-        href: { app: "amarket" },
+        href: { app: "bigblackmarket" },
         meta: { packKind: kind },
       },
       client,
@@ -390,7 +389,7 @@ export async function cancelClosedAccountAmarketOrders(
           row.poster_account_id,
           escrow,
           "amarket_bounty_refund",
-          `Amarket bounty cancelled · ${row.card_id} ×${row.qty}`,
+          `Card bounty cancelled · ${row.card_id} ×${row.qty}`,
         );
       }
     }
@@ -434,7 +433,7 @@ export async function expireDueAmarketBounties(
           row.poster_account_id,
           escrow,
           "amarket_bounty_refund",
-          `Amarket bounty expired · ${row.card_id} ×${row.qty}`,
+          `Card bounty expired · ${row.card_id} ×${row.qty}`,
         );
       }
       await writeAudit(runner, row.poster_account_id, "bounty_expire", {
@@ -831,13 +830,13 @@ export async function buyAmarketStoreOffer(
 
 /**
  * 1 in 50 chance to grant a play card after a qualifying action.
- * Requires Amarket installed. AI Agents never call this.
+ * Requires BigBlackMarket installed. AI Agents never call this.
  */
 export async function maybeGrantAmarketPlayDrop(
   accountId: string,
   source: AmarketPlayDropSource,
 ): Promise<{ cardId: string } | null> {
-  const installed = await isAppInstalled(accountId, AMARKET_APP_ID);
+  const installed = await isAppInstalled(accountId, "bigblackmarket");
   if (!installed) return null;
   if (randomInt(AMARKET_PLAY_DROP_ONE_IN) !== 0) return null;
 
@@ -871,11 +870,11 @@ export async function grantAmarketPack(
   accountId: string,
   kind: AmarketPackKind,
 ): Promise<{ cardIds: string[] }> {
-  const installed = await isAppInstalled(accountId, AMARKET_APP_ID);
+  const installed = await isAppInstalled(accountId, "bigblackmarket");
   if (!installed) {
     throw Object.assign(
-      new Error("Amarket is not installed. Buy it from Store"),
-      { statusCode: 403, code: "AMARKET_NOT_INSTALLED" },
+      new Error("BigBlackMarket is not installed. Buy it from Store"),
+      { statusCode: 403, code: "MARKET_NOT_INSTALLED" },
     );
   }
   const cardCount =
@@ -939,7 +938,7 @@ export async function openAmarketPack(
   _accountId: string,
   _kind: AmarketPackKind,
 ): Promise<never> {
-  throw Object.assign(new Error("Packs are not sold on Amarket"), {
+  throw Object.assign(new Error("Packs are not sold"), {
     statusCode: 400,
     code: "PACKS_NOT_SOLD",
   });
@@ -1228,7 +1227,7 @@ export async function createAmarketBounty(
         accountId,
         -escrow,
         "amarket_bounty_escrow",
-        `Amarket bounty · ${cardId} ×${qty}`,
+        `Card bounty · ${cardId} ×${qty}`,
       );
     }
     const { rows } = await client.query<{
@@ -1328,7 +1327,7 @@ export async function cancelAmarketBounty(
         accountId,
         escrow,
         "amarket_bounty_refund",
-        `Amarket bounty cancelled · ${row.card_id} ×${row.qty}`,
+        `Card bounty cancelled · ${row.card_id} ×${row.qty}`,
       );
     }
     await writeAudit(client, accountId, "bounty_cancel", {
@@ -1417,7 +1416,7 @@ export async function fillAmarketBounty(
         accountId,
         sellerPayout,
         "amarket_bounty_payout",
-        `Amarket bounty fill · ${row.card_id} ×${row.qty}`,
+        `Card bounty fill · ${row.card_id} ×${row.qty}`,
       );
     }
     await client.query(

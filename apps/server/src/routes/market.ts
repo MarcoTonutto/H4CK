@@ -10,6 +10,11 @@ import {
   createMarketBounty,
   fillMarketBounty,
 } from "../economy/bounty.js";
+import {
+  cancelMarketVirusBounty,
+  createMarketVirusBounty,
+  fillMarketVirusBounty,
+} from "../economy/virusBounty.js";
 import { attemptBuyData } from "../economy/hooks.js";
 import {
   cancelMarketListing,
@@ -107,6 +112,12 @@ const bountySubjectKindSchema = z.enum(["player", "company", "state"]);
 const createBountySchema = z.object({
   subjectKind: bountySubjectKindSchema,
   subjectId: z.string().min(1),
+  qty: z.number().int().positive(),
+  price: z.number().int().min(0),
+});
+
+const createVirusBountySchema = z.object({
+  virusType: z.string().min(1),
   qty: z.number().int().positive(),
   price: z.number().int().min(0),
 });
@@ -301,6 +312,57 @@ export async function marketRoutes(app: FastifyInstance) {
       return await fillMarketBounty(user.id, parsed.data.bountyId);
     } catch (err: unknown) {
       return sendCaught(reply, err, "Could not fill bounty");
+    }
+  });
+
+  app.post("/api/market/virus-bounty", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = createVirusBountySchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+    try {
+      await assertActionRateLimit("marketOrder", user.id);
+      const bounty = await createMarketVirusBounty(
+        user.id,
+        parsed.data.virusType,
+        parsed.data.qty,
+        parsed.data.price,
+      );
+      return { ok: true, bounty };
+    } catch (err: unknown) {
+      return sendCaught(reply, err, "Could not create virus bounty");
+    }
+  });
+
+  app.post("/api/market/virus-bounty/cancel", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = bountyIdSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+    try {
+      await assertActionRateLimit("marketOrder", user.id);
+      return await cancelMarketVirusBounty(user.id, parsed.data.bountyId);
+    } catch (err: unknown) {
+      return sendCaught(reply, err, "Could not cancel virus bounty");
+    }
+  });
+
+  app.post("/api/market/virus-bounty/fill", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = bountyIdSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+    try {
+      await assertActionRateLimit("marketOrder", user.id);
+      return await fillMarketVirusBounty(user.id, parsed.data.bountyId);
+    } catch (err: unknown) {
+      return sendCaught(reply, err, "Could not fill virus bounty");
     }
   });
 }

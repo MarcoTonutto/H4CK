@@ -7,6 +7,8 @@ import type {
   MarketPacketOption,
   MarketStatusResponse,
   TargetKind,
+  AmarketStatusResponse,
+  VirusStatusResponse,
 } from "@h4ck/shared";
 import {
   BIG_BLACK_MARKET_FEE_RATE,
@@ -22,11 +24,21 @@ import {
   cancelMarketListing,
   createMarketBounty,
   createMarketListing,
+  fetchAmarket,
   fetchMarket,
+  fetchVirus,
   fillMarketBounty,
   searchH4ckTargets,
   sellPacketNpcBatch,
 } from "../api/client";
+import {
+  BbmBountyExtras,
+  BbmCardStore,
+  BbmInventory,
+  BbmSellExtras,
+  BbmStoreFilters,
+} from "./BbmCollectibles";
+import { DataIcon, CamouflagedVirusIcon } from "./BbmInventoryIcons";
 import { PlayerName } from "../components/PlayerName";
 import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
@@ -274,7 +286,19 @@ export function BigBlackMarketApp({ onClose }: Props) {
   >({});
   const [pricePerUnit, setPricePerUnit] = useState("130");
   const [sellToPlayers, setSellToPlayers] = useState(false);
-  const [tab, setTab] = useState<"browse" | "sell" | "bounty">("browse");
+  const [tab, setTab] = useState<"store" | "inventory" | "sell" | "bounty">(
+    "store",
+  );
+  const [cards, setCards] = useState<AmarketStatusResponse | null>(null);
+  const [viruses, setViruses] = useState<VirusStatusResponse | null>(null);
+  const [storeKind, setStoreKind] = useState<"all" | "data" | "cards" | "viruses">(
+    "all",
+  );
+  const [storeQuery, setStoreQuery] = useState("");
+  const [inventoryKind, setInventoryKind] = useState<
+    "all" | "data" | "cards" | "viruses"
+  >("all");
+  const [inventoryQuery, setInventoryQuery] = useState("");
 
   const [bountyKind, setBountyKind] = useState<BountyKindTab>("player");
   const [bountyQuery, setBountyQuery] = useState("");
@@ -295,6 +319,21 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const reload = useCallback(async () => {
     const status = await fetchMarket();
     setData(status);
+    if (status.installed) {
+      try {
+        setCards(await fetchAmarket());
+      } catch {
+        setCards(null);
+      }
+      try {
+        setViruses(await fetchVirus());
+      } catch {
+        setViruses(null);
+      }
+    } else {
+      setCards(null);
+      setViruses(null);
+    }
     setError(null);
     const nextGroups = buildSellGroups(status.listablePackets);
     setGroupKeySelected((prev) => {
@@ -547,7 +586,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
           qty: sellQty,
           price: totalPrice,
         });
-        setTab("browse");
+        setTab("store");
         await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : "List failed");
@@ -663,7 +702,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
         </button>
         <div className={styles.brandBlock}>
           <p className={styles.brand}>BigBlackMarket</p>
-          <p className={styles.tagline}>Turn your data into money.</p>
+          <p className={styles.tagline}>Data, cards, and viruses. One inventory.</p>
         </div>
       </header>
 
@@ -695,7 +734,8 @@ export function BigBlackMarketApp({ onClose }: Props) {
         {data?.installed ? (
           <>
             <p className={styles.note}>
-              Turn your data into money. Selling also frees Disk space.
+              The only market and inventory. Data, cards, and viruses live here.
+              Selling data also frees Disk space.
             </p>
             <p className={styles.meta}>
               Money {formatMoney(data.money)} · Disk {data.memory.used}/
@@ -715,12 +755,22 @@ export function BigBlackMarketApp({ onClose }: Props) {
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab === "browse"}
+                aria-selected={tab === "store"}
                 className={styles.tab}
-                data-active={tab === "browse"}
-                onClick={() => setTab("browse")}
+                data-active={tab === "store"}
+                onClick={() => setTab("store")}
               >
-                Browse
+                Store
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "inventory"}
+                className={styles.tab}
+                data-active={tab === "inventory"}
+                onClick={() => setTab("inventory")}
+              >
+                Inventory
               </button>
               <button
                 type="button"
@@ -744,17 +794,42 @@ export function BigBlackMarketApp({ onClose }: Props) {
               </button>
             </div>
 
-            {tab === "browse" ? (
+            {tab === "store" ? (
+              <>
+              <BbmStoreFilters
+                kind={storeKind}
+                query={storeQuery}
+                onKind={setStoreKind}
+                onQuery={setStoreQuery}
+              />
+              {storeKind === "all" || storeKind === "data" ? (
               <section className={styles.panel}>
-                <h2 className={styles.panelTitle}>Active listings</h2>
-                {phase === "empty" ? (
+                <h2 className={styles.panelTitle}>Data listings</h2>
+                {data.listings.filter((row) => {
+                  const q = storeQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return `${row.subjectLabel} ${row.sellerNick}`.toLowerCase().includes(q);
+                }).length === 0 ? (
                   <p className={styles.empty}>
-                    No active listings. List data from the Sell tab.
+                    No matching data listings. List data from the Sell tab.
                   </p>
                 ) : (
                   <ul className={styles.list}>
-                    {data.listings.map((row) => (
+                    {data.listings
+                      .filter((row) => {
+                        const q = storeQuery.trim().toLowerCase();
+                        if (!q) return true;
+                        return `${row.subjectLabel} ${row.sellerNick}`
+                          .toLowerCase()
+                          .includes(q);
+                      })
+                      .map((row) => (
                       <li key={row.id} className={styles.row}>
+                        {row.mine && row.camouflagedVirus ? (
+                          <CamouflagedVirusIcon />
+                        ) : (
+                          <DataIcon />
+                        )}
                         <div className={styles.rowInfo}>
                           <p className={styles.rowTitle}>
                             <SubjectName
@@ -808,9 +883,47 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   </ul>
                 )}
               </section>
+              ) : null}
+              {(storeKind === "all" ||
+                storeKind === "cards" ||
+                storeKind === "viruses") &&
+              cards ? (
+                <BbmCardStore
+                  cards={cards}
+                  query={storeQuery}
+                  kind={storeKind}
+                  busy={busy}
+                  money={data.money}
+                  onReload={reload}
+                  onError={setError}
+                  setBusy={setBusy}
+                />
+              ) : null}
+              {(storeKind === "cards" || storeKind === "viruses") && !cards ? (
+                <p className={styles.empty}>Card album is unavailable.</p>
+              ) : null}
+              </>
+            ) : null}
+
+            {tab === "inventory" ? (
+              <BbmInventory
+                packets={data.listablePackets.map((packet) => ({
+                  id: packet.id,
+                  subjectLabel: packet.subjectLabel,
+                  qty: packet.qty,
+                  listed: packet.listed,
+                }))}
+                viruses={viruses?.inventory ?? []}
+                cards={cards}
+                query={inventoryQuery}
+                kind={inventoryKind}
+                onKind={setInventoryKind}
+                onQuery={setInventoryQuery}
+              />
             ) : null}
 
             {tab === "sell" ? (
+              <>
               <section className={styles.panel}>
                 <h2 className={styles.panelTitle}>Sell data</h2>
                 <p className={styles.hint}>
@@ -1047,6 +1160,15 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   </>
                 )}
               </section>
+              <BbmSellExtras
+                cards={cards}
+                viruses={viruses}
+                busy={busy}
+                onReload={reload}
+                onError={setError}
+                setBusy={setBusy}
+              />
+              </>
             ) : null}
 
             {tab === "bounty" ? (
@@ -1301,6 +1423,14 @@ export function BigBlackMarketApp({ onClose }: Props) {
                     />
                   </button>
                 </section>
+                <BbmBountyExtras
+                  cards={cards}
+                  virusBounties={data.virusBounties ?? []}
+                  busy={busy}
+                  onReload={reload}
+                  onError={setError}
+                  setBusy={setBusy}
+                />
               </>
             ) : null}
           </>
