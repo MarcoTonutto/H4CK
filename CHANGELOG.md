@@ -26,6 +26,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - Store USB sticks rotate slowly. Inventory USB sticks stay still. Camouflaged viruses stay a gift
 - Inventory detail shows the illustrated dossier and the USB stick larger and still, so the dossier mark and the type color can be read. Inventory list rows stay small.
 
+### Store product pages (2026-12-23)
+
+- Each Store app has a product page with the name, what the app does, the price or Free, Get or Buy, and phone screenshots
+- Tap an app in the list to open the page, then go back to the list
+
 ### Wiki (2026-12-23)
 
 - Wiki pages explain each app in short everyday sentences

@@ -7,6 +7,7 @@ export * from "./os-apps.js";
 export * from "./home-layout.js";
 export * from "./economy.js";
 export * from "./store.js";
+export * from "./store-pages.js";
 export * from "./market.js";
 export * from "./serverhub.js";
 export * from "./security-bands.js";
