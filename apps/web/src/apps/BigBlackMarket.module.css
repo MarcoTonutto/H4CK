@@ -812,10 +812,14 @@
 }
 
 .detailHero img[data-dossier] {
-  width: 56px;
-  height: 74px;
+  width: 168px;
+  height: 224px;
   object-fit: cover;
   background: #080a0e;
+  flex-shrink: 0;
+}
+
+.detailHero [data-testid="bbm-virus-usb"] {
   flex-shrink: 0;
 }
 
@@ -917,9 +921,16 @@
 
 .detailHero {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 14px;
   margin: 0 0 14px;
+}
+
+@media (max-width: 720px) {
+  .detailHero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 .detailHero .panelTitle {

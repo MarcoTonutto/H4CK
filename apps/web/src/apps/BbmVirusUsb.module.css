@@ -13,8 +13,9 @@
 }
 
 .sceneDetail {
-  width: 56px;
-  height: 72px;
+  width: 88px;
+  height: 140px;
+  flex-shrink: 0;
 }
 
 .stick {
@@ -32,9 +33,9 @@
 }
 
 .sceneDetail .stick {
-  width: 22px;
-  height: 54px;
-  transform: rotateX(-12deg) rotateY(-24deg);
+  width: 42px;
+  height: 96px;
+  transform: rotateX(-18deg) rotateY(-34deg);
 }
 
 .rotate {
@@ -97,16 +98,11 @@
 .sceneRow .right,
 .sceneRow .top,
 .sceneRow .bottom,
-.sceneRow .back,
-.sceneDetail .left,
-.sceneDetail .right,
-.sceneDetail .top,
-.sceneDetail .bottom {
+.sceneRow .back {
   display: none;
 }
 
-.sceneRow .front,
-.sceneDetail .front {
+.sceneRow .front {
   transform: none;
 }
 
@@ -127,14 +123,6 @@
   right: 3px;
   top: -5px;
   height: 6px;
-  transform: none;
-}
-
-.sceneDetail .plug {
-  left: 5px;
-  right: 5px;
-  top: -10px;
-  height: 11px;
   transform: none;
 }
 

@@ -30,8 +30,8 @@ export function DataDossier({
       <img
         src={DATA_DOSSIER_STORE_SRC[family]}
         alt={alt}
-        width={56}
-        height={74}
+        width={168}
+        height={224}
         data-testid="bbm-inventory-data-preview"
         data-dossier={family}
       />
