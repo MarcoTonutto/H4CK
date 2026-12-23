@@ -5,7 +5,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { StoreCatalogId, StoreStatusResponse } from "@h4ck/shared";
+import {
+  OS_APPS,
+  STORE_PAGE_COPY,
+  storePageShotPaths,
+  type StoreAppStatus,
+  type StoreCatalogId,
+  type StoreStatusResponse,
+} from "@h4ck/shared";
 import { fetchStore, installApp } from "../api/client";
 import { BusyLabel, Skeleton } from "../components/Loading";
 import {
@@ -129,6 +136,16 @@ function catalogActionIdle(item: {
 }): string {
   if (item.locked) return "Locked";
   if (item.listing.free || item.priceNow === 0) return "Get";
+  return "Buy";
+}
+
+function catalogBuyIdle(item: {
+  locked: boolean;
+  priceNow: number;
+  listing: { price: number; free: boolean };
+}): string {
+  if (item.locked) return "Locked";
+  if (item.listing.free || item.priceNow === 0) return "Get";
   return formatMoney(item.priceNow);
 }
 
@@ -162,6 +179,59 @@ function CatalogIcon({
   );
 }
 
+function CatalogAction({
+  item,
+  busy,
+  paidView,
+  onInstall,
+  onOpenApp,
+  buyShowsPrice,
+}: {
+  item: StoreAppStatus;
+  busy: boolean;
+  paidView: boolean;
+  onInstall: (appId: string) => void;
+  onOpenApp?: (appId: StoreCatalogId) => void;
+  buyShowsPrice?: boolean;
+}) {
+  if (item.installed) {
+    return (
+      <button
+        type="button"
+        className={styles.installed}
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpenApp?.(item.listing.id);
+        }}
+      >
+        OPEN
+      </button>
+    );
+  }
+  const paid = paidView && item.priceNow > 0 && !item.locked;
+  return (
+    <button
+      type="button"
+      className={
+        item.locked ? styles.installed : paid ? styles.buy : styles.get
+      }
+      disabled={busy || item.locked}
+      aria-busy={busy}
+      title={item.locked ? "Gambero unlocks this app later" : undefined}
+      onClick={(event) => {
+        event.stopPropagation();
+        onInstall(item.listing.id);
+      }}
+    >
+      <BusyLabel
+        busy={busy}
+        idle={buyShowsPrice ? catalogBuyIdle(item) : catalogActionIdle(item)}
+        pending="…"
+      />
+    </button>
+  );
+}
+
 export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   const [data, setData] = useState<StoreStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +240,9 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
     () => new Set(),
   );
   const [screen, setScreen] = useState<StoreScreen>("home");
+  const [detailId, setDetailId] = useState<StoreCatalogId | null>(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const activeSlideRef = useRef(0);
   const autoAdvanceRef = useRef<number | null>(null);
@@ -249,6 +321,11 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   }, [activeSlide]);
 
   useEffect(() => {
+    shellRef.current?.scrollTo(0, 0);
+  }, [detailId, screen]);
+
+  useEffect(() => {
+    if (detailId) return;
     const root = carouselRef.current;
     if (!root) return;
 
@@ -289,7 +366,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
         window.clearTimeout(resumeTimerRef.current);
       }
     };
-  }, [clearAutoAdvance, pauseAutoAdvance, startAutoAdvance]);
+  }, [clearAutoAdvance, pauseAutoAdvance, startAutoAdvance, detailId, screen]);
 
   function isBusy(appId: string): boolean {
     return busyIds.has(appId);
@@ -333,7 +410,6 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
     const card = root.children[target] as HTMLElement | undefined;
     if (!card) return;
 
-    // Prefer scrollIntoView so prev/next land reliably with scroll-snap.
     card.scrollIntoView({
       behavior: "smooth",
       inline: "center",
@@ -350,6 +426,10 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
     return data.catalog.find((row) => row.listing.id === appId) ?? null;
   }
 
+  function openDetail(appId: StoreCatalogId) {
+    setDetailId(appId);
+  }
+
   const freeItems = (data?.catalog ?? []).filter((item) => item.listing.free);
   const paidItems = (data?.catalog ?? []).filter((item) => !item.listing.free);
   const catalogPhase = resolveLoadPhase({
@@ -359,11 +439,113 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
     isEmpty: data !== null && data.catalog.length === 0,
   });
 
+  const detailItem = detailId ? catalogItem(detailId) : null;
+  const detailCopy = detailId ? STORE_PAGE_COPY[detailId] : null;
+
+  if (detailId && detailCopy) {
+    const shots = storePageShotPaths(detailId);
+    const paid = detailItem ? !detailItem.listing.free : false;
+    return (
+      <div
+        ref={shellRef}
+        className={styles.shell}
+        data-app="store"
+        role="dialog"
+        aria-modal="true"
+      >
+        <header className={styles.header}>
+          <button
+            type="button"
+            className={styles.back}
+            onClick={() => setDetailId(null)}
+          >
+            ‹ Apps
+          </button>
+          <h1 className={styles.detailBrand}>{OS_APPS[detailId].name}</h1>
+        </header>
+        <main className={styles.main}>
+          {error ? <p className={styles.error}>{error}</p> : null}
+          {catalogPhase === "loading" || catalogPhase === "idle" || !detailItem ? (
+            <Skeleton lines={6} tone="row" />
+          ) : (
+            <article className={styles.detail} aria-label={`${detailItem.listing.name} Store page`}>
+              <div className={styles.detailHero}>
+                <CatalogIcon
+                  id={detailItem.listing.id}
+                  className={styles.detailIcon}
+                />
+                <div className={styles.detailHeroText}>
+                  <h2 className={styles.detailName}>{detailItem.listing.name}</h2>
+                  <p className={styles.detailSub}>{detailCopy.subtitle}</p>
+                  <p className={styles.detailPrice}>
+                    {catalogPriceLabel(detailItem)}
+                    {!detailItem.locked &&
+                    detailItem.priceNow !== detailItem.listing.price &&
+                    detailItem.listing.price > 0
+                      ? ` (was ${formatMoney(detailItem.listing.price)})`
+                      : ""}
+                  </p>
+                </div>
+                <div className={styles.detailAction}>
+                  <CatalogAction
+                    item={detailItem}
+                    busy={isBusy(detailItem.listing.id)}
+                    paidView={paid}
+                    onInstall={(appId) => void onInstall(appId)}
+                    onOpenApp={onOpenApp}
+                  />
+                </div>
+              </div>
+
+              <section className={styles.shots} aria-label="Screenshots">
+                <div className={styles.shotRow}>
+                  {shots.map((src, index) => (
+                    <img
+                      key={src}
+                      className={styles.shot}
+                      src={src}
+                      alt={`${detailItem.listing.name} screenshot ${index + 1}`}
+                      width={390}
+                      height={844}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      decoding="async"
+                    />
+                  ))}
+                </div>
+              </section>
+
+              <section className={styles.about} aria-label="About this app">
+                <h3 className={styles.aboutTitle}>About</h3>
+                {detailCopy.about.map((line) => (
+                  <p key={line} className={styles.aboutLine}>
+                    {line}
+                  </p>
+                ))}
+                <h3 className={styles.aboutTitle}>When you use it</h3>
+                {detailCopy.whenYouUse.map((line) => (
+                  <p key={line} className={styles.aboutLine}>
+                    {line}
+                  </p>
+                ))}
+              </section>
+            </article>
+          )}
+        </main>
+      </div>
+    );
+  }
+
   if (screen === "see-all-free" || screen === "see-all-paid") {
     const paidView = screen === "see-all-paid";
     const items = paidView ? paidItems : freeItems;
     return (
-      <div className={styles.shell} data-app="store" role="dialog" aria-modal="true">
+      <div
+        ref={shellRef}
+        className={styles.shell}
+        data-app="store"
+        role="dialog"
+        aria-modal="true"
+      >
         <header className={styles.header}>
           <button
             type="button"
@@ -391,59 +573,39 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                       data-last={index === arr.length - 1 ? "true" : "false"}
                       data-paid={paidView ? "true" : undefined}
                     >
-                      <CatalogIcon
-                        id={item.listing.id}
-                        className={styles.icon}
-                      />
-                      <div className={styles.rowBody}>
-                        <h3 className={styles.rowName}>{item.listing.name}</h3>
-                        <p className={styles.rowBlurb}>{item.listing.blurb}</p>
-                        {paidView ? (
-                          <p className={styles.rowPrice}>
-                            {catalogPriceLabel(item)}
-                            {!item.locked &&
-                            item.priceNow !== item.listing.price &&
-                            item.listing.price > 0
-                              ? ` (was ${formatMoney(item.listing.price)})`
-                              : ""}
-                          </p>
-                        ) : null}
-                      </div>
+                      <button
+                        type="button"
+                        className={styles.rowOpen}
+                        onClick={() => openDetail(item.listing.id)}
+                      >
+                        <CatalogIcon
+                          id={item.listing.id}
+                          className={styles.icon}
+                        />
+                        <div className={styles.rowBody}>
+                          <h3 className={styles.rowName}>{item.listing.name}</h3>
+                          <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                          {paidView ? (
+                            <p className={styles.rowPrice}>
+                              {catalogPriceLabel(item)}
+                              {!item.locked &&
+                              item.priceNow !== item.listing.price &&
+                              item.listing.price > 0
+                                ? ` (was ${formatMoney(item.listing.price)})`
+                                : ""}
+                            </p>
+                          ) : null}
+                        </div>
+                      </button>
                       <div className={styles.rowAction}>
-                        {item.installed ? (
-                          <button
-                            type="button"
-                            className={styles.installed}
-                            onClick={() => onOpenApp?.(item.listing.id)}
-                          >
-                            OPEN
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className={
-                              item.locked
-                                ? styles.installed
-                                : paidView && item.priceNow > 0
-                                  ? styles.buy
-                                  : styles.get
-                            }
-                            disabled={busy || item.locked}
-                            aria-busy={busy}
-                            title={
-                              item.locked
-                                ? "Gambero unlocks this app later"
-                                : undefined
-                            }
-                            onClick={() => void onInstall(item.listing.id)}
-                          >
-                            <BusyLabel
-                              busy={busy}
-                              idle={catalogActionIdle(item)}
-                              pending="…"
-                            />
-                          </button>
-                        )}
+                        <CatalogAction
+                          item={item}
+                          busy={busy}
+                          paidView={paidView}
+                          onInstall={(appId) => void onInstall(appId)}
+                          onOpenApp={onOpenApp}
+                          buyShowsPrice
+                        />
                       </div>
                     </li>
                   );
@@ -457,7 +619,13 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
   }
 
   return (
-    <div className={styles.shell} data-app="store" role="dialog" aria-modal="true">
+    <div
+      ref={shellRef}
+      className={styles.shell}
+      data-app="store"
+      role="dialog"
+      aria-modal="true"
+    >
       <header className={styles.header}>
         <button
           type="button"
@@ -518,8 +686,21 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                     </div>
                     <div className={styles.featureBody}>
                       <p className={styles.featureEyebrow}>{slide.eyebrow}</p>
-                      <h2 className={styles.featureTitle}>{slide.title}</h2>
-                      <p className={styles.featureCopy}>{slide.copy}</p>
+                      {slide.appId ? (
+                        <button
+                          type="button"
+                          className={styles.featureOpen}
+                          onClick={() => openDetail(slide.appId!)}
+                        >
+                          <h2 className={styles.featureTitle}>{slide.title}</h2>
+                          <p className={styles.featureCopy}>{slide.copy}</p>
+                        </button>
+                      ) : (
+                        <>
+                          <h2 className={styles.featureTitle}>{slide.title}</h2>
+                          <p className={styles.featureCopy}>{slide.copy}</p>
+                        </>
+                      )}
                       {item ? (
                         <div className={styles.featureCtaRow}>
                           <CatalogIcon
@@ -534,40 +715,14 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                               {catalogPriceLabel(item)}
                             </span>
                           </div>
-                          {item.installed ? (
-                            <button
-                              type="button"
-                              className={styles.installed}
-                              onClick={() => onOpenApp?.(item.listing.id)}
-                            >
-                              OPEN
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className={
-                                item.locked
-                                  ? styles.installed
-                                  : paid && item.priceNow > 0
-                                    ? styles.buy
-                                    : styles.get
-                              }
-                              disabled={busy || item.locked}
-                              aria-busy={busy}
-                              title={
-                                item.locked
-                                  ? "Gambero unlocks this app later"
-                                  : undefined
-                              }
-                              onClick={() => void onInstall(item.listing.id)}
-                            >
-                              <BusyLabel
-                                busy={busy}
-                                idle={catalogActionIdle(item)}
-                                pending="…"
-                              />
-                            </button>
-                          )}
+                          <CatalogAction
+                            item={item}
+                            busy={busy}
+                            paidView={paid}
+                            onInstall={(appId) => void onInstall(appId)}
+                            onOpenApp={onOpenApp}
+                            buyShowsPrice
+                          />
                         </div>
                       ) : catalogPhase === "loading" ||
                         catalogPhase === "idle" ? (
@@ -645,43 +800,29 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                   className={styles.row}
                   data-last={index === arr.length - 1 ? "true" : "false"}
                 >
-                  <CatalogIcon
-                    id={item.listing.id}
-                    className={styles.icon}
-                  />
-                  <div className={styles.rowBody}>
-                    <h3 className={styles.rowName}>{item.listing.name}</h3>
-                    <p className={styles.rowBlurb}>{item.listing.blurb}</p>
-                  </div>
+                  <button
+                    type="button"
+                    className={styles.rowOpen}
+                    onClick={() => openDetail(item.listing.id)}
+                  >
+                    <CatalogIcon
+                      id={item.listing.id}
+                      className={styles.icon}
+                    />
+                    <div className={styles.rowBody}>
+                      <h3 className={styles.rowName}>{item.listing.name}</h3>
+                      <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                    </div>
+                  </button>
                   <div className={styles.rowAction}>
-                    {item.installed ? (
-                      <button
-                        type="button"
-                        className={styles.installed}
-                        onClick={() => onOpenApp?.(item.listing.id)}
-                      >
-                        OPEN
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className={styles.get}
-                        disabled={isBusy(item.listing.id) || item.locked}
-                        aria-busy={isBusy(item.listing.id)}
-                        title={
-                          item.locked
-                            ? "Gambero unlocks this app later"
-                            : undefined
-                        }
-                        onClick={() => void onInstall(item.listing.id)}
-                      >
-                        <BusyLabel
-                          busy={isBusy(item.listing.id)}
-                          idle={catalogActionIdle(item)}
-                          pending="…"
-                        />
-                      </button>
-                    )}
+                    <CatalogAction
+                      item={item}
+                      busy={isBusy(item.listing.id)}
+                      paidView={false}
+                      onInstall={(appId) => void onInstall(appId)}
+                      onOpenApp={onOpenApp}
+                      buyShowsPrice
+                    />
                   </div>
                 </li>
               ))}
@@ -711,57 +852,37 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
                   data-last={index === arr.length - 1 ? "true" : "false"}
                   data-paid="true"
                 >
-                  <CatalogIcon
-                    id={item.listing.id}
-                    className={styles.icon}
-                  />
-                  <div className={styles.rowBody}>
-                    <h3 className={styles.rowName}>{item.listing.name}</h3>
-                    <p className={styles.rowBlurb}>{item.listing.blurb}</p>
-                    <p className={styles.rowPrice}>
-                      {catalogPriceLabel(item)}
-                      {!item.locked &&
-                      item.priceNow !== item.listing.price &&
-                      item.listing.price > 0
-                        ? ` (was ${formatMoney(item.listing.price)})`
-                        : ""}
-                    </p>
-                  </div>
+                  <button
+                    type="button"
+                    className={styles.rowOpen}
+                    onClick={() => openDetail(item.listing.id)}
+                  >
+                    <CatalogIcon
+                      id={item.listing.id}
+                      className={styles.icon}
+                    />
+                    <div className={styles.rowBody}>
+                      <h3 className={styles.rowName}>{item.listing.name}</h3>
+                      <p className={styles.rowBlurb}>{item.listing.blurb}</p>
+                      <p className={styles.rowPrice}>
+                        {catalogPriceLabel(item)}
+                        {!item.locked &&
+                        item.priceNow !== item.listing.price &&
+                        item.listing.price > 0
+                          ? ` (was ${formatMoney(item.listing.price)})`
+                          : ""}
+                      </p>
+                    </div>
+                  </button>
                   <div className={styles.rowAction}>
-                    {item.installed ? (
-                      <button
-                        type="button"
-                        className={styles.installed}
-                        onClick={() => onOpenApp?.(item.listing.id)}
-                      >
-                        OPEN
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className={
-                          item.locked
-                            ? styles.installed
-                            : item.priceNow > 0
-                              ? styles.buy
-                              : styles.get
-                        }
-                        disabled={isBusy(item.listing.id) || item.locked}
-                        aria-busy={isBusy(item.listing.id)}
-                        title={
-                          item.locked
-                            ? "Gambero unlocks this app later"
-                            : undefined
-                        }
-                        onClick={() => void onInstall(item.listing.id)}
-                      >
-                        <BusyLabel
-                          busy={isBusy(item.listing.id)}
-                          idle={catalogActionIdle(item)}
-                          pending="…"
-                        />
-                      </button>
-                    )}
+                    <CatalogAction
+                      item={item}
+                      busy={isBusy(item.listing.id)}
+                      paidView
+                      onInstall={(appId) => void onInstall(appId)}
+                      onOpenApp={onOpenApp}
+                      buyShowsPrice
+                    />
                   </div>
                 </li>
               ))}
