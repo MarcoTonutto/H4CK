@@ -6,8 +6,7 @@
   z-index: 15;
   display: flex;
   flex-direction: column;
-  overflow: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   background:
     radial-gradient(ellipse 80% 40% at 50% -10%, rgb(255 0 140 / 18%), transparent 55%),
     #07040a;
@@ -101,6 +100,9 @@
   width: 100%;
   max-width: var(--os-app-open-max, 720px);
   margin: 0 auto;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .tabs {
@@ -250,19 +252,96 @@
   cursor: default;
 }
 
+.createPanel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.craftTypeSelect {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 8px;
+  color: #e7b8d4;
+  font-size: 0.8rem;
+}
+
+.craftTypeSelect select {
+  font: inherit;
+  padding: 8px 10px;
+  min-height: 44px;
+  border: 1px solid #ff2ea6;
+  width: 100%;
+  background: #0c0610;
+  color: #f3d6ea;
+}
+
+.craftSearch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 10px;
+  color: #e7b8d4;
+  font-size: 0.8rem;
+}
+
+.craftSearch input {
+  font: inherit;
+  padding: 8px 10px;
+  min-height: 44px;
+  border: 1px solid #ff2ea6;
+  width: 100%;
+  background: #0c0610;
+  color: #f3d6ea;
+}
+
+.craftSelected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.craftSelectedText {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  color: #9dff6a;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .craftDataList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin: 0 0 10px;
+  flex: 1;
+  min-height: 160px;
+  overflow: auto;
+  padding-right: 2px;
 }
 
 .craftDataRow {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 6px;
+  border: 1px solid #6b2158;
+  background: #0c0610;
   color: #e7b8d4;
   font-size: 0.8rem;
+}
+
+.craftDataHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
 }
 
 .craftDataValue {
@@ -270,47 +349,59 @@
   color: #9dff6a;
 }
 
-.craftDataSlider {
-  width: 100%;
-  accent-color: #9dff6a;
+.craftDataControls {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.8fr) auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.craftQtyInput {
+  font: inherit;
+  padding: 8px 10px;
   min-height: 44px;
-  margin: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-.craftDataSlider::-webkit-slider-runnable-track {
-  height: 8px;
-  background: #1a0a18;
   border: 1px solid #ff2ea6;
+  width: 100%;
+  background: #100814;
+  color: #f3d6ea;
 }
 
-.craftDataSlider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 28px;
-  height: 28px;
-  margin-top: -11px;
-  background: #9dff6a;
-  border: 2px solid #ff2ea6;
-  cursor: pointer;
-}
-
-.craftDataSlider::-moz-range-track {
-  height: 8px;
-  background: #1a0a18;
+.craftAction {
+  font: inherit;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
   border: 1px solid #ff2ea6;
+  background: #1a0a18;
+  color: #ff9ad8;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-.craftDataSlider::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
-  background: #9dff6a;
-  border: 2px solid #ff2ea6;
-  cursor: pointer;
+.craftAction:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.craftFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: auto -12px -12px;
+  padding: 10px 12px 12px;
+  background: #120814;
+  border-top: 1px solid #6b2158;
+}
+
+.craftFooter .meta {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 420px) {
+  .craftAction {
+    padding: 0 8px;
+    font-size: 0.75rem;
+  }
 }
 
 .meterList {

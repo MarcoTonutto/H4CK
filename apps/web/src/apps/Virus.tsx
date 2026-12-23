@@ -125,6 +125,7 @@ export function VirusApp({ onClose }: Props) {
   const [page, setPage] = useState<Page | null>(null);
   const [craftType, setCraftType] = useState<VirusTypeId>("data_siphon");
   const [craftQty, setCraftQty] = useState<Record<string, number>>({});
+  const [craftSearch, setCraftSearch] = useState("");
   const createButtonRef = useRef<HTMLButtonElement | null>(null);
   const [camoId, setCamoId] = useState("");
   const [disguiseKind, setDisguiseKind] = useState<VirusDisguiseKind>("card");
@@ -177,11 +178,6 @@ export function VirusApp({ onClose }: Props) {
     isEmpty: false,
   });
 
-  const selectedType = useMemo(
-    () => data?.types.find((t) => t.id === craftType) ?? null,
-    [data, craftType],
-  );
-
   const selectedCraftData = useMemo(() => {
     if (!data) return [];
     return data.craftData
@@ -200,6 +196,41 @@ export function VirusApp({ onClose }: Props) {
     (sum, row) => sum + row.chosen,
     0,
   );
+
+  const visibleCraftData = useMemo(() => {
+    if (!data) return [];
+    const query = craftSearch.trim().toLowerCase();
+    const rows = query
+      ? data.craftData.filter((row) =>
+          row.subjectLabel.toLowerCase().includes(query),
+        )
+      : data.craftData;
+    return [...rows].sort((a, b) => {
+      const aChosen =
+        Math.min(a.qty, Math.max(0, Math.floor(craftQty[craftDataKey(a)] ?? 0))) >
+        0
+          ? 0
+          : 1;
+      const bChosen =
+        Math.min(b.qty, Math.max(0, Math.floor(craftQty[craftDataKey(b)] ?? 0))) >
+        0
+          ? 0
+          : 1;
+      if (aChosen !== bChosen) return aChosen - bChosen;
+      return a.subjectLabel.localeCompare(b.subjectLabel);
+    });
+  }, [craftQty, craftSearch, data]);
+
+  function setCraftChoice(key: string, qty: number, max: number) {
+    setError(null);
+    const nextQty = Math.min(max, Math.max(0, Math.floor(qty)));
+    setCraftQty((prev) => {
+      const next = { ...prev };
+      if (nextQty > 0) next[key] = nextQty;
+      else delete next[key];
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (!data) return;
@@ -258,10 +289,12 @@ export function VirusApp({ onClose }: Props) {
         ) : null}
         {data?.installed ? (
           <>
-            <p className={styles.meta}>
-              Ready viruses, data, and cards live in BigBlackMarket. This bench
-              only builds and disguises payloads.
-            </p>
+            {activePage !== "create" ? (
+              <p className={styles.meta}>
+                Ready viruses, data, and cards live in BigBlackMarket. This bench
+                only builds and disguises payloads.
+              </p>
+            ) : null}
             <nav
               className={styles.tabs}
               role="tablist"
@@ -291,107 +324,183 @@ export function VirusApp({ onClose }: Props) {
 
         {data?.installed && activePage === "create" ? (
           <section
-            className={styles.panel}
+            className={`${styles.panel} ${styles.createPanel}`}
             role="tabpanel"
             id="virus-panel-create"
             aria-labelledby="virus-tab-create"
           >
             <h2>Create</h2>
             <p className={styles.meta}>
-              Costs {data.createDataCost} data. You hold {data.dataHeld}. Choose
-              which free data to use. The data can come from different targets.
+              Costs {data.createDataCost} data. Choose which free data to use.
             </p>
-            <div className={styles.typeGrid}>
-              {data.types.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={styles.typeBtn}
-                  data-active={craftType === t.id ? "true" : "false"}
-                  onClick={() => setCraftType(t.id)}
-                >
-                  <strong>{t.name}</strong>
-                  <span>{t.createDays} days</span>
-                </button>
-              ))}
-            </div>
-            <p className={styles.meta}>{selectedType?.blurb}</p>
+            <label className={styles.craftTypeSelect}>
+              Virus type
+              <select
+                value={craftType}
+                onChange={(e) => setCraftType(e.target.value as VirusTypeId)}
+              >
+                {data.types.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}, {unitLabel(t.createDays, "day", "days")}
+                  </option>
+                ))}
+              </select>
+            </label>
             {data.craftData.length === 0 ? (
               <p className={styles.meta}>No free data to use.</p>
             ) : (
-              <div className={styles.craftDataList}>
-                {data.craftData.map((row) => {
-                  const key = craftDataKey(row);
-                  const chosen = Math.min(
-                    row.qty,
-                    Math.max(0, Math.floor(craftQty[key] ?? 0)),
-                  );
-                  return (
-                    <label key={key} className={styles.craftDataRow}>
-                      <span>
-                        {row.subjectLabel} ×{row.qty}
-                      </span>
-                      <strong className={styles.craftDataValue}>
-                        Using {chosen} of {row.qty}
-                      </strong>
-                      <input
-                        className={styles.craftDataSlider}
-                        type="range"
-                        min={0}
-                        max={Math.max(0, row.qty)}
-                        step={1}
-                        value={chosen}
-                        disabled={busy || row.qty < 1}
-                        aria-label={`Data to use from ${row.subjectLabel}`}
-                        onChange={(e) => {
-                          setError(null);
-                          setCraftQty((prev) => ({
-                            ...prev,
-                            [key]: Number(e.target.value),
-                          }));
-                        }}
-                      />
-                    </label>
-                  );
-                })}
-              </div>
+              <>
+                <label className={styles.craftSearch}>
+                  Search targets
+                  <input
+                    value={craftSearch}
+                    onChange={(e) => setCraftSearch(e.target.value)}
+                    placeholder="Target name"
+                    autoComplete="off"
+                  />
+                </label>
+                {selectedCraftData.length > 0 ? (
+                  <div className={styles.craftSelected}>
+                    <p className={styles.craftSelectedText}>
+                      {selectedCraftData
+                        .map((row) => `${row.subjectLabel} ${row.chosen}`)
+                        .join(", ")}
+                    </p>
+                    <button
+                      type="button"
+                      className={styles.craftAction}
+                      disabled={busy}
+                      onClick={() => {
+                        setError(null);
+                        setCraftQty({});
+                      }}
+                    >
+                      Clear selection
+                    </button>
+                  </div>
+                ) : null}
+                {visibleCraftData.length === 0 ? (
+                  <p className={styles.meta}>No matching free data.</p>
+                ) : (
+                  <div className={styles.craftDataList}>
+                    {visibleCraftData.map((row) => {
+                      const key = craftDataKey(row);
+                      const chosen = Math.min(
+                        row.qty,
+                        Math.max(0, Math.floor(craftQty[key] ?? 0)),
+                      );
+                      const remaining = Math.max(
+                        0,
+                        data.createDataCost - (selectedCraftTotal - chosen),
+                      );
+                      return (
+                        <div key={key} className={styles.craftDataRow}>
+                          <div className={styles.craftDataHead}>
+                            <span>
+                              {row.subjectLabel} ×{row.qty}
+                            </span>
+                            <strong className={styles.craftDataValue}>
+                              Using {chosen}
+                            </strong>
+                          </div>
+                          <div className={styles.craftDataControls}>
+                            <input
+                              className={styles.craftQtyInput}
+                              type="number"
+                              inputMode="numeric"
+                              min={0}
+                              max={row.qty}
+                              step={1}
+                              value={chosen}
+                              disabled={busy || row.qty < 1}
+                              placeholder="Quantity"
+                              aria-label={`Quantity of data to use from ${row.subjectLabel}`}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                const next =
+                                  raw === "" ? 0 : Number(e.target.value);
+                                setCraftChoice(
+                                  key,
+                                  Number.isFinite(next) ? next : 0,
+                                  row.qty,
+                                );
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className={styles.craftAction}
+                              disabled={busy || row.qty < 1}
+                              onClick={() =>
+                                setCraftChoice(key, row.qty, row.qty)
+                              }
+                            >
+                              Use all
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.craftAction}
+                              disabled={busy || remaining < 1}
+                              onClick={() =>
+                                setCraftChoice(
+                                  key,
+                                  Math.min(row.qty, remaining),
+                                  row.qty,
+                                )
+                              }
+                            >
+                              Fill remaining
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
-            <p className={styles.meta}>
-              Selected {selectedCraftTotal} of {data.createDataCost} data.
-            </p>
-            {error ? (
-              <div className={styles.error} role="alert">
-                {error}
-              </div>
-            ) : null}
-            <button
-              type="button"
-              className={styles.btn}
-              disabled={busy}
-              ref={createButtonRef}
-              onClick={() =>
-                void run(async () => {
-                  if (selectedCraftTotal !== data.createDataCost) {
-                    throw new Error(
-                      `Choose exactly ${data.createDataCost} data. You chose ${selectedCraftTotal}.`,
+            <div className={styles.craftFooter}>
+              <p className={styles.meta}>
+                Selected {selectedCraftTotal} of {data.createDataCost} data.
+              </p>
+              {error ? (
+                <div className={styles.error} role="alert">
+                  {error}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className={styles.btn}
+                disabled={busy}
+                ref={createButtonRef}
+                onClick={() =>
+                  void run(async () => {
+                    if (selectedCraftTotal !== data.createDataCost) {
+                      throw new Error(
+                        `Choose exactly ${data.createDataCost} data. You chose ${selectedCraftTotal}.`,
+                      );
+                    }
+                    const next = await craftVirus(
+                      craftType,
+                      selectedCraftData.map((row) => ({
+                        subjectKind: row.subjectKind,
+                        subjectId: row.subjectId,
+                        qty: row.chosen,
+                      })),
                     );
-                  }
-                  const next = await craftVirus(
-                    craftType,
-                    selectedCraftData.map((row) => ({
-                      subjectKind: row.subjectKind,
-                      subjectId: row.subjectId,
-                      qty: row.chosen,
-                    })),
-                  );
-                  setCraftQty({});
-                  setPage("crafting");
-                  return next;
-                })
-              }
-            >
-              <BusyLabel busy={busy} idle="Create virus" pending="Starting..." />
-            </button>
+                    setCraftQty({});
+                    setCraftSearch("");
+                    setPage("crafting");
+                    return next;
+                  })
+                }
+              >
+                <BusyLabel
+                  busy={busy}
+                  idle="Create virus"
+                  pending="Starting..."
+                />
+              </button>
+            </div>
           </section>
         ) : null}
 
