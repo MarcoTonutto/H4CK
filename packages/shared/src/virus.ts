@@ -167,10 +167,10 @@ export function rollVirusDataStealQty(
 }
 
 /**
- * Highest next-upgrade list price among Disk, CPU, Bandwidth, Firewall,
+ * Lowest next-upgrade list price among Disk, CPU, Bandwidth, Firewall,
  * and Data Yield that the player can buy now. Null if none is available.
  */
-export function mostExpensiveAvailableServerHubUpgrade(
+export function cheapestAvailableServerHubUpgrade(
   hasServer: boolean,
   levels: ServerAxesLevels,
 ): number | null {
@@ -186,17 +186,17 @@ export function mostExpensiveAvailableServerHubUpgrade(
     }
   }
   if (costs.length === 0) return null;
-  return Math.max(...costs);
+  return Math.min(...costs);
 }
 
-/** Scan costs half of the most expensive available ServerHub upgrade. */
+/** Scan costs half of the cheapest available ServerHub upgrade, floored. */
 export function antivirusScanCost(
   hasServer: boolean,
   levels: ServerAxesLevels,
 ): number | null {
-  const top = mostExpensiveAvailableServerHubUpgrade(hasServer, levels);
-  if (top == null) return null;
-  return Math.floor(top / 2);
+  const cheapest = cheapestAvailableServerHubUpgrade(hasServer, levels);
+  if (cheapest == null) return null;
+  return Math.floor(cheapest / 2);
 }
 
 export function antivirusScanDurationMs(virusCount: number): number {
@@ -327,7 +327,7 @@ export interface AntivirusStatusResponse {
   money: number;
   scanCost: number | null;
   scanCostNow: number | null;
-  mostExpensiveUpgrade: number | null;
+  cheapestUpgrade: number | null;
   removeCost: number;
   removeCostNow: number;
   scan: {

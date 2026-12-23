@@ -2656,7 +2656,7 @@ export function buildGameWiki(): WikiSection[] {
           msToHours(ANTIVIRUS_SCAN_BASE_MS),
           ["ANTIVIRUS_SCAN_BASE_MS"],
           [ANTIVIRUS_SCAN_BASE_MS],
-          "Plus 12 hours for each virus found. Scan cost is half the most expensive ServerHub upgrade available now.",
+          "Plus 12 hours for each virus found. Scan cost is half the cheapest ServerHub upgrade available now.",
         ),
         entry(
           "antivirus-scan-extra",

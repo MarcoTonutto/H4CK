@@ -98,10 +98,10 @@ export function AntivirusApp({ onClose }: Props) {
             <section className={styles.panel}>
               <h2>Scan</h2>
               <p className={styles.meta}>
-                A scan costs half of the most expensive ServerHub upgrade you
+                A scan costs half of the cheapest ServerHub upgrade you
                 can buy now
-                {data.mostExpensiveUpgrade != null
-                  ? ` (${formatMoney(data.mostExpensiveUpgrade)})`
+                {data.cheapestUpgrade != null
+                  ? ` (${formatMoney(data.cheapestUpgrade)})`
                   : ""}
                 . Base time is 24 hours, plus 12 hours for each virus found.
               </p>

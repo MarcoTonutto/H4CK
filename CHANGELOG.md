@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Antivirus scan price (2026-12-23)
+
+- Scan list price is half of the cheapest ServerHub upgrade the player can buy now, rounded down
+- Accountant still takes 3 percent off. Hub Subsidy is not used
+
 ### BigBlackMarket Store listings (2026-12-23)
 
 - Store shows data, cards, and viruses in one list with the same tile
