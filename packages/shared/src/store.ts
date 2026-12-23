@@ -27,7 +27,6 @@ export const STORE_CATALOG_IDS = [
   "globalnews23",
   "figa",
   "stockandtonic",
-  "amarket",
   "deaddropdonut",
   "syndicatecoordinator",
   "missions",
@@ -92,7 +91,10 @@ export const MISSIONS_STORE_PRICE = 0;
  * this is the app unlock cost only.
  */
 export const ENTREPENIOUR_PRICE = 100_000;
-/** Store unlock — Amarket (collectible cards inventory album and card trade) */
+/**
+ * Former Store unlock for Amarket. The app is gone. Existing buyers
+ * are not refunded. Cards live in BigBlackMarket.
+ */
 export const AMARKET_PRICE = 5_000;
 export { ANTIVIRUS_PRICE, MAIL_PRICE, VIRUS_PRICE };
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
@@ -141,7 +143,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   bigblackmarket: {
     id: "bigblackmarket",
     name: "BigBlackMarket",
-    blurb: "Turn your data into money.",
+    blurb: "Trade data, collectible cards, and viruses. Your inventory lives here.",
     price: BIG_BLACK_MARKET_PRICE,
     free: false,
   },
@@ -172,13 +174,6 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "Stock&Tonic",
     blurb: "Buy and sell shares in player companies.",
     price: STOCK_AND_TONIC_PRICE,
-    free: false,
-  },
-  amarket: {
-    id: "amarket",
-    name: "Amarket",
-    blurb: "Collect grotesque cards, complete sets, and trade with players.",
-    price: AMARKET_PRICE,
     free: false,
   },
   deaddropdonut: {

@@ -3,7 +3,7 @@
  */
 import "dotenv/config";
 import assert from "node:assert/strict";
-import { AMARKET_PRICE, AMARKET_SERIES } from "@h4ck/shared";
+import { AMARKET_SERIES, BIG_BLACK_MARKET_PRICE } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import {
@@ -16,6 +16,7 @@ import {
   openAmarketPack,
 } from "../economy/amarket.js";
 import { installStoreApp } from "../economy/store.js";
+import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 async function makeAccount(tag: string, money: number): Promise<string> {
   const email = `amarket-${tag}-${Date.now()}-${Math.random().toString(16).slice(2)}@test.local`;
@@ -40,6 +41,7 @@ async function makeAccount(tag: string, money: number): Promise<string> {
      ON CONFLICT DO NOTHING`,
     [id, `Am${tag}${Date.now().toString(36).slice(-4)}`],
   );
+  await markGamberoTutorialDone(id);
   return id;
 }
 
@@ -47,9 +49,10 @@ async function main() {
   const a = await makeAccount("a", 100_000);
   const b = await makeAccount("b", 100_000);
 
-  const install = await installStoreApp(a, "amarket");
-  assert.equal(install.paid, AMARKET_PRICE);
-  await installStoreApp(b, "amarket");
+  const install = await installStoreApp(a, "bigblackmarket");
+  assert.equal(install.paid, 0, "BigBlackMarket Get is free after Gambero");
+  assert.equal(BIG_BLACK_MARKET_PRICE, 800, "BigBlackMarket catalog price stays");
+  await installStoreApp(b, "bigblackmarket");
 
   const afterInstall = await getAmarketStatus(a);
   assert.ok(afterInstall.storeOffers.length >= 2);

@@ -5,6 +5,7 @@
 import { BIG_BLACK_MARKET_FEE_RATE } from "./store.js";
 import type { TargetKind } from "./hack-types.js";
 import type { MemoryStatus } from "./serverhub.js";
+import type { VirusTypeId } from "./virus.js";
 
 /** Flat fee each side pays on a BigBlackMarket sale (floor of rate × price). */
 export function bigBlackMarketFee(price: number): number {
@@ -69,6 +70,8 @@ export interface MarketStatusResponse {
   listings: MarketListing[];
   /** Active data bounties (buy orders) on the board */
   bounties: MarketBounty[];
+  /** Active virus bounties (buy orders) on the board */
+  virusBounties: MarketVirusBounty[];
   /** Packets the viewer can list (still in memory; not already listed) */
   listablePackets: MarketPacketOption[];
   money: number;
@@ -154,6 +157,31 @@ export interface CreateMarketBountyRequest {
   subjectId: string;
   qty: number;
   /** Total list price in in-game money (integer ≥ 0) */
+  price: number;
+}
+
+/**
+ * Open buy-order for exact qty of ready (plain) viruses of one type.
+ * Same escrow, fee, lifetime, and all-or-nothing fill as data bounties.
+ */
+export interface MarketVirusBounty {
+  id: string;
+  posterAccountId: string;
+  posterNick: string;
+  virusType: VirusTypeId;
+  virusName: string;
+  qty: number;
+  price: number;
+  status: MarketBountyStatus;
+  createdAt: string;
+  expiresAt: string;
+  mine: boolean;
+  viewerOwnedQty: number;
+}
+
+export interface CreateMarketVirusBountyRequest {
+  virusType: VirusTypeId;
+  qty: number;
   price: number;
 }
 

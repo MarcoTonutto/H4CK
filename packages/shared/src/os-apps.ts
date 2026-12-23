@@ -17,7 +17,6 @@ export const OS_APP_IDS = [
   "globalnews23",
   "figa",
   "stockandtonic",
-  "amarket",
   "deaddropdonut",
   "syndicatecoordinator",
   "missions",
@@ -98,12 +97,6 @@ export const OS_APPS: Record<
   stockandtonic: {
     name: "Stock&Tonic",
     label: "Stocks",
-    preinstalled: false,
-    system: false,
-  },
-  amarket: {
-    name: "Amarket",
-    label: "Cards",
     preinstalled: false,
     system: false,
   },

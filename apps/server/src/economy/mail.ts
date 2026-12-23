@@ -12,8 +12,6 @@ import {
   type MailMessageView,
   type MailStatusResponse,
   type TargetKind,
-  type VirusDisguiseKind,
-  type VirusItemStatus,
   type VirusItemView,
   type VirusTypeId,
 } from "@h4ck/shared";
@@ -25,7 +23,11 @@ import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
-import { completeDueVirusWork, transferDisguiseToBuyer } from "./virus.js";
+import {
+  completeDueVirusWork,
+  transferDisguiseToBuyer,
+  type VirusRow,
+} from "./virus.js";
 import {
   isNewbieShieldBlockingViruses,
   tryInfectFromCamouflagedVirus,
@@ -37,26 +39,6 @@ import {
   offerMailMissionIfReady,
   readMailMission,
 } from "../gambero/mailMission.js";
-
-interface VirusRow {
-  id: string;
-  creator_account_id: string;
-  owner_account_id: string;
-  virus_type: VirusTypeId;
-  status: VirusItemStatus;
-  disguise_kind: VirusDisguiseKind | null;
-  disguise_card_id: string | null;
-  disguise_data_qty: number;
-  camouflaged_at: Date | null;
-  created_at: Date;
-  disguise_subject_kind: string | null;
-  disguise_subject_id: string | null;
-  disguise_subject_label: string | null;
-  craft_ends_at: Date | null;
-  camouflage_ends_at: Date | null;
-  listing_price: string | null;
-  listing_expires_at: Date | null;
-}
 
 interface MailRow {
   id: string;
@@ -129,8 +111,16 @@ function virusView(row: VirusRow, viewerId: string): VirusItemView {
       ? (AMARKET_CARDS_BY_ID.get(row.disguise_card_id ?? "")?.name ?? null)
       : null,
     disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
-    craftEndsAt: null,
-    camouflageEndsAt: null,
+    craftStartedAt: row.craft_started_at
+      ? row.craft_started_at.toISOString()
+      : null,
+    craftEndsAt: row.craft_ends_at ? row.craft_ends_at.toISOString() : null,
+    camouflageStartedAt: row.camouflage_started_at
+      ? row.camouflage_started_at.toISOString()
+      : null,
+    camouflageEndsAt: row.camouflage_ends_at
+      ? row.camouflage_ends_at.toISOString()
+      : null,
     createdAt: row.created_at.toISOString(),
   };
 }

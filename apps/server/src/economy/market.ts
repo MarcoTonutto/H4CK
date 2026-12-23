@@ -177,6 +177,7 @@ export async function getMarketStatus(
       installed: false,
       listings: [],
       bounties: [],
+      virusBounties: [],
       listablePackets: [],
       money: 0,
       memory,
@@ -198,6 +199,8 @@ export async function getMarketStatus(
     ...(await listMarketVirusListings(accountId)),
   ];
   const bounties = await listActiveBounties(accountId);
+  const { listActiveVirusBounties } = await import("./virusBounty.js");
+  const virusBounties = await listActiveVirusBounties(accountId);
   const packets = await listablePacketsFor(accountId);
   const feePct = Math.round(BIG_BLACK_MARKET_FEE_RATE * 100);
 
@@ -205,6 +208,7 @@ export async function getMarketStatus(
     installed: true,
     listings,
     bounties,
+    virusBounties,
     listablePackets: packets,
     money,
     memory,

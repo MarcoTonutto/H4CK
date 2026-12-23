@@ -494,6 +494,40 @@ export function fillMarketBounty(bountyId: string): Promise<{
   });
 }
 
+export function createMarketVirusBounty(body: {
+  virusType: string;
+  qty: number;
+  price: number;
+}): Promise<{
+  ok: boolean;
+  bounty: MarketStatusResponse["virusBounties"][number];
+}> {
+  return request("/api/market/virus-bounty", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelMarketVirusBounty(
+  bountyId: string,
+): Promise<{ ok: boolean }> {
+  return request("/api/market/virus-bounty/cancel", {
+    method: "POST",
+    body: JSON.stringify({ bountyId }),
+  });
+}
+
+export function fillMarketVirusBounty(bountyId: string): Promise<{
+  ok: boolean;
+  paid: number;
+  qty: number;
+}> {
+  return request("/api/market/virus-bounty/fill", {
+    method: "POST",
+    body: JSON.stringify({ bountyId }),
+  });
+}
+
 export function forceCompleteHack(
   outcome?: "succeeded" | "failed",
   jobId?: string,

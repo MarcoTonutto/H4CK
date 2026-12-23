@@ -784,6 +784,37 @@ CREATE INDEX IF NOT EXISTS market_bounties_subject_idx
   ON market_bounties (subject_kind, subject_id)
   WHERE status = 'active';
 
+-- BigBlackMarket virus bounties (same escrow, fee, lifetime, all-or-nothing fill)
+CREATE TABLE IF NOT EXISTS market_virus_bounties (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  poster_account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  virus_type          TEXT NOT NULL
+    CHECK (virus_type IN (
+      'cash_siphon', 'data_siphon', 'slow_hack', 'dull_hack', 'thin_loot'
+    )),
+  qty                 INT NOT NULL CHECK (qty > 0),
+  price               BIGINT NOT NULL CHECK (price >= 0),
+  escrow_amount       BIGINT NOT NULL CHECK (escrow_amount >= 0),
+  status              TEXT NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'filled', 'expired', 'cancelled')),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at          TIMESTAMPTZ NOT NULL,
+  filled_at           TIMESTAMPTZ,
+  filler_account_id   UUID REFERENCES accounts(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS market_virus_bounties_active_expires_idx
+  ON market_virus_bounties (expires_at)
+  WHERE status = 'active';
+
+CREATE INDEX IF NOT EXISTS market_virus_bounties_poster_idx
+  ON market_virus_bounties (poster_account_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS market_virus_bounties_type_idx
+  ON market_virus_bounties (virus_type)
+  WHERE status = 'active';
+
+
 -- B.I.T.C.H.: scan / prepaid continuous delete settings + daily holder snapshots
 CREATE TABLE IF NOT EXISTS bitch_settings (
   account_id                    UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
@@ -1534,7 +1565,7 @@ CREATE TABLE IF NOT EXISTS viruses (
   status                  TEXT NOT NULL
     CHECK (status IN (
       'crafting', 'ready', 'camouflaging', 'camouflaged',
-      'listed_amarket', 'listed_market', 'in_mail', 'consumed'
+      'listed_market', 'in_mail', 'consumed'
     )),
   disguise_kind           TEXT
     CHECK (

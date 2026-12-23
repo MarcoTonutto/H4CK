@@ -81,7 +81,7 @@ async function main() {
   assert(virusInstall.paid === VIRUS_PRICE, "Virus Store price");
   const avInstall = await installStoreApp(a.id, "antivirus");
   assert(avInstall.paid === ANTIVIRUS_PRICE, "Antivirus Store price");
-  await installStoreApp(a.id, "amarket");
+  await installStoreApp(a.id, "bigblackmarket");
 
   let craftBlocked = false;
   try {

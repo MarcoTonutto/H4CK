@@ -269,7 +269,7 @@ async function main() {
     `UPDATE player_state SET money = money + 25000 WHERE account_id = $1`,
     [a],
   );
-  await installStoreApp(a, "amarket");
+  await installStoreApp(a, "aiagents");
   const afterStore = await listNotifications(a, 40, "alerts");
   assert(
     afterStore.notifications.some(
