@@ -95,6 +95,12 @@ export async function sellPacketToNpc(
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
       );
     }
+    if (packet.infection_active && sellQty !== packet.qty) {
+      throw Object.assign(
+        new Error("An infected data group moves whole. Choose that full quantity."),
+        { statusCode: 400 },
+      );
+    }
 
     const paid = npcSalePrice(sellQty);
     const { balanceAfter } = await applyMoneyDelta(
@@ -162,12 +168,14 @@ export async function sellSubjectQtyToNpc(
     const player = await lockPlayer(client, accountId);
     assertNotPoliceLocked(player);
 
-    const packets = await lockUsableScamPacketsOnSubject(
-      client,
-      accountId,
-      subjectKind,
-      subjectId,
-    );
+    const packets = (
+      await lockUsableScamPacketsOnSubject(
+        client,
+        accountId,
+        subjectKind,
+        subjectId,
+      )
+    ).filter((packet) => !packet.infection_active);
     const available = packets.reduce((sum, p) => sum + p.qty, 0);
     if (available <= 0) {
       throw Object.assign(new Error("Data not found"), { statusCode: 404 });
@@ -262,7 +270,13 @@ export async function sellNpcBatch(
         statusCode: 400,
       });
     }
-    const key = subjectKey(subjectKind, subjectId);
+    const packetId =
+      typeof raw.packetId === "string" && raw.packetId.trim()
+        ? raw.packetId.trim()
+        : undefined;
+    const key = packetId
+      ? `packet:${packetId}`
+      : subjectKey(subjectKind, subjectId);
     if (seen.has(key)) {
       throw Object.assign(
         new Error("Each target can appear only once in a sale"),
@@ -270,7 +284,7 @@ export async function sellNpcBatch(
       );
     }
     seen.add(key);
-    normalized.push({ subjectKind, subjectId, qty });
+    normalized.push({ subjectKind, subjectId, qty, packetId });
   }
   normalized.sort((a, b) =>
     subjectKey(a.subjectKind, a.subjectId).localeCompare(
@@ -299,7 +313,10 @@ export async function sellNpcBatch(
 
     for (const line of normalized) {
       const key = subjectKey(line.subjectKind, line.subjectId);
-      const packets = bySubject.get(key) ?? [];
+      const subjectPackets = bySubject.get(key) ?? [];
+      const packets = line.packetId
+        ? subjectPackets.filter((packet) => packet.id === line.packetId)
+        : subjectPackets.filter((packet) => !packet.infection_active);
       const available = packets.reduce((sum, p) => sum + p.qty, 0);
       if (available <= 0) {
         throw Object.assign(new Error("Data not found"), {

@@ -458,6 +458,7 @@ export type BbmDetailTarget =
       kind: "data";
       subjectKind: MarketPacketOption["subjectKind"];
       subjectId: string;
+      packetId?: string;
     }
   | { kind: "virus"; id: string }
   | { kind: "card"; id: string };
@@ -532,6 +533,7 @@ function DataInventoryRow({
     <li
       className={styles.dataSelectRow}
       data-selected={selected ? "true" : "false"}
+      data-infected={group.infected ? "true" : "false"}
       data-testid="bbm-inventory-data-row"
     >
       {canSelect ? (
@@ -570,6 +572,9 @@ function DataInventoryRow({
         <div className={styles.rowInfo}>
           <p className={styles.rowTitle}>
             {group.subjectLabel} · ×{group.qty}
+            {group.infected ? (
+              <span className={styles.infectedBadge}>Infected</span>
+            ) : null}
           </p>
           <p className={styles.rowMeta}>{inventoryDataGroupStatus(group)}</p>
         </div>
@@ -703,6 +708,7 @@ export function BbmInventory({
                         kind: "data",
                         subjectKind: group.subjectKind,
                         subjectId: group.subjectId,
+                        packetId: group.packetId,
                       })
                     }
                   />
@@ -835,6 +841,11 @@ export function BbmInventory({
                               ? `×${card.qty}${card.listedQty ? ` · listed ${card.listedQty}` : ""}`
                               : "Missing"}
                           </span>
+                          {card.owned && (card.infectedQty ?? 0) > 0 ? (
+                            <span className={styles.infectedBadge}>
+                              Infected ×{card.infectedQty}
+                            </span>
+                          ) : null}
                         </button>
                       </li>
                     ))}
@@ -897,6 +908,7 @@ function findAlbumCard(
   listedQty: number;
   availableQty: number;
   owned: boolean;
+  infectedQty?: number;
 } | null {
   for (const series of cards?.series ?? []) {
     const card = series.cards.find((row) => row.cardId === cardId);
@@ -943,7 +955,12 @@ export function BbmItemDetail({
 
   const dataGroup =
     target.kind === "data"
-      ? findInventoryDataGroup(packets, target.subjectKind, target.subjectId)
+      ? findInventoryDataGroup(
+          packets,
+          target.subjectKind,
+          target.subjectId,
+          target.packetId,
+        )
       : null;
   const virus =
     target.kind === "virus"
@@ -1076,6 +1093,12 @@ export function BbmItemDetail({
             <p className={styles.meta}>
               {dataGroup.qty} data · {subjectKindLabel(dataGroup.subjectKind)}
             </p>
+            {dataGroup.infected ? (
+              <p className={styles.infectedNotice}>
+                Infected group. Only you can see this mark. Other players will
+                not see it.
+              </p>
+            ) : null}
             {dataGroup.listedQty > 0 ? (
               <p className={styles.meta}>
                 {dataGroup.availableQty} free to sell · {dataGroup.listedQty}{" "}
@@ -1184,12 +1207,20 @@ export function BbmItemDetail({
                       return;
                     }
                     void run("list-data", async () => {
-                      await createMarketListing({
-                        subjectKind: dataGroup.subjectKind,
-                        subjectId: dataGroup.subjectId,
-                        qty: sellQty,
-                        price: perUnitParsed * sellQty,
-                      });
+                      await createMarketListing(
+                        dataGroup.packetId
+                          ? {
+                              packetId: dataGroup.packetId,
+                              qty: sellQty,
+                              price: perUnitParsed * sellQty,
+                            }
+                          : {
+                              subjectKind: dataGroup.subjectKind,
+                              subjectId: dataGroup.subjectId,
+                              qty: sellQty,
+                              price: perUnitParsed * sellQty,
+                            },
+                      );
                     });
                   }}
                 >
@@ -1222,11 +1253,15 @@ export function BbmItemDetail({
                       return;
                     }
                     void run("sell-data", async () => {
-                      await sellPacketNpc({
-                        subjectKind: dataGroup.subjectKind,
-                        subjectId: dataGroup.subjectId,
-                        qty: sellQty,
-                      });
+                      await sellPacketNpc(
+                        dataGroup.packetId
+                          ? { packetId: dataGroup.packetId, qty: sellQty }
+                          : {
+                              subjectKind: dataGroup.subjectKind,
+                              subjectId: dataGroup.subjectId,
+                              qty: sellQty,
+                            },
+                      );
                     });
                   }}
                 >
@@ -1279,6 +1314,12 @@ export function BbmItemDetail({
                 }`
               : "Missing"}
           </p>
+          {card.owned && (card.infectedQty ?? 0) > 0 ? (
+            <p className={styles.infectedNotice}>
+              Infected copies: {card.infectedQty}. Only you can see this mark.
+              Other players will not see it.
+            </p>
+          ) : null}
         </div>
         {!card.owned ? (
           <p className={styles.hint}>

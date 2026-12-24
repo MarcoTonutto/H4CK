@@ -33,6 +33,10 @@ import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
+import {
+  markPacketInfected,
+  insertInfectedCardGroup,
+} from "./infectedObjects.js";
 import { tryInfectFromCamouflagedVirus } from "./virusEffects.js";
 
 interface VirusRow {
@@ -52,6 +56,7 @@ interface VirusRow {
   camouflage_started_at: Date | null;
   camouflage_ends_at: Date | null;
   camouflaged_at: Date | null;
+  camouflage_object_rule: boolean;
   listing_price: string | null;
   listing_expires_at: Date | null;
   created_at: Date;
@@ -114,6 +119,55 @@ function toView(row: VirusRow, viewerId: string): VirusItemView {
   };
 }
 
+async function finishObjectCamouflage(
+  client: PoolClient,
+  row: VirusRow,
+): Promise<void> {
+  const stamp = {
+    virusId: row.id,
+    creatorAccountId: row.creator_account_id,
+    camouflagerAccountId: row.owner_account_id,
+    virusType: row.virus_type,
+  };
+  if (row.disguise_card_id) {
+    await client.query(
+      `UPDATE amarket_holdings
+       SET listed_qty = GREATEST(0, listed_qty - $3)
+       WHERE account_id = $1 AND card_id = $2`,
+      [row.owner_account_id, row.disguise_card_id, Math.max(1, row.disguise_data_qty || 1)],
+    );
+    const cardQty = Math.max(
+      1,
+      row.disguise_kind === "card" ? row.disguise_data_qty || 1 : 1,
+    );
+    await insertInfectedCardGroup(client, {
+      accountId: row.owner_account_id,
+      cardId: row.disguise_card_id,
+      qty: cardQty,
+      stamp,
+    });
+  }
+  if (row.disguise_data_qty > 0 && row.disguise_kind === "data") {
+    const { rows: packets } = await client.query<{ id: string }>(
+      `SELECT id FROM data_packets
+       WHERE reserved_by_virus_id = $1
+       FOR UPDATE`,
+      [row.id],
+    );
+    for (const packet of packets) {
+      await markPacketInfected(client, packet.id, stamp);
+    }
+  }
+  await client.query(
+    `UPDATE viruses
+     SET status = 'consumed',
+         camouflaged_at = now(),
+         updated_at = now()
+     WHERE id = $1`,
+    [row.id],
+  );
+}
+
 export async function completeDueVirusWork(): Promise<number> {
   const client = await pool.connect();
   let n = 0;
@@ -126,15 +180,28 @@ export async function completeDueVirusWork(): Promise<number> {
        RETURNING *`,
     );
     n += crafted.length;
-    const { rows: camo } = await client.query(
+    const { rows: camo } = await client.query<VirusRow>(
       `UPDATE viruses
        SET status = 'camouflaged',
            camouflaged_at = now(),
            updated_at = now()
-       WHERE status = 'camouflaging' AND camouflage_ends_at <= now()
-       RETURNING id`,
+       WHERE status = 'camouflaging'
+         AND camouflage_ends_at <= now()
+         AND camouflage_object_rule = FALSE
+       RETURNING *`,
     );
     n += camo.length;
+    const { rows: objectCamo } = await client.query<VirusRow>(
+      `SELECT * FROM viruses
+       WHERE status = 'camouflaging'
+         AND camouflage_ends_at <= now()
+         AND camouflage_object_rule = TRUE
+       FOR UPDATE`,
+    );
+    for (const row of objectCamo) {
+      await finishObjectCamouflage(client, row);
+      n += 1;
+    }
     await client.query(
       `UPDATE viruses
        SET status = CASE
@@ -302,6 +369,21 @@ export async function getVirusStatus(
      WHERE account_id = $1 AND qty > listed_qty`,
     [accountId],
   );
+  const { rows: infectedCardRows } = await pool.query<{
+    card_id: string;
+    qty: string;
+  }>(
+    `SELECT card_id, COALESCE(SUM(qty), 0)::text AS qty
+     FROM infected_card_groups
+     WHERE account_id = $1
+       AND camouflager_account_id = $1
+       AND listing_id IS NULL
+     GROUP BY card_id`,
+    [accountId],
+  );
+  const infectedCardQty = new Map(
+    infectedCardRows.map((row) => [row.card_id, Math.max(0, Number(row.qty))]),
+  );
   const { rows: packets } = await pool.query<{
     id: string;
     subject_label: string;
@@ -312,7 +394,31 @@ export async function getVirusStatus(
        AND still_occupies_memory = TRUE
        AND reserved_by_job_id IS NULL
        AND reserved_by_virus_id IS NULL
+       AND NOT (
+         infection_active = TRUE
+         AND infection_camouflager_account_id = $1
+       )
      ORDER BY obtained_at DESC`,
+    [accountId],
+  );
+  const { rows: infectedData } = await pool.query<{
+    subject_label: string;
+    qty: number;
+  }>(
+    `SELECT subject_label, qty FROM data_packets
+     WHERE owner_account_id = $1
+       AND infection_active = TRUE
+       AND infection_camouflager_account_id = $1
+     ORDER BY obtained_at DESC`,
+    [accountId],
+  );
+  const { rows: infectedCards } = await pool.query<{
+    card_id: string;
+    qty: number;
+  }>(
+    `SELECT card_id, qty FROM infected_card_groups
+     WHERE account_id = $1 AND camouflager_account_id = $1
+     ORDER BY created_at DESC`,
     [accountId],
   );
   const craftData = await listUsableScamQtyBySubject(accountId);
@@ -349,16 +455,33 @@ export async function getVirusStatus(
       victimNick: row.nick ?? "Unknown",
       infectedAt: row.infected_at.toISOString(),
     })),
-    cards: cards.map((c) => ({
-      cardId: c.card_id,
-      name: cardName(c.card_id) ?? c.card_id,
-      availableQty: c.qty - c.listed_qty,
-    })),
+    cards: cards
+      .map((c) => ({
+        cardId: c.card_id,
+        name: cardName(c.card_id) ?? c.card_id,
+        availableQty: Math.max(
+          0,
+          c.qty - c.listed_qty - (infectedCardQty.get(c.card_id) ?? 0),
+        ),
+      }))
+      .filter((c) => c.availableQty > 0),
     packets: packets.map((p) => ({
       id: p.id,
       subjectLabel: p.subject_label,
       qty: p.qty,
     })),
+    infectedObjects: [
+      ...infectedData.map((row) => ({
+        kind: "data" as const,
+        label: row.subject_label,
+        qty: row.qty,
+      })),
+      ...infectedCards.map((row) => ({
+        kind: "card" as const,
+        label: cardName(row.card_id) ?? row.card_id,
+        qty: row.qty,
+      })),
+    ],
     accountantDiscount,
     gameDayUtc: clock.gameDayUtc,
   };
@@ -409,6 +532,7 @@ async function reserveDisguise(
   cardId: string | null,
   packetId: string | null,
   dataQty: number,
+  cardQty: number,
 ): Promise<void> {
   const wantsCard =
     disguiseKind === "card" || disguiseKind === "card_and_data";
@@ -418,20 +542,21 @@ async function reserveDisguise(
     if (!cardId || !AMARKET_CARDS_BY_ID.has(cardId)) {
       throw httpError("Pick a card you own to camouflage as a card", 400);
     }
+    const wantCards = Math.max(1, Math.floor(cardQty));
     const { rows } = await client.query<{ qty: number; listed_qty: number }>(
       `SELECT qty, listed_qty FROM amarket_holdings
        WHERE account_id = $1 AND card_id = $2 FOR UPDATE`,
       [accountId, cardId],
     );
     const available = (rows[0]?.qty ?? 0) - (rows[0]?.listed_qty ?? 0);
-    if (available < 1) {
+    if (available < wantCards) {
       throw httpError("You do not have that card free", 400);
     }
     await client.query(
       `UPDATE amarket_holdings
-       SET listed_qty = listed_qty + 1
+       SET listed_qty = listed_qty + $3
        WHERE account_id = $1 AND card_id = $2`,
-      [accountId, cardId],
+      [accountId, cardId, wantCards],
     );
   }
   let subjectKind: string | null = null;
@@ -507,7 +632,7 @@ async function reserveDisguise(
       virusId,
       disguiseKind,
       wantsCard ? cardId : null,
-      qty,
+      disguiseKind === "card" ? Math.max(1, Math.floor(cardQty)) : qty,
       subjectKind,
       subjectId,
       subjectLabel,
@@ -520,11 +645,15 @@ async function releaseDisguise(
   row: VirusRow,
 ): Promise<void> {
   if (row.disguise_card_id) {
+    const reservedCards =
+      row.disguise_kind === "card"
+        ? Math.max(1, row.disguise_data_qty || 1)
+        : 1;
     await client.query(
       `UPDATE amarket_holdings
-       SET listed_qty = GREATEST(0, listed_qty - 1)
+       SET listed_qty = GREATEST(0, listed_qty - $3)
        WHERE account_id = $1 AND card_id = $2`,
-      [row.owner_account_id, row.disguise_card_id],
+      [row.owner_account_id, row.disguise_card_id, reservedCards],
     );
   }
   await client.query(
@@ -543,6 +672,7 @@ export async function startVirusCamouflage(
     cardId?: string | null;
     packetId?: string | null;
     dataQty?: number;
+    cardQty?: number;
   },
 ): Promise<VirusStatusResponse> {
   await requireVirusApp(accountId);
@@ -561,6 +691,9 @@ export async function startVirusCamouflage(
     }
     if (row.status !== "ready" && row.status !== "camouflaged") {
       throw httpError("This virus cannot be camouflaged now", 400);
+    }
+    if (opts.disguiseKind === "card_and_data") {
+      throw httpError("Camouflage as data or as cards, not both", 400);
     }
     if (row.status === "camouflaged") {
       await releaseDisguise(client, row);
@@ -589,6 +722,7 @@ export async function startVirusCamouflage(
       opts.cardId ?? null,
       opts.packetId ?? null,
       Math.max(0, Math.floor(opts.dataQty ?? 0)),
+      Math.max(1, Math.floor(opts.cardQty ?? 1)),
     );
     const ends = new Date(Date.now() + VIRUS_CAMOUFLAGE_MS);
     await client.query(
@@ -596,6 +730,7 @@ export async function startVirusCamouflage(
        SET status = 'camouflaging',
            camouflage_started_at = now(),
            camouflage_ends_at = $2,
+           camouflage_object_rule = TRUE,
            updated_at = now()
        WHERE id = $1`,
       [row.id, ends.toISOString()],

@@ -90,4 +90,24 @@ describe("BigBlackMarket inventory data groups", () => {
     assert.equal(group?.qty, 8);
     assert.equal(inventoryDataGroupStatus(group!), "Ready");
   });
+
+  it("keeps an infected group separate and names the mark", () => {
+    const groups = groupInventoryDataByTarget([
+      packet({ id: "clean", subjectId: "duna", subjectLabel: "DunaTheDog", qty: 4 }),
+      packet({
+        id: "trap",
+        subjectId: "duna",
+        subjectLabel: "DunaTheDog",
+        qty: 2,
+        infected: true,
+      }),
+    ]);
+    assert.equal(groups.length, 2);
+    const infected = groups.find((group) => group.infected);
+    assert.equal(infected?.qty, 2);
+    assert.match(
+      inventoryDataGroupStatus(infected!),
+      /Infected group. Only you can see this mark/,
+    );
+  });
 });

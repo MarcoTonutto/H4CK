@@ -544,6 +544,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "095_unlist_camouflaged_viruses",
     resolveSql: () => migrationFile("095_unlist_camouflaged_viruses.sql"),
   },
+  {
+    id: "096_camouflage_object_infection",
+    resolveSql: () => migrationFile("096_camouflage_object_infection.sql"),
+  },
 ];
 
 async function migrate() {

@@ -101,6 +101,7 @@ const sellNpcBatchSchema = z.object({
         subjectKind: targetKindSchema,
         subjectId: z.string().min(1),
         qty: z.number().int().positive(),
+        packetId: z.string().uuid().optional(),
       }),
     )
     .min(1)

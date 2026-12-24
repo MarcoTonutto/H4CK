@@ -4,12 +4,12 @@
  */
 import {
   applyVirusStealLootQty,
+  rollStealPacketQty,
   virusHackModsFromCounts,
   virusMoneyStealAmount,
   type VirusHackMods,
   type VirusTypeId,
 } from "@h4ck/shared";
-import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool, query } from "../db/pool.js";
@@ -116,7 +116,7 @@ export async function applyThinLootToStealQty(
 export async function tryInfectFromCamouflagedVirus(
   client: PoolClient,
   opts: {
-    virusId: string;
+    virusId: string | null;
     creatorAccountId: string;
     victimAccountId: string;
     virusType: VirusTypeId;
@@ -149,90 +149,51 @@ export async function tryInfectFromCamouflagedVirus(
   }
 }
 
-async function stealHeldData(
+/** Copy data about the infected player, like H4CK steal. Victim packets stay. */
+async function copySiphonData(
   client: PoolClient,
   victimId: string,
   creatorId: string,
-  want: number,
 ): Promise<number> {
-  const { rows: capRows } = await client.query<{
+  const { rows: creatorRows } = await client.query<{
     memory_cap: number;
     memory_used: number;
+    loot_level: number;
   }>(
-    `SELECT memory_cap, memory_used FROM player_state
+    `SELECT memory_cap, memory_used, loot_level FROM player_state
      WHERE account_id = $1 FOR UPDATE`,
     [creatorId],
   );
   const free = Math.max(
     0,
-    (capRows[0]?.memory_cap ?? 0) - (capRows[0]?.memory_used ?? 0),
+    (creatorRows[0]?.memory_cap ?? 0) - (creatorRows[0]?.memory_used ?? 0),
   );
-  let remaining = Math.min(want, free);
-  if (remaining <= 0) return 0;
-  const { rows: packets } = await client.query<{
-    id: string;
-    qty: number;
-    subject_kind: string;
-    subject_id: string;
-    subject_label: string;
-  }>(
-    `SELECT id, qty, subject_kind, subject_id, subject_label
-     FROM data_packets
-     WHERE owner_account_id = $1
-       AND still_occupies_memory = TRUE
-       AND reserved_by_job_id IS NULL
-       AND reserved_by_virus_id IS NULL
-     ORDER BY obtained_at ASC, id ASC
-     FOR UPDATE`,
+  if (free < 1) return 0;
+  const rolled = rollStealPacketQty(Number(creatorRows[0]?.loot_level ?? 0));
+  const desired = await applyThinLootToStealQty(creatorId, rolled, client);
+  const qty = Math.min(desired, free);
+  if (qty < 1) return 0;
+  const { rows: nickRows } = await client.query<{ nick: string | null }>(
+    `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
     [victimId],
   );
-  let taken = 0;
-  for (const packet of packets) {
-    if (remaining <= 0) break;
-    const take = Math.min(packet.qty, remaining);
-    if (take <= 0) continue;
-    if (take >= packet.qty) {
-      await client.query(`DELETE FROM data_packets WHERE id = $1`, [packet.id]);
-    } else {
-      await client.query(
-        `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
-        [packet.id, take],
-      );
-    }
-    await client.query(
-      `INSERT INTO data_packets (
-         owner_account_id, subject_kind, subject_id, subject_label,
-         qty, source, usable_for_scam_sale, still_occupies_memory
-       ) VALUES ($1, $2, $3, $4, $5, 'virus', TRUE, TRUE)`,
-      [
-        creatorId,
-        packet.subject_kind,
-        packet.subject_id,
-        packet.subject_label,
-        take,
-      ],
-    );
-    remaining -= take;
-    taken += take;
-  }
-  if (taken > 0) {
-    await client.query(
-      `UPDATE player_state
-       SET memory_used = GREATEST(0, memory_used - $2), updated_at = now()
-       WHERE account_id = $1`,
-      [victimId, taken],
-    );
-    await client.query(
-      `UPDATE player_state
-       SET memory_used = memory_used + $2, updated_at = now()
-       WHERE account_id = $1`,
-      [creatorId, taken],
-    );
-  }
-  return taken;
+  await client.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, 'player', $2, $3, $4, 'virus', TRUE, TRUE)`,
+    [creatorId, victimId, nickRows[0]?.nick ?? "Unknown", qty],
+  );
+  await client.query(
+    `UPDATE player_state
+     SET memory_used = memory_used + $2, updated_at = now()
+     WHERE account_id = $1`,
+    [creatorId, qty],
+  );
+  return qty;
 }
 
-/** Midnight: cash siphon 5% and data siphon 10..100, silent for the victim. */
+/** Midnight: cash siphon 5% and data siphon copy like steal, silent for the victim. */
 export async function runMidnightVirusSiphons(): Promise<{
   settledDay: string | null;
   processed: number;
@@ -308,23 +269,11 @@ export async function runMidnightVirusSiphons(): Promise<{
           );
         }
       } else {
-        const want = 10 + randomInt(91);
-        const { rows: held } = await client.query<{ qty: string }>(
-          `SELECT COALESCE(SUM(qty), 0)::text AS qty
-           FROM data_packets
-           WHERE owner_account_id = $1 AND still_occupies_memory = TRUE`,
-          [inf.victim_account_id],
+        await copySiphonData(
+          client,
+          inf.victim_account_id,
+          inf.creator_account_id,
         );
-        const available = Number(held[0]?.qty ?? 0);
-        const take = Math.min(want, available);
-        if (take > 0) {
-          await stealHeldData(
-            client,
-            inf.victim_account_id,
-            inf.creator_account_id,
-            take,
-          );
-        }
       }
 
       await client.query(

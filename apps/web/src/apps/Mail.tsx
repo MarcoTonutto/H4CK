@@ -89,8 +89,14 @@ export function MailApp({ onClose }: Props) {
     isEmpty: false,
   });
   const selectedPacket =
-    data?.packets.find(
-      (packet) => `${packet.subjectKind}:${packet.subjectId}` === dataKey,
+    data?.packets.find((packet) =>
+      packet.packetId
+        ? packet.packetId === dataKey
+        : `${packet.subjectKind}:${packet.subjectId}` === dataKey,
+    ) ?? null;
+  const selectedCard =
+    data?.cards.find((card) =>
+      card.groupId ? card.groupId === cardId : card.cardId === cardId,
     ) ?? null;
   const sendDataQty = selectedPacket
     ? Math.min(Math.max(1, dataQty), selectedPacket.qty)
@@ -168,12 +174,23 @@ export function MailApp({ onClose }: Props) {
         title,
         body,
         money: Number(money) || 0,
+        packetId:
+          selectedPacket && qty > 0 ? (selectedPacket.packetId ?? null) : null,
         dataSubjectKind:
-          selectedPacket && qty > 0 ? selectedPacket.subjectKind : null,
+          selectedPacket && qty > 0 && !selectedPacket.packetId
+            ? selectedPacket.subjectKind
+            : null,
         dataSubjectId:
-          selectedPacket && qty > 0 ? selectedPacket.subjectId : null,
+          selectedPacket && qty > 0 && !selectedPacket.packetId
+            ? selectedPacket.subjectId
+            : null,
         dataQty: qty,
-        cardId: cardId || null,
+        cardId: selectedCard?.cardId ?? null,
+        cardQty: selectedCard
+          ? selectedCard.infected
+            ? selectedCard.availableQty
+            : 1
+          : undefined,
         virusId: virusId || null,
       });
       setData(next);
@@ -477,9 +494,10 @@ export function MailApp({ onClose }: Props) {
                   onChange={(e) => {
                     const nextKey = e.target.value;
                     setDataKey(nextKey);
-                    const next = data.packets.find(
-                      (packet) =>
-                        `${packet.subjectKind}:${packet.subjectId}` === nextKey,
+                    const next = data.packets.find((packet) =>
+                      packet.packetId
+                        ? packet.packetId === nextKey
+                        : `${packet.subjectKind}:${packet.subjectId}` === nextKey,
                     );
                     setDataQty(next ? 1 : 0);
                   }}
@@ -487,8 +505,8 @@ export function MailApp({ onClose }: Props) {
                   <option value="">None</option>
                   {data.packets.map((p) => (
                     <option
-                      key={`${p.subjectKind}:${p.subjectId}`}
-                      value={`${p.subjectKind}:${p.subjectId}`}
+                      key={p.packetId ?? `${p.subjectKind}:${p.subjectId}`}
+                      value={p.packetId ?? `${p.subjectKind}:${p.subjectId}`}
                     >
                       {p.subjectLabel} ×{p.qty}
                     </option>
@@ -524,7 +542,10 @@ export function MailApp({ onClose }: Props) {
                 >
                   <option value="">None</option>
                   {data.cards.map((c) => (
-                    <option key={c.cardId} value={c.cardId}>
+                    <option
+                      key={c.groupId ?? c.cardId}
+                      value={c.groupId ?? c.cardId}
+                    >
                       {c.name} ×{c.availableQty}
                     </option>
                   ))}

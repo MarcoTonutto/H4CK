@@ -13,6 +13,8 @@ export interface InventoryDataGroup {
   qty: number;
   availableQty: number;
   listedQty: number;
+  infected?: boolean;
+  packetId?: string;
 }
 
 export function inventoryDataGroupKey(
@@ -32,7 +34,9 @@ export function groupInventoryDataByTarget(
   const groups: InventoryDataGroup[] = [];
   const index = new Map<string, number>();
   for (const packet of packets) {
-    const key = inventoryDataGroupKey(packet.subjectKind, packet.subjectId);
+    const key = packet.infected
+      ? `infected:${packet.id}`
+      : inventoryDataGroupKey(packet.subjectKind, packet.subjectId);
     const existingAt = index.get(key);
     if (existingAt == null) {
       index.set(key, groups.length);
@@ -44,6 +48,8 @@ export function groupInventoryDataByTarget(
         qty: packet.qty,
         availableQty: packetAvailable(packet) ? packet.qty : 0,
         listedQty: packet.listed ? packet.qty : 0,
+        infected: Boolean(packet.infected),
+        packetId: packet.infected ? packet.id : undefined,
       });
       continue;
     }
@@ -59,20 +65,31 @@ export function findInventoryDataGroup(
   packets: MarketPacketOption[],
   subjectKind: string,
   subjectId: string,
+  packetId?: string,
 ): InventoryDataGroup | null {
+  const groups = groupInventoryDataByTarget(packets);
+  if (packetId) {
+    return groups.find((group) => group.packetId === packetId) ?? null;
+  }
   return (
-    groupInventoryDataByTarget(packets).find(
+    groups.find(
       (group) =>
-        group.subjectKind === subjectKind && group.subjectId === subjectId,
+        !group.infected &&
+        group.subjectKind === subjectKind &&
+        group.subjectId === subjectId,
     ) ?? null
   );
 }
 
 export function inventoryDataGroupStatus(group: InventoryDataGroup): string {
-  if (group.availableQty > 0 && group.listedQty > 0) {
-    return `Ready · ${group.listedQty} listed`;
-  }
-  if (group.availableQty > 0) return "Ready";
-  if (group.listedQty > 0) return "Listed on BigBlackMarket";
-  return "Cannot be sold";
+  const base =
+    group.availableQty > 0 && group.listedQty > 0
+      ? `Ready · ${group.listedQty} listed`
+      : group.availableQty > 0
+        ? "Ready"
+        : group.listedQty > 0
+          ? "Listed on BigBlackMarket"
+          : "Cannot be sold";
+  if (!group.infected) return base;
+  return `Infected group. Only you can see this mark. ${base}`;
 }

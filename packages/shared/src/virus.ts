@@ -66,7 +66,8 @@ export const VIRUS_TYPE_NAMES: Record<VirusTypeId, string> = {
 
 export const VIRUS_TYPE_BLURBS: Record<VirusTypeId, string> = {
   cash_siphon: "Each day steals 5% of the infected player's money.",
-  data_siphon: "Each day steals 10 to 100 data from the infected player.",
+  data_siphon:
+    "Each day copies data from the infected player, like a steal. Their packets stay.",
   slow_hack: "Hacks launched by the infected player take 10% longer.",
   dull_hack:
     "Hacks launched by the infected player lose 5 percentage points of success.",
@@ -282,6 +283,12 @@ export interface VirusStatusResponse {
     subjectLabel: string;
     qty: number;
   }>;
+  /** Camouflager-only: infected groups this player still holds. */
+  infectedObjects: Array<{
+    kind: "data" | "card";
+    label: string;
+    qty: number;
+  }>;
   accountantDiscount: boolean;
   gameDayUtc: string;
 }
@@ -292,6 +299,7 @@ export interface MailAttachmentView {
   dataLabel: string | null;
   cardId: string | null;
   cardName: string | null;
+  cardQty: number;
   /** Visible virus only. Camouflaged viruses omit this for the recipient. */
   virusId: string | null;
   virusName: string | null;
@@ -325,8 +333,16 @@ export interface MailStatusResponse {
     subjectId: string;
     subjectLabel: string;
     qty: number;
+    packetId?: string;
+    infected?: boolean;
   }>;
-  cards: Array<{ cardId: string; name: string; availableQty: number }>;
+  cards: Array<{
+    cardId: string;
+    name: string;
+    availableQty: number;
+    infected?: boolean;
+    groupId?: string;
+  }>;
   viruses: VirusItemView[];
   gamberoMission: {
     active: boolean;

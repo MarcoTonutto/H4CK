@@ -39,6 +39,7 @@ const camouflageSchema = z.object({
   cardId: z.string().min(1).nullable().optional(),
   packetId: z.string().uuid().nullable().optional(),
   dataQty: z.number().int().min(0).optional(),
+  cardQty: z.number().int().min(1).optional(),
 });
 
 const listSchema = z.object({
