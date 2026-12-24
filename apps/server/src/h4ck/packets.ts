@@ -6,6 +6,11 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
+import {
+  loadLockKeys,
+  PACKET_NOT_LOCKED_SQL,
+  packetLockKey,
+} from "../economy/itemLock.js";
 
 export interface PacketRow {
   id: string;
@@ -29,7 +34,7 @@ export interface PacketRow {
   infection_virus_type: string | null;
 }
 
-/** Free for scam / sale / bounty / other jobs: not listed and not reserved. */
+/** Free for scam / sale / bounty / other jobs: not listed, not reserved, not locked. */
 const USABLE_FREE_SQL = `dp.usable_for_scam_sale = TRUE
        AND dp.still_occupies_memory = TRUE
        AND dp.reserved_by_job_id IS NULL
@@ -39,9 +44,13 @@ const USABLE_FREE_SQL = `dp.usable_for_scam_sale = TRUE
          WHERE ml.packet_id = dp.id
            AND ml.status = 'active'
            AND ml.expires_at > now()
-       )`;
+       )
+       AND ${PACKET_NOT_LOCKED_SQL}`;
 
-export function packetToView(row: PacketRow): DataPacketView {
+export function packetToView(
+  row: PacketRow,
+  locked = false,
+): DataPacketView {
   const reserved =
     row.reserved_by_job_id != null || row.reserved_by_virus_id != null;
   return {
@@ -57,10 +66,13 @@ export function packetToView(row: PacketRow): DataPacketView {
     reservedByJobId: row.reserved_by_job_id,
     obtainedAt: row.obtained_at.toISOString(),
     npcSaleQuote:
-      row.usable_for_scam_sale && !reserved ? npcSalePrice(row.qty) : 0,
+      row.usable_for_scam_sale && !reserved && !locked
+        ? npcSalePrice(row.qty)
+        : 0,
     infected:
       Boolean(row.infection_active) &&
       row.infection_camouflager_account_id === row.owner_account_id,
+    locked,
   };
 }
 
@@ -75,7 +87,10 @@ export async function listPackets(
      ORDER BY obtained_at DESC`,
     [accountId],
   );
-  return rows.map(packetToView);
+  const locks = await loadLockKeys(accountId, "data");
+  return rows.map((row) =>
+    packetToView(row, locks.has(packetLockKey(row))),
+  );
 }
 
 export async function getPacketForOwner(
@@ -579,7 +594,18 @@ export async function sumHeldDataQtyOnSubject(
        AND subject_kind = $2
        AND subject_id = $3
        AND still_occupies_memory = TRUE
-       AND reserved_by_job_id IS NULL`,
+       AND reserved_by_job_id IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM inventory_item_locks lk
+         WHERE lk.account_id = data_packets.owner_account_id
+           AND lk.item_kind = 'data'
+           AND lk.item_key = CASE
+             WHEN data_packets.infection_active = TRUE
+              AND data_packets.infection_camouflager_account_id = data_packets.owner_account_id
+               THEN 'infected:' || data_packets.id::text
+             ELSE data_packets.subject_kind || ':' || data_packets.subject_id
+           END
+       )`,
     [accountId, subjectKind, subjectId],
   );
   return Math.max(0, Math.floor(Number(rows[0]?.qty ?? 0)));

@@ -10,6 +10,7 @@ export * from "./upgrade-price.js";
 export * from "./store.js";
 export * from "./store-pages.js";
 export * from "./market.js";
+export * from "./item-lock.js";
 export * from "./serverhub.js";
 export * from "./security-bands.js";
 export * from "./hack-types.js";

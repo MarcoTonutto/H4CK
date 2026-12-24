@@ -235,6 +235,8 @@ export interface VirusItemView {
   camouflageStartedAt: string | null;
   camouflageEndsAt: string | null;
   createdAt: string;
+  /** True when the owner locked this virus from BigBlackMarket inventory. */
+  locked?: boolean;
 }
 
 export interface VirusInfectionView {

@@ -22,7 +22,7 @@ export interface BbmNpcSaleLine {
 }
 
 export function inventoryDataCanSelect(group: InventoryDataGroup): boolean {
-  return group.availableQty > 0;
+  return group.availableQty > 0 && !group.locked;
 }
 
 export function selectedInventoryDataGroups(

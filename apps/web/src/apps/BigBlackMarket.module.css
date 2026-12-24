@@ -1071,3 +1071,37 @@
 .detailCard .panelTitle {
   margin: 0 0 6px;
 }
+
+.lockBlock {
+  margin: 0 0 14px;
+}
+
+.lockBlock .primary,
+.lockBlock .secondary {
+  width: 100%;
+  min-height: 44px;
+}
+
+.lockedNotice {
+  margin: 6px 0 0;
+  color: #f0c36a;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lockedBadge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border: 1px solid #8a6a22;
+  color: #f0c36a;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cardTileButton .lockedBadge {
+  margin-left: 0;
+  align-self: flex-start;
+}

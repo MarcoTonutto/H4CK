@@ -430,6 +430,8 @@ export interface AmarketSeriesProgressView {
     owned: boolean;
     /** Camouflager-only. Recipients never receive this above zero. */
     infectedQty?: number;
+    /** True when the owner locked this card from BigBlackMarket inventory. */
+    locked?: boolean;
   }>;
 }
 

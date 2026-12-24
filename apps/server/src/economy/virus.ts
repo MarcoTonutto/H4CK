@@ -12,6 +12,7 @@ import {
   VIRUS_TYPE_IDS,
   VIRUS_TYPE_NAMES,
   isVirusTypeId,
+  dataGroupLockKey,
   purchasePrice,
   type VirusCraftDataChoice,
   type VirusDisguiseKind,
@@ -38,6 +39,14 @@ import {
   insertInfectedCardGroup,
 } from "./infectedObjects.js";
 import { tryInfectFromCamouflagedVirus } from "./virusEffects.js";
+import {
+  assertCardUnlocked,
+  assertDataGroupUnlocked,
+  assertPacketUnlocked,
+  assertVirusUnlocked,
+  clearVirusLock,
+  loadLockKeys,
+} from "./itemLock.js";
 
 interface VirusRow {
   id: string;
@@ -297,6 +306,12 @@ async function consumeCreateData(
 ): Promise<void> {
   const choices = normalizeCraftDataChoice(rawChoice);
   for (const choice of choices) {
+    await assertDataGroupUnlocked(
+      accountId,
+      choice.subjectKind,
+      choice.subjectId,
+      client,
+    );
     const packets = await lockUsableScamPacketsOnSubject(
       client,
       accountId,
@@ -346,7 +361,11 @@ export async function getVirusStatus(
      ORDER BY created_at DESC`,
     [accountId],
   );
-  const views = virusRows.map((row) => toView(row, accountId));
+  const virusLocks = await loadLockKeys(accountId, "virus");
+  const views = virusRows.map((row) => ({
+    ...toView(row, accountId),
+    locked: virusLocks.has(row.id),
+  }));
   const { rows: infections } = await pool.query<{
     id: string;
     virus_type: VirusTypeId;
@@ -388,9 +407,11 @@ export async function getVirusStatus(
   const { rows: packets } = await pool.query<{
     id: string;
     subject_label: string;
+    subject_kind: string;
+    subject_id: string;
     qty: number;
   }>(
-    `SELECT id, subject_label, qty FROM data_packets
+    `SELECT id, subject_label, subject_kind, subject_id, qty FROM data_packets
      WHERE owner_account_id = $1
        AND still_occupies_memory = TRUE
        AND reserved_by_job_id IS NULL
@@ -423,6 +444,8 @@ export async function getVirusStatus(
     [accountId],
   );
   const craftData = await listUsableScamQtyBySubject(accountId);
+  const cardLocks = await loadLockKeys(accountId, "card");
+  const dataLocks = await loadLockKeys(accountId, "data");
 
   return {
     installed,
@@ -457,6 +480,7 @@ export async function getVirusStatus(
       infectedAt: row.infected_at.toISOString(),
     })),
     cards: cards
+      .filter((c) => !cardLocks.has(c.card_id))
       .map((c) => ({
         cardId: c.card_id,
         name: cardName(c.card_id) ?? c.card_id,
@@ -466,11 +490,21 @@ export async function getVirusStatus(
         ),
       }))
       .filter((c) => c.availableQty > 0),
-    packets: packets.map((p) => ({
-      id: p.id,
-      subjectLabel: p.subject_label,
-      qty: p.qty,
-    })),
+    packets: packets
+      .filter(
+        (p) =>
+          !dataLocks.has(
+            dataGroupLockKey({
+              subjectKind: p.subject_kind,
+              subjectId: p.subject_id,
+            }),
+          ),
+      )
+      .map((p) => ({
+        id: p.id,
+        subjectLabel: p.subject_label,
+        qty: p.qty,
+      })),
     infectedObjects: [
       ...infectedData.map((row) => ({
         kind: "data" as const,
@@ -544,6 +578,7 @@ async function reserveDisguise(
       throw httpError("Pick a card you own to camouflage as a card", 400);
     }
     const wantCards = Math.max(1, Math.floor(cardQty));
+    await assertCardUnlocked(accountId, cardId, client);
     const { rows } = await client.query<{ qty: number; listed_qty: number }>(
       `SELECT qty, listed_qty FROM amarket_holdings
        WHERE account_id = $1 AND card_id = $2 FOR UPDATE`,
@@ -574,8 +609,12 @@ async function reserveDisguise(
       subject_kind: string;
       subject_id: string;
       subject_label: string;
+      owner_account_id: string;
+      infection_active: boolean;
+      infection_camouflager_account_id: string | null;
     }>(
-      `SELECT id, qty, subject_kind, subject_id, subject_label
+      `SELECT id, qty, subject_kind, subject_id, subject_label,
+              owner_account_id, infection_active, infection_camouflager_account_id
        FROM data_packets
        WHERE id = $1 AND owner_account_id = $2
          AND still_occupies_memory = TRUE
@@ -588,6 +627,7 @@ async function reserveDisguise(
     if (!packet || packet.qty < dataQty) {
       throw httpError("Not enough free data on that packet", 400);
     }
+    await assertPacketUnlocked(accountId, packet, client);
     if (packet.qty === dataQty) {
       await client.query(
         `UPDATE data_packets SET reserved_by_virus_id = $2 WHERE id = $1`,
@@ -693,6 +733,7 @@ export async function startVirusCamouflage(
     if (row.status !== "ready" && row.status !== "camouflaged") {
       throw httpError("This virus cannot be camouflaged now", 400);
     }
+    await assertVirusUnlocked(accountId, row.id, client);
     if (opts.disguiseKind === "card_and_data") {
       throw httpError("Camouflage as data or as cards, not both", 400);
     }
@@ -784,6 +825,7 @@ export async function listVirusOnMarket(
       400,
     );
   }
+  await assertVirusUnlocked(accountId, row.id);
   const expires = new Date(Date.now() + MARKET_LISTING_TTL_DAYS * 86_400_000);
   await pool.query(
     `UPDATE viruses
@@ -921,6 +963,7 @@ export async function buyVirusListing(
       await client.query("ROLLBACK");
       return false;
     }
+    await assertVirusUnlocked(row.owner_account_id, row.id, client);
     if (!(await isAppInstalled(buyerId, "bigblackmarket"))) {
       throw httpError(
         "BigBlackMarket is not installed. Buy it from Store",
@@ -1001,6 +1044,7 @@ export async function buyVirusListing(
          WHERE id = $1`,
         [row.id, buyerId],
       );
+      await clearVirusLock(row.id, client);
     } else {
       await client.query(
         `UPDATE viruses
@@ -1012,6 +1056,7 @@ export async function buyVirusListing(
          WHERE id = $1`,
         [row.id, buyerId],
       );
+      await clearVirusLock(row.id, client);
     }
     await client.query("COMMIT");
     return true;

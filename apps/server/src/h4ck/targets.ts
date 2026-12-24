@@ -124,6 +124,7 @@ function usablePacketQtyMap(
   for (const p of packets) {
     if (!p.usableForScamSale || !p.stillOccupiesMemory) continue;
     if (p.reservedByJobId != null) continue;
+    if (p.locked) continue;
     const key = `${p.subjectKind}:${p.subjectId}`;
     map.set(key, (map.get(key) ?? 0) + p.qty);
   }
@@ -150,7 +151,9 @@ export async function listTargetsFor(
   const packets = await listPackets(accountId);
   const usableSubjects = new Set(
     packets
-      .filter((p) => p.usableForScamSale && p.reservedByJobId == null)
+      .filter(
+        (p) => p.usableForScamSale && p.reservedByJobId == null && !p.locked,
+      )
       .map((p) => `${p.subjectKind}:${p.subjectId}`),
   );
   const packetQty = usablePacketQtyMap(packets);
@@ -507,7 +510,9 @@ export async function searchTargetsFor(
   const packets = await listPackets(accountId);
   const usableSubjects = new Set(
     packets
-      .filter((p) => p.usableForScamSale && p.reservedByJobId == null)
+      .filter(
+        (p) => p.usableForScamSale && p.reservedByJobId == null && !p.locked,
+      )
       .map((p) => `${p.subjectKind}:${p.subjectId}`),
   );
   const packetQty = usablePacketQtyMap(packets);

@@ -110,4 +110,52 @@ describe("BigBlackMarket inventory data groups", () => {
       /Infected group. Only you can see this mark/,
     );
   });
+
+  it("marks a locked group and keeps it unsellable", () => {
+    const groups = groupInventoryDataByTarget([
+      packet({
+        id: "locked",
+        subjectId: "duna",
+        subjectLabel: "DunaTheDog",
+        qty: 9,
+        locked: true,
+        npcSaleQuote: 0,
+      }),
+    ]);
+    assert.equal(groups[0]!.locked, true);
+    assert.equal(groups[0]!.availableQty, 0);
+    assert.match(inventoryDataGroupStatus(groups[0]!), /^Locked\./);
+  });
+
+  it("keeps a locked listed group without a free quantity", () => {
+    const groups = groupInventoryDataByTarget([
+      packet({
+        id: "free",
+        subjectId: "duna",
+        subjectLabel: "DunaTheDog",
+        qty: 4,
+        locked: true,
+        npcSaleQuote: 0,
+      }),
+      packet({
+        id: "listed",
+        subjectId: "duna",
+        subjectLabel: "DunaTheDog",
+        qty: 2,
+        listed: true,
+        locked: true,
+        usableForScamSale: true,
+        npcSaleQuote: 0,
+      }),
+    ]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0]!.locked, true);
+    assert.equal(groups[0]!.qty, 6);
+    assert.equal(groups[0]!.availableQty, 0);
+    assert.equal(groups[0]!.listedQty, 2);
+    assert.equal(
+      inventoryDataGroupStatus(groups[0]!),
+      "Locked. Listed on BigBlackMarket",
+    );
+  });
 });

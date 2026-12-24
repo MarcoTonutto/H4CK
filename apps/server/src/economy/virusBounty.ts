@@ -20,6 +20,7 @@ import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
 import { completeDueVirusWork } from "./virus.js";
+import { loadLockKeys, clearVirusLock } from "./itemLock.js";
 
 interface VirusBountyRow {
   id: string;
@@ -357,32 +358,41 @@ export async function fillMarketVirusBounty(
       });
     }
 
+    const virusLocks = await loadLockKeys(fillerId, "virus", client);
     const { rows: virusRows } = await client.query<{ id: string }>(
       `SELECT id FROM viruses
        WHERE owner_account_id = $1
          AND virus_type = $2
          AND status = 'ready'
        ORDER BY created_at ASC
-       LIMIT $3
        FOR UPDATE`,
-      [fillerId, bounty.virus_type, bounty.qty],
+      [fillerId, bounty.virus_type],
     );
-    if (virusRows.length < bounty.qty) {
+    const unlocked = virusRows.filter((row) => !virusLocks.has(row.id));
+    if (unlocked.length < bounty.qty) {
       throw Object.assign(
         new Error(
-          `Not enough ready viruses. Need ${bounty.qty}, have ${virusRows.length}`,
+          virusRows.length >= bounty.qty
+            ? "This item is locked. Unlock it from BigBlackMarket."
+            : `Not enough ready viruses. Need ${bounty.qty}, have ${unlocked.length}`,
         ),
-        { statusCode: 400, code: "INSUFFICIENT_VIRUSES" },
+        {
+          statusCode: virusRows.length >= bounty.qty ? 409 : 400,
+          code: virusRows.length >= bounty.qty ? "ITEM_LOCKED" : "INSUFFICIENT_VIRUSES",
+        },
       );
     }
 
-    const ids = virusRows.map((row) => row.id);
+    const ids = unlocked.slice(0, bounty.qty).map((row) => row.id);
     await client.query(
       `UPDATE viruses
        SET owner_account_id = $2, updated_at = now()
        WHERE id = ANY($1::uuid[])`,
       [ids, bounty.poster_account_id],
     );
+    for (const id of ids) {
+      await clearVirusLock(id, client);
+    }
 
     const price = Number(bounty.price);
     const sellerPayout = bigBlackMarketSellerPayout(price);

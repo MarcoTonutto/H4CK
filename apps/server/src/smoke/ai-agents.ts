@@ -484,6 +484,72 @@ async function main() {
     accountId,
   ]);
 
+  // Locked data is not free: Scam must not start on that subject.
+  await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
+    accountId,
+  ]);
+  await pool.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 8, 'steal', TRUE, TRUE)`,
+    [accountId],
+  );
+  await pool.query(
+    `UPDATE player_state SET memory_used = 8 WHERE account_id = $1`,
+    [accountId],
+  );
+  await pool.query(
+    `INSERT INTO inventory_item_locks (account_id, item_kind, item_key)
+     VALUES ($1, 'data', 'npc:npc-duna-the-dog')
+     ON CONFLICT DO NOTHING`,
+    [accountId],
+  );
+  await fund(accountId, 100_000);
+  await activateAiAgent(accountId, {
+    agentId: scamAgent.id,
+    action: "scam",
+    riskBand: "easy",
+    durationDays: 1,
+  });
+  await tickAiAgents();
+  status = await getAiAgentsStatus(accountId);
+  const lockedRun = status.agents.find((a) => a.id === scamAgent.id)!;
+  assert(
+    lockedRun.activeJob?.hackType === "steal_data",
+    "locked data does not start Scam",
+  );
+  await stopAiAgent(accountId, scamAgent.id);
+  await pool.query(
+    `DELETE FROM inventory_item_locks
+     WHERE account_id = $1 AND item_kind = 'data' AND item_key = 'npc:npc-duna-the-dog'`,
+    [accountId],
+  );
+  assert(
+    (await sumUsableScamQtyOnSubject(accountId, "npc", "npc-duna-the-dog")) ===
+      8,
+    "unlocked data is free again for scam",
+  );
+  await fund(accountId, 100_000);
+  await activateAiAgent(accountId, {
+    agentId: scamAgent.id,
+    action: "scam",
+    riskBand: "easy",
+    durationDays: 1,
+  });
+  await tickAiAgents();
+  status = await getAiAgentsStatus(accountId);
+  const unlockedRun = status.agents.find((a) => a.id === scamAgent.id)!;
+  assert(
+    unlockedRun.activeJob?.hackType === "scam",
+    "after unlock the agent starts Scam on the free data",
+  );
+  assert(
+    unlockedRun.activeJob?.targetId === "npc-duna-the-dog",
+    "after unlock Scam uses the previously locked subject",
+  );
+  await stopAiAgent(accountId, scamAgent.id);
+
   // Scam-without-data path: activate scam → steal same risk target, then scam
   // Wipe packets so scam has no intel
   await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
