@@ -1094,9 +1094,11 @@ export function BbmItemDetail({
       dataGroup.listedQty > 0 ? (
         <>
           <p className={styles.hint}>
-            {canSellData
-              ? `${dataGroup.listedQty} of this data is listed on BigBlackMarket. Cancel a listing to sell that part or use it.`
-              : "This data is listed on BigBlackMarket. Cancel the listing to sell it or use it."}
+            {dataGroup.locked
+              ? "This data is listed on BigBlackMarket."
+              : canSellData
+                ? `${dataGroup.listedQty} of this data is listed on BigBlackMarket. Cancel a listing to sell that part or use it.`
+                : "This data is listed on BigBlackMarket. Cancel the listing to sell it or use it."}
           </p>
           {dataListings.map((dataListing) => (
             <div key={dataListing.id}>
