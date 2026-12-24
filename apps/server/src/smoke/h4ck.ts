@@ -70,7 +70,12 @@ import {
   electoralDisinfoShiftMultiplier,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
-import { hashPassword } from "../auth/crypto.js";
+import { createSessionToken, hashPassword, hashToken } from "../auth/crypto.js";
+import { COOKIE_NAME } from "../auth/session.js";
+import { config } from "../config.js";
+import cookie from "@fastify/cookie";
+import Fastify from "fastify";
+import { h4ckRoutes } from "../routes/h4ck.js";
 import { attemptStartAi, attemptStealData } from "../economy/hooks.js";
 import { setMemoryUsedForTests } from "../economy/memory.js";
 import {
@@ -2505,13 +2510,108 @@ async function main() {
     );
   }
 
+  // Manual scam HTTP start: more than 1000 data, up to the shared cap.
+  {
+    const httpStamp = Date.now();
+    const httpAccountId = await makeAccount(
+      `smoke-h4ck-http-${httpStamp}@example.com`,
+    );
+    await installStoreApp(httpAccountId, "h4ck");
+    const subjectId = "npc-city-cctv";
+    const heldQty = SCAM_PACKETS_FOR_CAP;
+    await pool.query(
+      `UPDATE player_state
+       SET memory_cap = $2, memory_used = $3, updated_at = now()
+       WHERE account_id = $1`,
+      [httpAccountId, heldQty + 1_000, heldQty],
+    );
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory
+       ) VALUES ($1, 'npc', $2, 'CityCCTV_Contractor', $3, 'steal', TRUE, TRUE)`,
+      [httpAccountId, subjectId, heldQty],
+    );
+
+    const token = createSessionToken();
+    const expiresAt = new Date(
+      Date.now() + config.sessionTtlSeconds * 1000,
+    ).toISOString();
+    await pool.query(
+      `INSERT INTO sessions (account_id, token_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [httpAccountId, hashToken(token), expiresAt],
+    );
+
+    const app = Fastify({ logger: false });
+    await app.register(cookie, { secret: config.sessionSecret });
+    await app.register(h4ckRoutes);
+    await app.ready();
+
+    const startScam = (packetQty: number) =>
+      app.inject({
+        method: "POST",
+        url: "/api/h4ck/start",
+        headers: { cookie: `${COOKIE_NAME}=${token}` },
+        payload: {
+          hackType: "scam",
+          targetId: subjectId,
+          targetKind: "npc",
+          packetQty,
+        },
+      });
+
+    try {
+      const overOldCap = await startScam(1001);
+      assert(
+        overOldCap.statusCode === 200,
+        `manual scam with 1001 data starts over HTTP (got ${overOldCap.statusCode} ${overOldCap.body})`,
+      );
+      const overOldBody = overOldCap.json() as {
+        ok?: boolean;
+        job?: { id: string; reservedPacketQty?: number };
+      };
+      assert(overOldBody.ok === true, "manual scam 1001 HTTP ok");
+      assert(
+        overOldBody.job?.reservedPacketQty === 1001,
+        "manual scam 1001 reserved qty",
+      );
+      await cancelHack(httpAccountId, overOldBody.job!.id);
+
+      const atCap = await startScam(SCAM_PACKETS_FOR_CAP);
+      assert(
+        atCap.statusCode === 200,
+        `manual scam with ${SCAM_PACKETS_FOR_CAP} data starts over HTTP (got ${atCap.statusCode} ${atCap.body})`,
+      );
+      const atCapBody = atCap.json() as {
+        ok?: boolean;
+        job?: { id: string; reservedPacketQty?: number };
+      };
+      assert(atCapBody.ok === true, "manual scam at cap HTTP ok");
+      assert(
+        atCapBody.job?.reservedPacketQty === SCAM_PACKETS_FOR_CAP,
+        "manual scam at cap reserved qty",
+      );
+      await cancelHack(httpAccountId, atCapBody.job!.id);
+
+      const overCap = await startScam(SCAM_PACKETS_FOR_CAP + 1);
+      assert(
+        overCap.statusCode === 400,
+        `manual scam with ${SCAM_PACKETS_FOR_CAP + 1} data is refused (got ${overCap.statusCode} ${overCap.body})`,
+      );
+    } finally {
+      await app.close();
+      await pool.query(`DELETE FROM accounts WHERE id = $1`, [httpAccountId]);
+    }
+  }
+
   // Cleanup
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
     [attackerId, victimId],
   ]);
 
   console.log(
-    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack / parallel threads / history origin",
+    "SMOKE OK: h4ck steal / scam / npc sale / memory / newbie / target search / temp effects / hidden port / sabotage / block services / electoral interference / counter-hack / parallel threads / history origin / manual scam HTTP qty cap",
   );
   console.log(
     JSON.stringify(
