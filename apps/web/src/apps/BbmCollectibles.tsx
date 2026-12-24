@@ -175,6 +175,7 @@ type StoreTile =
       virusName: string;
       virusType: string;
       sellerNick: string;
+      mine: boolean;
       qty: number;
       buyerPays: number;
     };
@@ -275,7 +276,6 @@ export function BbmStore({
 
   if (showViruses && cards) {
     for (const listing of cards.listings) {
-      if (listing.mine) continue;
       if (listing.listingKind !== "virus") continue;
       const virusName = listing.virusName ?? listing.cardName;
       if (
@@ -292,6 +292,7 @@ export function BbmStore({
         virusName,
         virusType: listing.virusType ?? "",
         sellerNick: listing.sellerNick,
+        mine: listing.mine,
         qty: listing.qty,
         buyerPays: amarketCardBuyerTotal(listing.price),
       });
@@ -383,17 +384,23 @@ export function BbmStore({
               {tile.kind === "virus" ? (
                 <span>
                   <PlayerName nick={tile.sellerNick} />
+                  {tile.mine ? " (you)" : ""}
                 </span>
               ) : null}
               <span>{formatMoney(tile.buyerPays)}</span>
-              {tile.kind === "data" && tile.listing.mine ? (
+              {(tile.kind === "data" && tile.listing.mine) ||
+              (tile.kind === "virus" && tile.mine) ? (
                 <button
                   type="button"
                   className={styles.secondary}
                   disabled={busy !== null}
                   onClick={() =>
                     void run(tile.key, async () => {
-                      await onCancelData(tile.listing);
+                      if (tile.kind === "data") {
+                        await onCancelData(tile.listing);
+                        return;
+                      }
+                      await cancelAmarketListing(tile.listingId);
                     })
                   }
                 >

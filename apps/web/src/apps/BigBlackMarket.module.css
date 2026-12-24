@@ -802,6 +802,10 @@
   height: 48px;
 }
 
+.cardTilePreview:has([data-testid="bbm-virus-usb"]) {
+  overflow: visible;
+}
+
 .cardTilePreview [data-testid="bbm-virus-usb"] {
   width: 100%;
   height: 100%;
