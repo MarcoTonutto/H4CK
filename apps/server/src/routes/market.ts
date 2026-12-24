@@ -27,6 +27,7 @@ import {
   sellPacketToNpc,
   sellSubjectQtyToNpc,
 } from "../h4ck/sell.js";
+import { setInventoryLock } from "../economy/itemLock.js";
 
 function errorStatus(err: unknown): number {
   if (err && typeof err === "object" && "statusCode" in err) {
@@ -127,11 +128,47 @@ const bountyIdSchema = z.object({
   bountyId: z.string().uuid(),
 });
 
+const lockSchema = z.union([
+  z.object({
+    kind: z.literal("data"),
+    subjectKind: targetKindSchema,
+    subjectId: z.string().min(1),
+    packetId: z.string().uuid().optional(),
+    locked: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("card"),
+    cardId: z.string().min(1),
+    locked: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("virus"),
+    virusId: z.string().uuid(),
+    locked: z.boolean(),
+  }),
+]);
+
 export async function marketRoutes(app: FastifyInstance) {
   app.get("/api/market", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;
     return getMarketStatus(user.id);
+  });
+
+  app.post("/api/market/lock", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+
+    const parsed = lockSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "Invalid body" });
+    }
+
+    try {
+      return await setInventoryLock(user.id, parsed.data);
+    } catch (err: unknown) {
+      return sendCaught(reply, err, "Could not update item lock");
+    }
   });
 
   app.post("/api/market/list", async (request, reply) => {

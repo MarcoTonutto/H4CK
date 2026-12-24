@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–096)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–097)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
@@ -1703,3 +1703,16 @@ CREATE TABLE IF NOT EXISTS gambero_mail_mission (
   started_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   completed_at   TIMESTAMPTZ
 );
+
+-- Owner lock: a locked data group, card, or virus cannot be consumed, used, sold, or transferred.
+CREATE TABLE IF NOT EXISTS inventory_item_locks (
+  account_id  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  item_kind   TEXT NOT NULL
+    CHECK (item_kind IN ('data', 'card', 'virus')),
+  item_key    TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, item_kind, item_key)
+);
+
+CREATE INDEX IF NOT EXISTS inventory_item_locks_account_idx
+  ON inventory_item_locks (account_id, item_kind);

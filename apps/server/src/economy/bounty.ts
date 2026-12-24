@@ -20,6 +20,7 @@ import {
   sumUsableScamQtyOnSubject,
   type PacketRow,
 } from "../h4ck/packets.js";
+import { assertDataGroupUnlocked } from "./itemLock.js";
 import { resolvePlayerCompanyTarget } from "../h4ck/playerCompanyTarget.js";
 import {
   resolvePlayerTarget,
@@ -487,6 +488,12 @@ export async function fillMarketBounty(
       );
     }
 
+    await assertDataGroupUnlocked(
+      fillerId,
+      bounty.subject_kind,
+      bounty.subject_id,
+      client,
+    );
     const packets = await lockUsableScamPacketsOnSubject(
       client,
       fillerId,

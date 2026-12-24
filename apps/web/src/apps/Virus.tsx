@@ -686,7 +686,9 @@ export function VirusApp({ onClose }: Props) {
                   <option value="">Pick</option>
                   {data.inventory
                     .filter(
-                      (v) => v.status === "ready" || v.status === "camouflaged",
+                      (v) =>
+                        (v.status === "ready" || v.status === "camouflaged") &&
+                        !v.locked,
                     )
                     .map((v) => (
                       <option key={v.id} value={v.id}>

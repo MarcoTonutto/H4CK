@@ -11,6 +11,7 @@ import {
   bigBlackMarketFee,
   bigBlackMarketSellerPayout,
   npcSalePrice,
+  dataGroupLockKey,
   type MarketListing,
   type MarketPacketOption,
   type MarketStatusResponse,
@@ -39,6 +40,11 @@ import {
 } from "./memory.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
+import {
+  assertDataGroupUnlocked,
+  assertPacketUnlocked,
+  loadLockKeys,
+} from "./itemLock.js";
 
 interface ListingRow {
   id: string;
@@ -136,8 +142,10 @@ async function listablePacketsFor(
     reserved: boolean;
     infection_active: boolean;
     infection_camouflager_account_id: string | null;
+    owner_account_id: string;
   }>(
     `SELECT dp.id,
+            dp.owner_account_id,
             dp.subject_label,
             dp.subject_kind,
             dp.subject_id,
@@ -158,22 +166,35 @@ async function listablePacketsFor(
      ORDER BY dp.obtained_at DESC`,
     [accountId],
   );
-  return rows.map((row) => ({
-    id: row.id,
-    subjectLabel: row.subject_label,
-    subjectKind: row.subject_kind,
-    subjectId: row.subject_id,
-    qty: row.qty,
-    usableForScamSale: row.usable_for_scam_sale && !row.reserved,
-    listed: row.listed || row.reserved,
-    npcSaleQuote:
-      row.usable_for_scam_sale && !row.listed && !row.reserved
-        ? npcSalePrice(row.qty)
-        : 0,
-    infected:
+  const locks = await loadLockKeys(accountId, "data");
+  return rows.map((row) => {
+    const infected =
       Boolean(row.infection_active) &&
-      row.infection_camouflager_account_id === accountId,
-  }));
+      row.infection_camouflager_account_id === accountId;
+    const locked = locks.has(
+      dataGroupLockKey({
+        infected,
+        packetId: row.id,
+        subjectKind: row.subject_kind,
+        subjectId: row.subject_id,
+      }),
+    );
+    return {
+      id: row.id,
+      subjectLabel: row.subject_label,
+      subjectKind: row.subject_kind,
+      subjectId: row.subject_id,
+      qty: row.qty,
+      usableForScamSale: row.usable_for_scam_sale && !row.reserved,
+      listed: row.listed || row.reserved,
+      npcSaleQuote:
+        row.usable_for_scam_sale && !row.listed && !row.reserved && !locked
+          ? npcSalePrice(row.qty)
+          : 0,
+      infected,
+      locked,
+    };
+  });
 }
 
 export async function getMarketStatus(
@@ -328,6 +349,7 @@ export async function createMarketListing(
     }
 
     await assertPacketNotListed(client, packetId);
+    await assertPacketUnlocked(accountId, packet, client);
 
     const listQty =
       qty == null ? packet.qty : Math.max(0, Math.floor(qty));
@@ -421,6 +443,7 @@ export async function createMarketListingFromSubject(
     await client.query("BEGIN");
     await expireDueListings(client);
 
+    await assertDataGroupUnlocked(accountId, subjectKind, subjectId, client);
     const packets = await lockUsableScamPacketsOnSubject(
       client,
       accountId,
@@ -627,6 +650,7 @@ export async function buyMarketListing(
         code: "LISTING_GONE",
       });
     }
+    await assertPacketUnlocked(listing.seller_account_id, packet, client);
 
     let balanceAfter = 0;
     if (buyerTotal > 0) {

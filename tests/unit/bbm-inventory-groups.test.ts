@@ -110,4 +110,20 @@ describe("BigBlackMarket inventory data groups", () => {
       /Infected group. Only you can see this mark/,
     );
   });
+
+  it("marks a locked group and keeps it unsellable", () => {
+    const groups = groupInventoryDataByTarget([
+      packet({
+        id: "locked",
+        subjectId: "duna",
+        subjectLabel: "DunaTheDog",
+        qty: 9,
+        locked: true,
+        npcSaleQuote: 0,
+      }),
+    ]);
+    assert.equal(groups[0]!.locked, true);
+    assert.equal(groups[0]!.availableQty, 0);
+    assert.match(inventoryDataGroupStatus(groups[0]!), /^Locked\./);
+  });
 });

@@ -397,6 +397,8 @@ export interface DataPacketView {
   npcSaleQuote: number;
   /** Camouflager-only mark. Recipients never receive this as true. */
   infected?: boolean;
+  /** True when the owner locked this data group. */
+  locked?: boolean;
 }
 
 export interface HackJobView {

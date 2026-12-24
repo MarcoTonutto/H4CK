@@ -1,0 +1,34 @@
+/**
+ * BigBlackMarket inventory lock keys.
+ * Data lock covers the whole group opened on the detail page.
+ */
+
+export type InventoryLockKind = "data" | "card" | "virus";
+
+export function dataGroupLockKey(opts: {
+  infected?: boolean;
+  packetId?: string;
+  subjectKind: string;
+  subjectId: string;
+}): string {
+  if (opts.infected && opts.packetId) {
+    return `infected:${opts.packetId}`;
+  }
+  return `${opts.subjectKind}:${opts.subjectId}`;
+}
+
+export type SetInventoryLockRequest =
+  | {
+      kind: "data";
+      subjectKind: "npc" | "player" | "company" | "state";
+      subjectId: string;
+      packetId?: string;
+      locked: boolean;
+    }
+  | { kind: "card"; cardId: string; locked: boolean }
+  | { kind: "virus"; virusId: string; locked: boolean };
+
+export interface SetInventoryLockResponse {
+  ok: true;
+  locked: boolean;
+}

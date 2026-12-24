@@ -315,6 +315,21 @@ export function fetchMarket(): Promise<MarketStatusResponse> {
   return request<MarketStatusResponse>("/api/market");
 }
 
+export function setInventoryLock(body: {
+  kind: "data" | "card" | "virus";
+  subjectKind?: MarketStatusResponse["listablePackets"][number]["subjectKind"];
+  subjectId?: string;
+  packetId?: string;
+  cardId?: string;
+  virusId?: string;
+  locked: boolean;
+}): Promise<{ ok: true; locked: boolean }> {
+  return request("/api/market/lock", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function createMarketListing(body: {
   packetId?: string;
   subjectKind?: MarketStatusResponse["listablePackets"][number]["subjectKind"];

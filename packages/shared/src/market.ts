@@ -65,6 +65,8 @@ export interface MarketPacketOption {
   npcSaleQuote: number;
   /** Camouflager-only mark. Recipients never receive this as true. */
   infected?: boolean;
+  /** True when the owner locked this data group from inventory detail. */
+  locked?: boolean;
 }
 
 export interface MarketStatusResponse {

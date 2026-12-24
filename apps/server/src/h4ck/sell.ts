@@ -24,6 +24,10 @@ import {
   type PacketRow,
 } from "./packets.js";
 import { assertNotPoliceLocked, lockPlayer } from "./guards.js";
+import {
+  assertDataGroupUnlocked,
+  assertPacketUnlocked,
+} from "../economy/itemLock.js";
 
 async function requireMarketInstalled(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "bigblackmarket");
@@ -81,6 +85,7 @@ export async function sellPacketToNpc(
         { statusCode: 409, code: "PACKET_LISTED" },
       );
     }
+    await assertPacketUnlocked(accountId, packet, client);
 
     const sellQty =
       qty == null ? packet.qty : Math.max(0, Math.floor(qty));
@@ -167,6 +172,7 @@ export async function sellSubjectQtyToNpc(
     await client.query("BEGIN");
     const player = await lockPlayer(client, accountId);
     assertNotPoliceLocked(player);
+    await assertDataGroupUnlocked(accountId, subjectKind, subjectId, client);
 
     const packets = (
       await lockUsableScamPacketsOnSubject(
@@ -312,6 +318,13 @@ export async function sellNpcBatch(
     const consumePlan: { packets: PacketRow[]; qty: number }[] = [];
 
     for (const line of normalized) {
+      await assertDataGroupUnlocked(
+        accountId,
+        line.subjectKind,
+        line.subjectId,
+        client,
+        line.packetId,
+      );
       const key = subjectKey(line.subjectKind, line.subjectId);
       const subjectPackets = bySubject.get(key) ?? [];
       const packets = line.packetId

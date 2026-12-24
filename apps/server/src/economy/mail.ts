@@ -7,6 +7,7 @@ import {
   MAIL_BODY_MAX,
   MAIL_TITLE_MAX,
   VIRUS_TYPE_NAMES,
+  dataGroupLockKey,
   sanitizePlayerText,
   type MailAttachmentView,
   type MailMessageView,
@@ -47,6 +48,14 @@ import {
   offerMailMissionIfReady,
   readMailMission,
 } from "../gambero/mailMission.js";
+import {
+  assertCardUnlocked,
+  assertPacketUnlocked,
+  assertVirusUnlocked,
+  itemLockedError,
+  loadLockKeys,
+  packetLockKey,
+} from "./itemLock.js";
 
 interface MailRow {
   id: string;
@@ -243,6 +252,9 @@ export async function getMailStatus(
       ` WHERE m.from_account_id = $1 ORDER BY m.created_at DESC LIMIT 50`,
     [accountId],
   );
+  const dataLocks = await loadLockKeys(accountId, "data");
+  const cardLocks = await loadLockKeys(accountId, "card");
+  const virusLocks = await loadLockKeys(accountId, "virus");
   const { rows: packets } = await pool.query<{
     subject_kind: TargetKind;
     subject_id: string;
@@ -325,23 +337,46 @@ export async function getMailStatus(
     sent: sent.map((row) => toMailView(row, accountId)),
     unreadCount,
     packets: [
-      ...packets.map((p) => ({
-        subjectKind: p.subject_kind,
-        subjectId: p.subject_id,
-        subjectLabel: p.subject_label,
-        qty: p.qty,
-      })),
-      ...infectedPackets.map((p) => ({
-        subjectKind: p.subject_kind,
-        subjectId: p.subject_id,
-        subjectLabel: `${p.subject_label} · Infected`,
-        qty: p.qty,
-        packetId: p.id,
-        infected: true,
-      })),
+      ...packets
+        .filter(
+          (p) =>
+            !dataLocks.has(
+              dataGroupLockKey({
+                subjectKind: p.subject_kind,
+                subjectId: p.subject_id,
+              }),
+            ),
+        )
+        .map((p) => ({
+          subjectKind: p.subject_kind,
+          subjectId: p.subject_id,
+          subjectLabel: p.subject_label,
+          qty: p.qty,
+        })),
+      ...infectedPackets
+        .filter(
+          (p) =>
+            !dataLocks.has(
+              dataGroupLockKey({
+                infected: true,
+                packetId: p.id,
+                subjectKind: p.subject_kind,
+                subjectId: p.subject_id,
+              }),
+            ),
+        )
+        .map((p) => ({
+          subjectKind: p.subject_kind,
+          subjectId: p.subject_id,
+          subjectLabel: `${p.subject_label} · Infected`,
+          qty: p.qty,
+          packetId: p.id,
+          infected: true,
+        })),
     ],
     cards: [
       ...cards.flatMap((c) => {
+        if (cardLocks.has(c.card_id)) return [];
         const infected = infectedCardQty.get(c.card_id) ?? 0;
         const cleanQty = Math.max(0, c.qty - c.listed_qty - infected);
         if (cleanQty < 1) return [];
@@ -353,15 +388,19 @@ export async function getMailStatus(
           },
         ];
       }),
-      ...infectedCardGroups.map((group) => ({
-        cardId: group.card_id,
-        name: `${AMARKET_CARDS_BY_ID.get(group.card_id)?.name ?? group.card_id} · Infected`,
-        availableQty: group.qty,
-        infected: true,
-        groupId: group.id,
-      })),
+      ...infectedCardGroups
+        .filter((group) => !cardLocks.has(group.card_id))
+        .map((group) => ({
+          cardId: group.card_id,
+          name: `${AMARKET_CARDS_BY_ID.get(group.card_id)?.name ?? group.card_id} · Infected`,
+          availableQty: group.qty,
+          infected: true,
+          groupId: group.id,
+        })),
     ],
-    viruses: viruses.map((v) => virusView(v, accountId)),
+    viruses: viruses
+      .filter((v) => !virusLocks.has(v.id))
+      .map((v) => virusView(v, accountId)),
     gamberoMission: mission,
     gameDayUtc: clock.gameDayUtc,
   };
@@ -492,21 +531,57 @@ async function takeMailDataFromSender(
   } else {
     packets = [];
   }
-  const infectedMatch = packets.find(
-    (packet) => packet.infection_active && packet.qty === input.dataQty,
-  );
-  const cleanPackets = packets.filter((packet) => !packet.infection_active);
-  const cleanAvailable = cleanPackets.reduce((sum, packet) => sum + packet.qty, 0);
-  const chosen =
-    cleanAvailable >= input.dataQty
+  const dataLocks = await loadLockKeys(input.fromAccountId, "data", client);
+  const unlockedPackets = packets.filter((packet) => {
+    const key = packetLockKey({
+      id: packet.id,
+      owner_account_id: input.fromAccountId,
+      subject_kind: packet.subject_kind,
+      subject_id: packet.subject_id,
+      infection_active: packet.infection_active,
+      infection_camouflager_account_id: packet.infection_camouflager_account_id,
+    });
+    return !dataLocks.has(key);
+  });
+  const chooseMailPackets = (pool: MailDataPacketRow[]) => {
+    const infectedMatch = pool.find(
+      (packet) => packet.infection_active && packet.qty === input.dataQty,
+    );
+    const cleanPackets = pool.filter((packet) => !packet.infection_active);
+    const cleanAvailable = cleanPackets.reduce(
+      (sum, packet) => sum + packet.qty,
+      0,
+    );
+    return cleanAvailable >= input.dataQty
       ? cleanPackets
       : infectedMatch
         ? [infectedMatch]
-        : packets;
+        : pool;
+  };
+  const chosen = chooseMailPackets(unlockedPackets);
   const first = chosen[0];
   const available = chosen.reduce((sum, packet) => sum + packet.qty, 0);
   if (!first || available < input.dataQty) {
+    const withLocked = chooseMailPackets(packets);
+    const withLockedQty = withLocked.reduce((sum, packet) => sum + packet.qty, 0);
+    if (withLocked[0] && withLockedQty >= input.dataQty) {
+      throw itemLockedError();
+    }
     throw httpError("Not enough free data", 400);
+  }
+  for (const packet of chosen) {
+    await assertPacketUnlocked(
+      input.fromAccountId,
+      {
+        id: packet.id,
+        owner_account_id: input.fromAccountId,
+        subject_kind: packet.subject_kind,
+        subject_id: packet.subject_id,
+        infection_active: packet.infection_active,
+        infection_camouflager_account_id: packet.infection_camouflager_account_id,
+      },
+      client,
+    );
   }
   if (first.infection_active && input.dataQty !== first.qty) {
     throw httpError(
@@ -616,6 +691,7 @@ export async function sendMail(
       if (!AMARKET_CARDS_BY_ID.has(input.cardId)) {
         throw httpError("Unknown card", 400);
       }
+      await assertCardUnlocked(accountId, input.cardId, client);
       const { rows } = await client.query<{ qty: number; listed_qty: number }>(
         `SELECT qty, listed_qty FROM amarket_holdings
          WHERE account_id = $1 AND card_id = $2 FOR UPDATE`,
@@ -667,6 +743,7 @@ export async function sendMail(
       if (virus.status !== "ready" && virus.status !== "camouflaged") {
         throw httpError("This virus cannot be mailed now", 400);
       }
+      await assertVirusUnlocked(accountId, virus.id, client);
       virusCamouflaged = virus.status === "camouflaged";
       await client.query(
         `UPDATE viruses

@@ -62,6 +62,7 @@ import {
   reservePacketsForJob,
   sumUsableScamQtyOnSubject,
 } from "./packets.js";
+import { assertPacketUnlocked } from "../economy/itemLock.js";
 import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
 import { disinfoEffectiveSec, hackDurationMs, successChance } from "./estimates.js";
 import { loadVirusHackMods } from "../economy/virusEffects.js";
@@ -229,6 +230,7 @@ export async function startHack(
             { statusCode: 400 },
           );
         }
+        await assertPacketUnlocked(accountId, packet, client);
       }
       const held = await sumUsableScamQtyOnSubject(
         accountId,

@@ -46,6 +46,10 @@ import {
 import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
+import {
+  assertCardUnlocked,
+  loadLockKeys,
+} from "./itemLock.js";
 
 async function requireAmarket(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "bigblackmarket");
@@ -231,6 +235,8 @@ async function claimCompletedSeries(
         }
       }
       if (!complete) continue;
+      const cardLocks = await loadLockKeys(accountId, "card", client);
+      if (cardIds.some((cardId) => cardLocks.has(cardId))) continue;
 
       const amount = amarketSeriesPrize(series.rarity);
       for (const cardId of cardIds) {
@@ -523,6 +529,7 @@ async function buildSeriesProgress(
   const infectedMap = new Map(
     infectedRows.map((row) => [row.card_id, Math.max(0, Number(row.qty))]),
   );
+  const cardLocks = await loadLockKeys(accountId, "card", client);
   const { rows: prizes } = await client.query<{
     series_id: string;
     n: string;
@@ -550,6 +557,7 @@ async function buildSeriesProgress(
         availableQty: Math.max(0, qty - listedQty),
         owned: qty > 0,
         infectedQty: infectedMap.get(c.id) ?? 0,
+        locked: cardLocks.has(c.id),
       };
     });
     const ownedUnique = cards.filter((c) => c.owned).length;
@@ -972,6 +980,7 @@ export async function createAmarketListing(
 ): Promise<AmarketListingView> {
   await requireAmarket(accountId);
   await assertAccountNotPoliceLocked(accountId);
+  await assertCardUnlocked(accountId, cardId);
   if (!AMARKET_CARDS_BY_ID.has(cardId)) {
     throw Object.assign(new Error("Unknown card"), { statusCode: 400 });
   }
@@ -1186,6 +1195,7 @@ export async function buyAmarketListing(
         statusCode: 400,
       });
     }
+    await assertCardUnlocked(row.seller_account_id, row.card_id, client);
     const { rows: sellerRows } = await client.query<{
       anonymized_at: Date | null;
     }>(`SELECT anonymized_at FROM accounts WHERE id = $1`, [
@@ -1478,6 +1488,7 @@ export async function fillAmarketBounty(
     if (!posterRows[0] || posterRows[0].anonymized_at) {
       throw Object.assign(new Error("Bounty not found"), { statusCode: 404 });
     }
+    await assertCardUnlocked(accountId, row.card_id, client);
     const holding = await lockHolding(client, accountId, row.card_id);
     const available = holding
       ? Math.max(0, holding.qty - holding.listed_qty)

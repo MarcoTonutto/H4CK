@@ -34,6 +34,7 @@ import {
   listVirusOnMarket,
   sellPacketNpc,
   sellPacketNpcBatch,
+  setInventoryLock,
 } from "../api/client";
 import { BusyLabel } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
@@ -575,6 +576,9 @@ function DataInventoryRow({
             {group.infected ? (
               <span className={styles.infectedBadge}>Infected</span>
             ) : null}
+            {group.locked ? (
+              <span className={styles.lockedBadge}>Locked</span>
+            ) : null}
           </p>
           <p className={styles.rowMeta}>{inventoryDataGroupStatus(group)}</p>
         </div>
@@ -787,6 +791,7 @@ export function BbmInventory({
                           {camouflaged && virus.status !== "camouflaged"
                             ? " · camouflaged"
                             : ""}
+                          {virus.locked ? " · Locked" : ""}
                         </p>
                       </div>
                     </button>
@@ -846,6 +851,9 @@ export function BbmInventory({
                               Infected ×{card.infectedQty}
                             </span>
                           ) : null}
+                          {card.owned && card.locked ? (
+                            <span className={styles.lockedBadge}>Locked</span>
+                          ) : null}
                         </button>
                       </li>
                     ))}
@@ -858,6 +866,41 @@ export function BbmInventory({
         </section>
       ) : null}
     </>
+  );
+}
+
+function ItemLockControls({
+  locked,
+  busy,
+  lockKey,
+  onToggle,
+}: {
+  locked: boolean;
+  busy: string | null;
+  lockKey: string;
+  onToggle: () => void;
+}) {
+  return (
+    <div className={styles.lockBlock}>
+      <p className={styles.hint}>
+        {locked
+          ? "This item is locked. It cannot be sold, used, or sent until you unlock it."
+          : "Lock this item to keep it from being sold, used, or sent."}
+      </p>
+      <button
+        type="button"
+        className={locked ? styles.primary : styles.secondary}
+        disabled={busy !== null}
+        data-testid={locked ? "bbm-unlock-item" : "bbm-lock-item"}
+        onClick={onToggle}
+      >
+        <BusyLabel
+          busy={busy === lockKey}
+          idle={locked ? "Unlock" : "Lock"}
+          pending={locked ? "Unlocking..." : "Locking..."}
+        />
+      </button>
+    </div>
   );
 }
 
@@ -909,6 +952,7 @@ function findAlbumCard(
   availableQty: number;
   owned: boolean;
   infectedQty?: number;
+  locked?: boolean;
 } | null {
   for (const series of cards?.series ?? []) {
     const card = series.cards.find((row) => row.cardId === cardId);
@@ -995,7 +1039,8 @@ export function BbmItemDetail({
         ) ?? null);
 
   const maxQty = dataGroup?.availableQty ?? 1;
-  const canSellData = dataGroup != null && dataGroup.availableQty > 0;
+  const canSellData =
+    dataGroup != null && dataGroup.availableQty > 0 && !dataGroup.locked;
   const perUnitParsed = Number(pricePerUnit);
   const perUnitOk = Number.isInteger(perUnitParsed) && perUnitParsed >= 0;
   const listTotal = perUnitOk ? perUnitParsed * qty : 0;
@@ -1099,6 +1144,9 @@ export function BbmItemDetail({
                 not see it.
               </p>
             ) : null}
+            {dataGroup.locked ? (
+              <p className={styles.lockedNotice}>Locked</p>
+            ) : null}
             {dataGroup.listedQty > 0 ? (
               <p className={styles.meta}>
                 {dataGroup.availableQty} free to sell · {dataGroup.listedQty}{" "}
@@ -1107,7 +1155,25 @@ export function BbmItemDetail({
             ) : null}
           </div>
         </div>
-        {canSellData ? (
+        <ItemLockControls
+          locked={Boolean(dataGroup.locked)}
+          busy={busy}
+          lockKey="lock-data"
+          onToggle={() => {
+            void run("lock-data", async () => {
+              await setInventoryLock({
+                kind: "data",
+                subjectKind: dataGroup.subjectKind,
+                subjectId: dataGroup.subjectId,
+                packetId: dataGroup.packetId,
+                locked: !dataGroup.locked,
+              });
+            });
+          }}
+        />
+        {dataGroup.locked ? (
+          listedBlock
+        ) : canSellData ? (
           <>
             <p className={styles.hint}>
               {sellToPlayers
@@ -1320,6 +1386,9 @@ export function BbmItemDetail({
               Other players will not see it.
             </p>
           ) : null}
+          {card.owned && card.locked ? (
+            <p className={styles.lockedNotice}>Locked</p>
+          ) : null}
         </div>
         {!card.owned ? (
           <p className={styles.hint}>
@@ -1327,6 +1396,20 @@ export function BbmItemDetail({
           </p>
         ) : (
           <>
+            <ItemLockControls
+              locked={Boolean(card.locked)}
+              busy={busy}
+              lockKey="lock-card"
+              onToggle={() => {
+                void run("lock-card", async () => {
+                  await setInventoryLock({
+                    kind: "card",
+                    cardId: card.cardId,
+                    locked: !card.locked,
+                  });
+                });
+              }}
+            />
             {cardListings.length > 0 ? (
               <ul className={styles.list}>
                 {cardListings.map((listing) => (
@@ -1359,7 +1442,7 @@ export function BbmItemDetail({
                 ))}
               </ul>
             ) : null}
-            {available > 0 ? (
+            {card.locked ? null : available > 0 ? (
               <>
                 <label className={styles.label}>
                   Quantity
@@ -1425,7 +1508,7 @@ export function BbmItemDetail({
                   />
                 </button>
               </>
-            ) : (
+            ) : card.locked ? null : (
               <p className={styles.hint}>
                 Every copy of this card is listed. Cancel a listing to sell a
                 copy again.
@@ -1468,9 +1551,51 @@ export function BbmItemDetail({
               ? " · camouflaged"
               : ""}
           </p>
+          {virus.locked ? <p className={styles.lockedNotice}>Locked</p> : null}
         </div>
       </div>
-      {virus.status === "listed_market" || virus.status === "listed_amarket" ? (
+      <ItemLockControls
+        locked={Boolean(virus.locked)}
+        busy={busy}
+        lockKey="lock-virus"
+        onToggle={() => {
+          void run("lock-virus", async () => {
+            await setInventoryLock({
+              kind: "virus",
+              virusId: virus.id,
+              locked: !virus.locked,
+            });
+          });
+        }}
+      />
+      {virus.locked ? (
+        virus.status === "listed_market" || virus.status === "listed_amarket" ? (
+          <>
+            <p className={styles.hint}>
+              This virus is listed on BigBlackMarket.
+              {virusListing
+                ? ` Price ${formatMoney(virusListing.price)}.`
+                : ""}
+            </p>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={busy !== null}
+              onClick={() =>
+                void run(`cancel-virus:${virus.id}`, async () => {
+                  await cancelAmarketListing(virus.id);
+                })
+              }
+            >
+              <BusyLabel
+                busy={busy === `cancel-virus:${virus.id}`}
+                idle="Cancel listing"
+                pending="Cancelling..."
+              />
+            </button>
+          </>
+        ) : null
+      ) : virus.status === "listed_market" || virus.status === "listed_amarket" ? (
         <>
           <p className={styles.hint}>
             This virus is listed on BigBlackMarket.
