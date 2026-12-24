@@ -20,8 +20,8 @@ describe("Missions rewards", () => {
       securityLevel: 0,
       lootLevel: 0,
     });
-    // Disk 1→2 = 1000×11 = 11000; Data Yield first = 10000; CPU first = 2200
-    assert.equal(price, 2_200);
+    // Disk 1→2 = 11000; Data Yield first = 10000; CPU first list price = 2000
+    assert.equal(price, 2_000);
   });
 
   it("skips Data Yield at max level when picking the cheapest upgrade", () => {
@@ -32,8 +32,8 @@ describe("Missions rewards", () => {
       securityLevel: 2,
       lootLevel: 20,
     });
-    // CPU 2→3 and Firewall 2→3 = floor(2200×1.82^2) = 7287
-    assert.equal(price, 7_287);
+    // CPU 2→3 and Firewall 2→3 list price after rounding = 7000
+    assert.equal(price, 7_000);
   });
 
   it("pays a quarter daily and two thirds weekly, rounded", () => {

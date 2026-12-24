@@ -5,6 +5,8 @@
  * and their effects stay active.
  */
 
+import { roundUpgradeListPrice } from "./upgrade-price.js";
+
 /** Store unlock price (not preinstalled). */
 export const DEAD_DROP_DONUT_PRICE = 80_000;
 
@@ -94,7 +96,7 @@ export function deadDropDonutKeepFactor(level: number): number {
 export function deadDropDonutNextCost(currentLevel: number): number | null {
   const lv = clampDeadDropDonutLevel(currentLevel);
   if (lv >= DEAD_DROP_DONUT_MAX_LEVEL) return null;
-  return DEAD_DROP_DONUT_LEVEL_COSTS[lv]!;
+  return roundUpgradeListPrice(DEAD_DROP_DONUT_LEVEL_COSTS[lv]!);
 }
 
 export function deadDropDonutCanUpgrade(currentLevel: number): boolean {
@@ -107,7 +109,7 @@ export function deadDropDonutUpgradeCost(nth: number): number {
   if (n < 1 || n > DEAD_DROP_DONUT_MAX_LEVEL) {
     throw new Error(`Dead Drop Donut upgrade index must be 1..${DEAD_DROP_DONUT_MAX_LEVEL}`);
   }
-  return DEAD_DROP_DONUT_LEVEL_COSTS[n - 1]!;
+  return roundUpgradeListPrice(DEAD_DROP_DONUT_LEVEL_COSTS[n - 1]!);
 }
 
 export function isDeadDropDonutUpgradeId(

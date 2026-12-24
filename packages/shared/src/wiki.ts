@@ -846,9 +846,9 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "serverhub-upgrade-base",
           "First CPU, Bandwidth, or Firewall upgrade",
-          `${money(AXIS_UPGRADE_BASE_COST)} money`,
-          ["AXIS_UPGRADE_BASE_COST"],
-          [AXIS_UPGRADE_BASE_COST],
+          `${money(axisUpgradeCost(0, "power"))} money`,
+          ["AXIS_UPGRADE_BASE_COST", "axisUpgradeCost"],
+          [AXIS_UPGRADE_BASE_COST, axisUpgradeCost(0, "power")],
         ),
         entry(
           "serverhub-cpu-firewall-mult",
@@ -869,7 +869,7 @@ export function buildGameWiki(): WikiSection[] {
           "Example: first CPU upgrade",
           `${money(axisUpgradeCost(0, "power"))} money`,
           ["AXIS_UPGRADE_BASE_COST", "axisUpgradeCost"],
-          [axisUpgradeCost(0, "power")],
+          [AXIS_UPGRADE_BASE_COST, axisUpgradeCost(0, "power")],
         ),
         entry(
           "serverhub-backup",
@@ -1323,7 +1323,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "steal-loot-cost",
           "First Data Yield upgrade",
-          `${money(STEAL_LOOT_BASE_COST)} money, then ${STEAL_LOOT_COST_MULT} times more each level`,
+          `${money(STEAL_LOOT_BASE_COST)} money, then ${STEAL_LOOT_COST_MULT} times more each level, then the list price is rounded`,
           ["STEAL_LOOT_BASE_COST", "STEAL_LOOT_COST_MULT"],
           [STEAL_LOOT_BASE_COST, STEAL_LOOT_COST_MULT],
         ),
@@ -1362,7 +1362,7 @@ export function buildGameWiki(): WikiSection[] {
           pct(SCAM_PCT_CAP),
           ["SCAM_PCT_CAP"],
           [SCAM_PCT_CAP],
-          `You reach this take at ${SCAM_PACKETS_FOR_CAP} data. The data is used up when the Scam works.`,
+          `You reach this take at ${SCAM_PACKETS_FOR_CAP} data. Between the listed amounts, each extra data raises the take by the same amount. The data is used up when the Scam works.`,
         ),
         entry(
           "scam-packets-for-cap",
@@ -1379,10 +1379,17 @@ export function buildGameWiki(): WikiSection[] {
           [scamPctFromPackets(15)],
         ),
         entry(
+          "scam-sample-100",
+          "Example Scam take with 100 data",
+          pct(scamPctFromPackets(100), 2),
+          ["SCAM_PCT_AT_100", "scamPctFromPackets"],
+          [scamPctFromPackets(100)],
+        ),
+        entry(
           "scam-sample-1000",
           "Example Scam take with 1000 data",
           pct(scamPctFromPackets(1000), 2),
-          ["SCAM_PCT_MIN", "SCAM_PCT_CAP", "SCAM_PACKETS_FOR_CAP", "scamPctFromPackets"],
+          ["SCAM_PCT_AT_1000", "scamPctFromPackets"],
           [scamPctFromPackets(1000)],
         ),
         entry(

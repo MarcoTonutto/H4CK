@@ -9,6 +9,7 @@ import {
   nationModForSector,
 } from "./world.js";
 import type { EntrepeniourListingStatus } from "./stock-and-tonic.js";
+import { roundUpgradeListPrice } from "./upgrade-price.js";
 
 /**
  * Founding a company is free. The Store unlock sink is
@@ -230,8 +231,10 @@ export function seatDailyGrossIncome(
 export function nextSeatOpenCost(seatsOpenedCount: number): number {
   const opened = Math.max(1, Math.floor(seatsOpenedCount));
   const extraIndex = opened - 1;
-  return Math.floor(
-    SEAT_OPEN_BASE_COST * Math.pow(SEAT_OPEN_COST_MULTIPLIER, extraIndex),
+  return roundUpgradeListPrice(
+    Math.floor(
+      SEAT_OPEN_BASE_COST * Math.pow(SEAT_OPEN_COST_MULTIPLIER, extraIndex),
+    ),
   );
 }
 

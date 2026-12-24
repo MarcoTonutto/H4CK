@@ -62,37 +62,15 @@ async function main() {
     "memory L1→2 ×11",
   );
   assert(MEMORY_COST_MULT === 11, "Disk cost ×11");
-  assert(
-    axisUpgradeCost(0, "power") === AXIS_UPGRADE_BASE_COST,
-    "power first 2200",
-  );
-  assert(
-    axisUpgradeCost(0, "speed") === AXIS_UPGRADE_BASE_COST,
-    "bandwidth first 2200",
-  );
+  assert(axisUpgradeCost(0, "power") === 2_000, "power first list 2000");
+  assert(axisUpgradeCost(0, "speed") === 2_000, "bandwidth first list 2000");
   assert(AXIS_UPGRADE_BASE_COST === 2_200, "axis base 2200");
   assert(AXIS_UPGRADE_COST_MULT === 1.82, "CPU/Firewall ×1.82");
   assert(SPEED_UPGRADE_COST_MULT === 1.5, "Bandwidth ×1.50");
-  assert(
-    axisUpgradeCost(1, "power") ===
-      Math.floor(AXIS_UPGRADE_BASE_COST * AXIS_UPGRADE_COST_MULT),
-    "power ×1.82",
-  );
-  assert(
-    axisUpgradeCost(1, "security") ===
-      Math.floor(AXIS_UPGRADE_BASE_COST * AXIS_UPGRADE_COST_MULT),
-    "firewall ×1.82",
-  );
-  assert(
-    axisUpgradeCost(1, "speed") ===
-      Math.floor(AXIS_UPGRADE_BASE_COST * SPEED_UPGRADE_COST_MULT),
-    "bandwidth ×1.50",
-  );
-  assert(
-    axisUpgradeCost(2, "speed") ===
-      Math.floor(AXIS_UPGRADE_BASE_COST * Math.pow(SPEED_UPGRADE_COST_MULT, 2)),
-    "bandwidth L2→3 ×1.50²",
-  );
+  assert(axisUpgradeCost(1, "power") === 4_000, "power next list 4000");
+  assert(axisUpgradeCost(1, "security") === 4_000, "firewall next list 4000");
+  assert(axisUpgradeCost(1, "speed") === 3_000, "bandwidth next list 3000");
+  assert(axisUpgradeCost(2, "speed") === 5_000, "bandwidth L2→3 list 5000");
   assert(
     axisUpgradeCumulativeCost(5, "speed") ===
       [0, 1, 2, 3, 4].reduce((s, lv) => s + axisUpgradeCost(lv, "speed"), 0),
@@ -378,12 +356,12 @@ async function main() {
   assert(hubAfter.levels.memoryLevel === 1, "memory L1");
   assert(
     hubAfter.axes.find((a) => a.id === "power")?.nextCost ===
-      AXIS_UPGRADE_BASE_COST,
-    "power upgrade listed at 2200",
+      axisUpgradeCost(0, "power"),
+    "power upgrade listed at rounded first price",
   );
 
   const powered = await upgradeServerAxis(accountId, "power");
-  assert(powered.paid === AXIS_UPGRADE_BASE_COST, "power cost 2200");
+  assert(powered.paid === axisUpgradeCost(0, "power"), "power cost rounded list");
   assert(powered.levelAfter === 1, "power L1");
   const hubPower = await getServerHubStatus(accountId);
   assert(Math.abs(hubPower.stats.power - 12) < 1e-9, "power 12 after L1");
@@ -395,7 +373,10 @@ async function main() {
 
   // Power locked path without server — already bought; try speed ok
   const sped = await upgradeServerAxis(accountId, "speed");
-  assert(sped.paid === AXIS_UPGRADE_BASE_COST, "bandwidth first still 2200");
+  assert(
+    sped.paid === axisUpgradeCost(0, "speed"),
+    "bandwidth first still rounded list",
+  );
   assert(sped.levelAfter === 1, "speed L1");
   const hubSpeed = await getServerHubStatus(accountId);
   assert(
@@ -405,8 +386,8 @@ async function main() {
   );
   assert(
     hubSpeed.axes.find((a) => a.id === "speed")?.nextCost ===
-      Math.floor(AXIS_UPGRADE_BASE_COST * SPEED_UPGRADE_COST_MULT),
-    "bandwidth L1→2 = 3300",
+      axisUpgradeCost(1, "speed"),
+    "bandwidth L1→2 rounded list",
   );
 
   // Memory full blocks steal / backup / buy

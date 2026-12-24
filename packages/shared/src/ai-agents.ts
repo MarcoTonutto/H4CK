@@ -4,6 +4,7 @@
 
 import type { HackJobView } from "./hack.js";
 import type { MemoryStatus } from "./serverhub.js";
+import { roundUpgradeListPrice } from "./upgrade-price.js";
 
 /**
  * Hard roster cap per player (slot_index 1..10). Purchase cost for slot n≥2
@@ -70,7 +71,9 @@ export function aiAgentPurchaseCost(nth: number): number {
       `Agent slot ${n} exceeds max owned (${AI_AGENT_MAX_OWNED})`,
     );
   }
-  return Math.floor(AI_AGENT_BASE_COST * AI_AGENT_COST_RADIX ** (n - 2));
+  return roundUpgradeListPrice(
+    Math.floor(AI_AGENT_BASE_COST * AI_AGENT_COST_RADIX ** (n - 2)),
+  );
 }
 
 /** Next buy price, or null when the roster is already at AI_AGENT_MAX_OWNED. */

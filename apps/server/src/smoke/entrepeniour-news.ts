@@ -115,6 +115,7 @@ async function main() {
   assert(nextSeatOpenCost(2) === 30_000_000, "second extra = 30M");
   assert(nextSeatOpenCost(3) === 90_000_000, "third extra = 90M");
   assert(nextSeatOpenCost(4) === 270_000_000, "fourth extra = 270M");
+  assert(nextSeatOpenCost(8) === 21_900_000_000, "eighth extra list 21.9B");
   assert(employeeCapForSeatCount(1) === INITIAL_EMPLOYEE_CAP, "cap HQ = 10");
   assert(
     employeeCapForSeatCount(2) === INITIAL_EMPLOYEE_CAP + 5,

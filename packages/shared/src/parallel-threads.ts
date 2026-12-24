@@ -9,6 +9,8 @@
  * would exceed Number.MAX_SAFE_INTEGER (safe integer / ledger limit).
  */
 
+import { roundUpgradeListPrice } from "./upgrade-price.js";
+
 /** First Parallel Threads upgrade price (locked). */
 export const PARALLEL_THREADS_BASE_COST = 5_000;
 /** Each further upgrade costs this × the previous (locked). */
@@ -46,7 +48,7 @@ export function parallelThreadsUpgradeCost(nth: number): number {
       `Parallel Threads upgrade ${n} exceeds safe integer money`,
     );
   }
-  return Number(cost);
+  return roundUpgradeListPrice(Number(cost));
 }
 
 /**

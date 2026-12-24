@@ -11,11 +11,12 @@ import {
 } from "@h4ck/shared";
 
 describe("scam packet qty clamps and shared cap knob", () => {
-  it("keeps SCAM_PCT_CAP as the shared ceiling knob at 25%", () => {
-    assert.equal(SCAM_PCT_CAP, 0.25);
+  it("keeps SCAM_PCT_CAP as the shared ceiling knob at 50%", () => {
+    assert.equal(SCAM_PCT_CAP, 0.5);
     assert.equal(SCAM_PCT_MIN, 0.01);
-    assert.equal(SCAM_PACKETS_FOR_CAP, 1000);
-    assert.ok(Math.abs(scamPctFromPackets(1000) - SCAM_PCT_CAP) < 1e-12);
+    assert.equal(SCAM_PACKETS_FOR_CAP, 100_000);
+    assert.equal(scamPctFromPackets(1000), 0.25);
+    assert.equal(scamPctFromPackets(100_000), SCAM_PCT_CAP);
   });
 
   it("scam qty max is min(held, SCAM_PACKETS_FOR_CAP)", () => {
@@ -24,7 +25,8 @@ describe("scam packet qty clamps and shared cap knob", () => {
     assert.equal(clamp(0), 0);
     assert.equal(clamp(1), 1);
     assert.equal(clamp(50), 50);
-    assert.equal(clamp(1500), 1000);
+    assert.equal(clamp(1500), 1500);
+    assert.equal(clamp(100_001), 100_000);
   });
 
   it("reserved qty drives take and consume, not a later recount", () => {

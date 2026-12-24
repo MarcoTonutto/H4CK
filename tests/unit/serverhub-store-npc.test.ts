@@ -49,36 +49,17 @@ describe("Disk capacità e costo", () => {
 });
 
 describe("costo upgrade ServerHub", () => {
-  it("base 2200; Bandwidth ×1.50; CPU e Firewall ×1.82", () => {
-    const base = 2200;
-    assert.equal(axisUpgradeCost(0, "power"), base);
-    assert.equal(axisUpgradeCost(0, "speed"), base);
-    assert.equal(axisUpgradeCost(0, "security"), base);
+  it("primo listino 2000 dopo arrotondamento; Bandwidth, CPU e Firewall", () => {
+    assert.equal(axisUpgradeCost(0, "power"), 2_000);
+    assert.equal(axisUpgradeCost(0, "speed"), 2_000);
+    assert.equal(axisUpgradeCost(0, "security"), 2_000);
 
-    assert.equal(
-      axisUpgradeCost(1, "speed"),
-      Math.floor(base * Math.pow(1.5, 1)),
-    );
-    assert.equal(
-      axisUpgradeCost(2, "speed"),
-      Math.floor(base * Math.pow(1.5, 2)),
-    );
-    assert.equal(
-      axisUpgradeCost(1, "power"),
-      Math.floor(base * Math.pow(1.82, 1)),
-    );
-    assert.equal(
-      axisUpgradeCost(1, "security"),
-      Math.floor(base * Math.pow(1.82, 1)),
-    );
-    assert.equal(
-      axisUpgradeCost(3, "power"),
-      Math.floor(base * Math.pow(1.82, 3)),
-    );
-    assert.equal(
-      axisUpgradeCost(3, "security"),
-      Math.floor(base * Math.pow(1.82, 3)),
-    );
+    assert.equal(axisUpgradeCost(1, "speed"), 3_000);
+    assert.equal(axisUpgradeCost(2, "speed"), 5_000);
+    assert.equal(axisUpgradeCost(1, "power"), 4_000);
+    assert.equal(axisUpgradeCost(1, "security"), 4_000);
+    assert.equal(axisUpgradeCost(3, "power"), 13_000);
+    assert.equal(axisUpgradeCost(3, "security"), 13_000);
   });
 });
 

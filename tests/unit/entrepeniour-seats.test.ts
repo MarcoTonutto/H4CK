@@ -21,10 +21,8 @@ describe("nextSeatOpenCost (lifetime opens)", () => {
   it("triples for each further lifetime open", () => {
     assert.equal(nextSeatOpenCost(2), 30_000_000);
     assert.equal(nextSeatOpenCost(3), 90_000_000);
-    assert.equal(
-      nextSeatOpenCost(4),
-      SEAT_OPEN_BASE_COST * SEAT_OPEN_COST_MULTIPLIER ** 3,
-    );
+    assert.equal(nextSeatOpenCost(4), 270_000_000);
+    assert.equal(nextSeatOpenCost(8), 21_900_000_000);
   });
 
   it("does not drop when the caller passes a lower current seat count", () => {
