@@ -13,7 +13,7 @@ import {
 describe("scam packet qty clamps and shared cap knob", () => {
   it("keeps SCAM_PCT_CAP as the shared ceiling knob at 50%", () => {
     assert.equal(SCAM_PCT_CAP, 0.5);
-    assert.equal(SCAM_PCT_MIN, 0.01);
+    assert.equal(SCAM_PCT_MIN, 0.0001);
     assert.equal(SCAM_PACKETS_FOR_CAP, 100_000);
     assert.equal(scamPctFromPackets(1000), 0.25);
     assert.equal(scamPctFromPackets(100_000), SCAM_PCT_CAP);

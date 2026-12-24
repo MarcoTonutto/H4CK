@@ -1,5 +1,5 @@
 /**
- * Truffa: curva a tratti 1% / 10% / 25% / 50%, N=0 vietato.
+ * Truffa: curva a tratti 0,01% / 10% / 25% / 50%, N=0 vietato.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,13 +15,13 @@ import {
 } from "@h4ck/shared";
 
 describe("truffa curva a tratti", () => {
-  it("punti fissi: 1 dato 1%, 100 dati 10%, 1000 dati 25%, 100000 dati 50%", () => {
-    assert.equal(SCAM_PCT_MIN, 0.01);
+  it("punti fissi: 1 dato 0,01%, 100 dati 10%, 1000 dati 25%, 100000 dati 50%", () => {
+    assert.equal(SCAM_PCT_MIN, 0.0001);
     assert.equal(SCAM_PCT_AT_100, 0.1);
     assert.equal(SCAM_PCT_AT_1000, 0.25);
     assert.equal(SCAM_PCT_CAP, 0.5);
     assert.equal(SCAM_PACKETS_FOR_CAP, 100_000);
-    assert.equal(scamPctFromPackets(1), 0.01);
+    assert.equal(scamPctFromPackets(1), 0.0001);
     assert.equal(scamPctFromPackets(100), 0.1);
     assert.equal(scamPctFromPackets(1000), 0.25);
     assert.equal(scamPctFromPackets(100_000), 0.5);
@@ -29,10 +29,10 @@ describe("truffa curva a tratti", () => {
   });
 
   it("tra un punto e l'altro sale in modo uguale a ogni dato", () => {
-    const step1to100 = (0.1 - 0.01) / 99;
-    assert.ok(Math.abs(scamPctFromPackets(2) - (0.01 + step1to100)) < 1e-12);
+    const step1to100 = (0.1 - 0.0001) / 99;
+    assert.ok(Math.abs(scamPctFromPackets(2) - (0.0001 + step1to100)) < 1e-12);
     assert.ok(
-      Math.abs(scamPctFromPackets(50) - (0.01 + step1to100 * 49)) < 1e-12,
+      Math.abs(scamPctFromPackets(50) - (0.0001 + step1to100 * 49)) < 1e-12,
     );
     const step100to1000 = (0.25 - 0.1) / 900;
     assert.ok(
@@ -57,10 +57,11 @@ describe("truffa curva a tratti", () => {
     assert.equal(computeScamTake(0, 10), 0);
 
     const balance = 100_000;
-    assert.equal(computeScamTake(balance, 1), Math.floor(balance * 0.01));
+    assert.equal(computeScamTake(balance, 1), Math.floor(balance * 0.0001));
     assert.equal(computeScamTake(balance, 100), Math.floor(balance * 0.1));
     assert.equal(computeScamTake(balance, 1000), Math.floor(balance * 0.25));
     assert.equal(computeScamTake(balance, 100_000), Math.floor(balance * 0.5));
+    assert.equal(computeScamTake(10, 1), 0);
   });
 
   it("consuma fino a 100000 dati al successo", () => {

@@ -179,23 +179,27 @@ async function main() {
       "rng ~1 → qty max",
     );
   }
-  assert(SCAM_PCT_MIN === 0.01, "1% at n=1");
+  assert(SCAM_PCT_MIN === 0.0001, "0.01% at n=1");
   assert(SCAM_PCT_CAP === 0.5, "50% at n=100000");
   assert(SCAM_PACKETS_FOR_CAP === 100_000, "100000 packets for cap");
   assert(STEAL_TIME_MULT === 2, "steal duration ×2");
   assert(scamPctFromPackets(0) === 0, "0 packets → 0%");
-  assert(scamPctFromPackets(1) === 0.01, "1 packet → 1%");
+  assert(scamPctFromPackets(1) === 0.0001, "1 packet → 0.01%");
   assert(scamPctFromPackets(100) === 0.1, "100 packets → 10%");
   assert(scamPctFromPackets(1000) === 0.25, "1000 packets → 25%");
   assert(scamPctFromPackets(100_000) === 0.5, "100000 packets → 50%");
   {
     const mid = scamPctFromPackets(10);
-    assert(mid > 0.01 && mid < 0.1, `piecewise mid between 1 and 10% (got ${mid})`);
+    assert(
+      mid > 0.0001 && mid < 0.1,
+      `piecewise mid between 0.01 and 10% (got ${mid})`,
+    );
   }
   assert(scamPacketsConsumed(1500) === 1500, "consume keeps 1500 under the cap");
   assert(scamPacketsConsumed(100_001) === 100_000, "consume caps at 100000");
   assert(computeScamTake(10_000, 0) === 0, "N=0 → no take");
-  assert(computeScamTake(10_000, 1) === 100, "1 pkt → 1% of 10k");
+  assert(computeScamTake(10_000, 1) === 1, "1 pkt → 0.01% of 10k");
+  assert(computeScamTake(10, 1) === 0, "small balance floors take to 0");
   assert(computeScamTake(1_000_000, 1000) === 250_000, "1000 pkt → 25% of 1M");
   assert(
     computeScamTake(1_000_000, 100_000) === 500_000,

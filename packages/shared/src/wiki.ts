@@ -1352,7 +1352,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "scam-pct-min",
           "Scam take with 1 data",
-          pct(SCAM_PCT_MIN),
+          pct(SCAM_PCT_MIN, 2),
           ["SCAM_PCT_MIN"],
           [SCAM_PCT_MIN],
         ),

@@ -281,12 +281,12 @@ export {
 } from "./steal-loot.js";
 /**
  * Scam take on available victim money: piecewise linear between the locked
- * knots. 1 data = 1%, 100 data = 10%, 1000 data = 25%, 100000 data = 50%.
+ * knots. 1 data = 0.01%, 100 data = 10%, 1000 data = 25%, 100000 data = 50%.
  * Between knots the percent rises by the same amount for each extra data.
  * Above {@link SCAM_PACKETS_FOR_CAP} the take stays at {@link SCAM_PCT_CAP}.
  * N=0 → scam forbidden (not 0%).
  */
-export const SCAM_PCT_MIN = 0.01;
+export const SCAM_PCT_MIN = 0.0001;
 export const SCAM_PCT_AT_100 = 0.1;
 export const SCAM_PCT_AT_1000 = 0.25;
 export const SCAM_PCT_CAP = 0.5;
