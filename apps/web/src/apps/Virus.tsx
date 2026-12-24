@@ -148,18 +148,14 @@ function CamouflageMeter({
   );
   const rounded = Math.round(pct);
   const remaining = formatLeft(leftMs);
-  const wantsCard =
-    item.disguiseKind === "card" || item.disguiseKind === "card_and_data";
-  const wantsData =
-    item.disguiseKind === "data" || item.disguiseKind === "card_and_data";
+  const wantsCard = Boolean(item.disguiseCardId);
+  const wantsData = Boolean(item.disguiseSubjectKind);
   const card = item.disguiseCardId
     ? AMARKET_CARDS_BY_ID.get(item.disguiseCardId)
     : null;
-  const targetLabel = wantsCard && wantsData
-    ? "card and data"
-    : wantsCard
-      ? "card"
-      : "data";
+  const targetLabel = wantsCard ? "card" : "data";
+  const usbShare = Math.max(0, 1 - pct / 88);
+  const targetShare = Math.min(1, pct / 88);
   return (
     <article className={styles.meterCard}>
       <div className={styles.meterHead}>
@@ -177,7 +173,11 @@ function CamouflageMeter({
       >
         <div
           className={styles.mutateScene}
-          style={{ ["--mutate-pct" as string]: String(pct) }}
+          style={{
+            ["--mutate-pct" as string]: String(pct),
+            ["--usb-share" as string]: String(usbShare),
+            ["--target-share" as string]: String(targetShare),
+          }}
         >
           <div className={styles.mutateUsb}>
             <VirusUsb virusType={item.virusType} size="detail" />
@@ -696,62 +696,75 @@ export function VirusApp({ onClose }: Props) {
                 </select>
               </label>
               <label>
-                Look
+                Group
                 <select
                   value={disguiseKind}
-                  onChange={(e) =>
-                    setDisguiseKind(e.target.value as VirusDisguiseKind)
-                  }
+                  onChange={(e) => {
+                    const next = e.target.value as VirusDisguiseKind;
+                    setDisguiseKind(next);
+                    if (next === "card") {
+                      setPacketId("");
+                      setDataQty("1");
+                    } else {
+                      setCardId("");
+                      setCardQty("1");
+                    }
+                  }}
                 >
-                  <option value="card">Card</option>
+                  <option value="card">Cards</option>
                   <option value="data">Data</option>
                 </select>
               </label>
             </div>
-            <div className={styles.row}>
-              <label>
-                Card
-                <select
-                  value={cardId}
-                  onChange={(e) => setCardId(e.target.value)}
-                >
-                  <option value="">None</option>
-                  {data.cards.map((c) => (
-                    <option key={c.cardId} value={c.cardId}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Card qty
-                <input
-                  value={cardQty}
-                  onChange={(e) => setCardQty(e.target.value)}
-                />
-              </label>
-              <label>
-                Data
-                <select
-                  value={packetId}
-                  onChange={(e) => setPacketId(e.target.value)}
-                >
-                  <option value="">None</option>
-                  {data.packets.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.subjectLabel} ×{p.qty}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Data qty
-                <input
-                  value={dataQty}
-                  onChange={(e) => setDataQty(e.target.value)}
-                />
-              </label>
-            </div>
+            {disguiseKind === "card" ? (
+              <div className={styles.row}>
+                <label>
+                  Card
+                  <select
+                    value={cardId}
+                    onChange={(e) => setCardId(e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {data.cards.map((c) => (
+                      <option key={c.cardId} value={c.cardId}>
+                        {c.name} ×{c.availableQty}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Card quantity
+                  <input
+                    value={cardQty}
+                    onChange={(e) => setCardQty(e.target.value)}
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className={styles.row}>
+                <label>
+                  Data
+                  <select
+                    value={packetId}
+                    onChange={(e) => setPacketId(e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {data.packets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.subjectLabel} ×{p.qty}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Data quantity
+                  <input
+                    value={dataQty}
+                    onChange={(e) => setDataQty(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
             <button
               type="button"
               className={styles.btn}
@@ -761,10 +774,12 @@ export function VirusApp({ onClose }: Props) {
                   camouflageVirus({
                     virusId: camoId,
                     disguiseKind,
-                    cardId: cardId || null,
-                    packetId: packetId || null,
-                    dataQty: Number(dataQty) || 0,
-                    cardQty: Number(cardQty) || 1,
+                    cardId: disguiseKind === "card" ? cardId || null : null,
+                    packetId: disguiseKind === "data" ? packetId || null : null,
+                    dataQty:
+                      disguiseKind === "data" ? Number(dataQty) || 0 : 0,
+                    cardQty:
+                      disguiseKind === "card" ? Number(cardQty) || 1 : 1,
                   }),
                 )
               }
