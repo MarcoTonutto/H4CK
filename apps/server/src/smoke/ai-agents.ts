@@ -26,6 +26,7 @@ import {
   collectAiAgentTargetPool,
   pickWorldTarget,
 } from "../economy/aiAgentsTargets.js";
+import { sumUsableScamQtyOnSubject } from "../h4ck/packets.js";
 import { foundCompany } from "../economy/entrepeniour.js";
 import { installStoreApp } from "../economy/store.js";
 import {
@@ -383,8 +384,107 @@ async function main() {
   assert(eleventhRejected, "11th agent rejected");
   assert(eleventhCode === "AGENT_CAP", "11th reject code AGENT_CAP");
 
-  // Scam-without-data path: activate scam → steal same risk target, then scam
+  // Scam with free usable data: start Scam on that subject, do not Steal.
   const scamAgent = status.agents[1]!;
+  await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
+    accountId,
+  ]);
+  await pool.query(
+    `UPDATE player_state SET memory_used = 0, memory_cap = 1000, has_server = TRUE
+     WHERE account_id = $1`,
+    [accountId],
+  );
+  await pool.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 12, 'steal', TRUE, TRUE)`,
+    [accountId],
+  );
+  await pool.query(
+    `UPDATE player_state SET memory_used = 12 WHERE account_id = $1`,
+    [accountId],
+  );
+  await fund(accountId, 100_000);
+  const scamWithData = await activateAiAgent(accountId, {
+    agentId: scamAgent.id,
+    action: "scam",
+    riskBand: "easy",
+    durationDays: 1,
+  });
+  assert(scamWithData.agent.status === "active", "scam with data run active");
+  await tickAiAgents();
+  status = await getAiAgentsStatus(accountId);
+  const runningWithData = status.agents.find((a) => a.id === scamAgent.id)!;
+  assert(
+    runningWithData.activeJob?.hackType === "scam",
+    "scam with free data starts Scam, not Steal",
+  );
+  assert(
+    runningWithData.activeJob?.targetId === "npc-duna-the-dog",
+    "scam with free data uses the subject that holds that data",
+  );
+  const scamJobId = runningWithData.activeJob!.id;
+  await pool.query(
+    `UPDATE hack_jobs
+     SET ends_at = now() - interval '1 second', success_chance = 1
+     WHERE id = $1`,
+    [scamJobId],
+  );
+  await completeDueJobsForAttacker(accountId);
+  assert(
+    (await sumUsableScamQtyOnSubject(accountId, "npc", "npc-duna-the-dog")) ===
+      0,
+    "successful agent Scam consumes the reserved free data",
+  );
+  await stopAiAgent(accountId, scamAgent.id);
+
+  // Listed data is not free: Scam must not start on that subject.
+  await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
+    accountId,
+  ]);
+  const { rows: listedRows } = await pool.query<{ id: string }>(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 8, 'steal', TRUE, TRUE)
+     RETURNING id::text AS id`,
+    [accountId],
+  );
+  await pool.query(
+    `UPDATE player_state SET memory_used = 8 WHERE account_id = $1`,
+    [accountId],
+  );
+  await pool.query(
+    `INSERT INTO market_listings (
+       seller_account_id, packet_id, subject_kind, subject_id, subject_label,
+       data_qty, price, status, expires_at
+     ) VALUES (
+       $1, $2, 'npc', 'npc-duna-the-dog', 'DunaTheDog',
+       8, 800, 'active', now() + interval '7 days'
+     )`,
+    [accountId, listedRows[0]!.id],
+  );
+  await fund(accountId, 100_000);
+  await activateAiAgent(accountId, {
+    agentId: scamAgent.id,
+    action: "scam",
+    riskBand: "easy",
+    durationDays: 1,
+  });
+  await tickAiAgents();
+  status = await getAiAgentsStatus(accountId);
+  const listedRun = status.agents.find((a) => a.id === scamAgent.id)!;
+  assert(
+    listedRun.activeJob?.hackType === "steal_data",
+    "listed-only data does not start Scam",
+  );
+  await stopAiAgent(accountId, scamAgent.id);
+  await pool.query(`DELETE FROM market_listings WHERE seller_account_id = $1`, [
+    accountId,
+  ]);
+
+  // Scam-without-data path: activate scam → steal same risk target, then scam
   // Wipe packets so scam has no intel
   await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
     accountId,
