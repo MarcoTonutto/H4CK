@@ -6,9 +6,12 @@ import type {
   VirusStatusResponse,
   VirusTypeId,
 } from "@h4ck/shared";
+import { AMARKET_CARDS_BY_ID } from "@h4ck/shared";
+
 import { camouflageVirus, craftVirus, fetchVirus } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
+import { DataDossier, VirusUsb } from "./BbmInventoryIcons";
 import styles from "./Virus.module.css";
 
 interface Props {
@@ -138,15 +141,75 @@ function CamouflageMeter({
   item: VirusItemView;
   now: number;
 }) {
+  const { pct, leftMs } = progressOf(
+    item.camouflageStartedAt,
+    item.camouflageEndsAt,
+    now,
+  );
+  const rounded = Math.round(pct);
+  const remaining = formatLeft(leftMs);
+  const wantsCard =
+    item.disguiseKind === "card" || item.disguiseKind === "card_and_data";
+  const wantsData =
+    item.disguiseKind === "data" || item.disguiseKind === "card_and_data";
+  const card = item.disguiseCardId
+    ? AMARKET_CARDS_BY_ID.get(item.disguiseCardId)
+    : null;
+  const targetLabel = wantsCard && wantsData
+    ? "card and data"
+    : wantsCard
+      ? "card"
+      : "data";
   return (
-    <WaitMeter
-      name={item.name}
-      startedAt={item.camouflageStartedAt}
-      endsAt={item.camouflageEndsAt}
-      now={now}
-      doneLabel="camouflaged"
-      progressLabel="camouflage progress"
-    />
+    <article className={styles.meterCard}>
+      <div className={styles.meterHead}>
+        <strong>{item.name}</strong>
+        <span>{remaining}</span>
+      </div>
+      <div
+        className={styles.mutateStage}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={rounded}
+        aria-valuetext={`${remaining}, becoming a ${targetLabel}`}
+        aria-label={`${item.name} camouflage progress`}
+      >
+        <div
+          className={styles.mutateScene}
+          style={{ ["--mutate-pct" as string]: String(pct) }}
+        >
+          <div className={styles.mutateUsb}>
+            <VirusUsb virusType={item.virusType} size="detail" />
+          </div>
+          <div className={styles.mutateTarget}>
+            {wantsCard && card ? (
+              <img
+                className={styles.mutateCard}
+                src={card.imagePath}
+                alt={card.name}
+              />
+            ) : null}
+            {wantsData ? (
+              <DataDossier
+                kind={item.disguiseSubjectKind ?? "npc"}
+                size="detail"
+              />
+            ) : null}
+          </div>
+        </div>
+        <div className={styles.craftReadout}>
+          <p className={styles.meterLeft}>{remaining}</p>
+          <p className={styles.meterPct}>Becoming a {targetLabel}</p>
+          <div className={styles.meterTrack} aria-hidden="true">
+            <span
+              className={styles.meterFill}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }
 

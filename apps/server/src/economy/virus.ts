@@ -105,6 +105,7 @@ function toView(row: VirusRow, viewerId: string): VirusItemView {
     disguiseCardId: youAreCreator ? row.disguise_card_id : null,
     disguiseCardName: youAreCreator ? cardName(row.disguise_card_id) : null,
     disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
+    disguiseSubjectKind: youAreCreator ? row.disguise_subject_kind : null,
     craftStartedAt: row.craft_started_at
       ? row.craft_started_at.toISOString()
       : null,

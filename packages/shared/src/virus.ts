@@ -228,6 +228,8 @@ export interface VirusItemView {
   disguiseCardId: string | null;
   disguiseCardName: string | null;
   disguiseDataQty: number;
+  /** Subject kind of the chosen data, for the camouflage mutation art. */
+  disguiseSubjectKind: string | null;
   craftStartedAt: string | null;
   craftEndsAt: string | null;
   camouflageStartedAt: string | null;
