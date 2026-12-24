@@ -1149,8 +1149,9 @@ export function BbmItemDetail({
             ) : null}
             {dataGroup.listedQty > 0 ? (
               <p className={styles.meta}>
-                {dataGroup.availableQty} free to sell · {dataGroup.listedQty}{" "}
-                listed
+                {dataGroup.locked
+                  ? `${dataGroup.listedQty} listed`
+                  : `${dataGroup.availableQty} free to sell · ${dataGroup.listedQty} listed`}
               </p>
             ) : null}
           </div>
@@ -1375,9 +1376,13 @@ export function BbmItemDetail({
           </p>
           <p className={styles.meta}>
             {card.owned
-              ? `${card.qty} held · ${available} free to sell${
-                  card.listedQty ? ` · ${card.listedQty} listed` : ""
-                }`
+              ? card.locked
+                ? `${card.qty} held${
+                    card.listedQty ? ` · ${card.listedQty} listed` : ""
+                  }`
+                : `${card.qty} held · ${available} free to sell${
+                    card.listedQty ? ` · ${card.listedQty} listed` : ""
+                  }`
               : "Missing"}
           </p>
           {card.owned && (card.infectedQty ?? 0) > 0 ? (
