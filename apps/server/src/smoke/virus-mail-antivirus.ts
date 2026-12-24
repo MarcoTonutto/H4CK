@@ -20,6 +20,7 @@ import {
 } from "../economy/mail.js";
 import { installStoreApp } from "../economy/store.js";
 import { getAmarketStatus } from "../economy/amarket.js";
+import { getMarketStatus } from "../economy/market.js";
 import {
   completeDueVirusWork,
   getVirusStatus,
@@ -257,6 +258,40 @@ async function main() {
       (item) => item.id === readyVirus.id && item.status === "camouflaging",
     ),
     "camouflage still starts from a chosen packet",
+  );
+  await pool.query(
+    `UPDATE viruses SET camouflage_ends_at = now() - interval '1 second'
+     WHERE id = $1`,
+    [readyVirus.id],
+  );
+  await completeDueVirusWork();
+  const afterCamo = await getVirusStatus(a.id);
+  assert(
+    afterCamo.inventory.every((item) => item.id !== readyVirus.id),
+    "new camouflage consumes the virus",
+  );
+  assert(
+    afterCamo.infectedObjects.some(
+      (item) => item.kind === "data" && item.qty === 1,
+    ),
+    "camouflager sees the infected data group",
+  );
+  const camouflagerMail = await getMailStatus(a.id);
+  assert(
+    camouflagerMail.packets.some(
+      (packet) => packet.infected && packet.qty === 1,
+    ),
+    "camouflager Mail lists the infected data group",
+  );
+  const camouflagerMarket = await getMarketStatus(a.id);
+  assert(
+    camouflagerMarket.listablePackets.some((packet) => packet.infected),
+    "camouflager Inventory marks the infected data group",
+  );
+  const recipientMarket = await getMarketStatus(b.id);
+  assert(
+    recipientMarket.listablePackets.every((packet) => !packet.infected),
+    "another player Inventory does not mark infection",
   );
   const { rows: dropRows } = await pool.query<{ kind: string; detail: { source?: string } }>(
     `SELECT kind, detail FROM amarket_audit_log

@@ -428,6 +428,8 @@ export interface AmarketSeriesProgressView {
     listedQty: number;
     availableQty: number;
     owned: boolean;
+    /** Camouflager-only. Recipients never receive this above zero. */
+    infectedQty?: number;
   }>;
 }
 

@@ -63,6 +63,8 @@ export interface MarketPacketOption {
   listed: boolean;
   /** Immediate NPC buyer quote (100 × qty) when usable and not listed */
   npcSaleQuote: number;
+  /** Camouflager-only mark. Recipients never receive this as true. */
+  infected?: boolean;
 }
 
 export interface MarketStatusResponse {
@@ -198,6 +200,7 @@ export interface SellNpcBatchLineRequest {
   subjectKind: TargetKind;
   subjectId: string;
   qty: number;
+  packetId?: string;
 }
 
 /** Body for selling several subjects to the NPC buyer in one call. */

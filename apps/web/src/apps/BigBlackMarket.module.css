@@ -895,6 +895,34 @@
   background: rgb(58 21 32 / 55%);
 }
 
+.dataSelectRow[data-infected="true"] {
+  background: rgb(92 31 42 / 42%);
+  box-shadow: inset 3px 0 0 var(--bbm-accent);
+}
+
+.infectedBadge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--bbm-accent);
+  color: #ffd0d4;
+  background: rgb(224 69 85 / 22%);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.infectedNotice {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--bbm-accent);
+  background: rgb(224 69 85 / 14%);
+  color: #ffd0d4;
+  font-size: 0.78rem;
+}
+
 .dataSelectCheck {
   display: grid;
   place-items: center;
@@ -1002,6 +1030,11 @@
 .cardTileButton span {
   font-size: 0.7rem;
   color: var(--bbm-dim);
+}
+
+.cardTileButton .infectedBadge {
+  margin-left: 0;
+  align-self: flex-start;
 }
 
 .detailBack {

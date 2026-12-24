@@ -25,6 +25,10 @@ import {
   resolvePlayerTarget,
   resolveWorldTarget,
 } from "../h4ck/targets.js";
+import {
+  infectRecipientFromObject,
+  packetInfection,
+} from "./infectedObjects.js";
 import { applyMoneyDelta } from "./ledger.js";
 import {
   assertMemoryNotFull,
@@ -489,18 +493,33 @@ export async function fillMarketBounty(
       bounty.subject_kind,
       bounty.subject_id,
     );
-    const available = packets.reduce((sum: number, p: PacketRow) => sum + p.qty, 0);
+    const infectedMatch = packets.find(
+      (packet) => packet.infection_active && packet.qty === qty,
+    );
+    const cleanPackets = packets.filter((packet) => !packet.infection_active);
+    const cleanAvailable = cleanPackets.reduce(
+      (sum: number, p: PacketRow) => sum + p.qty,
+      0,
+    );
+    const chosen =
+      cleanAvailable >= qty
+        ? cleanPackets
+        : infectedMatch
+          ? [infectedMatch]
+          : packets;
+    const available = chosen.reduce((sum: number, p: PacketRow) => sum + p.qty, 0);
     if (available < qty) {
       throw Object.assign(
         new Error(`Not enough data. Need ${qty}, have ${available}`),
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
       );
     }
+    const infection = packetInfection(chosen[0] ?? packets[0]!);
 
     const consumed = await consumeScamPacketsLocked(
       client,
       fillerId,
-      packets,
+      chosen,
       qty,
     );
     if (consumed < qty) {
@@ -533,6 +552,15 @@ export async function fillMarketBounty(
        WHERE account_id = $1`,
       [bounty.poster_account_id, qty],
     );
+
+    if (infection) {
+      await infectRecipientFromObject(
+        client,
+        bounty.poster_account_id,
+        infection,
+        "This bounty cannot be filled",
+      );
+    }
 
     let balanceAfter = 0;
     if (sellerPayout > 0) {

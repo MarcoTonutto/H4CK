@@ -18,6 +18,7 @@ export interface BbmNpcSaleLine {
   subjectKind: TargetKind;
   subjectId: string;
   qty: number;
+  packetId?: string;
 }
 
 export function inventoryDataCanSelect(group: InventoryDataGroup): boolean {
@@ -42,6 +43,7 @@ export function selectedInventoryDataSale(
     subjectKind: group.subjectKind,
     subjectId: group.subjectId,
     qty: group.availableQty,
+    packetId: group.packetId,
   }));
   const qty = lines.reduce((sum, line) => sum + line.qty, 0);
   return { lines, qty, paid: npcSalePrice(qty) };

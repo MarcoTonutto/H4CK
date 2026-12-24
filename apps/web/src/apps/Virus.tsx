@@ -178,6 +178,7 @@ export function VirusApp({ onClose }: Props) {
   const [camoId, setCamoId] = useState("");
   const [disguiseKind, setDisguiseKind] = useState<VirusDisguiseKind>("card");
   const [cardId, setCardId] = useState("");
+  const [cardQty, setCardQty] = useState("1");
   const [packetId, setPacketId] = useState("");
   const [dataQty, setDataQty] = useState("1");
   const [now, setNow] = useState(() => Date.now());
@@ -602,7 +603,8 @@ export function VirusApp({ onClose }: Props) {
             <h2>Camouflage</h2>
             <p className={styles.meta}>
               Costs {formatMoney(data.camouflageCostNow)} and takes 4 hours.
-              You can pay again later to camouflage again.
+              Choose data from one target, or copies of the same card. The
+              virus is used up. You can see which of your objects are infected.
             </p>
             {camouflaging.length > 0 ? (
               <div className={styles.meterList}>
@@ -640,7 +642,6 @@ export function VirusApp({ onClose }: Props) {
                 >
                   <option value="card">Card</option>
                   <option value="data">Data</option>
-                  <option value="card_and_data">Card and data</option>
                 </select>
               </label>
             </div>
@@ -658,6 +659,13 @@ export function VirusApp({ onClose }: Props) {
                     </option>
                   ))}
                 </select>
+              </label>
+              <label>
+                Card qty
+                <input
+                  value={cardQty}
+                  onChange={(e) => setCardQty(e.target.value)}
+                />
               </label>
               <label>
                 Data
@@ -693,12 +701,38 @@ export function VirusApp({ onClose }: Props) {
                     cardId: cardId || null,
                     packetId: packetId || null,
                     dataQty: Number(dataQty) || 0,
+                    cardQty: Number(cardQty) || 1,
                   }),
                 )
               }
             >
               Camouflage
             </button>
+            {data.infectedObjects.length > 0 ? (
+              <div className={styles.meterList}>
+                <h2>Infected objects</h2>
+                <p className={styles.meta}>
+                  Only you can see these marks. Other players will not see them.
+                </p>
+                {data.infectedObjects.map((item, index) => (
+                  <article
+                    key={`${item.kind}-${item.label}-${index}`}
+                    className={styles.infectedCard}
+                  >
+                    <div className={styles.meterHead}>
+                      <strong>
+                        {item.kind === "card" ? "Card" : "Data"} · {item.label}
+                      </strong>
+                      <span className={styles.infectedBadge}>Infected</span>
+                    </div>
+                    <p className={styles.meta}>
+                      {item.qty} {item.kind === "card" ? "copies" : "data"} in
+                      this group
+                    </p>
+                  </article>
+                ))}
+              </div>
+            ) : null}
           </section>
         ) : null}
 

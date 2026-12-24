@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–035)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–096)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
@@ -454,7 +454,12 @@ CREATE TABLE IF NOT EXISTS data_packets (
   reserved_by_job_id      UUID,
   reserved_by_virus_id    UUID,
   obtained_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
-  mission_id              TEXT
+  mission_id              TEXT,
+  infection_active        BOOLEAN NOT NULL DEFAULT FALSE,
+  infection_virus_id      UUID,
+  infection_creator_account_id UUID,
+  infection_camouflager_account_id UUID,
+  infection_virus_type    TEXT
 );
 
 CREATE INDEX IF NOT EXISTS data_packets_owner_idx
@@ -1232,7 +1237,12 @@ CREATE TABLE IF NOT EXISTS amarket_card_listings (
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
   sold_at timestamptz,
-  buyer_account_id uuid REFERENCES accounts(id) ON DELETE SET NULL
+  buyer_account_id uuid REFERENCES accounts(id) ON DELETE SET NULL,
+  infection_active boolean NOT NULL DEFAULT FALSE,
+  infection_virus_id uuid,
+  infection_creator_account_id uuid,
+  infection_camouflager_account_id uuid,
+  infection_virus_type text
 );
 
 CREATE TABLE IF NOT EXISTS amarket_card_bounties (
@@ -1582,6 +1592,7 @@ CREATE TABLE IF NOT EXISTS viruses (
   camouflage_started_at   TIMESTAMPTZ,
   camouflage_ends_at      TIMESTAMPTZ,
   camouflaged_at          TIMESTAMPTZ,
+  camouflage_object_rule  BOOLEAN NOT NULL DEFAULT FALSE,
   listing_price           BIGINT,
   listing_expires_at      TIMESTAMPTZ,
   created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1637,11 +1648,30 @@ CREATE TABLE IF NOT EXISTS mail_messages (
   data_subject_id    TEXT,
   data_subject_label TEXT,
   card_id            TEXT,
+  card_qty           INT NOT NULL DEFAULT 0 CHECK (card_qty >= 0),
   virus_id           UUID REFERENCES viruses(id) ON DELETE SET NULL,
   virus_camouflaged  BOOLEAN NOT NULL DEFAULT FALSE,
+  infection_active   BOOLEAN NOT NULL DEFAULT FALSE,
+  infection_virus_id UUID REFERENCES viruses(id) ON DELETE SET NULL,
+  infection_creator_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  infection_camouflager_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  infection_virus_type TEXT,
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   read_at            TIMESTAMPTZ,
   attachments_downloaded_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS infected_card_groups (
+  id                           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id                   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  card_id                      TEXT NOT NULL,
+  qty                          INT NOT NULL CHECK (qty > 0),
+  virus_id                     UUID REFERENCES viruses(id) ON DELETE SET NULL,
+  creator_account_id           UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  camouflager_account_id       UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  virus_type                   TEXT NOT NULL,
+  listing_id                   UUID,
+  created_at                   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS mail_messages_to_idx

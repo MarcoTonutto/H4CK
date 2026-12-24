@@ -437,6 +437,7 @@ export function sellPacketNpcBatch(body: {
     subjectKind: MarketStatusResponse["listablePackets"][number]["subjectKind"];
     subjectId: string;
     qty: number;
+    packetId?: string;
   }>;
 }): Promise<{
   ok: boolean;
@@ -1745,6 +1746,7 @@ export function sendMail(body: {
   dataSubjectId?: string | null;
   dataQty?: number;
   cardId?: string | null;
+  cardQty?: number;
   virusId?: string | null;
 }): Promise<MailStatusResponse> {
   return request<MailStatusResponse>("/api/mail/send", {
@@ -1793,6 +1795,7 @@ export function camouflageVirus(body: {
   cardId?: string | null;
   packetId?: string | null;
   dataQty?: number;
+  cardQty?: number;
 }): Promise<VirusStatusResponse> {
   return request<VirusStatusResponse>("/api/virus/camouflage", {
     method: "POST",

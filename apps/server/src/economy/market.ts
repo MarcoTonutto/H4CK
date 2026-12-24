@@ -26,6 +26,10 @@ import {
   markPacketSold,
   type PacketRow,
 } from "../h4ck/packets.js";
+import {
+  infectRecipientFromObject,
+  packetInfection,
+} from "./infectedObjects.js";
 import { listActiveBounties } from "./bounty.js";
 import { applyMoneyDelta } from "./ledger.js";
 import {
@@ -130,6 +134,8 @@ async function listablePacketsFor(
     usable_for_scam_sale: boolean;
     listed: boolean;
     reserved: boolean;
+    infection_active: boolean;
+    infection_camouflager_account_id: string | null;
   }>(
     `SELECT dp.id,
             dp.subject_label,
@@ -137,6 +143,8 @@ async function listablePacketsFor(
             dp.subject_id,
             dp.qty,
             dp.usable_for_scam_sale,
+            dp.infection_active,
+            dp.infection_camouflager_account_id,
             EXISTS (
               SELECT 1 FROM market_listings ml
               WHERE ml.packet_id = dp.id
@@ -162,6 +170,9 @@ async function listablePacketsFor(
       row.usable_for_scam_sale && !row.listed && !row.reserved
         ? npcSalePrice(row.qty)
         : 0,
+    infected:
+      Boolean(row.infection_active) &&
+      row.infection_camouflager_account_id === accountId,
   }));
 }
 
@@ -329,6 +340,12 @@ export async function createMarketListing(
       throw Object.assign(
         new Error(`Not enough data. Need ${listQty}, have ${packet.qty}`),
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
+      );
+    }
+    if (packet.infection_active && listQty !== packet.qty) {
+      throw Object.assign(
+        new Error("An infected data group moves whole. Choose that full quantity."),
+        { statusCode: 400 },
       );
     }
 
@@ -648,6 +665,15 @@ export async function buyMarketListing(
              updated_at = now()
          WHERE account_id = $1`,
         [listing.seller_account_id, packet.qty],
+      );
+    }
+    const infection = packetInfection(packet);
+    if (infection) {
+      await infectRecipientFromObject(
+        client,
+        buyerId,
+        infection,
+        "This purchase cannot complete",
       );
     }
     await markPacketSold(client, packet.id);

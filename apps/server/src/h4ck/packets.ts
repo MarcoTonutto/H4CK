@@ -22,6 +22,11 @@ export interface PacketRow {
   reserved_by_virus_id: string | null;
   obtained_at: Date;
   mission_id: string | null;
+  infection_active: boolean;
+  infection_virus_id: string | null;
+  infection_creator_account_id: string | null;
+  infection_camouflager_account_id: string | null;
+  infection_virus_type: string | null;
 }
 
 /** Free for scam / sale / bounty / other jobs: not listed and not reserved. */
@@ -53,6 +58,9 @@ export function packetToView(row: PacketRow): DataPacketView {
     obtainedAt: row.obtained_at.toISOString(),
     npcSaleQuote:
       row.usable_for_scam_sale && !reserved ? npcSalePrice(row.qty) : 0,
+    infected:
+      Boolean(row.infection_active) &&
+      row.infection_camouflager_account_id === row.owner_account_id,
   };
 }
 
@@ -304,9 +312,17 @@ export async function consumeScamPacketsLocked(
   if (remaining <= 0 || packets.length === 0) return 0;
 
   let freed = 0;
-  for (const packet of packets) {
+  const ordered = [...packets].sort((a, b) => {
+    const ai = a.infection_active ? 1 : 0;
+    const bi = b.infection_active ? 1 : 0;
+    return ai - bi;
+  });
+  for (const packet of ordered) {
     if (remaining <= 0) break;
-    const take = Math.min(packet.qty, remaining);
+    if (packet.infection_active && packet.qty > remaining) continue;
+    const take = packet.infection_active
+      ? packet.qty
+      : Math.min(packet.qty, remaining);
     if (take <= 0) continue;
 
     if (take >= packet.qty) {
@@ -354,17 +370,28 @@ export async function carveUsableQtyOnSubject(
       statusCode: 400,
     });
   }
-  const available = packets.reduce((sum, p) => sum + p.qty, 0);
+  const infectedMatch = packets.find(
+    (packet) => packet.infection_active && packet.qty === want,
+  );
+  const cleanPackets = packets.filter((packet) => !packet.infection_active);
+  const cleanAvailable = cleanPackets.reduce((sum, p) => sum + p.qty, 0);
+  const useInfected = cleanAvailable < want && Boolean(infectedMatch);
+  const sourcePackets = useInfected && infectedMatch ? [infectedMatch] : cleanPackets;
+  const available = sourcePackets.reduce((sum, p) => sum + p.qty, 0);
   if (want > available) {
     throw Object.assign(
-      new Error(`Not enough data. Need ${want}, have ${available}`),
+      new Error(
+        infectedMatch
+          ? "An infected data group moves whole. Choose that full quantity."
+          : `Not enough data. Need ${want}, have ${available}`,
+      ),
       { statusCode: 400, code: "INSUFFICIENT_DATA" },
     );
   }
 
   // Whole single packet: reuse it without rewrite.
-  if (packets.length === 1 && packets[0]!.qty === want) {
-    return packets[0]!;
+  if (sourcePackets.length === 1 && sourcePackets[0]!.qty === want) {
+    return sourcePackets[0]!;
   }
 
   let remaining = want;
@@ -372,7 +399,7 @@ export async function carveUsableQtyOnSubject(
   let subjectId: string | null = null;
   let subjectLabel: string | null = null;
 
-  for (const packet of packets) {
+  for (const packet of sourcePackets) {
     if (remaining <= 0) break;
     const take = Math.min(packet.qty, remaining);
     if (take <= 0) continue;

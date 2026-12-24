@@ -395,6 +395,8 @@ export interface DataPacketView {
   obtainedAt: string;
   /** NPC sale quote = 100 × qty when usable and not reserved */
   npcSaleQuote: number;
+  /** Camouflager-only mark. Recipients never receive this as true. */
+  infected?: boolean;
 }
 
 export interface HackJobView {

@@ -29,6 +29,14 @@ import {
   type VirusRow,
 } from "./virus.js";
 import {
+  cleanCardAvailable,
+  infectRecipientFromObject,
+  packetInfection,
+  stampFromCardGroup,
+  takeInfectedCardGroup,
+  type InfectionStamp,
+} from "./infectedObjects.js";
+import {
   isNewbieShieldBlockingViruses,
   tryInfectFromCamouflagedVirus,
 } from "./virusEffects.js";
@@ -54,6 +62,12 @@ interface MailRow {
   data_subject_id: string | null;
   data_subject_label: string | null;
   card_id: string | null;
+  card_qty: number;
+  infection_active: boolean;
+  infection_virus_id: string | null;
+  infection_creator_account_id: string | null;
+  infection_camouflager_account_id: string | null;
+  infection_virus_type: string | null;
   virus_id: string | null;
   virus_camouflaged: boolean;
   virus_type: VirusTypeId | null;
@@ -71,6 +85,7 @@ const EMPTY_ATTACHMENT: MailAttachmentView = {
   dataLabel: null,
   cardId: null,
   cardName: null,
+  cardQty: 0,
   virusId: null,
   virusName: null,
   virusVisible: false,
@@ -156,6 +171,7 @@ function attachmentFromRow(row: MailRow, viewerId: string): MailAttachmentView {
     cardName: shownCardId
       ? (AMARKET_CARDS_BY_ID.get(shownCardId)?.name ?? shownCardId)
       : null,
+    cardQty: shownCardId ? Math.max(1, row.card_qty || 1) : 0,
     virusId: hideVirus ? null : row.virus_id,
     virusName:
       hideVirus || !row.virus_type
@@ -239,8 +255,30 @@ export async function getMailStatus(
        AND still_occupies_memory = TRUE
        AND reserved_by_job_id IS NULL
        AND reserved_by_virus_id IS NULL
+       AND NOT (
+         infection_active = TRUE
+         AND infection_camouflager_account_id = $1
+       )
      GROUP BY subject_kind, subject_id
      ORDER BY MIN(subject_label) ASC, subject_kind ASC, subject_id ASC`,
+    [accountId],
+  );
+  const { rows: infectedPackets } = await pool.query<{
+    id: string;
+    subject_kind: TargetKind;
+    subject_id: string;
+    subject_label: string;
+    qty: number;
+  }>(
+    `SELECT id, subject_kind, subject_id, subject_label, qty
+     FROM data_packets
+     WHERE owner_account_id = $1
+       AND still_occupies_memory = TRUE
+       AND reserved_by_job_id IS NULL
+       AND reserved_by_virus_id IS NULL
+       AND infection_active = TRUE
+       AND infection_camouflager_account_id = $1
+     ORDER BY obtained_at ASC`,
     [accountId],
   );
   const { rows: cards } = await pool.query<{
@@ -252,6 +290,25 @@ export async function getMailStatus(
      WHERE account_id = $1 AND qty > listed_qty`,
     [accountId],
   );
+  const { rows: infectedCardGroups } = await pool.query<{
+    id: string;
+    card_id: string;
+    qty: number;
+  }>(
+    `SELECT id, card_id, qty FROM infected_card_groups
+     WHERE account_id = $1
+       AND camouflager_account_id = $1
+       AND listing_id IS NULL
+     ORDER BY created_at ASC`,
+    [accountId],
+  );
+  const infectedCardQty = new Map<string, number>();
+  for (const group of infectedCardGroups) {
+    infectedCardQty.set(
+      group.card_id,
+      (infectedCardQty.get(group.card_id) ?? 0) + group.qty,
+    );
+  }
   const { rows: viruses } = await pool.query<VirusRow>(
     `SELECT * FROM viruses
      WHERE owner_account_id = $1
@@ -266,17 +323,43 @@ export async function getMailStatus(
     inbox: inbox.map((row) => toMailView(row, accountId)),
     sent: sent.map((row) => toMailView(row, accountId)),
     unreadCount,
-    packets: packets.map((p) => ({
-      subjectKind: p.subject_kind,
-      subjectId: p.subject_id,
-      subjectLabel: p.subject_label,
-      qty: p.qty,
-    })),
-    cards: cards.map((c) => ({
-      cardId: c.card_id,
-      name: AMARKET_CARDS_BY_ID.get(c.card_id)?.name ?? c.card_id,
-      availableQty: c.qty - c.listed_qty,
-    })),
+    packets: [
+      ...packets.map((p) => ({
+        subjectKind: p.subject_kind,
+        subjectId: p.subject_id,
+        subjectLabel: p.subject_label,
+        qty: p.qty,
+      })),
+      ...infectedPackets.map((p) => ({
+        subjectKind: p.subject_kind,
+        subjectId: p.subject_id,
+        subjectLabel: `${p.subject_label} · Infected`,
+        qty: p.qty,
+        packetId: p.id,
+        infected: true,
+      })),
+    ],
+    cards: [
+      ...cards.flatMap((c) => {
+        const infected = infectedCardQty.get(c.card_id) ?? 0;
+        const cleanQty = Math.max(0, c.qty - c.listed_qty - infected);
+        if (cleanQty < 1) return [];
+        return [
+          {
+            cardId: c.card_id,
+            name: AMARKET_CARDS_BY_ID.get(c.card_id)?.name ?? c.card_id,
+            availableQty: cleanQty,
+          },
+        ];
+      }),
+      ...infectedCardGroups.map((group) => ({
+        cardId: group.card_id,
+        name: `${AMARKET_CARDS_BY_ID.get(group.card_id)?.name ?? group.card_id} · Infected`,
+        availableQty: group.qty,
+        infected: true,
+        groupId: group.id,
+      })),
+    ],
     viruses: viruses.map((v) => virusView(v, accountId)),
     gamberoMission: mission,
     gameDayUtc: clock.gameDayUtc,
@@ -316,6 +399,11 @@ interface MailDataPacketRow {
   subject_kind: string;
   subject_id: string;
   subject_label: string;
+  infection_active: boolean;
+  infection_virus_id: string | null;
+  infection_creator_account_id: string | null;
+  infection_camouflager_account_id: string | null;
+  infection_virus_type: string | null;
 }
 
 async function consumeMailPackets(
@@ -324,9 +412,20 @@ async function consumeMailPackets(
   dataQty: number,
 ): Promise<void> {
   let remaining = dataQty;
-  for (const packet of packets) {
+  const ordered = [...packets].sort((a, b) => {
+    const ai = a.infection_active ? 1 : 0;
+    const bi = b.infection_active ? 1 : 0;
+    return ai - bi;
+  });
+  for (const packet of ordered) {
     if (remaining <= 0) break;
-    const take = Math.min(packet.qty, remaining);
+    if (packet.infection_active && packet.qty !== remaining && packet.qty > remaining) {
+      continue;
+    }
+    const take = packet.infection_active
+      ? packet.qty
+      : Math.min(packet.qty, remaining);
+    if (packet.infection_active && take !== packet.qty) continue;
     if (packet.qty === take) {
       await client.query(`DELETE FROM data_packets WHERE id = $1`, [packet.id]);
     } else {
@@ -355,11 +454,14 @@ async function takeMailDataFromSender(
   subjectKind: string;
   subjectId: string;
   subjectLabel: string;
+  infection: InfectionStamp | null;
 }> {
   let packets: MailDataPacketRow[];
   if (input.dataSubjectKind && input.dataSubjectId) {
     const { rows } = await client.query<MailDataPacketRow>(
-      `SELECT id, qty, subject_kind, subject_id, subject_label
+      `SELECT id, qty, subject_kind, subject_id, subject_label,
+              infection_active, infection_virus_id, infection_creator_account_id,
+              infection_camouflager_account_id, infection_virus_type
        FROM data_packets
        WHERE owner_account_id = $1
          AND subject_kind = $2
@@ -374,7 +476,9 @@ async function takeMailDataFromSender(
     packets = rows;
   } else if (input.packetId) {
     const { rows } = await client.query<MailDataPacketRow>(
-      `SELECT id, qty, subject_kind, subject_id, subject_label
+      `SELECT id, qty, subject_kind, subject_id, subject_label,
+              infection_active, infection_virus_id, infection_creator_account_id,
+              infection_camouflager_account_id, infection_virus_type
        FROM data_packets
        WHERE id = $1 AND owner_account_id = $2
          AND still_occupies_memory = TRUE
@@ -387,12 +491,29 @@ async function takeMailDataFromSender(
   } else {
     packets = [];
   }
-  const first = packets[0];
-  const available = packets.reduce((sum, packet) => sum + packet.qty, 0);
+  const infectedMatch = packets.find(
+    (packet) => packet.infection_active && packet.qty === input.dataQty,
+  );
+  const cleanPackets = packets.filter((packet) => !packet.infection_active);
+  const cleanAvailable = cleanPackets.reduce((sum, packet) => sum + packet.qty, 0);
+  const chosen =
+    cleanAvailable >= input.dataQty
+      ? cleanPackets
+      : infectedMatch
+        ? [infectedMatch]
+        : packets;
+  const first = chosen[0];
+  const available = chosen.reduce((sum, packet) => sum + packet.qty, 0);
   if (!first || available < input.dataQty) {
     throw httpError("Not enough free data", 400);
   }
-  await consumeMailPackets(client, packets, input.dataQty);
+  if (first.infection_active && input.dataQty !== first.qty) {
+    throw httpError(
+      "An infected data group moves whole. Choose that full quantity.",
+      400,
+    );
+  }
+  await consumeMailPackets(client, chosen, input.dataQty);
   await client.query(
     `UPDATE player_state SET memory_used = GREATEST(0, memory_used - $2), updated_at = now()
      WHERE account_id = $1`,
@@ -402,6 +523,7 @@ async function takeMailDataFromSender(
     subjectKind: first.subject_kind,
     subjectId: first.subject_id,
     subjectLabel: first.subject_label,
+    infection: packetInfection(first),
   };
 }
 
@@ -432,6 +554,7 @@ export async function sendMail(
     dataSubjectId?: string | null;
     dataQty?: number;
     cardId?: string | null;
+    cardQty?: number;
     virusId?: string | null;
   },
 ): Promise<MailStatusResponse> {
@@ -469,6 +592,8 @@ export async function sendMail(
     let dataLabel: string | null = null;
     let dataKind: string | null = null;
     let dataSubjectId: string | null = null;
+    let mailInfection: InfectionStamp | null = null;
+    let cardQty = 0;
     if (
       dataQty > 0 &&
       ((input.dataSubjectKind && input.dataSubjectId) || input.packetId)
@@ -483,6 +608,7 @@ export async function sendMail(
       dataLabel = taken.subjectLabel;
       dataKind = taken.subjectKind;
       dataSubjectId = taken.subjectId;
+      mailInfection = taken.infection;
     }
 
     if (input.cardId) {
@@ -494,13 +620,35 @@ export async function sendMail(
          WHERE account_id = $1 AND card_id = $2 FOR UPDATE`,
         [accountId, input.cardId],
       );
-      if ((rows[0]?.qty ?? 0) - (rows[0]?.listed_qty ?? 0) < 1) {
+      const holdingQty = rows[0]?.qty ?? 0;
+      const listedQty = rows[0]?.listed_qty ?? 0;
+      const wantCards = Math.max(1, Math.floor(input.cardQty ?? 1));
+      const clean = await cleanCardAvailable(
+        client,
+        accountId,
+        input.cardId,
+        holdingQty,
+        listedQty,
+      );
+      if (clean >= wantCards) {
+        cardQty = wantCards;
+      } else {
+        const group = await takeInfectedCardGroup(
+          client,
+          accountId,
+          input.cardId,
+          wantCards,
+        );
+        cardQty = group.qty;
+        mailInfection = stampFromCardGroup(group);
+      }
+      if (holdingQty - listedQty < cardQty) {
         throw httpError("You do not have that card free", 400);
       }
       await client.query(
-        `UPDATE amarket_holdings SET qty = qty - 1
+        `UPDATE amarket_holdings SET qty = qty - $3
          WHERE account_id = $1 AND card_id = $2`,
-        [accountId, input.cardId],
+        [accountId, input.cardId, cardQty],
       );
       await markMailMissionCardSent(client, accountId);
     }
@@ -541,8 +689,10 @@ export async function sendMail(
       `INSERT INTO mail_messages (
          from_account_id, to_account_id, title, body, money_amount,
          data_qty, data_subject_kind, data_subject_id, data_subject_label,
-         card_id, virus_id, virus_camouflaged
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+         card_id, card_qty, virus_id, virus_camouflaged,
+         infection_active, infection_virus_id, infection_creator_account_id,
+         infection_camouflager_account_id, infection_virus_type
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [
         accountId,
         recipient.id,
@@ -554,8 +704,14 @@ export async function sendMail(
         dataSubjectId,
         dataLabel,
         input.cardId ?? null,
+        cardQty,
         input.virusId ?? null,
         virusCamouflaged,
+        Boolean(mailInfection),
+        mailInfection?.virusId ?? null,
+        mailInfection?.creatorAccountId ?? null,
+        mailInfection?.camouflagerAccountId ?? null,
+        mailInfection?.virusType ?? null,
       ],
     );
 
@@ -664,7 +820,7 @@ export async function downloadMailAttachments(
         throw httpError("Recipient Disk is full", 400);
       }
     }
-    if (mail.virus_camouflaged) {
+    if (mail.virus_camouflaged || mail.infection_active) {
       if (await isNewbieShieldBlockingViruses(accountId, client)) {
         throw httpError("This mail cannot be delivered", 400);
       }
@@ -703,12 +859,35 @@ export async function downloadMailAttachments(
     }
 
     if (mail.card_id) {
+      const grantQty = Math.max(1, mail.card_qty || 1);
       await client.query(
         `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
-         VALUES ($1, $2, 1, 0)
+         VALUES ($1, $2, $3, 0)
          ON CONFLICT (account_id, card_id)
-         DO UPDATE SET qty = amarket_holdings.qty + 1`,
-        [accountId, mail.card_id],
+         DO UPDATE SET qty = amarket_holdings.qty + $3`,
+        [accountId, mail.card_id, grantQty],
+      );
+    }
+
+    if (mail.infection_active) {
+      if (
+        !mail.infection_creator_account_id ||
+        !mail.infection_virus_type
+      ) {
+        throw httpError("This mail cannot be delivered", 400);
+      }
+      await infectRecipientFromObject(
+        client,
+        accountId,
+        {
+          virusId: mail.infection_virus_id,
+          creatorAccountId: mail.infection_creator_account_id,
+          camouflagerAccountId:
+            mail.infection_camouflager_account_id ??
+            mail.infection_creator_account_id,
+          virusType: mail.infection_virus_type as VirusTypeId,
+        },
+        "This mail cannot be delivered",
       );
     }
 

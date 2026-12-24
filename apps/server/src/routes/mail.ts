@@ -32,6 +32,7 @@ const sendSchema = z.object({
   dataSubjectId: z.string().min(1).max(80).nullable().optional(),
   dataQty: z.number().int().min(0).optional(),
   cardId: z.string().min(1).nullable().optional(),
+  cardQty: z.number().int().min(1).optional(),
   virusId: z.string().uuid().nullable().optional(),
 });
 
