@@ -6,7 +6,8 @@
  * live security per row, then filter with isAiRiskTargetEligible (manual UI
  * success % for the action). Manual play lets the player pick a listed target;
  * agents sample uniformly at random among eligible rows, with an easy-band NPC
- * fallback. Players under newbie shield and the agent owner (self / own company)
+ * fallback. Scam first samples eligible rows that already have free usable data.
+ * Players under newbie shield and the agent owner (self / own company)
  * are never candidates.
  */
 import {
@@ -20,6 +21,7 @@ import {
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import { query } from "../db/pool.js";
+import { listUsableScamQtyBySubject } from "../h4ck/packets.js";
 import {
   isNewbieProtected,
   markNewbieShieldEndedMany,
@@ -225,6 +227,44 @@ export async function pickWorldTarget(
   const pool = easyFallback.length > 0 ? easyFallback : worldNpcs;
   if (pool.length === 0) return null;
   return pool[Math.floor(Math.random() * pool.length)]!;
+}
+
+function pickUniform(rows: WorldPickRow[]): WorldPickRow | null {
+  if (rows.length === 0) return null;
+  return rows[Math.floor(Math.random() * rows.length)]!;
+}
+
+/**
+ * Scam pick: if the owner already holds free usable data on a risk-band
+ * target, sample only among those targets so the agent scams instead of
+ * stealing. With no usable data, same pool as {@link pickWorldTarget}.
+ */
+export async function pickScamTarget(
+  accountId: string,
+  risk: AiAgentRiskBand,
+): Promise<WorldPickRow | null> {
+  const { eligible, easyFallback, worldNpcs } = await collectAiAgentTargetPool(
+    accountId,
+    risk,
+    "scam",
+  );
+  const usableRows = await listUsableScamQtyBySubject(accountId);
+  const usableKeys = new Set(
+    usableRows
+      .filter((row) => row.qty >= 1)
+      .map((row) => `${row.subjectKind}:${row.subjectId}`),
+  );
+  const withUsableData = (rows: WorldPickRow[]) =>
+    rows.filter((row) => usableKeys.has(`${row.kind}:${row.id}`));
+
+  const eligibleReady = withUsableData(eligible);
+  if (eligibleReady.length > 0) return pickUniform(eligibleReady);
+  if (eligible.length > 0) return pickUniform(eligible);
+
+  const fallback = easyFallback.length > 0 ? easyFallback : worldNpcs;
+  const fallbackReady = withUsableData(fallback);
+  if (fallbackReady.length > 0) return pickUniform(fallbackReady);
+  return pickUniform(fallback);
 }
 
 /**

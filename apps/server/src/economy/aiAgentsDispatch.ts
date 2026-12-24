@@ -12,7 +12,7 @@ import { pool, query } from "../db/pool.js";
 import { startHack } from "../h4ck/service.js";
 import { findUsablePacketOnSubject } from "../h4ck/packets.js";
 import { getMemoryStatus } from "./memory.js";
-import { pickWorldTarget } from "./aiAgentsTargets.js";
+import { pickScamTarget, pickWorldTarget } from "./aiAgentsTargets.js";
 import {
   clearRunFieldsSql,
   type AiAgentRow,
@@ -147,7 +147,8 @@ export async function dispatchAgentJob(
 
   if (action === "scam") {
     // Band uses scam UI success % (raw formula).
-    target = await pickWorldTarget(accountId, risk, "scam");
+    // Free usable data on a band target → scam that data, do not steal.
+    target = await pickScamTarget(accountId, risk);
     if (!target) {
       await markAgentIdle(agent.id, "no_targets");
       return null;

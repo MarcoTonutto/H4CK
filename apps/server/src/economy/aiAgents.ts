@@ -14,6 +14,7 @@ export {
 export { dispatchAgentJob, tickAiAgents } from "./aiAgentsDispatch.js";
 export {
   collectAiAgentTargetPool,
+  pickScamTarget,
   pickWorldTarget,
   riskBandChanceRanges,
 } from "./aiAgentsTargets.js";
