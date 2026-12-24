@@ -126,6 +126,7 @@ function virusView(row: VirusRow, viewerId: string): VirusItemView {
       ? (AMARKET_CARDS_BY_ID.get(row.disguise_card_id ?? "")?.name ?? null)
       : null,
     disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
+    disguiseSubjectKind: youAreCreator ? row.disguise_subject_kind : null,
     craftStartedAt: row.craft_started_at
       ? row.craft_started_at.toISOString()
       : null,

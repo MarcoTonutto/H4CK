@@ -454,6 +454,59 @@
   align-items: center;
 }
 
+.mutateStage {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.mutateScene {
+  --mutate-pct: 0;
+  --usb-share: 1;
+  --target-share: 0;
+  position: relative;
+  width: 148px;
+  height: 188px;
+  display: grid;
+  place-items: center;
+}
+
+.mutateUsb,
+.mutateTarget {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.mutateUsb {
+  opacity: var(--usb-share);
+  transform: scale(calc(0.78 + (var(--usb-share) * 0.22)));
+}
+
+.mutateTarget {
+  opacity: var(--target-share);
+  transform: scale(calc(0.78 + (var(--target-share) * 0.22)));
+}
+
+.mutateTarget img,
+.mutateCard {
+  width: 108px;
+  height: 148px;
+  max-width: 108px;
+  max-height: 148px;
+  object-fit: contain;
+}
+
+.mutateTarget img[data-testid="bbm-inventory-data-preview"] {
+  width: 111px;
+  height: 148px;
+  object-fit: cover;
+}
+
 .craftDial {
   --craft-pct: 0;
   position: relative;
@@ -616,7 +669,8 @@
 }
 
 @media (max-width: 420px) {
-  .craftStage {
+  .craftStage,
+  .mutateStage {
     grid-template-columns: 1fr;
     justify-items: center;
   }
@@ -635,6 +689,11 @@
   .craftOrbit,
   .craftDial {
     animation: none;
+  }
+
+  .mutateUsb,
+  .mutateTarget {
+    transition: none;
   }
 
   .meterScan {
