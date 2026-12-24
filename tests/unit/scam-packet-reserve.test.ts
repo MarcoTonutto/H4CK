@@ -26,6 +26,8 @@ describe("scam packet qty clamps and shared cap knob", () => {
     assert.equal(clamp(1), 1);
     assert.equal(clamp(50), 50);
     assert.equal(clamp(1500), 1500);
+    assert.equal(clamp(1001), 1001);
+    assert.equal(clamp(100_000), 100_000);
     assert.equal(clamp(100_001), 100_000);
   });
 

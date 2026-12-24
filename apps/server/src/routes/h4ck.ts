@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { SCAM_PACKETS_FOR_CAP } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
 import {
   applyRateLimitReply,
@@ -50,7 +51,7 @@ const startSchema = z.object({
   targetId: z.string().min(1),
   targetKind: z.enum(["npc", "player", "company", "state"]),
   packetId: z.string().uuid().optional(),
-  packetQty: z.number().int().positive().max(1000).optional(),
+  packetQty: z.number().int().positive().max(SCAM_PACKETS_FOR_CAP).optional(),
   missionId: z.string().min(1).optional(),
   sectorId: z.string().min(1).optional(),
   direction: z.enum(["up", "down"]).optional(),
