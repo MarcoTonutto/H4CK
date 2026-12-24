@@ -132,8 +132,7 @@ async function main() {
   assert(aiAgentPurchaseCost(4) === 900_000, "4th agent 900k");
   assert(aiAgentPurchaseCost(5) === 2_700_000, "5th agent 2.7M");
   assert(
-    aiAgentPurchaseCost(AI_AGENT_MAX_OWNED) ===
-      100_000 * 3 ** (AI_AGENT_MAX_OWNED - 2),
+    aiAgentPurchaseCost(AI_AGENT_MAX_OWNED) === 656_000_000,
     "max-slot cost",
   );
   let capped = false;

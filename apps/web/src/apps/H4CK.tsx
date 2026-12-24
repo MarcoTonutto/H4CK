@@ -94,6 +94,13 @@ interface Props {
 
 type WizardStep = "target" | "type" | "product" | "confirm";
 
+function formatScamTakePercent(fraction: number): string {
+  const percent = fraction * 100;
+  if (!(percent > 0)) return "0%";
+  if (percent < 1) return `${percent.toFixed(2)}%`;
+  const one = percent.toFixed(1);
+  return `${one.endsWith(".0") ? one.slice(0, -2) : one}%`;
+}
 
 function outcomeLabel(status: string): string {
   if (status === "succeeded") return "Succeeded";
@@ -1489,7 +1496,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "scam" as const,
                       name: "Scam",
                       hint: "Take money using data you hold on this target.",
-                      details: `Needs data on the target. Takes ${SCAM_PCT_MIN * 100}% to ${SCAM_PCT_CAP * 100}% of their available money (more data helps, up to ${SCAM_PACKETS_FOR_CAP}). Uses up that data on success. About ${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} minutes.`,
+                      details: `Needs data on the target. Takes ${formatScamTakePercent(SCAM_PCT_MIN)} to ${formatScamTakePercent(SCAM_PCT_CAP)} of their available money (more data helps, up to ${SCAM_PACKETS_FOR_CAP}). Uses up that data on success. About ${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} minutes.`,
                     },
                     {
                       id: "spy" as const,
@@ -1786,7 +1793,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       <p className={styles.dataQtyHint}>
                         On success take about{" "}
                         <strong className={styles.mono}>
-                          {(liveScamPct * 100).toFixed(1)}%
+                          {formatScamTakePercent(liveScamPct)}
                         </strong>{" "}
                         of the target money
                         {(() => {
@@ -1804,8 +1811,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                           return ` (about ${approx} money)`;
                         })()}
                         . Data is reserved until the job ends. Cap{" "}
-                        {Math.round(SCAM_PCT_CAP * 100)}% at {SCAM_PACKETS_FOR_CAP}{" "}
-                        data ({Math.round(SCAM_PCT_MIN * 100)}% at 1).
+                        {formatScamTakePercent(SCAM_PCT_CAP)} at {SCAM_PACKETS_FOR_CAP}{" "}
+                        data ({formatScamTakePercent(SCAM_PCT_MIN)} at 1).
                       </p>
                     ) : (
                       <p className={styles.dataQtyHint}>

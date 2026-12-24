@@ -2,6 +2,7 @@
  * ServerHub axes (Disk/CPU/Bandwidth/Firewall): caps, upgrade costs, upkeep, target Sec helpers, and status API.
  */
 
+import { roundUpgradeListPrice } from "./upgrade-price.js";
 import {
   STEAL_LOOT_MAX_LEVEL,
   stealLootUpgradeCost,
@@ -92,14 +93,17 @@ export function memoryCapForLevel(memoryLevel: number): number {
  */
 export function memoryUpgradeCost(currentLevel: number): number {
   const level = Math.max(0, Math.floor(currentLevel));
-  return Math.floor(FIRST_SERVER_COST * Math.pow(MEMORY_COST_MULT, level));
+  return roundUpgradeListPrice(
+    Math.floor(FIRST_SERVER_COST * Math.pow(MEMORY_COST_MULT, level)),
+  );
 }
 
 export type CombatAxisId = "power" | "speed" | "security";
 
 /**
  * Cost to raise Power/Speed/Security from `currentLevel` → +1.
- * First upgrade 2200; then ×1.82 for CPU/Firewall, ×1.50 for Bandwidth.
+ * First upgrade 2200 before list rounding; then ×1.82 for CPU/Firewall, ×1.50 for Bandwidth.
+ * The list price is then rounded.
  */
 export function axisUpgradeCost(
   currentLevel: number,
@@ -108,7 +112,9 @@ export function axisUpgradeCost(
   const level = Math.max(0, Math.floor(currentLevel));
   const mult =
     axis === "speed" ? SPEED_UPGRADE_COST_MULT : AXIS_UPGRADE_COST_MULT;
-  return Math.floor(AXIS_UPGRADE_BASE_COST * Math.pow(mult, level));
+  return roundUpgradeListPrice(
+    Math.floor(AXIS_UPGRADE_BASE_COST * Math.pow(mult, level)),
+  );
 }
 
 /**

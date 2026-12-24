@@ -105,11 +105,11 @@ describe("virus mail antivirus", () => {
       true,
       afterFirstServer,
     );
-    assert.equal(cheapestAfterFirst, 2_200);
-    assert.equal(antivirusScanCost(true, afterFirstServer), 1_100);
+    assert.equal(cheapestAfterFirst, 2_000);
+    assert.equal(antivirusScanCost(true, afterFirstServer), 1_000);
     assert.equal(
       purchasePrice(antivirusScanCost(true, afterFirstServer) ?? 0, true),
-      1_067,
+      970,
     );
 
     assert.equal(antivirusScanDurationMs(0), 24 * 60 * 60 * 1000);

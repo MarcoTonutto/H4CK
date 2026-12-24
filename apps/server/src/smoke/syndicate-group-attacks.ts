@@ -323,10 +323,10 @@ async function main() {
   assert(sold.net > 0, "sale net > 0");
   assert(sold.vaultMoney > 0, "vault credited");
 
-  // Seed 1200 shared packets: scam uses min(held, 1000) and burns them.
-  const seededQty = 1200;
+  // Seed more than the cap: scam uses min(held, 100000) and burns them.
+  const seededQty = 100_200;
   const usedQty = scamPacketsConsumed(seededQty);
-  assert(usedQty === 1000, "scam cap is 1000 packets");
+  assert(usedQty === 100_000, "scam cap is 100000 packets");
   const syndicateId = (await getSyndicateStatus(leader)).syndicate!.id;
   await pool.query(
     `INSERT INTO syndicate_data_inventory
@@ -370,7 +370,7 @@ async function main() {
     [scam.id],
   );
   assert(scamRunning[0]!.status === "running", "scam running");
-  assert(scamRunning[0]!.data_qty === usedQty, "scam reserved 1000 packets");
+  assert(scamRunning[0]!.data_qty === usedQty, "scam reserved 100000 packets");
   const { rows: reservedInv } = await pool.query<{ qty: number }>(
     `SELECT qty FROM syndicate_data_inventory
      WHERE syndicate_id = $1 AND subject_kind = 'company' AND subject_id = $2`,

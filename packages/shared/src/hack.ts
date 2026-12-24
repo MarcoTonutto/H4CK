@@ -280,17 +280,19 @@ export {
   rollStealPacketQty,
 } from "./steal-loot.js";
 /**
- * Scam v2 logarithmic take on available victim money:
- * `pct = SCAM_PCT_MIN + (SCAM_PCT_CAP - SCAM_PCT_MIN) × ln(n) / ln(SCAM_PACKETS_FOR_CAP)`
- * with n clamped to 1..SCAM_PACKETS_FOR_CAP.
- * → 1 packet = SCAM_PCT_MIN, 1000 packets = SCAM_PCT_CAP. N=0 → scam forbidden (not 0%).
- *
- * {@link SCAM_PCT_CAP} is the shared knob for the success take ceiling
- * (today 25%; easy to raise later, e.g. to 50%, without touching call sites).
+ * Scam take on available victim money: piecewise linear between the locked
+ * knots. 1 data = 0.01%, 100 data = 10%, 1000 data = 25%, 100000 data = 50%.
+ * Between knots the percent rises by the same amount for each extra data.
+ * Above {@link SCAM_PACKETS_FOR_CAP} the take stays at {@link SCAM_PCT_CAP}.
+ * N=0 → scam forbidden (not 0%).
  */
-export const SCAM_PCT_MIN = 0.01;
-export const SCAM_PCT_CAP = 0.25;
-export const SCAM_PACKETS_FOR_CAP = 1000;
+export const SCAM_PCT_MIN = 0.0001;
+export const SCAM_PCT_AT_100 = 0.1;
+export const SCAM_PCT_AT_1000 = 0.25;
+export const SCAM_PCT_CAP = 0.5;
+export const SCAM_PACKETS_AT_10_PCT = 100;
+export const SCAM_PACKETS_AT_25_PCT = 1000;
+export const SCAM_PACKETS_FOR_CAP = 100_000;
 
 /**
  * Nation daily recharge: floor(23% × Σ daily production of companies seated there).
@@ -524,11 +526,11 @@ export interface H4ckStatusResponse {
     npcSalePerUnit: number;
     /** @deprecated Always 0 — scam v2 has no floor */
     scamMinTake: number;
-    /** @deprecated Always 0 — softcap removed (contradicted 25% curve) */
+    /** @deprecated Always 0 — softcap removed */
     scamSoftcap: number;
     /** @deprecated Use scamPctMin / scamPctCap */
     scamPct: number;
-    /** @deprecated Linear per-packet; prefer scamPctMin + log curve */
+    /** @deprecated Linear per-packet; prefer scamPctMin + piecewise curve */
     scamPctPerPacket: number;
     scamPctMin: number;
     scamPctCap: number;
@@ -612,19 +614,54 @@ export interface StartAiHookRequest {
   agentId?: string;
 }
 
+function scamPctBetween(
+  n: number,
+  n0: number,
+  n1: number,
+  p0: number,
+  p1: number,
+): number {
+  if (n <= n0) return p0;
+  if (n >= n1) return p1;
+  return p0 + ((p1 - p0) * (n - n0)) / (n1 - n0);
+}
+
 /**
- * Scam take fraction from packets held on the target (log curve).
- * n=0 → 0 (scam must not start). n clamped to 1..{@link SCAM_PACKETS_FOR_CAP}:
- * `SCAM_PCT_MIN + (SCAM_PCT_CAP - SCAM_PCT_MIN) × ln(n) / ln(SCAM_PACKETS_FOR_CAP)`.
+ * Scam take fraction from packets held on the target (piecewise linear).
+ * n=0 → 0 (scam must not start). n clamped to 1..{@link SCAM_PACKETS_FOR_CAP}.
+ * Knots: 1 → {@link SCAM_PCT_MIN}, 100 → {@link SCAM_PCT_AT_100},
+ * 1000 → {@link SCAM_PCT_AT_1000}, 100000 → {@link SCAM_PCT_CAP}.
  */
 export function scamPctFromPackets(packetQty: number): number {
   const raw = Math.max(0, Math.floor(packetQty));
   if (raw <= 0) return 0;
   const n = Math.min(SCAM_PACKETS_FOR_CAP, raw);
   if (n <= 1) return SCAM_PCT_MIN;
-  const span = SCAM_PCT_CAP - SCAM_PCT_MIN;
-  const t = Math.log(n) / Math.log(SCAM_PACKETS_FOR_CAP);
-  return SCAM_PCT_MIN + span * t;
+  if (n <= SCAM_PACKETS_AT_10_PCT) {
+    return scamPctBetween(
+      n,
+      1,
+      SCAM_PACKETS_AT_10_PCT,
+      SCAM_PCT_MIN,
+      SCAM_PCT_AT_100,
+    );
+  }
+  if (n <= SCAM_PACKETS_AT_25_PCT) {
+    return scamPctBetween(
+      n,
+      SCAM_PACKETS_AT_10_PCT,
+      SCAM_PACKETS_AT_25_PCT,
+      SCAM_PCT_AT_100,
+      SCAM_PCT_AT_1000,
+    );
+  }
+  return scamPctBetween(
+    n,
+    SCAM_PACKETS_AT_25_PCT,
+    SCAM_PACKETS_FOR_CAP,
+    SCAM_PCT_AT_1000,
+    SCAM_PCT_CAP,
+  );
 }
 
 /**

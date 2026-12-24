@@ -25,41 +25,41 @@ describe("prezzi agenti ×3", () => {
     assert.equal(aiAgentPurchaseCost(3), 300_000);
     assert.equal(aiAgentPurchaseCost(4), 900_000);
     assert.equal(aiAgentPurchaseCost(5), 2_700_000);
-    for (let n = 2; n <= AI_AGENT_MAX_OWNED; n++) {
-      const expected = Math.floor(100_000 * 3 ** (n - 2));
-      assert.equal(aiAgentPurchaseCost(n), expected, `slot ${n}`);
-    }
-    assert.equal(aiAgentPurchaseCost(10), 656_100_000);
+    assert.equal(aiAgentPurchaseCost(6), 8_100_000);
+    assert.equal(aiAgentPurchaseCost(7), 24_300_000);
+    assert.equal(aiAgentPurchaseCost(8), 72_900_000);
+    assert.equal(aiAgentPurchaseCost(9), 219_000_000);
+    assert.equal(aiAgentPurchaseCost(10), 656_000_000);
     assert.equal(Number.isSafeInteger(aiAgentPurchaseCost(10)), true);
     assert.equal(aiAgentNextPurchaseCost(0), 0);
     assert.equal(aiAgentNextPurchaseCost(1), 100_000);
-    assert.equal(aiAgentNextPurchaseCost(9), 656_100_000);
+    assert.equal(aiAgentNextPurchaseCost(9), 656_000_000);
     assert.equal(aiAgentNextPurchaseCost(10), null);
     assert.throws(() => aiAgentPurchaseCost(11));
   });
 });
 
-/** Marco lock 2026-12-14: floor(10000 × 1.69^(k−1)) via 169/100 (not Math.pow). */
+/** floor(10000 × 1.84^(k−1)) via 184/100, then list-price rounding. */
 const DATA_YIELD_PRICES: readonly number[] = [
-  10_000, 16_900, 28_561, 48_268, 81_573, 137_858, 232_980, 393_737, 665_416,
-  1_124_554, 1_900_496, 3_211_838, 5_428_007, 9_173_333, 15_502_932, 26_199_956,
-  44_277_926, 74_829_695, 126_462_185, 213_721_093,
+  10_000, 18_000, 34_000, 62_000, 115_000, 211_000, 388_000, 714_000, 1_310_000,
+  2_420_000, 4_450_000, 8_180_000, 15_100_000, 27_700_000, 51_000_000,
+  93_800_000, 173_000_000, 318_000_000, 584_000_000, 1_080_000_000,
 ];
 
 describe("ServerHub Data Yield (steal loot)", () => {
-  it("costi: 10000 poi ×1.69 con floor razionale (tabella Marco)", () => {
-    assert.equal(STEAL_LOOT_COST_MULT, 1.69);
+  it("costi: 10000 poi ×1.84 con floor razionale, poi listino tondo", () => {
+    assert.equal(STEAL_LOOT_COST_MULT, 1.84);
     assert.equal(stealLootUpgradeCost(0), 10_000);
-    assert.equal(stealLootUpgradeCost(1), 16_900);
-    assert.equal(stealLootUpgradeCost(2), 28_561);
-    assert.equal(stealLootUpgradeCost(19), 213_721_093);
+    assert.equal(stealLootUpgradeCost(1), 18_000);
+    assert.equal(stealLootUpgradeCost(2), 34_000);
+    assert.equal(stealLootUpgradeCost(19), 1_080_000_000);
     let cumulative = 0;
     for (let lv = 0; lv < STEAL_LOOT_MAX_LEVEL; lv++) {
       const cost = stealLootUpgradeCost(lv);
       assert.equal(cost, DATA_YIELD_PRICES[lv], `from ${lv} → ${lv + 1}`);
       cumulative += cost!;
     }
-    assert.equal(cumulative, 523_447_308);
+    assert.equal(cumulative, 2_360_512_000);
     assert.equal(stealLootUpgradeCost(STEAL_LOOT_MAX_LEVEL), null);
     assert.equal(STEAL_LOOT_BASE_COST, 10_000);
   });

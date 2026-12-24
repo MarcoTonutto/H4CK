@@ -6,6 +6,7 @@ export * from "./legal.js";
 export * from "./os-apps.js";
 export * from "./home-layout.js";
 export * from "./economy.js";
+export * from "./upgrade-price.js";
 export * from "./store.js";
 export * from "./store-pages.js";
 export * from "./market.js";

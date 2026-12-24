@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Round upgrade prices, Data Yield 1.84, and Scam curve (2026-12-24)
+
+- Upgrade list prices use the existing formulas, then round: nearest thousand below 100000, three significant figures from 100000, halfway up
+- ServerHub Data Yield list price is `floor(10000 × 1.84^(k−1))`, then the same rounding. Steal quantity growth stays 1.32
+- Scam take is 0.01 percent at 1 data, 10 percent at 100, 25 percent at 1000, and 50 percent at 100000. Between those amounts the take rises by the same amount for each extra data. Above 100000 it stays 50 percent. With 0 data Scam still does not start. The take stays the floor of the target money times that percent, even when a small balance yields 0
+
 ### B.I.T.C.H. home icon (2026-12-23)
 
 - The B.I.T.C.H. icon on the home screen is square, like the other app icons

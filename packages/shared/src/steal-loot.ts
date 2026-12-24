@@ -2,9 +2,11 @@
  * ServerHub Data Yield: personal / AI Agents steal qty bounds and upgrade costs.
  * Syndicate group steal uses its own range and does not read these levels.
  *
- * Costs and qty use rational powers (169/100, 132/100) so floor/ceil match the
- * design table exactly; Math.pow(1.69, n) drifts (e.g. level-3 price).
+ * Costs and qty use rational powers (184/100, 132/100) so floor/ceil match the
+ * design table exactly; Math.pow drifts. The list price is then rounded.
  */
+
+import { roundUpgradeListPrice } from "./upgrade-price.js";
 
 /** Inclusive steal yield range at Data Yield level 0. */
 export const STEAL_QTY_MIN = 10;
@@ -24,10 +26,10 @@ export const STEAL_LOOT_MAX_LEVEL = 20;
 /** First Data Yield upgrade list price; then × {@link STEAL_LOOT_COST_MULT}. */
 export const STEAL_LOOT_BASE_COST = 10_000;
 /** Data Yield upgrade cost growth per further level. */
-export const STEAL_LOOT_COST_MULT = 1.69;
+export const STEAL_LOOT_COST_MULT = 1.84;
 
-/** 1.69 as 169/100 for exact floor(base × 1.69^exp). */
-const COST_GROWTH_NUM = 169n;
+/** 1.84 as 184/100 for exact floor(base × 1.84^exp). */
+const COST_GROWTH_NUM = 184n;
 const COST_GROWTH_DEN = 100n;
 /** 1.32 as 132/100 for exact ceil(base × 1.32^exp). */
 const QTY_GROWTH_NUM = 132n;
@@ -78,16 +80,19 @@ export function clampStealLootLevel(level: number): number {
 /**
  * List price to raise Data Yield from `currentLevel` → currentLevel+1.
  * Level 0→1 = {@link STEAL_LOOT_BASE_COST}; then × {@link STEAL_LOOT_COST_MULT}.
- * Formula: `floor(10_000 × 1.69^currentLevel)`. Returns null at the hard max.
+ * Formula: `floor(10_000 × 1.84^currentLevel)`, then {@link roundUpgradeListPrice}.
+ * Returns null at the hard max.
  */
 export function stealLootUpgradeCost(currentLevel: number): number | null {
   const lv = clampStealLootLevel(currentLevel);
   if (lv >= STEAL_LOOT_MAX_LEVEL) return null;
-  return floorBaseTimesRationalGrowth(
-    STEAL_LOOT_BASE_COST,
-    COST_GROWTH_NUM,
-    COST_GROWTH_DEN,
-    lv,
+  return roundUpgradeListPrice(
+    floorBaseTimesRationalGrowth(
+      STEAL_LOOT_BASE_COST,
+      COST_GROWTH_NUM,
+      COST_GROWTH_DEN,
+      lv,
+    ),
   );
 }
 

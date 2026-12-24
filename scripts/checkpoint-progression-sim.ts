@@ -257,7 +257,7 @@ function main(): void {
     sources: [
       "WorkWorkWork daily salary (330–500)",
       "Steal → BigBlackMarket NPC sale (100 per data, avg 15 → 1500)",
-      "Scam log 1%–25% of available money",
+      "Scam piecewise 0.01% / 10% / 25% / 50% of available money",
       "AI Agents prepaid runs (same steal/scam rules)",
       "Gambero onboarding grants + daily",
       "Company salary / founder extract (Entrepeniour)",

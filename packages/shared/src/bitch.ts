@@ -20,6 +20,7 @@ import {
   BITCH_DELETE_UPGRADE_MIN_BONUS,
   BITCH_PRICE,
 } from "./store.js";
+import { roundUpgradeListPrice } from "./upgrade-price.js";
 
 /** Daily holder snapshot for the B.I.T.C.H. stacked-area chart */
 export interface BitchHolderSnapshot {
@@ -163,7 +164,7 @@ export function bitchDeleteUpgradeCost(nth: number): number {
       `B.I.T.C.H. delete upgrade ${n} exceeds safe integer money`,
     );
   }
-  return Number(cost);
+  return roundUpgradeListPrice(Number(cost));
 }
 
 /**

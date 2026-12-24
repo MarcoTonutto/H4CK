@@ -5,6 +5,7 @@
  */
 
 import type { HackType, TargetKind } from "./hack-types.js";
+import { roundUpgradeListPrice } from "./upgrade-price.js";
 import {
   CHAT_MESSAGE_MAX,
   CHAT_SEND_MIN_INTERVAL_MS,
@@ -279,7 +280,9 @@ export function syndicateUpgradeNextCost(
   const base = syndicateUpgradeIsCosmetic(upgradeId)
     ? SYNDICATE_UPGRADE_COSMETIC_BASE_COST
     : SYNDICATE_UPGRADE_COMBAT_BASE_COST;
-  return Math.round(base * SYNDICATE_UPGRADE_COST_MULT ** lv);
+  return roundUpgradeListPrice(
+    Math.round(base * SYNDICATE_UPGRADE_COST_MULT ** lv),
+  );
 }
 
 export function emptySyndicateUpgradeLevels(): Record<

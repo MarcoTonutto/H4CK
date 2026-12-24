@@ -49,9 +49,7 @@ describe("Parallel Threads costi e slot", () => {
     );
     assert.equal(
       parallelThreadsUpgradeCost(PARALLEL_THREADS_MAX_LEVEL_SAFE),
-      PARALLEL_THREADS_BASE_COST *
-        PARALLEL_THREADS_COST_MULTIPLIER **
-          (PARALLEL_THREADS_MAX_LEVEL_SAFE - 1),
+      3_810_000_000_000_000,
     );
     assert.ok(
       parallelThreadsUpgradeCost(PARALLEL_THREADS_MAX_LEVEL_SAFE) <=

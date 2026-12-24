@@ -105,19 +105,18 @@ describe("prezzi agenti", () => {
     assert.equal(aiAgentPurchaseCost(3), 300_000);
     assert.equal(aiAgentPurchaseCost(4), 900_000);
     assert.equal(aiAgentPurchaseCost(5), 2_700_000);
-    // Formula: 100000 × 3^(n−2) per n≥2
-    for (let n = 2; n <= 10; n++) {
-      const expected = Math.floor(100_000 * 3 ** (n - 2));
-      assert.equal(aiAgentPurchaseCost(n), expected, `slot ${n}`);
-    }
+    assert.equal(aiAgentPurchaseCost(6), 8_100_000);
+    assert.equal(aiAgentPurchaseCost(7), 24_300_000);
+    assert.equal(aiAgentPurchaseCost(8), 72_900_000);
+    assert.equal(aiAgentPurchaseCost(9), 219_000_000);
     assert.equal(aiAgentNextPurchaseCost(0), 0);
     assert.equal(aiAgentNextPurchaseCost(1), 100_000);
-    assert.equal(aiAgentNextPurchaseCost(9), 656_100_000);
+    assert.equal(aiAgentNextPurchaseCost(9), 656_000_000);
     assert.equal(aiAgentNextPurchaseCost(10), null);
   });
 
   it("l'11° agente è rifiutato; i primi 10 restano acquistabili ai prezzi attuali", () => {
-    assert.equal(aiAgentPurchaseCost(10), 656_100_000);
+    assert.equal(aiAgentPurchaseCost(10), 656_000_000);
     assert.equal(Number.isSafeInteger(aiAgentPurchaseCost(10)), true);
     assert.throws(() => aiAgentPurchaseCost(11));
     assert.throws(() => aiAgentPurchaseCost(12));

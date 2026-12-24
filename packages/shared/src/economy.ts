@@ -5,6 +5,8 @@
 
 import { SYNDICATE_DISCOUNT_CAP } from "./syndicate.js";
 
+export { roundUpgradeListPrice } from "./upgrade-price.js";
+
 /** Accountant job: −3% on in-game purchases */
 export const ACCOUNTANT_PURCHASE_DISCOUNT = 0.03;
 

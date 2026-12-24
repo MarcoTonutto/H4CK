@@ -40,6 +40,7 @@ describe("B.I.T.C.H. continuous delete formulas", () => {
     assert.equal(bitchDeleteUpgradeCost(1), 100_000);
     assert.equal(bitchDeleteUpgradeCost(2), 500_000);
     assert.equal(bitchDeleteUpgradeCost(3), 2_500_000);
+    assert.equal(bitchDeleteUpgradeCost(6), 313_000_000);
     assert.equal(bitchDeleteNextUpgradeCost(0), 100_000);
     assert.equal(bitchDeleteNextUpgradeCost(1), 500_000);
     assert.equal(bitchDeleteNextUpgradeCost(2), 2_500_000);
