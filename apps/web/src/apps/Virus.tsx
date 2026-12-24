@@ -53,20 +53,28 @@ function progressOf(startedAt: string | null, endsAt: string | null, now: number
   return { pct, leftMs };
 }
 
-function CraftMeter({
-  item,
+function WaitMeter({
+  name,
+  startedAt,
+  endsAt,
   now,
+  doneLabel,
+  progressLabel,
 }: {
-  item: VirusItemView;
+  name: string;
+  startedAt: string | null;
+  endsAt: string | null;
   now: number;
+  doneLabel: string;
+  progressLabel: string;
 }) {
-  const { pct, leftMs } = progressOf(item.craftStartedAt, item.craftEndsAt, now);
+  const { pct, leftMs } = progressOf(startedAt, endsAt, now);
   const rounded = Math.round(pct);
   const remaining = formatLeft(leftMs);
   return (
     <article className={styles.meterCard}>
       <div className={styles.meterHead}>
-        <strong>{item.name}</strong>
+        <strong>{name}</strong>
         <span>{remaining}</span>
       </div>
       <div
@@ -75,8 +83,8 @@ function CraftMeter({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={rounded}
-        aria-valuetext={`${rounded} percent compiled, ${remaining}`}
-        aria-label={`${item.name} craft progress`}
+        aria-valuetext={`${rounded} percent ${doneLabel}, ${remaining}`}
+        aria-label={`${name} ${progressLabel}`}
       >
         <div
           className={styles.craftDial}
@@ -89,7 +97,9 @@ function CraftMeter({
           </span>
         </div>
         <div className={styles.craftReadout}>
-          <p className={styles.meterPct}>{rounded} percent compiled</p>
+          <p className={styles.meterPct}>
+            {rounded} percent {doneLabel}
+          </p>
           <p className={styles.meterLeft}>{remaining}</p>
           <div className={styles.meterTrack} aria-hidden="true">
             <span className={styles.meterFill} style={{ width: `${pct}%` }} />
@@ -99,6 +109,44 @@ function CraftMeter({
         </div>
       </div>
     </article>
+  );
+}
+
+function CraftMeter({
+  item,
+  now,
+}: {
+  item: VirusItemView;
+  now: number;
+}) {
+  return (
+    <WaitMeter
+      name={item.name}
+      startedAt={item.craftStartedAt}
+      endsAt={item.craftEndsAt}
+      now={now}
+      doneLabel="compiled"
+      progressLabel="craft progress"
+    />
+  );
+}
+
+function CamouflageMeter({
+  item,
+  now,
+}: {
+  item: VirusItemView;
+  now: number;
+}) {
+  return (
+    <WaitMeter
+      name={item.name}
+      startedAt={item.camouflageStartedAt}
+      endsAt={item.camouflageEndsAt}
+      now={now}
+      doneLabel="camouflaged"
+      progressLabel="camouflage progress"
+    />
   );
 }
 
@@ -156,6 +204,30 @@ export function VirusApp({ onClose }: Props) {
   }, []);
 
   const hasCrafting = Boolean(data?.crafting.length);
+  const camouflaging = useMemo(
+    () => data?.inventory.filter((item) => item.status === "camouflaging") ?? [],
+    [data],
+  );
+
+  useEffect(() => {
+    if (camouflaging.length === 0) return;
+    const ends = camouflaging
+      .map((item) =>
+        item.camouflageEndsAt
+          ? new Date(item.camouflageEndsAt).getTime()
+          : Number.POSITIVE_INFINITY,
+      )
+      .filter((value) => Number.isFinite(value));
+    if (ends.length === 0) return;
+    const waitMs = Math.max(0, Math.min(...ends) - Date.now()) + 400;
+    const id = window.setTimeout(() => {
+      void reload().catch(() => {
+        /* keep the last status if the refresh fails */
+      });
+    }, waitMs);
+    return () => window.clearTimeout(id);
+  }, [camouflaging, reload]);
+
   const tabs = useMemo(() => virusTabs(hasCrafting), [hasCrafting]);
   const activePage: Page =
     page && (page !== "crafting" || hasCrafting)
@@ -532,6 +604,13 @@ export function VirusApp({ onClose }: Props) {
               Costs {formatMoney(data.camouflageCostNow)} and takes 4 hours.
               You can pay again later to camouflage again.
             </p>
+            {camouflaging.length > 0 ? (
+              <div className={styles.meterList}>
+                {camouflaging.map((item) => (
+                  <CamouflageMeter key={item.id} item={item} now={now} />
+                ))}
+              </div>
+            ) : null}
             <div className={styles.row}>
               <label>
                 Virus
