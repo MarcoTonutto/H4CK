@@ -19,9 +19,12 @@ import {
   sendMail,
 } from "../economy/mail.js";
 import { installStoreApp } from "../economy/store.js";
+import { getAmarketStatus } from "../economy/amarket.js";
 import {
   completeDueVirusWork,
   getVirusStatus,
+  cancelVirusListing,
+  listVirusOnMarket,
   startVirusCamouflage,
   startVirusCraft,
 } from "../economy/virus.js";
@@ -84,6 +87,7 @@ async function main() {
   const avInstall = await installStoreApp(a.id, "antivirus");
   assert(avInstall.paid === ANTIVIRUS_PRICE, "Antivirus Store price");
   await installStoreApp(a.id, "bigblackmarket");
+  await installStoreApp(b.id, "bigblackmarket");
 
   const dunaChoice = (qty: number) => [
     { subjectKind: "npc" as const, subjectId: "npc-duna-the-dog", qty },
@@ -218,6 +222,25 @@ async function main() {
   );
   const readyVirus = afterCraft.inventory.find((item) => item.status === "ready");
   assert(readyVirus, "ready virus id");
+  await listVirusOnMarket(a.id, readyVirus.id, 500);
+  const sellerMarket = await getAmarketStatus(a.id);
+  const buyerMarket = await getAmarketStatus(b.id);
+  const sellerVirusListing = sellerMarket.listings.find(
+    (row) => row.id === readyVirus.id && row.listingKind === "virus",
+  );
+  const buyerVirusListing = buyerMarket.listings.find(
+    (row) => row.id === readyVirus.id && row.listingKind === "virus",
+  );
+  assert(sellerVirusListing?.mine, "seller sees own virus listing");
+  assert(buyerVirusListing && !buyerVirusListing.mine, "buyer sees virus listing");
+  await cancelVirusListing(a.id, readyVirus.id);
+  const afterCancel = await getVirusStatus(a.id);
+  assert(
+    afterCancel.inventory.some(
+      (item) => item.id === readyVirus.id && item.status === "ready",
+    ),
+    "cancelled virus listing is ready again",
+  );
   const camoPacket = afterCraft.packets.find(
     (packet) => packet.subjectLabel === "SoftPay" && packet.qty >= 1,
   );

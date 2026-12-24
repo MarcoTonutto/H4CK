@@ -82,7 +82,7 @@ export function VirusUsb({
   return (
     <VirusUsbStick
       virusType={virusType}
-      rotate={size === "store"}
+      rotate={size === "store" || size === "detail"}
       size={size}
     />
   );
