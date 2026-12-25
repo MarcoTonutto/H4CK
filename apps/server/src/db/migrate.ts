@@ -120,8 +120,10 @@ function migrationFile(name: string): string {
  * 094 moves card trade onto BigBlackMarket and adds virus bounties.
  * 095 closes BigBlackMarket listings of camouflaged viruses and returns them.
  * 097 adds inventory_item_locks for BigBlackMarket data, card, and virus lock.
- * 098 rebases player-company Stock&Tonic prices × 10 000 (fair divisor 100).
- *     World-company listings stay on divisor 1 000.
+ * 098 rebases Stock&Tonic prices onto the corrected scale: player × 1 000
+ *     from the pre-098 production prices (fair divisor 1 000), world ÷ 10
+ *     (fair divisor 10 000). If the unused 10 000 player rebase already ran
+ *     on a test database, player prices are divided by 10 instead.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -556,8 +558,9 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     resolveSql: () => migrationFile("097_inventory_item_locks.sql"),
   },
   {
-    id: "098_stock_player_price_x10000",
-    resolveSql: () => migrationFile("098_stock_player_price_x10000.sql"),
+    id: "098_stock_price_scale_player_x1000_world_div10",
+    resolveSql: () =>
+      migrationFile("098_stock_price_scale_player_x1000_world_div10.sql"),
   },
 ];
 

@@ -32,19 +32,19 @@ export const STOCK_IPO_TOTAL_SHARES = 1_000_000;
 /**
  * Marco 2026-12-25: player-company IPO / fair divisor.
  * Share count stays STOCK_IPO_TOTAL_SHARES (1 000 000). Dividing valuation
- * cash by 100 makes the fair and IPO price 10 000 times the old
+ * cash by 1 000 makes the fair and IPO price 1 000 times the old
  * cash / 1 000 000 scale, so midnight does not pull the rebased market
  * price back down.
  */
-export const STOCK_PLAYER_FAIR_VALUE_DIVISOR = 100;
+export const STOCK_PLAYER_FAIR_VALUE_DIVISOR = 1_000;
 
 /**
- * CHOICE 2026-12-13 (Marco): NPC IPO / fair divisor.
- * World-company cash is 5 000 000…100 000 000 → prices ≈ 5000…100000 so a ±2%
- * trade impact can move the integer price by at least 1 (at 50 the float
+ * Marco 2026-12-25: NPC IPO / fair divisor (was 1 000).
+ * World-company cash is 5 000 000…100 000 000 → prices ≈ 500…10000 so a ±2%
+ * trade impact can still move the integer price by at least 1 (at 50 the float
  * tanh max still floors away the +1).
  */
-export const STOCK_NPC_FAIR_VALUE_DIVISOR = 1_000;
+export const STOCK_NPC_FAIR_VALUE_DIVISOR = 10_000;
 
 /**
  * Fraction of IPO shares placed in the game bank inventory (30%).
