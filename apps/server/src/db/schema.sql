@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–097)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–098)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 

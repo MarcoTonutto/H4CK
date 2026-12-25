@@ -11,6 +11,7 @@ import {
   STOCK_IPO_MIN_CASH,
   STOCK_IPO_TOTAL_SHARES,
   STOCK_NPC_FAIR_VALUE_DIVISOR,
+  STOCK_PLAYER_FAIR_VALUE_DIVISOR,
   STOCK_PRICE_FLOOR,
   STOCK_SPARKLINE_POINTS,
   stockChartRangeDays,
@@ -42,6 +43,7 @@ describe("stock-and-tonic constants", () => {
     assert.equal(STOCK_IPO_MIN_CASH, 1_000_000);
     assert.equal(STOCK_IPO_MIN_AGE_DAYS, 14);
     assert.equal(STOCK_IPO_TOTAL_SHARES, 1_000_000);
+    assert.equal(STOCK_PLAYER_FAIR_VALUE_DIVISOR, 100);
     assert.equal(stockIpoBankShares(), 300_000);
     assert.equal(stockIpoFounderShares(), 700_000);
     assert.equal(stockIpoBuybackReserveFromCash(1_000_000), 300_000);
@@ -67,14 +69,16 @@ describe("stock-and-tonic fees", () => {
 });
 
 describe("stock-and-tonic price", () => {
-  it("IPO price floors at cash / shares", () => {
-    assert.equal(stockIpoInitialPrice({ cash: 1_000_000 }), 1);
-    assert.ok(stockIpoInitialPrice({ cash: 5_000_000, netEma: 10_000 }) >= 5);
+  it("IPO price floors at cash / player fair divisor", () => {
+    assert.equal(stockIpoInitialPrice({ cash: 1_000_000 }), 10_000);
+    assert.ok(
+      stockIpoInitialPrice({ cash: 5_000_000, netEma: 10_000 }) >= 50_000,
+    );
   });
 
   it("fair value ignores negative earnings premium", () => {
     const fair = stockFairValuePerShare({ cash: 2_000_000, netEma: -50_000 });
-    assert.equal(fair, 2);
+    assert.equal(fair, 20_000);
   });
 
   it("trade impact is non-linear and bounded", () => {
@@ -131,9 +135,9 @@ describe("stock-and-tonic price", () => {
     assert.equal(softCash, 5_000_000);
     assert.equal(eliteCash, 100_000_000);
     assert.equal(STOCK_NPC_FAIR_VALUE_DIVISOR, 1_000);
-    // Player formula still uses 1e6 shares.
-    assert.equal(stockIpoInitialPrice({ cash: softCash }), 5);
-    assert.equal(stockIpoInitialPrice({ cash: eliteCash }), 100);
+    // Player formula uses divisor 100, not the 1e6 share count.
+    assert.equal(stockIpoInitialPrice({ cash: softCash }), 50_000);
+    assert.equal(stockIpoInitialPrice({ cash: eliteCash }), 1_000_000);
     // NPC CHOICE: cash / 1000 → soft 5000, elite 100000.
     assert.equal(stockNpcIpoInitialPrice({ cash: softCash }), 5000);
     assert.equal(stockNpcIpoInitialPrice({ cash: eliteCash }), 100_000);

@@ -1,5 +1,6 @@
 import {
   STOCK_NPC_FAIR_VALUE_DIVISOR,
+  STOCK_PLAYER_FAIR_VALUE_DIVISOR,
   stockCompanyCapitalForValuation,
   stockFairValuePerShare,
   stockMidnightPriceStep,
@@ -33,10 +34,9 @@ export async function applyStockMidnightForCompany(
     fair_value: string;
     net_ema: number;
     day_close_reference: string;
-    total_shares: string;
   }>(
     `SELECT id, status, price::text, fair_value::text, net_ema,
-            day_close_reference::text, total_shares::text
+            day_close_reference::text
      FROM stock_listings
      WHERE company_id = $1 AND status = 'listed'
      FOR UPDATE`,
@@ -57,7 +57,7 @@ export async function applyStockMidnightForCompany(
     price: Number(listing.price),
     netEma: listing.net_ema,
     dayCloseReference: Number(listing.day_close_reference),
-    fairValueShares: Number(listing.total_shares),
+    fairValueShares: STOCK_PLAYER_FAIR_VALUE_DIVISOR,
     dayNet,
     freeCash: cashAfter,
     reserve,
@@ -143,7 +143,7 @@ async function applyMidnightPriceStep(
     price: number;
     netEma: number;
     dayCloseReference: number;
-    /** Shares used only for fair-value division (player: total shares; NPC: CHOICE divisor). */
+    /** Divisor used only for fair-value (player: 100; NPC: CHOICE 1000). */
     fairValueShares: number;
     dayNet: number;
     freeCash: number;

@@ -15,7 +15,6 @@ function fairAfterTrade(input: {
   freeCash: number;
   reserve: number;
   netEma: number;
-  totalShares: number;
 }): number {
   const cash = stockCompanyCapitalForValuation(input.freeCash, input.reserve);
   if (input.isNpc) {
@@ -24,7 +23,6 @@ function fairAfterTrade(input: {
   return stockFairValuePerShare({
     cash,
     netEma: input.netEma,
-    totalShares: input.totalShares,
   });
 }
 import type { PoolClient } from "pg";
@@ -274,7 +272,6 @@ export async function buyShares(
       freeCash: freeCashAfter,
       reserve,
       netEma: listing.netEma,
-      totalShares: listing.totalShares,
     });
 
     await client.query(
@@ -459,7 +456,6 @@ export async function sellShares(
       freeCash,
       reserve: reserveAfter,
       netEma: listing.netEma,
-      totalShares: listing.totalShares,
     });
 
     await client.query(

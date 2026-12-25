@@ -110,7 +110,8 @@ async function main() {
   const ipo = await goPublic(founder);
   assert(ipo.listing.totalShares === STOCK_IPO_TOTAL_SHARES, "1M shares");
   assert(ipo.listing.bankInventory === 300_000, "bank inventory 300k");
-  assert(ipo.listing.price >= 1, "price floor");
+  assert(ipo.listing.price === 10_000, "player IPO price = cash / 100");
+  assert(ipo.listing.fairValue === 10_000, "player IPO fair = cash / 100");
   assert(
     ipo.listing.buybackReserve === 300_000,
     "IPO locks 30% of 1M cash as buyback reserve",
