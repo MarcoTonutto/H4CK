@@ -110,8 +110,8 @@ async function main() {
   const ipo = await goPublic(founder);
   assert(ipo.listing.totalShares === STOCK_IPO_TOTAL_SHARES, "1M shares");
   assert(ipo.listing.bankInventory === 300_000, "bank inventory 300k");
-  assert(ipo.listing.price === 10_000, "player IPO price = cash / 100");
-  assert(ipo.listing.fairValue === 10_000, "player IPO fair = cash / 100");
+  assert(ipo.listing.price === 1_000, "player IPO price = cash / 1000");
+  assert(ipo.listing.fairValue === 1_000, "player IPO fair = cash / 1000");
   assert(
     ipo.listing.buybackReserve === 300_000,
     "IPO locks 30% of 1M cash as buyback reserve",
@@ -417,7 +417,7 @@ async function main() {
   );
   assert(
     npcListings.every((l) => l.price >= 100 && l.fairValue >= 100),
-    "NPC price/fair at least soft-band CHOICE scale (100)",
+    "NPC price/fair at least soft-band scale (100)",
   );
   assert(
     npcListings.some((l) => l.price >= 500),

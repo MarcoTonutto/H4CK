@@ -143,7 +143,7 @@ async function applyMidnightPriceStep(
     price: number;
     netEma: number;
     dayCloseReference: number;
-    /** Divisor used only for fair-value (player: 100; NPC: CHOICE 1000). */
+    /** Divisor used only for fair-value (player: 1000; NPC: 10000). */
     fairValueShares: number;
     dayNet: number;
     freeCash: number;
