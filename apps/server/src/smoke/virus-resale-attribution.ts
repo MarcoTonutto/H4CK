@@ -1,6 +1,6 @@
 /**
  * Creator A sells a ready virus to B. B camouflages and sells the trap to C.
- * Antivirus names B. Siphon loot still goes to A.
+ * Antivirus names B. Siphon loot goes to B, not to A.
  */
 import "dotenv/config";
 import { VIRUS_CREATE_DATA_COST, virusMoneyStealAmount } from "@h4ck/shared";
@@ -86,6 +86,22 @@ async function moneyOf(accountId: string): Promise<number> {
     [accountId],
   );
   return Number(rows[0]?.money ?? 0);
+}
+
+async function virusDataQty(
+  ownerId: string,
+  victimId: string,
+): Promise<number> {
+  const { rows } = await pool.query<{ qty: string }>(
+    `SELECT COALESCE(SUM(qty), 0)::text AS qty
+     FROM data_packets
+     WHERE owner_account_id = $1
+       AND subject_kind = 'player'
+       AND subject_id = $2
+       AND source = 'virus'`,
+    [ownerId, victimId],
+  );
+  return Number(rows[0]?.qty ?? 0);
 }
 
 async function main() {
@@ -203,7 +219,7 @@ async function main() {
   assert(infections.length === 1, "victim is infected once");
   assert(
     infections[0]?.creator_account_id === creator.id,
-    "loot recipient stays the original creator",
+    "infection still records the original creator",
   );
   assert(
     infections[0]?.infector_account_id === seller.id,
@@ -265,12 +281,38 @@ async function main() {
     "Cash Siphon takes money from the victim",
   );
   assert(
-    creatorMoneyAfter === creatorMoneyBefore + expectedTake,
-    "Cash Siphon pays the original creator",
+    sellerMoneyAfter === sellerMoneyBefore + expectedTake,
+    "Cash Siphon pays the camouflager",
   );
   assert(
-    sellerMoneyAfter === sellerMoneyBefore,
-    "Cash Siphon does not pay the camouflager",
+    creatorMoneyAfter === creatorMoneyBefore,
+    "Cash Siphon does not pay the original creator",
+  );
+
+  await pool.query(
+    `INSERT INTO virus_infections (
+       creator_account_id, infector_account_id, victim_account_id, virus_type
+     ) VALUES ($1, $2, $3, 'data_siphon')`,
+    [creator.id, seller.id, victim.id],
+  );
+  const creatorVirusDataBefore = await virusDataQty(creator.id, victim.id);
+  const sellerVirusDataBefore = await virusDataQty(seller.id, victim.id);
+  await pool.query(
+    `INSERT INTO world_state (key, value, updated_at)
+     VALUES ('virus_siphon_game_day', '1970-01-01', now())
+     ON CONFLICT (key) DO UPDATE
+       SET value = EXCLUDED.value, updated_at = now()`,
+  );
+  await runMidnightVirusSiphons();
+  const creatorVirusDataAfter = await virusDataQty(creator.id, victim.id);
+  const sellerVirusDataAfter = await virusDataQty(seller.id, victim.id);
+  assert(
+    sellerVirusDataAfter > sellerVirusDataBefore,
+    "Data Siphon copies data to the camouflager",
+  );
+  assert(
+    creatorVirusDataAfter === creatorVirusDataBefore,
+    "Data Siphon does not copy data to the original creator",
   );
 
   console.log("virus-resale-attribution smoke ok");

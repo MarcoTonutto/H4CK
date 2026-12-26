@@ -343,7 +343,11 @@ export async function anonymizeAccount(opts: {
       `UPDATE virus_infections
        SET active = FALSE, removed_at = now()
        WHERE active = TRUE
-         AND (creator_account_id = $1 OR victim_account_id = $1)`,
+         AND (
+           creator_account_id = $1
+           OR infector_account_id = $1
+           OR victim_account_id = $1
+         )`,
       [opts.accountId],
     );
     await cancelRunningManualHacksInTransaction(client, opts.accountId);
