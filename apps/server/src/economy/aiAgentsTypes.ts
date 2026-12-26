@@ -24,6 +24,7 @@ export interface AiAgentRow {
   disinfo_sector_id: string | null;
   disinfo_direction: DisinfoDirection | null;
   notifications_enabled: boolean;
+  data_yield_level: number;
 }
 
 export interface WorldPickRow {

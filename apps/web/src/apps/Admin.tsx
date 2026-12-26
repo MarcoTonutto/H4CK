@@ -1138,7 +1138,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
                         ? ` · ${player.syndicate.name} (${player.syndicate.role})`
                         : ""}
                       {player.aiAgentCount > 0
-                        ? ` · AI Agents ${player.aiAgentCount}`
+                        ? ` · DataCrawlers ${player.aiAgentCount}`
                         : ""}
                     </span>
                     <span className={styles.playerMeta}>
@@ -1204,7 +1204,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
                 <dd>{detail.playerLevel}</dd>
               </div>
               <div>
-                <dt>AI Agents</dt>
+                <dt>DataCrawlers</dt>
                 <dd>{detail.aiAgentCount}</dd>
               </div>
               <div>

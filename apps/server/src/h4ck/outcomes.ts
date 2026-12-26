@@ -20,6 +20,7 @@ import {
   electoralDisinfoShiftMultiplier,
   isIndustrySectorId,
   nationIdFromStateTargetId,
+  clampCrawlerDataYieldLevel,
   rollStealPacketQty,
   scamPctFromPackets,
   worldCompanyAvailableMoney,
@@ -380,14 +381,24 @@ export async function applyStealSuccess(
     };
   }
 
-  // Yield from ServerHub Data Yield level — not seed data_stock / band.
-  // AI Agents use the same qty curve as manual (no per-slot decay).
+  // Personal steal uses ServerHub Data Yield. A crawler steal uses that
+  // crawler's Data Yield and never reads the server level.
   // Syndicate group steal uses its own roll and never calls this path.
-  const { rows: lootRows } = await client.query<{ loot_level: number }>(
-    `SELECT loot_level FROM player_state WHERE account_id = $1`,
-    [job.attacker_id],
-  );
-  const lootLevel = Number(lootRows[0]?.loot_level ?? 0);
+  let lootLevel = 0;
+  if (job.agent_id) {
+    const { rows: crawlerRows } = await client.query<{
+      data_yield_level: number;
+    }>(`SELECT data_yield_level FROM ai_agents WHERE id = $1`, [job.agent_id]);
+    lootLevel = clampCrawlerDataYieldLevel(
+      Number(crawlerRows[0]?.data_yield_level ?? 1),
+    );
+  } else {
+    const { rows: lootRows } = await client.query<{ loot_level: number }>(
+      `SELECT loot_level FROM player_state WHERE account_id = $1`,
+      [job.attacker_id],
+    );
+    lootLevel = Number(lootRows[0]?.loot_level ?? 0);
+  }
   const rolledQty = rollStealPacketQty(lootLevel);
   const desiredQty = await applyThinLootToStealQty(
     job.attacker_id,

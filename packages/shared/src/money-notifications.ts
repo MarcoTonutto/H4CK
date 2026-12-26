@@ -90,9 +90,11 @@ export function moneyMoveReason(kind: string, memo: string): string {
     case "company_salary":
       return trimmed || "Company salary";
     case "ai_agent_buy":
-      return trimmed || "AI Agents purchase";
+      return trimmed || "DataCrawlers purchase";
     case "ai_agent_run":
-      return trimmed || "AI Agents run cost";
+      return trimmed || "DataCrawlers run cost";
+    case "ai_agent_upgrade":
+      return trimmed || "DataCrawlers Data Yield upgrade";
     case "bitch_continuous_delete":
       return trimmed || "B.I.T.C.H. continuous delete";
     case "bitch_continuous_delete_upgrade":

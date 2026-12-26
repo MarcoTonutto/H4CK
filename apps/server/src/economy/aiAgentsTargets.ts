@@ -204,7 +204,8 @@ export async function collectAiAgentTargetPool(
  * real players, and player-founded companies.
  *
  * Sampling: one flat pool of every eligible candidate; uniform random pick
- * (no category weights). Fallback: easy-band NPCs; else any NPC.
+ * (no category weights). Easy runs use only easy targets. Other bands may
+ * fall back to easy-band NPCs, then any NPC.
  */
 export async function pickWorldTarget(
   accountId: string,
@@ -221,6 +222,12 @@ export async function pickWorldTarget(
 
   if (eligible.length > 0) {
     return eligible[Math.floor(Math.random() * eligible.length)]!;
+  }
+
+  // Easy crawler runs never fall back to a harder NPC.
+  if (risk === "easy") {
+    if (easyFallback.length === 0) return null;
+    return easyFallback[Math.floor(Math.random() * easyFallback.length)]!;
   }
 
   // Fallback: easy-band NPCs for this action, else any NPC.

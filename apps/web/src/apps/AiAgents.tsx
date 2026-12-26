@@ -10,8 +10,8 @@ import {
   AI_AGENT_COST_RADIX,
   AI_AGENT_RUN_DAYS_MAX,
   AI_AGENT_RUN_DAYS_MIN,
+  CRAWLER_DATA_YIELD_MAX_LEVEL,
   aiAgentRunCost,
-  type AiAgentAction,
   type AiAgentHistoryEntry,
   type AiAgentRiskBand,
   type AiAgentView,
@@ -23,6 +23,7 @@ import {
   fetchAiAgents,
   setAiAgentNotifications,
   stopAiAgent,
+  upgradeAiAgentDataYield,
 } from "../api/client";
 import { EntityName } from "../components/EntityName";
 import { SubjectName } from "../components/SubjectName";
@@ -319,7 +320,7 @@ export function StopConfirmModal({
         aria-describedby="aa-stop-desc"
       >
         <h2 id="aa-stop-title" className={styles.modalTitle}>
-          Stop Agent #{agent.slotIndex}?
+          Stop Crawler #{agent.slotIndex}?
         </h2>
         <p id="aa-stop-desc" className={styles.modalCopy}>
           Time already paid is spent. Stopping now cancels the run and you will{" "}
@@ -819,12 +820,12 @@ export function AgentWorkingLane({ agent }: { agent: AiAgentView }) {
 
   const label =
     mode === "idle"
-      ? `A${agent.slotIndex} · STANDBY`
+      ? `C${agent.slotIndex} · STANDBY`
       : mode === "steal"
-        ? `A${agent.slotIndex} · STEAL · loot ${loot}`
+        ? `C${agent.slotIndex} · STEAL · loot ${loot}`
         : mode === "scam"
-          ? `A${agent.slotIndex} · BAIT · loot ${loot}`
-          : `A${agent.slotIndex} · GLOBE · hits ${loot}`;
+          ? `C${agent.slotIndex} · BAIT · loot ${loot}`
+          : `C${agent.slotIndex} · GLOBE · hits ${loot}`;
 
   const victimR = 3.4;
   const baitR = 7;
@@ -1000,44 +1001,16 @@ export function ActivateForm({
 }: {
   agent: AiAgentView;
   busy: boolean;
-  onActivate: (opts: {
-    action: AiAgentAction;
-    riskBand?: AiAgentRiskBand;
-    durationDays: number;
-  }) => void;
+  onActivate: (opts: { durationDays: number }) => void;
 }) {
-  const [action, setAction] = useState<AiAgentAction>("steal");
-  const [riskBand, setRiskBand] = useState<AiAgentRiskBand>("easy");
   const [durationDays, setDurationDays] = useState(3);
   const cost = aiAgentRunCost(durationDays);
 
   return (
     <div className={styles.formGrid}>
-      <div className={styles.field}>
-        <label htmlFor={`action-${agent.id}`}>Action</label>
-        <select
-          id={`action-${agent.id}`}
-          value={action}
-          disabled={busy}
-          onChange={(e) => setAction(e.target.value as AiAgentAction)}
-        >
-          <option value="steal">Steal data</option>
-          <option value="scam">Scam</option>
-        </select>
-      </div>
-      <div className={styles.field}>
-        <label htmlFor={`risk-${agent.id}`}>Risk band</label>
-        <select
-          id={`risk-${agent.id}`}
-          value={riskBand}
-          disabled={busy}
-          onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
-        >
-          <option value="easy">Easy · soft vs your CPU</option>
-          <option value="mid">Mid · near your CPU</option>
-          <option value="hard">Hard · tough, quick steal</option>
-        </select>
-      </div>
+      <p className={styles.panelCopy}>
+        This crawler always steals from easy targets.
+      </p>
       <div className={styles.field} style={{ gridColumn: "1 / -1" }}>
         <label htmlFor={`days-${agent.id}`}>
           Duration ·{" "}
@@ -1059,7 +1032,7 @@ export function ActivateForm({
         type="button"
         className={styles.btn}
         disabled={busy}
-        onClick={() => onActivate({ action, riskBand, durationDays })}
+        onClick={() => onActivate({ durationDays })}
       >
         <BusyLabel busy={busy} idle="Activate run" pending="Starting…" />
       </button>
@@ -1086,7 +1059,7 @@ export function AiAgentsApp({ onClose }: Props) {
       .catch((err) => {
         if (!cancelled) {
           setError(
-            err instanceof Error ? err.message : "Failed to load AI Agents",
+            err instanceof Error ? err.message : "Failed to load DataCrawlers",
           );
         }
       })
@@ -1123,20 +1096,30 @@ export function AiAgentsApp({ onClose }: Props) {
 
   async function onActivate(
     agentId: string,
-    opts: {
-      action: AiAgentAction;
-      riskBand?: AiAgentRiskBand;
-      durationDays: number;
-    },
+    opts: { durationDays: number },
   ) {
     if (busy) return;
     setBusy(`act-${agentId}`);
     setError(null);
     try {
-      await activateAiAgent({ agentId, ...opts });
+      await activateAiAgent({ agentId, durationDays: opts.durationDays });
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Activate failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onUpgrade(agent: AiAgentView) {
+    if (busy) return;
+    setBusy(`up-${agent.id}`);
+    setError(null);
+    try {
+      await upgradeAiAgentDataYield(agent.id);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upgrade failed");
     } finally {
       setBusy(null);
     }
@@ -1219,9 +1202,9 @@ export function AiAgentsApp({ onClose }: Props) {
           </svg>
         </button>
         <div className={styles.brandBlock}>
-          <p className={styles.brand}>AI Agents</p>
+          <p className={styles.brand}>DataCrawlers</p>
           <p className={styles.tagline}>
-            Run steal and scam jobs while you do other work.
+            Crawlers steal data while you do other work.
           </p>
         </div>
         <div className={styles.wallet}>
@@ -1237,7 +1220,7 @@ export function AiAgentsApp({ onClose }: Props) {
 
         {phase === "loading" || phase === "idle" ? (
           <>
-            <LoadingBlock label="Booting agent lanes…" size={18} />
+            <LoadingBlock label="Booting crawler lanes…" size={18} />
             <Skeleton lines={4} tone="row" />
           </>
         ) : null}
@@ -1246,8 +1229,8 @@ export function AiAgentsApp({ onClose }: Props) {
           <section className={styles.panel}>
             <h2 className={styles.panelTitle}>Not installed</h2>
             <p className={styles.panelCopy}>
-              Unlock AI Agents from Store to run steal and scam jobs while you
-              do other work. To clear copies of your data, use B.I.T.C.H.
+              Unlock DataCrawlers from Store so crawlers can steal data while
+              you do other work. To clear copies of your data, use B.I.T.C.H.
             </p>
           </section>
         ) : null}
@@ -1255,16 +1238,16 @@ export function AiAgentsApp({ onClose }: Props) {
         {data?.installed ? (
           <>
             <section className={styles.panel}>
-              <h2 className={styles.panelTitle}>Your bots</h2>
+              <h2 className={styles.panelTitle}>Your crawlers</h2>
               <p className={styles.panelCopy}>
-                Buy bots that steal and scam on their own. Idle bots cost
-                nothing. Each active bot runs one job at a time, alongside your
-                manual H4CK job.
+                Buy crawlers that steal on their own. Idle crawlers cost
+                nothing. Each active crawler runs one job at a time, alongside
+                your manual H4CK job. A crawler always steals from easy targets.
               </p>
               <details className={styles.panelDetails}>
                 <summary>Details</summary>
                 <p className={styles.panelCopy}>
-                  {`First bot is free with the app. Later bots cost more (×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}: 100 000, 300 000, 900 000…). A run lasts ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. Failed agent jobs raise Interception the same as manual hacks (×${data.constants.heatScale}). Steal qty follows your ServerHub Data Yield.`}
+                  {`First crawler is free with the app. Later crawlers cost more (×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}: 100 000, 300 000, 900 000…). A run lasts ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. Failed crawler jobs raise Interception the same as manual hacks (×${data.constants.heatScale}). Each crawler starts at Data Yield level 1 and can reach level ${CRAWLER_DATA_YIELD_MAX_LEVEL}. Steal qty follows that crawler's Data Yield, not ServerHub.`}
                 </p>
               </details>
               <div className={styles.row}>
@@ -1277,14 +1260,21 @@ export function AiAgentsApp({ onClose }: Props) {
                   Disk is full: steal runs will stop until you free space.
                 </p>
               ) : null}
+              {data.installed && !data.hasServer ? (
+                <p className={styles.panelCopy}>
+                  Buy a server in ServerHub before you start a crawler run.
+                  Buying a crawler and upgrading Data Yield do not need a
+                  server.
+                </p>
+              ) : null}
             </section>
 
-            <section className={styles.agentList} aria-label="Agents">
+            <section className={styles.agentList} aria-label="Crawlers">
               {data.agents.length === 0 ? (
                 <div className={styles.panel}>
                   <p className={styles.panelCopy}>
-                    No agents yet. Buy your first bot below to start jobs while
-                    you work.
+                    No crawlers yet. Claim your first crawler below to start
+                    jobs while you work.
                   </p>
                 </div>
               ) : (
@@ -1293,7 +1283,7 @@ export function AiAgentsApp({ onClose }: Props) {
                     <AgentWorkingLane agent={agent} />
                     <div className={styles.agentHead}>
                       <h3 className={styles.agentName}>
-                        Agent #{agent.slotIndex}
+                        Crawler #{agent.slotIndex}
                       </h3>
                       <span
                         className={`${styles.badge} ${
@@ -1303,6 +1293,29 @@ export function AiAgentsApp({ onClose }: Props) {
                         {agent.status}
                       </span>
                     </div>
+
+                    <p className={styles.meta}>
+                      Data Yield level {agent.dataYieldLevel} ·{" "}
+                      {agent.stealQtyMin} to {agent.stealQtyMax} data
+                    </p>
+                    {agent.nextDataYieldCostNow != null ? (
+                      <button
+                        type="button"
+                        className={styles.btn}
+                        disabled={Boolean(busy) || data.policeLocked}
+                        onClick={() => void onUpgrade(agent)}
+                      >
+                        <BusyLabel
+                          busy={busy === `up-${agent.id}`}
+                          idle={`Upgrade Data Yield · ${formatMoney(agent.nextDataYieldCostNow)}`}
+                          pending="Upgrading…"
+                        />
+                      </button>
+                    ) : (
+                      <p className={styles.meta}>
+                        Data Yield is at max level {CRAWLER_DATA_YIELD_MAX_LEVEL}
+                      </p>
+                    )}
 
                     <button
                       type="button"
@@ -1331,13 +1344,27 @@ export function AiAgentsApp({ onClose }: Props) {
                             Last stop: {agent.stopReason.replaceAll("_", " ")}
                           </p>
                         ) : (
-                          <p className={styles.meta}>Idle · ready to activate</p>
+                          <p className={styles.meta}>
+                            {data.hasServer
+                              ? "Idle · ready to activate"
+                              : "Idle · needs a server to start a run"}
+                          </p>
                         )}
-                        <ActivateForm
-                          agent={agent}
-                          busy={Boolean(busy) || data.policeLocked}
-                          onActivate={(opts) => void onActivate(agent.id, opts)}
-                        />
+                        {data.hasServer ? (
+                          <ActivateForm
+                            agent={agent}
+                            busy={Boolean(busy) || data.policeLocked}
+                            onActivate={(opts) =>
+                              void onActivate(agent.id, opts)
+                            }
+                          />
+                        ) : (
+                          <p className={styles.panelCopy}>
+                            Buy a server in ServerHub before you start a
+                            crawler run. You can still upgrade this crawler
+                            Data Yield.
+                          </p>
+                        )}
                       </>
                     )}
 
@@ -1358,15 +1385,15 @@ export function AiAgentsApp({ onClose }: Props) {
                       busy={busy === "buy"}
                       idle={
                         data.nextAgentCost === 0
-                          ? "Claim first agent · Free"
-                          : `Buy agent · ${formatMoney(data.nextAgentCost)}`
+                          ? "Claim first crawler · Free"
+                          : `Buy crawler · ${formatMoney(data.nextAgentCost)}`
                       }
                       pending="Buying…"
                     />
                   </button>
                 ) : (
                   <span className={styles.meta}>
-                    Maximum agents reached ({data.maxAgents})
+                    Maximum crawlers reached ({data.maxAgents})
                   </span>
                 )}
               </div>

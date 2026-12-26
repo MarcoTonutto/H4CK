@@ -61,7 +61,7 @@ export interface ServerAxesLevels {
   powerLevel: number;
   speedLevel: number;
   securityLevel: number;
-  /** Data Yield: widens personal / AI Agents steal qty (not syndicate group). */
+  /** Data Yield: widens personal steal qty (not crawlers, not syndicate group). */
   lootLevel: number;
 }
 
@@ -159,7 +159,7 @@ export const SERVER_AXIS_BLURBS: Record<ServerAxisId, string> = {
   power: "Higher chance to succeed on hacks.",
   speed: "Hacks finish faster.",
   security: "Defend against attacks on you.",
-  loot: "Steal more data per successful hack (you and your AI Agents).",
+  loot: "Steal more data per successful hack.",
 };
 
 /** Display value for Data Yield axis (current steal qty range as text helper). */
@@ -261,7 +261,7 @@ export interface MemoryStatus {
     stealData: boolean;
     newBackup: boolean;
     buyData: boolean;
-    /** AI Agents — blocked when Disk is full */
+    /** DataCrawlers: blocked when Disk is full */
     startAi: boolean;
   };
 }

@@ -142,8 +142,14 @@ export async function startHack(
   const agentStart = Boolean(opts.agentId);
   if (agentStart && opts.hackType === "disinfo") {
     throw Object.assign(
-      new Error("AI Agents no longer start Disinformation"),
+      new Error("DataCrawlers no longer start Disinformation"),
       { statusCode: 409, code: "AI_DISINFO_REMOVED" },
+    );
+  }
+  if (agentStart && opts.hackType !== "steal_data") {
+    throw Object.assign(
+      new Error("DataCrawlers only start Steal"),
+      { statusCode: 409, code: "CRAWLER_STEAL_ONLY" },
     );
   }
   if (agentStart || !isFakeNewserHackType(opts.hackType)) {
@@ -302,7 +308,7 @@ export async function startHack(
     } else if (opts.hackType === "hidden_port") {
       if (agentId) {
         throw Object.assign(
-          new Error("Hidden Port is manual only (not AI Agents)"),
+          new Error("Hidden Port is manual only (not DataCrawlers)"),
           { statusCode: 400, code: "HIDDEN_PORT_MANUAL_ONLY" },
         );
       }
@@ -327,7 +333,7 @@ export async function startHack(
     } else if (opts.hackType === "sabotage") {
       if (agentId) {
         throw Object.assign(
-          new Error("Sabotage is manual only (not AI Agents)"),
+          new Error("Sabotage is manual only (not DataCrawlers)"),
           { statusCode: 400, code: "SABOTAGE_MANUAL_ONLY" },
         );
       }
@@ -385,7 +391,7 @@ export async function startHack(
     } else if (opts.hackType === "block_services") {
       if (agentId) {
         throw Object.assign(
-          new Error("Block Services is manual only (not AI Agents)"),
+          new Error("Block Services is manual only (not DataCrawlers)"),
           { statusCode: 400, code: "BLOCK_SERVICES_MANUAL_ONLY" },
         );
       }
@@ -416,7 +422,7 @@ export async function startHack(
     } else if (opts.hackType === "electoral_interference") {
       if (agentId) {
         throw Object.assign(
-          new Error("Electoral Interference is manual only (not AI Agents)"),
+          new Error("Electoral Interference is manual only (not DataCrawlers)"),
           { statusCode: 400, code: "ELECTORAL_INTERFERENCE_MANUAL_ONLY" },
         );
       }
@@ -449,7 +455,7 @@ export async function startHack(
     } else if (opts.hackType === "counter_hack") {
       if (agentId) {
         throw Object.assign(
-          new Error("Counter-hack is manual only (not AI Agents)"),
+          new Error("Counter-hack is manual only (not DataCrawlers)"),
           { statusCode: 400, code: "COUNTER_HACK_MANUAL_ONLY" },
         );
       }

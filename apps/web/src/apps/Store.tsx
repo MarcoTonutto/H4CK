@@ -77,11 +77,11 @@ const FEATURED: FeaturedSlide[] = [
   {
     id: "aiagents",
     eyebrow: "MID-GAME",
-    title: "AI Agents",
-    copy: "Run steal and scam jobs while you do other work.",
+    title: "DataCrawlers",
+    copy: "Crawlers steal data on easy targets while you do other work.",
     theme: "mint",
     appId: "aiagents",
-    artLabel: "AI",
+    artLabel: "DC",
   },
   {
     id: "bbm",

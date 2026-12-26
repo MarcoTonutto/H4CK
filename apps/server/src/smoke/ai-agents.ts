@@ -7,10 +7,14 @@ import {
   AI_AGENT_MAX_OWNED,
   AI_AGENTS_PRICE,
   BIG_BLACK_MARKET_PRICE,
+  CRAWLER_DATA_YIELD_START_LEVEL,
   ENTREPENIOUR_PRICE,
   aiAgentNextPurchaseCost,
   aiAgentPurchaseCost,
   aiAgentRunCost,
+  crawlerDataYieldUpgradeCost,
+  crawlerStealQtyMaxForLevel,
+  crawlerStealQtyMinForLevel,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -21,12 +25,12 @@ import {
   setAiAgentNotifications,
   stopAiAgent,
   tickAiAgents,
+  upgradeAiAgentDataYield,
 } from "../economy/aiAgents.js";
 import {
   collectAiAgentTargetPool,
   pickWorldTarget,
 } from "../economy/aiAgentsTargets.js";
-import { sumUsableScamQtyOnSubject } from "../h4ck/packets.js";
 import { foundCompany } from "../economy/entrepeniour.js";
 import { installStoreApp } from "../economy/store.js";
 import {
@@ -188,15 +192,105 @@ async function main() {
   assert(bought.agent.slotIndex === 1, "slot 1");
   assert(bought.agent.status === "idle", "idle after buy");
   assert(
+    bought.agent.dataYieldLevel === CRAWLER_DATA_YIELD_START_LEVEL,
+    "new crawler starts at Data Yield level 1",
+  );
+  assert(
+    bought.agent.stealQtyMin === crawlerStealQtyMinForLevel(1) &&
+      bought.agent.stealQtyMax === crawlerStealQtyMaxForLevel(1),
+    "level 1 steal qty is 14 to 27",
+  );
+  assert(
     bought.agent.notificationsEnabled === false,
     "agent notifications off by default",
+  );
+
+  // Upgrade does not need a server. Half of Data Yield 1 to 2 list price, then round.
+  await pool.query(
+    `UPDATE player_state SET has_server = FALSE, loot_level = 0 WHERE account_id = $1`,
+    [accountId],
+  );
+  status = await getAiAgentsStatus(accountId);
+  assert(status.hasServer === false, "status reports no server");
+  const upgradeCost = crawlerDataYieldUpgradeCost(1);
+  assert(upgradeCost === 9_000, `crawler 1 to 2 costs ${upgradeCost}`);
+  await fund(accountId, upgradeCost! + 5_000);
+  let blockedNoServer = false;
+  try {
+    await activateAiAgent(accountId, {
+      agentId: bought.agent.id,
+      durationDays: 1,
+    });
+  } catch (err) {
+    blockedNoServer =
+      err instanceof Error &&
+      err.message.includes("Buy a server in ServerHub");
+  }
+  assert(blockedNoServer, "crawler run refused without a server");
+  const afterBlocked = await getAiAgentsStatus(accountId);
+  assert(
+    afterBlocked.agents[0]?.status === "idle",
+    "crawler stays idle when activate is refused",
+  );
+  assert(
+    afterBlocked.money === upgradeCost! + 5_000,
+    "refused activate without a server does not charge the run",
+  );
+  const easyWithoutServer = await pickWorldTarget(
+    accountId,
+    "easy",
+    "steal_data",
+  );
+  assert(
+    easyWithoutServer == null,
+    "easy crawler pick without a server does not fall back to a harder target",
+  );
+  const upgraded = await upgradeAiAgentDataYield(accountId, bought.agent.id);
+  assert(upgraded.paid === 9_000, `upgrade paid ${upgraded.paid}`);
+  assert(upgraded.agent.dataYieldLevel === 2, "crawler upgraded to level 2");
+  await pool.query(
+    `UPDATE ai_agents SET data_yield_level = 1 WHERE id = $1`,
+    [bought.agent.id],
+  );
+
+  // Accountant applies to crawler Data Yield like ServerHub Data Yield.
+  await pool.query(
+    `UPDATE player_state SET active_job_id = 'accountant' WHERE account_id = $1`,
+    [accountId],
+  );
+  const accountantPrice = Math.floor(9_000 * 0.97);
+  await fund(accountId, accountantPrice);
+  const accountantUpgrade = await upgradeAiAgentDataYield(
+    accountId,
+    bought.agent.id,
+  );
+  assert(
+    accountantUpgrade.paid === accountantPrice,
+    `Accountant upgrade paid ${accountantUpgrade.paid}`,
+  );
+  await pool.query(
+    `UPDATE player_state SET active_job_id = NULL WHERE account_id = $1`,
+    [accountId],
+  );
+  await pool.query(
+    `UPDATE ai_agents SET data_yield_level = 1 WHERE id = $1`,
+    [bought.agent.id],
   );
 
   status = await getAiAgentsStatus(accountId);
   assert(status.ownedCount === 1, "owned 1");
   assert(status.nextAgentCost === 100_000, "next 100k");
 
-  // Manual hack + agent hack in parallel
+  // Manual hack + crawler hack in parallel. Easy Steal needs a server so
+  // some targets sit at or above 80% success.
+  await pool.query(
+    `UPDATE player_state
+     SET has_server = TRUE, memory_level = 1, memory_cap = 1000
+     WHERE account_id = $1`,
+    [accountId],
+  );
+  status = await getAiAgentsStatus(accountId);
+  assert(status.hasServer === true, "status reports server");
   await fund(accountId, 100_000);
   const activated = await activateAiAgent(accountId, {
     agentId: bought.agent.id,
@@ -213,6 +307,10 @@ async function main() {
   const agent = status.agents[0]!;
   assert(agent.status === "active", "still active");
   assert(agent.activeJob != null, "agent has running job");
+  assert(
+    (agent.activeJob?.successChance ?? 0) >= 0.8,
+    "crawler steal is on the easy band",
+  );
   assert(agent.runLootEvents === 0, "no loot yet at run start");
 
   // Manual job should still be allowed
@@ -384,198 +482,109 @@ async function main() {
   assert(eleventhRejected, "11th agent rejected");
   assert(eleventhCode === "AGENT_CAP", "11th reject code AGENT_CAP");
 
-  // Scam with free usable data: start Scam on that subject, do not Steal.
-  const scamAgent = status.agents[1]!;
+  // Crawlers always steal on the easy band, even if the client sends Scam.
+  const stealAgent = status.agents[1]!;
   await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
     accountId,
   ]);
   await pool.query(
-    `UPDATE player_state SET memory_used = 0, memory_cap = 1000, has_server = TRUE
+    `UPDATE player_state SET memory_used = 0, memory_cap = 1000, has_server = TRUE,
+            loot_level = 20
      WHERE account_id = $1`,
     [accountId],
   );
-  await pool.query(
-    `INSERT INTO data_packets (
-       owner_account_id, subject_kind, subject_id, subject_label,
-       qty, source, usable_for_scam_sale, still_occupies_memory
-     ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 12, 'steal', TRUE, TRUE)`,
-    [accountId],
-  );
-  await pool.query(
-    `UPDATE player_state SET memory_used = 12 WHERE account_id = $1`,
-    [accountId],
-  );
   await fund(accountId, 100_000);
-  const scamWithData = await activateAiAgent(accountId, {
-    agentId: scamAgent.id,
+  const forcedSteal = await activateAiAgent(accountId, {
+    agentId: stealAgent.id,
     action: "scam",
-    riskBand: "easy",
+    riskBand: "hard",
     durationDays: 1,
   });
-  assert(scamWithData.agent.status === "active", "scam with data run active");
+  assert(forcedSteal.agent.status === "active", "forced steal run active");
+  assert(forcedSteal.agent.action === "steal", "crawler run action is steal");
+  assert(forcedSteal.agent.riskBand === "easy", "crawler run band is easy");
   await tickAiAgents();
   status = await getAiAgentsStatus(accountId);
-  const runningWithData = status.agents.find((a) => a.id === scamAgent.id)!;
+  const runningSteal = status.agents.find((a) => a.id === stealAgent.id)!;
   assert(
-    runningWithData.activeJob?.hackType === "scam",
-    "scam with free data starts Scam, not Steal",
+    runningSteal.activeJob?.hackType === "steal_data",
+    "crawler starts Steal even when Scam was requested",
   );
-  assert(
-    runningWithData.activeJob?.targetId === "npc-duna-the-dog",
-    "scam with free data uses the subject that holds that data",
-  );
-  const scamJobId = runningWithData.activeJob!.id;
+  const stealJobId = runningSteal.activeJob!.id;
   await pool.query(
     `UPDATE hack_jobs
      SET ends_at = now() - interval '1 second', success_chance = 1
      WHERE id = $1`,
-    [scamJobId],
+    [stealJobId],
   );
   await completeDueJobsForAttacker(accountId);
+  const { rows: lootRows } = await pool.query<{ qty: number }>(
+    `SELECT COALESCE((result_json->>'qty')::int, 0) AS qty
+     FROM hack_jobs WHERE id = $1`,
+    [stealJobId],
+  );
+  const stolenQty = Number(lootRows[0]?.qty ?? 0);
   assert(
-    (await sumUsableScamQtyOnSubject(accountId, "npc", "npc-duna-the-dog")) ===
-      0,
-    "successful agent Scam consumes the reserved free data",
+    stolenQty >= crawlerStealQtyMinForLevel(1) &&
+      stolenQty <= crawlerStealQtyMaxForLevel(1),
+    `crawler loot ${stolenQty} uses crawler level 1, not server Data Yield 20`,
   );
-  await stopAiAgent(accountId, scamAgent.id);
+  await stopAiAgent(accountId, stealAgent.id);
 
-  // Listed data is not free: Scam must not start on that subject.
-  await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
-    accountId,
-  ]);
-  const { rows: listedRows } = await pool.query<{ id: string }>(
-    `INSERT INTO data_packets (
-       owner_account_id, subject_kind, subject_id, subject_label,
-       qty, source, usable_for_scam_sale, still_occupies_memory
-     ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 8, 'steal', TRUE, TRUE)
-     RETURNING id::text AS id`,
-    [accountId],
-  );
-  await pool.query(
-    `UPDATE player_state SET memory_used = 8 WHERE account_id = $1`,
-    [accountId],
-  );
-  await pool.query(
-    `INSERT INTO market_listings (
-       seller_account_id, packet_id, subject_kind, subject_id, subject_label,
-       data_qty, price, status, expires_at
-     ) VALUES (
-       $1, $2, 'npc', 'npc-duna-the-dog', 'DunaTheDog',
-       8, 800, 'active', now() + interval '7 days'
-     )`,
-    [accountId, listedRows[0]!.id],
-  );
-  await fund(accountId, 100_000);
-  await activateAiAgent(accountId, {
-    agentId: scamAgent.id,
-    action: "scam",
-    riskBand: "easy",
-    durationDays: 1,
-  });
-  await tickAiAgents();
-  status = await getAiAgentsStatus(accountId);
-  const listedRun = status.agents.find((a) => a.id === scamAgent.id)!;
-  assert(
-    listedRun.activeJob?.hackType === "steal_data",
-    "listed-only data does not start Scam",
-  );
-  await stopAiAgent(accountId, scamAgent.id);
-  await pool.query(`DELETE FROM market_listings WHERE seller_account_id = $1`, [
-    accountId,
-  ]);
-
-  // Locked data is not free: Scam must not start on that subject.
+  // In-progress Scam finishes as Scam; the next job is easy Steal.
   await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
     accountId,
   ]);
   await pool.query(
-    `INSERT INTO data_packets (
-       owner_account_id, subject_kind, subject_id, subject_label,
-       qty, source, usable_for_scam_sale, still_occupies_memory
-     ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 8, 'steal', TRUE, TRUE)`,
-    [accountId],
-  );
-  await pool.query(
-    `UPDATE player_state SET memory_used = 8 WHERE account_id = $1`,
-    [accountId],
-  );
-  await pool.query(
-    `INSERT INTO inventory_item_locks (account_id, item_kind, item_key)
-     VALUES ($1, 'data', 'npc:npc-duna-the-dog')
-     ON CONFLICT DO NOTHING`,
+    `UPDATE player_state SET memory_used = 0, memory_cap = 1000 WHERE account_id = $1`,
     [accountId],
   );
   await fund(accountId, 100_000);
   await activateAiAgent(accountId, {
-    agentId: scamAgent.id,
-    action: "scam",
-    riskBand: "easy",
+    agentId: stealAgent.id,
     durationDays: 1,
   });
   await tickAiAgents();
   status = await getAiAgentsStatus(accountId);
-  const lockedRun = status.agents.find((a) => a.id === scamAgent.id)!;
-  assert(
-    lockedRun.activeJob?.hackType === "steal_data",
-    "locked data does not start Scam",
-  );
-  await stopAiAgent(accountId, scamAgent.id);
+  const beforeLegacy = status.agents.find((a) => a.id === stealAgent.id)!;
+  assert(beforeLegacy.activeJob != null, "legacy run has a job to finish");
   await pool.query(
-    `DELETE FROM inventory_item_locks
-     WHERE account_id = $1 AND item_kind = 'data' AND item_key = 'npc:npc-duna-the-dog'`,
-    [accountId],
+    `UPDATE hack_jobs
+     SET hack_type = 'scam',
+         ends_at = now() + interval '1 hour'
+     WHERE id = $1`,
+    [beforeLegacy.activeJob!.id],
   );
-  assert(
-    (await sumUsableScamQtyOnSubject(accountId, "npc", "npc-duna-the-dog")) ===
-      8,
-    "unlocked data is free again for scam",
-  );
-  await fund(accountId, 100_000);
-  await activateAiAgent(accountId, {
-    agentId: scamAgent.id,
-    action: "scam",
-    riskBand: "easy",
-    durationDays: 1,
-  });
-  await tickAiAgents();
-  status = await getAiAgentsStatus(accountId);
-  const unlockedRun = status.agents.find((a) => a.id === scamAgent.id)!;
-  assert(
-    unlockedRun.activeJob?.hackType === "scam",
-    "after unlock the agent starts Scam on the free data",
-  );
-  assert(
-    unlockedRun.activeJob?.targetId === "npc-duna-the-dog",
-    "after unlock Scam uses the previously locked subject",
-  );
-  await stopAiAgent(accountId, scamAgent.id);
-
-  // Scam-without-data path: activate scam → steal same risk target, then scam
-  // Wipe packets so scam has no intel
-  await pool.query(`DELETE FROM data_packets WHERE owner_account_id = $1`, [
-    accountId,
-  ]);
   await pool.query(
-    `UPDATE player_state SET memory_used = 0, memory_cap = 1000, has_server = TRUE
-     WHERE account_id = $1`,
-    [accountId],
+    `UPDATE ai_agents
+     SET action = 'scam', risk_band = 'hard'
+     WHERE id = $1`,
+    [stealAgent.id],
   );
-  await fund(accountId, 100_000);
-  const scamRun = await activateAiAgent(accountId, {
-    agentId: scamAgent.id,
-    action: "scam",
-    riskBand: "mid",
-    durationDays: 1,
-  });
-  assert(scamRun.agent.status === "active", "scam run active");
   await tickAiAgents();
   status = await getAiAgentsStatus(accountId);
-  const runningScam = status.agents.find((a) => a.id === scamAgent.id)!;
+  const stillScam = status.agents.find((a) => a.id === stealAgent.id)!;
   assert(
-    runningScam.activeJob?.hackType === "steal_data" ||
-      runningScam.pendingScamTargetLabel != null,
-    "scam without data steals same risk target first",
+    stillScam.activeJob?.hackType === "scam",
+    "in-progress Scam is left to finish",
   );
+  await pool.query(
+    `UPDATE hack_jobs
+     SET ends_at = now() - interval '1 second', success_chance = 0
+     WHERE id = $1`,
+    [stillScam.activeJob!.id],
+  );
+  await completeDueJobsForAttacker(accountId);
+  await tickAiAgents();
+  status = await getAiAgentsStatus(accountId);
+  const afterLegacy = status.agents.find((a) => a.id === stealAgent.id)!;
+  assert(afterLegacy.action === "steal", "after the old job the run is Steal");
+  assert(afterLegacy.riskBand === "easy", "after the old job the band is easy");
+  assert(
+    afterLegacy.activeJob?.hackType === "steal_data",
+    "next job after in-progress Scam is Steal",
+  );
+  await stopAiAgent(accountId, stealAgent.id);
 
   // Player + player-company targeting (flat uniform pool; newbie skipped; no self).
   const stamp = `${Date.now()}`.slice(-6);
@@ -711,22 +720,17 @@ async function main() {
     await stopAiAgent(accountId, endAgent.id);
   }
   await fund(accountId, 10_000);
-  let disinfoRefused = false;
-  try {
-    await activateAiAgent(accountId, {
-      agentId: endAgent.id,
-      action: "disinfo",
-      durationDays: 1,
-      nationId: "golia",
-      sectorId: "defense",
-      direction: "up",
-    });
-  } catch (err) {
-    disinfoRefused =
-      err instanceof Error &&
-      err.message.includes("no longer start Disinformation");
-  }
-  assert(disinfoRefused, "AI Agents refuse Disinformation");
+  const disinfoIgnored = await activateAiAgent(accountId, {
+    agentId: endAgent.id,
+    action: "disinfo",
+    durationDays: 1,
+  });
+  assert(
+    disinfoIgnored.agent.action === "steal" &&
+      disinfoIgnored.agent.riskBand === "easy",
+    "Disinformation request still starts easy Steal",
+  );
+  await stopAiAgent(accountId, endAgent.id);
 
   console.log("SMOKE OK: ai-agents");
 

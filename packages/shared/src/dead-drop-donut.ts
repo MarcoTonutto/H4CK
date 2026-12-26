@@ -56,7 +56,7 @@ export const DEAD_DROP_DONUT_UPGRADE_BLURBS: Record<
   string
 > = {
   quiet_keys: "Cuts Interception gain when your own hacks fail.",
-  bot_blanket: "Cuts Interception gain when your AI Agents fail.",
+  bot_blanket: "Cuts Interception gain when your DataCrawlers fail.",
   quick_cool: "Shortens the Interception cool-down window.",
   soft_restart: "Lowers Interception after a police raid.",
 };

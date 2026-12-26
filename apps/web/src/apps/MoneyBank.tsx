@@ -50,8 +50,9 @@ function kindLabel(kind: string): string {
   if (kind === "company_hq_move") return "Company HQ move";
   if (kind === "company_debt") return "Company debt";
   if (kind === "company_salary") return "Company salary";
-  if (kind === "ai_agent_buy") return "AI Agents purchase";
-  if (kind === "ai_agent_run") return "AI Agents run";
+  if (kind === "ai_agent_buy") return "DataCrawlers purchase";
+  if (kind === "ai_agent_run") return "DataCrawlers run";
+  if (kind === "ai_agent_upgrade") return "DataCrawlers Data Yield upgrade";
   if (kind === "gambero_daily") return "Gambero daily reward (legacy)";
   if (kind === "gambero_onboarding") return "Gambero reward";
   if (kind === "mission_reward") return "Missions reward";

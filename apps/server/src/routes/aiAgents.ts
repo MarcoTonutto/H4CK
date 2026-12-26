@@ -7,6 +7,7 @@ import {
   getAiAgentsStatus,
   setAiAgentNotifications,
   stopAiAgent,
+  upgradeAiAgentDataYield,
 } from "../economy/aiAgents.js";
 import { aiAgentRunCost } from "@h4ck/shared";
 
@@ -30,9 +31,9 @@ function errorPayload(err: unknown, fallback: string) {
 
 const activateSchema = z.object({
   agentId: z.string().uuid(),
-  action: z.enum(["steal", "scam", "disinfo"]),
-  riskBand: z.enum(["easy", "mid", "hard"]).optional(),
   durationDays: z.number().int().min(1).max(30),
+  action: z.enum(["steal", "scam", "disinfo"]).optional(),
+  riskBand: z.enum(["easy", "mid", "hard"]).optional(),
   nationId: z.string().min(1).optional(),
   sectorId: z.string().min(1).optional(),
   direction: z.enum(["up", "down"]).optional(),
@@ -45,6 +46,10 @@ const stopSchema = z.object({
 const notificationsSchema = z.object({
   agentId: z.string().uuid(),
   enabled: z.boolean(),
+});
+
+const upgradeSchema = z.object({
+  agentId: z.string().uuid(),
 });
 
 const quoteSchema = z.object({
@@ -60,7 +65,7 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     } catch (err: unknown) {
       return reply
         .status(errorStatus(err))
-        .send(errorPayload(err, "Could not load AI Agents"));
+        .send(errorPayload(err, "Could not load DataCrawlers"));
     }
   });
 
@@ -91,7 +96,7 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     } catch (err: unknown) {
       return reply
         .status(errorStatus(err))
-        .send(errorPayload(err, "Could not buy agent"));
+        .send(errorPayload(err, "Could not buy crawler"));
     }
   });
 
@@ -101,8 +106,7 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     const parsed = activateSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.status(400).send({
-        error:
-          "Invalid activate body (agentId, action, durationDays; riskBand for steal/scam; nationId+sectorId+direction for disinfo)",
+        error: "Invalid activate body (agentId, durationDays)",
       });
     }
     try {
@@ -110,7 +114,7 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     } catch (err: unknown) {
       return reply
         .status(errorStatus(err))
-        .send(errorPayload(err, "Could not activate agent"));
+        .send(errorPayload(err, "Could not activate crawler"));
     }
   });
 
@@ -126,7 +130,7 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     } catch (err: unknown) {
       return reply
         .status(errorStatus(err))
-        .send(errorPayload(err, "Could not stop agent"));
+        .send(errorPayload(err, "Could not stop crawler"));
     }
   });
 
@@ -148,7 +152,23 @@ export async function aiAgentsRoutes(app: FastifyInstance) {
     } catch (err: unknown) {
       return reply
         .status(errorStatus(err))
-        .send(errorPayload(err, "Could not update agent notifications"));
+        .send(errorPayload(err, "Could not update crawler notifications"));
+    }
+  });
+
+  app.post("/api/ai-agents/upgrade", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const parsed = upgradeSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "agentId required" });
+    }
+    try {
+      return await upgradeAiAgentDataYield(user.id, parsed.data.agentId);
+    } catch (err: unknown) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Could not upgrade crawler Data Yield"));
     }
   });
 }

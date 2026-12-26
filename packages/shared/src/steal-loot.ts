@@ -1,5 +1,6 @@
 /**
- * ServerHub Data Yield: personal / AI Agents steal qty bounds and upgrade costs.
+ * ServerHub Data Yield: personal steal qty bounds and upgrade costs.
+ * DataCrawlers use the same qty curve at the crawler level, not this server level.
  * Syndicate group steal uses its own range and does not read these levels.
  *
  * Costs and qty use rational powers (184/100, 132/100) so floor/ceil match the
@@ -125,8 +126,9 @@ export function stealQtyMaxForLevel(level: number): number {
 }
 
 /**
- * Authoritative personal / AI Agents steal packet yield: uniform integer in
- * [min, max] for the attacker's Data Yield level.
+ * Authoritative steal packet yield: uniform integer in
+ * [min, max] for a Data Yield level. Personal steal uses ServerHub.
+ * A crawler steal uses that crawler's Data Yield level.
  * Independent of target difficulty / seed `data_stock`.
  * Syndicate group steal does not use this (own 50…250 roll).
  *

@@ -127,6 +127,9 @@ function migrationFile(name: string): string {
  * 099 records who delivered a virus infection, so Antivirus names that
  *     player. Siphon loot goes to that same player.
  * 100 stores the 3 hour siphon window on each infection.
+ * 101 turns owned AI Agents into DataCrawlers at Data Yield level 1.
+ *     No refund. An active run keeps the job already started, then continues
+ *     as easy Steal until the prepaid time ends.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -572,6 +575,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "100_virus_siphon_slot",
     resolveSql: () => migrationFile("100_virus_siphon_slot.sql"),
+  },
+  {
+    id: "101_datacrawlers_yield",
+    resolveSql: () => migrationFile("101_datacrawlers_yield.sql"),
   },
 ];
 

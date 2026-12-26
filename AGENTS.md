@@ -2,7 +2,7 @@
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
-Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Dead Drop Donut, Syndicate Coordinator, Missions, Mail, Virus, Antivirus, FakeNewser, Admin.
+Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., DataCrawlers, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Dead Drop Donut, Syndicate Coordinator, Missions, Mail, Virus, Antivirus, FakeNewser, Admin.
 
 ## Mappa del monorepo
 
@@ -24,7 +24,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., AI Agents, BigB
 | **Bersagli** (personaggi non giocanti, aziende seed, nazioni) | `world.ts`, fasce/saldi in `security-bands.ts` | `h4ck/targets.ts`, `h4ck/targetSecurity.ts`, seed in migrazioni `011`/`014`/`024`/`028` | `world_targets` |
 | **H4CK** (furto / truffa / spia / porta / sabotaggio / controhack) | `hack.ts`, `hack-types.ts` | `h4ck/` (barrel `service.ts` + moduli sotto), `routes/h4ck.ts` | `hack_jobs`, `data_packets` |
 | **FakeNewser** (disinformazione, blocco servizi, interferenza elettorale sulle nazioni) | `fakenewser.ts` (sblocco Store **5 000 000**), costi e tempi restano in `hack.ts` / `disinfo.ts` | `h4ck/fakenewser.ts`, `routes/fakenewser.ts`; avvio interno ancora `startHack` | `hack_jobs` (stessi tipi), `installed_apps` |
-| **AI Agents** | `ai-agents.ts`, `ai-risk.ts` | barrel `economy/aiAgents.ts` + moduli, `routes/aiAgents.ts` | `ai_agents` (+ `hack_jobs.agent_id`) |
+| **DataCrawlers** | `ai-agents.ts`, `ai-risk.ts` | barrel `economy/aiAgents.ts` + moduli, `routes/aiAgents.ts` | `ai_agents` (+ `hack_jobs.agent_id`) |
 | **B.I.T.C.H.** | prezzi in `store.ts`, tipi in `bitch.ts` | `economy/bitch.ts`, `routes/bitch.ts` | `bitch_settings`, `bitch_holder_snapshots` |
 | **Aziende giocatore** (Entrepeniour + WorkWorkWork) | `entrepeniour.ts`, `sectors.ts` | barrel `economy/entrepeniour.ts` + moduli, `routes/entrepeniour.ts`, `routes/work.ts` | `player_companies`, `company_*` |
 | **Mercato dati** (BigBlackMarket) | `market.ts` (+ prezzo sblocco in `store.ts`) | `economy/market.ts`, `economy/bounty.ts`, `routes/market.ts` | `market_listings`, `market_bounties` |
@@ -57,7 +57,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `index.ts` | Solo re-export dei moduli sotto |
 | `hack.ts` / `hack-types.ts` | Tempi furto/truffa/disinformazione, probabilità di successo, loot, vendita NPC, tipi azione |
 | `parallel-threads.ts` | Parallel Threads: costi upgrade (5000 ×5), slot manuali concorrenti |
-| `ai-agents.ts` / `ai-risk.ts` | Costi acquisto/corsa agenti; fasce rischio per percentuale di successo |
+| `ai-agents.ts` / `ai-risk.ts` | Costi acquisto/corsa crawler; Data Yield del singolo crawler; fascia facile per percentuale di successo |
 | `security-bands.ts` | Fasce di sicurezza NPC/azienda, saldi disponibili, HardenedRack, DunaTheDog |
 | `store.ts` / `economy.ts` / `market.ts` | Catalogo Store e prezzi app; sconto Accountant; commissioni BigBlackMarket |
 | `serverhub.ts` / `heat.ts` / `dead-drop-donut.ts` | Memoria, assi server, upkeep; Interception dinamica (`INTERCEPTION_FAIL_*_MIN/MAX`) + Dead Drop Donut |
@@ -79,10 +79,10 @@ Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):
 | `service.ts` | Re-export pubblici (status, target, vendita, gate AI, pacchetti, …) |
 | `jobs.ts` / `outcomes.ts` / `estimates.ts` | Avvio/completamento job; esiti furto/truffa/disinformazione; stime durata/successo |
 | `targets.ts` / `targetSecurity.ts` / `playerCompanyTarget.ts` | Risoluzione/lista/ricerca bersagli; livello di sicurezza; aziende giocatore |
-| `status.ts` / `sell.ts` / `packets.ts` / `guards.ts` / `aiGate.ts` | Status H4CK; vendita NPC (gate BigBlackMarket); pacchetti; lock/guardie; avvio da AI Agents |
+| `status.ts` / `sell.ts` / `packets.ts` / `guards.ts` / `aiGate.ts` | Status H4CK; vendita NPC (gate BigBlackMarket); pacchetti; lock/guardie; avvio da DataCrawlers |
 | `types.ts` / `newbie.ts` | View job / anteprima attaccante; protezione principiante |
 
-Server `apps/server/src/economy/`: AI Agents e Entrepeniour (barrel + pezzi).
+Server `apps/server/src/economy/`: DataCrawlers e Entrepeniour (barrel + pezzi).
 
 | File | Contenuto |
 |------|-----------|

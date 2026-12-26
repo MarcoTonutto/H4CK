@@ -28,6 +28,6 @@ export async function attemptStartAi(
     ok: true,
     deferred: true,
     message:
-      "Disk has free space. Open AI Agents from Store to buy and activate bots.",
+      "Disk has free space. Open DataCrawlers from Store to buy and activate crawlers.",
   };
 }
