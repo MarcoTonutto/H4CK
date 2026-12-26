@@ -603,7 +603,7 @@ export function buildGameWiki(): WikiSection[] {
       "Buy a server, grow Disk space, and make hacks faster and stronger. Gambero can open this app for free during the tutorial.",
     bitch: "See who holds copies of your data, then delete those copies.",
     aiagents:
-      "Helpers that steal, scam, or spread disinformation while you do other things.",
+      "Helpers that steal or scam while you do other things.",
     bigblackmarket:
       "The market for data, collectible cards, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
     entrepeniour: "Start your own company and look after your team.",
@@ -1657,7 +1657,7 @@ export function buildGameWiki(): WikiSection[] {
       title: "AI Agents",
       chip: "AI Agents",
       summary:
-        "AI Agents run Steal, Scam, or Disinformation while you do other work.",
+        "AI Agents run Steal or Scam while you do other work.",
       guide: [
         "The first agent comes with the app. Later agents cost more and more.",
         "Pay in advance for the days you want an agent to work. Then pick the job and the risk.",

@@ -140,6 +140,12 @@ export async function startHack(
   },
 ): Promise<HackJobView> {
   const agentStart = Boolean(opts.agentId);
+  if (agentStart && opts.hackType === "disinfo") {
+    throw Object.assign(
+      new Error("AI Agents no longer start Disinformation"),
+      { statusCode: 409, code: "AI_DISINFO_REMOVED" },
+    );
+  }
   if (agentStart || !isFakeNewserHackType(opts.hackType)) {
     await requireH4ckInstalled(accountId);
   } else {

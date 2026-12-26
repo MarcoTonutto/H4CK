@@ -7,7 +7,9 @@ import {
   MISSIONS_STRONG_MIN_CHANCE,
   axisStat,
   isMissionsSlightlyAboveChance,
+  isFakeNewserHackType,
   isMissionsStrongChance,
+  missionTargetHackType,
   missionsFeasibleHackTypes,
   stealSuccessChance,
   type HackType,
@@ -22,6 +24,7 @@ import {
 import { sumUsableScamQtyOnSubject } from "../h4ck/packets.js";
 import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
+import { isAppInstalled } from "../economy/store.js";
 
 export interface CandidateTarget {
   kind: TargetKind;
@@ -224,6 +227,7 @@ async function assignHackTypes(
   rows: CandidateTarget[],
 ): Promise<MissionTargetRef[]> {
   const money = await loadMoney(accountId);
+  const fakeNewserInstalled = await isAppInstalled(accountId, "fakenewser");
   const out: MissionTargetRef[] = [];
   for (const row of rows) {
     const held = await sumUsableScamQtyOnSubject(accountId, row.kind, row.id);
@@ -232,9 +236,50 @@ async function assignHackTypes(
         targetKind: row.kind,
         money,
         heldData: held,
+        fakeNewserInstalled,
       }),
     );
     out.push(toRef(row, hackType));
+  }
+  return out;
+}
+
+/**
+ * An offered job that needs FakeNewser is rewritten when the app is missing,
+ * so the player is not left with a hack they cannot start.
+ */
+export async function replaceFakeNewserJobsWithoutApp(
+  accountId: string,
+  targets: MissionTargetRef[],
+): Promise<MissionTargetRef[] | null> {
+  const fakeNewserInstalled = await isAppInstalled(accountId, "fakenewser");
+  if (fakeNewserInstalled) return null;
+  const needsRewrite = targets.some(
+    (target) =>
+      !target.done && isFakeNewserHackType(missionTargetHackType(target)),
+  );
+  if (!needsRewrite) return null;
+  const money = await loadMoney(accountId);
+  const out: MissionTargetRef[] = [];
+  for (const target of targets) {
+    if (target.done || !isFakeNewserHackType(missionTargetHackType(target))) {
+      out.push(target);
+      continue;
+    }
+    const held = await sumUsableScamQtyOnSubject(
+      accountId,
+      target.kind,
+      target.id,
+    );
+    const hackType = pickHackType(
+      missionsFeasibleHackTypes({
+        targetKind: target.kind,
+        money,
+        heldData: held,
+        fakeNewserInstalled: false,
+      }),
+    );
+    out.push({ ...target, hackType });
   }
   return out;
 }

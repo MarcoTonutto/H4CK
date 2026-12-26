@@ -82,7 +82,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "aiagents",
     subtitle: "Agents that run hacks while you work",
     about: [
-      "AI Agents run Steal, Scam, or Disinformation while you do other work. The first agent comes with the app. Later agents cost more.",
+      "AI Agents run Steal or Scam while you do other work. The first agent comes with the app. Later agents cost more.",
       "Pay in advance for the days you want an agent to work, then pick the job and the risk. Easy jobs have a higher chance of success. The agent picks a target that fits. Agents skip you, your company, and players who still have the new player shield. Alerts for an agent start off. You can turn them on for that agent.",
     ],
     screenshots: [
@@ -123,7 +123,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Headlines, nations, and the world map",
     about: [
       "GlobalNews23 is a news desk you can read. Headlines collect notes about blocs and the day. Nations opens the world map.",
-      "On the map you can switch Politics and Products, then tap a nation to read what it likes. This app does not change those likes. Disinformation in H4CK is the job that nudges a nation.",
+      "On the map you can switch Politics and Products, then tap a nation to read what it likes. This app does not change those likes. Disinformation in FakeNewser is the job that nudges a nation.",
     ],
     screenshots: [
       shot("globalnews23.webp", "GlobalNews23 Headlines and a sponsored banner"),
@@ -184,7 +184,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Daily, weekly, and secret jobs",
     about: [
       "Missions gives you jobs after Gambero finishes the tutorial. Until then the Store keeps this app closed.",
-      "When it is open you get one daily job and one weekly job. Secret jobs can appear every few days. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Nation Disinformation, Block Services, and Electoral Interference open FakeNewser. Pay arrives when the job is done.",
+      "When it is open you get one daily job and one weekly job. Secret jobs can appear every few days. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Nation Disinformation, Block Services, and Electoral Interference are assigned only if FakeNewser is already installed, and those cards open FakeNewser. Pay arrives when the job is done.",
     ],
     screenshots: [
       shot("missions.webp", "Missions daily and weekly job cards"),

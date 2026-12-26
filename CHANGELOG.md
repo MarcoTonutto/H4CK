@@ -24,6 +24,9 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - Disinformation, Block Services, and Electoral Interference no longer start from H4CK. They start from FakeNewser after the Store unlock
 - FakeNewser Store price is 5 000 000. The app is not preinstalled. Job costs, times, and effects stay the same
 - Steal, Scam, and Hidden Port on nations stay in H4CK. Jobs already running keep their current rules
+- AI Agents no longer start Disinformation. Steal and Scam stay. Block Services and Electoral Interference were already manual only
+- Missions assign Disinformation, Block Services, and Electoral Interference only when FakeNewser is already installed
+- FakeNewser can be bought without H4CK. Syndicate Coordinator group attacks on those nation jobs stay as they were
 
 ### Virus siphon every 3 hours, scan findings, and removal price (2026-12-26)
 

@@ -9,6 +9,7 @@ import {
   isAiRiskTargetEligible,
   aiAgentPurchaseCost,
   aiAgentNextPurchaseCost,
+  AI_AGENT_START_ACTIONS,
   stealMinutes,
   hackTimeFloorMinutes,
   actionSuccessPercent,
@@ -122,5 +123,9 @@ describe("prezzi agenti", () => {
     assert.throws(() => aiAgentPurchaseCost(12));
     assert.equal(aiAgentNextPurchaseCost(10), null);
     assert.equal(aiAgentNextPurchaseCost(11), null);
+  });
+
+  it("le azioni avviabili sono solo furto e truffa", () => {
+    assert.deepEqual([...AI_AGENT_START_ACTIONS], ["steal", "scam"]);
   });
 });

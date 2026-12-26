@@ -3,9 +3,6 @@
  */
 import {
   AI_AGENT_HEAT_SCALE,
-  isIndustrySectorId,
-  isWorldNationId,
-  stateWorldTargetId,
   type HackJobView,
 } from "@h4ck/shared";
 import { pool, query } from "../db/pool.js";
@@ -66,7 +63,7 @@ export async function dispatchAgentJob(
   if (agent.status !== "active" || !agent.action) {
     return null;
   }
-  if (agent.action !== "disinfo" && !agent.risk_band) {
+  if (!agent.risk_band && agent.action !== "disinfo") {
     return null;
   }
   if (agent.run_ends_at && agent.run_ends_at.getTime() <= Date.now()) {
@@ -77,33 +74,10 @@ export async function dispatchAgentJob(
     return null;
   }
 
-  // Fixed-pair disinfo loop for the prepaid duration.
+  // Disinformation is no longer an agent job. A hack already running can finish.
   if (agent.action === "disinfo") {
-    if (
-      !agent.disinfo_nation_id ||
-      !isWorldNationId(agent.disinfo_nation_id) ||
-      !agent.disinfo_sector_id ||
-      !isIndustrySectorId(agent.disinfo_sector_id) ||
-      (agent.disinfo_direction !== "up" && agent.disinfo_direction !== "down")
-    ) {
-      await markAgentIdle(agent.id, "no_targets");
-      return null;
-    }
-    const nationId = agent.disinfo_nation_id;
-    const targetId = stateWorldTargetId(nationId);
-    try {
-      return await startHack(accountId, {
-        hackType: "disinfo",
-        targetId,
-        targetKind: "state",
-        sectorId: agent.disinfo_sector_id,
-        direction: agent.disinfo_direction,
-        agentId: agent.id,
-        heatScale: AI_AGENT_HEAT_SCALE,
-      });
-    } catch {
-      return null;
-    }
+    await markAgentIdle(agent.id, "disinfo_removed");
+    return null;
   }
 
   const mem = await getMemoryStatus(accountId);

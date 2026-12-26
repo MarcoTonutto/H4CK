@@ -13,9 +13,6 @@ import {
   aiAgentNextPurchaseCost,
   aiAgentPurchaseCost,
   aiAgentRunCost,
-  assertSectorId,
-  isIndustrySectorId,
-  isWorldNationId,
   type AiAgentAction,
   type AiAgentHistoryEntry,
   type AiAgentRiskBand,
@@ -352,42 +349,23 @@ export async function activateAiAgent(
     );
   }
 
-  let disinfoNationId: WorldNationId | null = null;
-  let disinfoSectorId: IndustrySectorId | null = null;
-  let disinfoDirection: DisinfoDirection | null = null;
-  // Risk band unused for disinfo targeting; store mid as placeholder.
-  let riskBand: AiAgentRiskBand = opts.riskBand ?? "mid";
+  const disinfoNationId: WorldNationId | null = null;
+  const disinfoSectorId: IndustrySectorId | null = null;
+  const disinfoDirection: DisinfoDirection | null = null;
 
   if (opts.action === "disinfo") {
-    if (!opts.nationId || !isWorldNationId(opts.nationId)) {
-      throw Object.assign(new Error("Disinfo needs a valid nation"), {
-        statusCode: 400,
-        code: "DISINFO_NATION_REQUIRED",
-      });
-    }
-    if (!opts.sectorId || !isIndustrySectorId(opts.sectorId)) {
-      throw Object.assign(new Error("Disinfo needs a product sector"), {
-        statusCode: 400,
-        code: "DISINFO_SECTOR_REQUIRED",
-      });
-    }
-    if (opts.direction !== "up" && opts.direction !== "down") {
-      throw Object.assign(
-        new Error("Disinfo needs direction up or down"),
-        { statusCode: 400, code: "DISINFO_DIRECTION_REQUIRED" },
-      );
-    }
-    disinfoNationId = opts.nationId;
-    disinfoSectorId = assertSectorId(opts.sectorId);
-    disinfoDirection = opts.direction;
-    riskBand = "mid";
-  } else if (!opts.riskBand) {
+    throw Object.assign(
+      new Error("AI Agents no longer start Disinformation"),
+      { statusCode: 409, code: "AI_DISINFO_REMOVED" },
+    );
+  }
+
+  if (!opts.riskBand) {
     throw Object.assign(new Error("Risk band required for steal/scam"), {
       statusCode: 400,
     });
-  } else {
-    riskBand = opts.riskBand;
   }
+  const riskBand: AiAgentRiskBand = opts.riskBand;
 
   const client = await pool.connect();
   try {
@@ -400,10 +378,7 @@ export async function activateAiAgent(
       });
     }
 
-    const memoLabel =
-      opts.action === "disinfo"
-        ? `disinfo/${disinfoNationId}/${disinfoSectorId}/${disinfoDirection}`
-        : `${opts.action}/${riskBand}`;
+    const memoLabel = `${opts.action}/${riskBand}`;
 
     const { balanceAfter } = await applyMoneyDelta(
       client,

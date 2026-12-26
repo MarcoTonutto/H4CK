@@ -11,16 +11,11 @@ import {
   AI_AGENT_RUN_DAYS_MAX,
   AI_AGENT_RUN_DAYS_MIN,
   aiAgentRunCost,
-  INDUSTRY_SECTOR_LIST,
-  WORLD_NATION_LIST,
   type AiAgentAction,
   type AiAgentHistoryEntry,
   type AiAgentRiskBand,
   type AiAgentView,
   type AiAgentsStatusResponse,
-  type DisinfoDirection,
-  type IndustrySectorId,
-  type WorldNationId,
 } from "@h4ck/shared";
 import {
   activateAiAgent,
@@ -1009,21 +1004,12 @@ export function ActivateForm({
     action: AiAgentAction;
     riskBand?: AiAgentRiskBand;
     durationDays: number;
-    nationId?: WorldNationId;
-    sectorId?: IndustrySectorId;
-    direction?: DisinfoDirection;
   }) => void;
 }) {
   const [action, setAction] = useState<AiAgentAction>("steal");
   const [riskBand, setRiskBand] = useState<AiAgentRiskBand>("easy");
   const [durationDays, setDurationDays] = useState(3);
-  const [nationId, setNationId] = useState<WorldNationId | "">("");
-  const [sectorId, setSectorId] = useState<IndustrySectorId | "">("");
-  const [direction, setDirection] = useState<DisinfoDirection>("up");
   const cost = aiAgentRunCost(durationDays);
-  const disinfoReady =
-    action !== "disinfo" ||
-    (Boolean(nationId) && Boolean(sectorId) && Boolean(direction));
 
   return (
     <div className={styles.formGrid}>
@@ -1037,77 +1023,21 @@ export function ActivateForm({
         >
           <option value="steal">Steal data</option>
           <option value="scam">Scam</option>
-          <option value="disinfo">Disinfo</option>
         </select>
       </div>
-      {action === "disinfo" ? (
-        <>
-          <div className={styles.field}>
-            <label htmlFor={`nation-${agent.id}`}>Nation</label>
-            <select
-              id={`nation-${agent.id}`}
-              value={nationId}
-              disabled={busy}
-              onChange={(e) =>
-                setNationId(e.target.value as WorldNationId | "")
-              }
-            >
-              <option value="">Select…</option>
-              {WORLD_NATION_LIST.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field} style={{ gridColumn: "1 / -1" }}>
-            <label htmlFor={`sector-${agent.id}`}>Product</label>
-            <select
-              id={`sector-${agent.id}`}
-              value={sectorId}
-              disabled={busy}
-              onChange={(e) =>
-                setSectorId(e.target.value as IndustrySectorId | "")
-              }
-            >
-              <option value="">Select…</option>
-              {INDUSTRY_SECTOR_LIST.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={styles.field}>
-            <label htmlFor={`dir-${agent.id}`}>Direction</label>
-            <select
-              id={`dir-${agent.id}`}
-              value={direction}
-              disabled={busy}
-              onChange={(e) =>
-                setDirection(e.target.value as DisinfoDirection)
-              }
-            >
-              <option value="up">Push up</option>
-              <option value="down">Push down</option>
-            </select>
-          </div>
-        </>
-      ) : (
-        <div className={styles.field}>
-          <label htmlFor={`risk-${agent.id}`}>Risk band</label>
-          <select
-            id={`risk-${agent.id}`}
-            value={riskBand}
-            disabled={busy}
-            onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
-          >
-            <option value="easy">Easy · soft vs your CPU</option>
-            <option value="mid">Mid · near your CPU</option>
-            <option value="hard">Hard · tough, quick steal</option>
-          </select>
-        </div>
-      )}
+      <div className={styles.field}>
+        <label htmlFor={`risk-${agent.id}`}>Risk band</label>
+        <select
+          id={`risk-${agent.id}`}
+          value={riskBand}
+          disabled={busy}
+          onChange={(e) => setRiskBand(e.target.value as AiAgentRiskBand)}
+        >
+          <option value="easy">Easy · soft vs your CPU</option>
+          <option value="mid">Mid · near your CPU</option>
+          <option value="hard">Hard · tough, quick steal</option>
+        </select>
+      </div>
       <div className={styles.field} style={{ gridColumn: "1 / -1" }}>
         <label htmlFor={`days-${agent.id}`}>
           Duration ·{" "}
@@ -1128,20 +1058,8 @@ export function ActivateForm({
       <button
         type="button"
         className={styles.btn}
-        disabled={busy || !disinfoReady}
-        onClick={() =>
-          onActivate(
-            action === "disinfo"
-              ? {
-                  action,
-                  durationDays,
-                  nationId: nationId as WorldNationId,
-                  sectorId: sectorId as IndustrySectorId,
-                  direction,
-                }
-              : { action, riskBand, durationDays },
-          )
-        }
+        disabled={busy}
+        onClick={() => onActivate({ action, riskBand, durationDays })}
       >
         <BusyLabel busy={busy} idle="Activate run" pending="Starting…" />
       </button>
@@ -1209,9 +1127,6 @@ export function AiAgentsApp({ onClose }: Props) {
       action: AiAgentAction;
       riskBand?: AiAgentRiskBand;
       durationDays: number;
-      nationId?: WorldNationId;
-      sectorId?: IndustrySectorId;
-      direction?: DisinfoDirection;
     },
   ) {
     if (busy) return;

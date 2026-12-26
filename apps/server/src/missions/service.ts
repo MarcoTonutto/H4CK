@@ -41,6 +41,7 @@ import {
   pickSecretDataSource,
   pickWeeklyTargets,
   listSocialPlayers,
+  replaceFakeNewserJobsWithoutApp,
 } from "./targets.js";
 
 interface MissionRow {
@@ -231,6 +232,32 @@ async function expireStale(
        AND period_key <> $3`,
     [accountId, kind, currentKey],
   );
+}
+
+async function rewriteOfferedFakeNewserJobs(
+  accountId: string,
+  row: MissionRow | null,
+): Promise<MissionRow | null> {
+  if (!row || row.status !== "offered") return row;
+  const next = await replaceFakeNewserJobsWithoutApp(
+    accountId,
+    asTargets(row.targets),
+  );
+  if (!next) return row;
+  const brief =
+    row.kind === "weekly" && row.weekly_mode === "multiple"
+      ? `Finish these jobs: ${next.map((target) => jobLine(target)).join("; ")}. If you skip it, next week brings a new job.`
+      : row.kind === "weekly"
+        ? `${jobLine(next[0]!)}. This one sits well above your server. If you skip it, next week brings a new job.`
+        : `${jobLine(next[0]!)}. If you skip it, tomorrow brings a new job.`;
+  const { rows } = await pool.query<MissionRow>(
+    `UPDATE player_missions
+     SET targets = $2::jsonb, brief = $3
+     WHERE id = $1 AND status = 'offered'
+     RETURNING *`,
+    [row.id, JSON.stringify(next), brief],
+  );
+  return rows[0] ?? row;
 }
 
 async function loadMission(
@@ -790,8 +817,10 @@ export async function getMissionsStatus(
   await refreshMissions(accountId);
   const clock = getGlobalClock();
   const week = missionsWeekStartUtc(clock.gameDayUtc);
-  const daily = await loadMission(accountId, "daily", clock.gameDayUtc);
-  const weekly = await loadMission(accountId, "weekly", week);
+  let daily = await loadMission(accountId, "daily", clock.gameDayUtc);
+  let weekly = await loadMission(accountId, "weekly", week);
+  daily = await rewriteOfferedFakeNewserJobs(accountId, daily);
+  weekly = await rewriteOfferedFakeNewserJobs(accountId, weekly);
   const { rows: secretRows } = await pool.query<MissionRow>(
     `SELECT * FROM player_missions
      WHERE account_id = $1 AND kind = 'secret' AND status IN ('offered', 'completed')
