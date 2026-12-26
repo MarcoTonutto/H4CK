@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AiAgentView,
-  DisinfoDirection,
   H4ckHistoryEntry,
   H4ckHistoryOrigin,
   H4ckStatusResponse,
@@ -9,20 +8,15 @@ import type {
   HackTarget,
   HackTargetCategory,
   HackType,
-  IndustrySectorId,
   TargetKind,
 } from "@h4ck/shared";
 import {
   H4CK_HISTORY_PAGE_DEFAULT,
-  BLOCK_SERVICES_COST,
-  BLOCK_SERVICES_INCOME_REDUCTION_PCT,
   COUNTER_HACK_DURATION_ADD,
   COUNTER_HACK_JOB_MS,
   COUNTER_HACK_SUCCESS_CHANCE,
   COUNTER_HACK_SUCCESS_DELTA_PP,
   COUNTER_HACK_SUCCESS_FLOOR,
-  ELECTORAL_DISINFO_SHIFT_MULT,
-  ELECTORAL_INTERFERENCE_COST,
   formatNationPowerLabel,
   HIDDEN_PORT_COST,
   HIDDEN_PORT_DURATION_MULT,
@@ -31,7 +25,6 @@ import {
   SABOTAGE_COST,
   SABOTAGE_INCOME_REDUCTION_PCT,
   SABOTAGE_PACKETS_CONSUMED,
-  INDUSTRY_SECTOR_LIST,
   SCAM_DURATION_MAX_MINUTES,
   SCAM_DURATION_MIN_MINUTES,
   SCAM_PACKETS_FOR_CAP,
@@ -92,7 +85,7 @@ interface Props {
   initialTarget?: H4ckDeepLinkTarget | null;
 }
 
-type WizardStep = "target" | "type" | "product" | "confirm";
+type WizardStep = "target" | "type" | "confirm";
 
 function formatScamTakePercent(fraction: number): string {
   const percent = fraction * 100;
@@ -380,8 +373,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
   const [heldBusy, setHeldBusy] = useState(false);
   const [targetSearchSettled, setTargetSearchSettled] = useState(false);
   const [heldSettled, setHeldSettled] = useState(false);
-  const [sectorId, setSectorId] = useState<IndustrySectorId | "">("");
-  const [direction, setDirection] = useState<DisinfoDirection>("up");
   /** Data units chosen for Scam / Sabotage (reserved at start). */
   const [packetQty, setPacketQty] = useState(1);
   const [tick, setTick] = useState(0);
@@ -481,8 +472,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     setTargetQuery("");
     setTargetResults([]);
     setTargetSearchSettled(false);
-    setSectorId("");
-    setDirection("up");
   }, []);
 
   useEffect(() => {
@@ -519,7 +508,14 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
     deepLinkAppliedRef.current = true;
     setTarget(gate.fallback);
     setTargetCategory(gate.category);
-    setHackType(initialTarget.hackType ?? "steal_data");
+    setHackType(
+      initialTarget.hackType &&
+        initialTarget.hackType !== "disinfo" &&
+        initialTarget.hackType !== "block_services" &&
+        initialTarget.hackType !== "electoral_interference"
+        ? initialTarget.hackType
+        : "steal_data",
+    );
     setStep("type");
 
     let cancelled = false;
@@ -674,8 +670,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
   function selectTarget(t: HackTarget) {
     setTarget(t);
     setHackType("steal_data");
-    setSectorId("");
-    setDirection("up");
     setPacketQty(1);
     setStep("type");
   }
@@ -701,7 +695,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
   async function onStart() {
     if (!target || busy) return;
-    if (hackType === "disinfo" && (!sectorId || !direction)) return;
     if (data) {
       const gate = typeAvailability(hackType, target, data);
       if (!gate.available) {
@@ -734,9 +727,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         hackType,
         targetId: target.id,
         targetKind: target.kind as TargetKind,
-        ...(hackType === "disinfo"
-          ? { sectorId, direction }
-          : {}),
         ...(hackType === "scam" ? { packetQty: clampedPacketQty } : {}),
         ...(hackType === "sabotage"
           ? { packetQty: SABOTAGE_PACKETS_CONSUMED }
@@ -1310,28 +1300,14 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
               >
                 2 · Type
               </button>
-              {hackType === "disinfo" ? (
-                <button
-                  type="button"
-                  className={styles.step}
-                  data-active={step === "product"}
-                  disabled={!target}
-                  onClick={() => setStep("product")}
-                >
-                  3 · Product
-                </button>
-              ) : null}
               <button
                 type="button"
                 className={styles.step}
                 data-active={step === "confirm"}
-                disabled={
-                  !target ||
-                  (hackType === "disinfo" && (!sectorId || !direction))
-                }
+                disabled={!target}
                 onClick={() => setStep("confirm")}
               >
-                {hackType === "disinfo" ? "4 · Confirm" : "3 · Confirm"}
+                3 · Confirm
               </button>
             </div>
 
@@ -1505,13 +1481,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       details: `Free. Same duration as Steal. A bit easier than Steal (plus ${Math.round(SPY_SUCCESS_BONUS * 100)}%, max ${Math.round(SPY_SUCCESS_CHANCE_CAP * 100)}%). No data needed or spent.`,
                     },
                     {
-                      id: "disinfo" as const,
-                      name: "Disinfo",
-                      hint: "Push a nation's public preference on one product.",
-                      details:
-                        "Pick a nation, one product, and up or down. More data on that nation means a bigger shift.",
-                    },
-                    {
                       id: "hidden_port" as const,
                       name: "Hidden Port",
                       hint: "Plant a backdoor that helps your later hacks here.",
@@ -1522,18 +1491,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       name: "Sabotage",
                       hint: "Cut a company's daily income for a day.",
                       details: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start and uses ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success cuts daily income by another ${SABOTAGE_INCOME_REDUCTION_PCT}% for 24 hours (stacks).`,
-                    },
-                    {
-                      id: "block_services" as const,
-                      name: "Block Services",
-                      hint: "Cut company seat income in a nation for a day.",
-                      details: `Nations only. Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. Each success cuts seat income in that nation by another ${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% for 24 hours (stacks). Manual only. Founders with a seat there are notified.`,
-                    },
-                    {
-                      id: "electoral_interference" as const,
-                      name: "Electoral Interference",
-                      hint: "Make your next Disinfo on this nation hit harder.",
-                      details: `Nations only. Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} when you start. Same duration and chance as Disinfo. On success, your later Disinfo (and your AI Agents) on this nation hit ${ELECTORAL_DISINFO_SHIFT_MULT === 2 ? "twice" : `${ELECTORAL_DISINFO_SHIFT_MULT}×`} as hard for 24 hours. Manual only. Starting again replaces the old boost.`,
                     },
                     {
                       id: "counter_hack" as const,
@@ -1563,11 +1520,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                           } else if (opt.id === "sabotage") {
                             setPacketQty(SABOTAGE_PACKETS_CONSUMED);
                           }
-                          if (opt.id === "disinfo") {
-                            setStep("product");
-                          } else {
-                            setStep("confirm");
-                          }
+                          setStep("confirm");
                         }}
                       >
                         <span className={styles.typeName}>{opt.name}</span>
@@ -1599,55 +1552,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
               </div>
             ) : null}
 
-            {step === "product" && target && hackType === "disinfo" ? (
-              <div className={styles.confirmBox}>
-                <p className={styles.confirmLine}>
-                  Product for{" "}
-                  <SubjectName label={target.label} kind={target.kind} />
-                </p>
-                <label className={styles.fieldLabel} htmlFor="h4ck-sector">
-                  Industry product
-                </label>
-                <select
-                  id="h4ck-sector"
-                  className={styles.kindSelect}
-                  value={sectorId}
-                  onChange={(e) =>
-                    setSectorId(e.target.value as IndustrySectorId | "")
-                  }
-                >
-                  <option value="">Select product…</option>
-                  {INDUSTRY_SECTOR_LIST.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.side})
-                    </option>
-                  ))}
-                </select>
-                <label className={styles.fieldLabel} htmlFor="h4ck-dir">
-                  Direction
-                </label>
-                <select
-                  id="h4ck-dir"
-                  className={styles.kindSelect}
-                  value={direction}
-                  onChange={(e) =>
-                    setDirection(e.target.value as DisinfoDirection)
-                  }
-                >
-                  <option value="up">Push up</option>
-                  <option value="down">Push down</option>
-                </select>
-                <button
-                  type="button"
-                  className={styles.primary}
-                  disabled={!sectorId}
-                  onClick={() => setStep("confirm")}
-                >
-                  Continue
-                </button>
-              </div>
-            ) : null}
-
             {step === "confirm" && target ? (
               <div className={styles.confirmBox}>
                 <p className={styles.confirmLine}>
@@ -1657,11 +1561,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                   </strong>{" "}
                   on <SubjectName label={target.label} kind={target.kind} /> (
                   {kindUiLabel(target.kind)}
-                  )
-                  {hackType === "disinfo"
-                    ? ` · ${INDUSTRY_SECTOR_LIST.find((s) => s.id === sectorId)?.name ?? sectorId} · ${direction}`
-                    : ""}
-                  .
+                  ).
                 </p>
                 {target.counterHackUntil && hackType !== "counter_hack" ? (
                   <p className={styles.note}>
@@ -1697,23 +1597,17 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                 <p className={styles.note}>
                   {(() => {
                     const est =
-                      hackType === "disinfo"
-                        ? target.estimates?.disinfo
-                        : hackType === "scam"
-                          ? target.estimates?.scam
-                          : hackType === "spy"
-                            ? target.estimates?.spy
-                            : hackType === "hidden_port"
-                              ? target.estimates?.hidden_port
-                              : hackType === "sabotage"
-                                ? target.estimates?.sabotage
-                                : hackType === "block_services"
-                                  ? target.estimates?.block_services
-                                  : hackType === "electoral_interference"
-                                    ? target.estimates?.electoral_interference
-                                    : hackType === "counter_hack"
-                                      ? target.estimates?.counter_hack
-                                      : target.estimates?.steal_data;
+                      hackType === "scam"
+                        ? target.estimates?.scam
+                        : hackType === "spy"
+                          ? target.estimates?.spy
+                          : hackType === "hidden_port"
+                            ? target.estimates?.hidden_port
+                            : hackType === "sabotage"
+                              ? target.estimates?.sabotage
+                              : hackType === "counter_hack"
+                                ? target.estimates?.counter_hack
+                                : target.estimates?.steal_data;
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (hackType === "hidden_port") {
@@ -1721,12 +1615,6 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       }
                       if (hackType === "sabotage") {
                         line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start; reserves ${SABOTAGE_PACKETS_CONSUMED} data until the job ends. `;
-                      }
-                      if (hackType === "block_services") {
-                        line += `Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} when you start. `;
-                      }
-                      if (hackType === "electoral_interference") {
-                        line += `Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} when you start. `;
                       }
                       if (hackType === "counter_hack") {
                         line += "Free. ";
@@ -1825,30 +1713,21 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                 <details className={styles.confirmDetails}>
                   <summary>Details</summary>
                   <p className={styles.note}>
-                    {hackType === "disinfo"
-                      ? "Uses data you hold on this nation (does not spend it). The shift is public."
-                      : hackType === "spy"
-                        ? "Unlocks a snapshot of hidden profile stats. Target players get a notice."
-                        : hackType === "hidden_port"
-                          ? "Plants a 24-hour backdoor for your later hacks and AI Agents on this target. Players are told only if the plant fails."
-                          : hackType === "sabotage"
-                            ? "Cuts company daily income by another 5% for 24 hours (stacks). Founders are notified."
-                            : hackType === "block_services"
-                              ? "Cuts seat income in that nation by another 10% for 24 hours (stacks). Founders with a seat there are notified."
-                              : hackType === "electoral_interference"
-                                ? "Your Disinfo on this nation hits twice as hard for 24 hours (you and your AI Agents)."
-                                : hackType === "counter_hack"
-                                  ? "Free 15-minute job at 80% chance. One active shield lowers attacker success and makes their jobs longer. A second success does not add another shield. Failed shields do not fill the police bar."
-                                  : "Uses one Parallel Threads slot. You get a notification when it ends."}
+                    {hackType === "spy"
+                      ? "Unlocks a snapshot of hidden profile stats. Target players get a notice."
+                      : hackType === "hidden_port"
+                        ? "Plants a 24-hour backdoor for your later hacks and AI Agents on this target. Players are told only if the plant fails."
+                        : hackType === "sabotage"
+                          ? "Cuts company daily income by another 5% for 24 hours (stacks). Founders are notified."
+                          : hackType === "counter_hack"
+                            ? "Free 15-minute job at 80% chance. One active shield lowers attacker success and makes their jobs longer. A second success does not add another shield. Failed shields do not fill the police bar."
+                            : "Uses one Parallel Threads slot. You get a notification when it ends."}
                   </p>
                 </details>
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={
-                    busy ||
-                    (hackType === "disinfo" && (!sectorId || !direction))
-                  }
+                  disabled={busy}
                   aria-busy={busy}
                   onClick={() => void onStart()}
                 >
@@ -1878,8 +1757,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             {data?.constants.newbieProtectionDays ?? 14}. Early shield: under{" "}
             {data?.constants.newbieDataThreshold ?? 50} data until then, or until
             CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Once lost,
-            gone for good. Disinfo needs nation data and shows on the public
-            map.
+            gone for good. Nation Disinformation, Block Services, and Electoral
+            Interference run from FakeNewser.
           </p>
         </details>
           </>

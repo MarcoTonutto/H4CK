@@ -91,12 +91,38 @@ describe("Missions mixed hack types", () => {
       }),
       ["steal_data", "scam", "hidden_port", "sabotage"],
     );
-    assert.ok(
+    assert.equal(
       missionsFeasibleHackTypes({
         targetKind: "state",
         money: 100_000,
         heldData: 1,
       }).includes("disinfo"),
+      false,
+    );
+    assert.equal(
+      missionsFeasibleHackTypes({
+        targetKind: "state",
+        money: 100_000,
+        heldData: 1,
+        fakeNewserInstalled: false,
+      }).includes("block_services"),
+      false,
+    );
+    assert.ok(
+      missionsFeasibleHackTypes({
+        targetKind: "state",
+        money: 100_000,
+        heldData: 1,
+        fakeNewserInstalled: true,
+      }).includes("disinfo"),
+    );
+    assert.ok(
+      missionsFeasibleHackTypes({
+        targetKind: "state",
+        money: 100_000,
+        heldData: 1,
+        fakeNewserInstalled: true,
+      }).includes("block_services"),
     );
     assert.equal(
       missionsFeasibleHackTypes({

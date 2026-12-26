@@ -8,6 +8,7 @@ import type { OsAppId } from "./os-apps.js";
 import type { MemoryStatus } from "./serverhub.js";
 import { STOCK_AND_TONIC_PRICE } from "./stock-and-tonic.js";
 import { SYNDICATE_COORDINATOR_PRICE } from "./syndicate.js";
+import { FAKENEWSER_PRICE } from "./fakenewser.js";
 import {
   ANTIVIRUS_PRICE,
   MAIL_PRICE,
@@ -33,6 +34,7 @@ export const STORE_CATALOG_IDS = [
   "mail",
   "virus",
   "antivirus",
+  "fakenewser",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -96,7 +98,7 @@ export const ENTREPENIOUR_PRICE = 100_000;
  * are not refunded. Cards live in BigBlackMarket.
  */
 export const AMARKET_PRICE = 5_000;
-export { ANTIVIRUS_PRICE, MAIL_PRICE, VIRUS_PRICE };
+export { ANTIVIRUS_PRICE, MAIL_PRICE, VIRUS_PRICE, FAKENEWSER_PRICE };
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
     id: "moneybank",
@@ -218,6 +220,14 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "Antivirus",
     blurb: "Scan your system for viruses and remove the ones you choose.",
     price: ANTIVIRUS_PRICE,
+    free: false,
+  },
+  fakenewser: {
+    id: "fakenewser",
+    name: "FakeNewser",
+    blurb:
+      "Push nation product taste, block nation services, or boost later Disinformation.",
+    price: FAKENEWSER_PRICE,
     free: false,
   },
 };

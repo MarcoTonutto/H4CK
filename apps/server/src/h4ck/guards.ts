@@ -15,6 +15,32 @@ export async function requireH4ckInstalled(accountId: string): Promise<void> {
   }
 }
 
+export async function requireFakeNewserInstalled(
+  accountId: string,
+): Promise<void> {
+  const installed = await isAppInstalled(accountId, "fakenewser");
+  if (!installed) {
+    throw Object.assign(
+      new Error("FakeNewser is not installed. Get it from Store"),
+      { statusCode: 403, code: "FAKENEWSER_NOT_INSTALLED" },
+    );
+  }
+}
+
+/** In-flight nation jobs started from H4CK can still finish or cancel. */
+export async function requireH4ckOrFakeNewserInstalled(
+  accountId: string,
+): Promise<void> {
+  const h4ck = await isAppInstalled(accountId, "h4ck");
+  const fake = await isAppInstalled(accountId, "fakenewser");
+  if (!h4ck && !fake) {
+    throw Object.assign(
+      new Error("H4CK or FakeNewser is not installed. Get it from Store"),
+      { statusCode: 403 },
+    );
+  }
+}
+
 export async function lockPlayer(
   client: PoolClient,
   accountId: string,

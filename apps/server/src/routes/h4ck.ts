@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { SCAM_PACKETS_FOR_CAP } from "@h4ck/shared";
+import { isFakeNewserHackType, SCAM_PACKETS_FOR_CAP } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
 import {
   applyRateLimitReply,
@@ -171,6 +171,13 @@ export async function h4ckRoutes(app: FastifyInstance) {
     }
 
     try {
+      if (isFakeNewserHackType(parsed.data.hackType)) {
+        return reply.status(400).send({
+          error:
+            "This nation job starts from FakeNewser, not H4CK. Get FakeNewser from Store.",
+          code: "HACK_MOVED_TO_FAKENEWSER",
+        });
+      }
       const job = await startHack(user.id, parsed.data);
       return { ok: true, job };
     } catch (err: unknown) {

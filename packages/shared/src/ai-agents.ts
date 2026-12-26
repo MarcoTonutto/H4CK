@@ -31,6 +31,14 @@ export const AI_AGENT_RUN_COST_DAY30 = 30_000;
  */
 export const AI_AGENT_HEAT_SCALE = 1;
 
+/** Actions a player can start on an agent now. Disinformation is no longer one of them. */
+export const AI_AGENT_START_ACTIONS = ["steal", "scam"] as const;
+export type AiAgentStartAction = (typeof AI_AGENT_START_ACTIONS)[number];
+
+/**
+ * Stored agent actions. `disinfo` stays so old history and a run that
+ * was already going can still be read. New runs cannot start it.
+ */
 export const AI_AGENT_ACTIONS = ["steal", "scam", "disinfo"] as const;
 export type AiAgentAction = (typeof AI_AGENT_ACTIONS)[number];
 
@@ -175,14 +183,12 @@ export interface BuyAiAgentRequest {
 export interface ActivateAiAgentRequest {
   agentId: string;
   action: AiAgentAction;
-  /** Required for steal/scam; ignored for disinfo (stored as mid). */
+  /** Required for steal and scam. */
   riskBand?: AiAgentRiskBand;
   durationDays: number;
-  /** Required when action=disinfo — nation id from world seed. */
+  /** Ignored. Disinformation is no longer an agent action. */
   nationId?: string;
-  /** Required when action=disinfo — industry sector id. */
   sectorId?: string;
-  /** Required when action=disinfo — preference push. */
   direction?: "up" | "down";
 }
 

@@ -704,6 +704,30 @@ async function main() {
       2,
     ),
   );
+  const endStatus = await getAiAgentsStatus(accountId);
+  const endAgent = endStatus.agents[0];
+  assert(endAgent, "agent owned at end");
+  if (endAgent.status === "active") {
+    await stopAiAgent(accountId, endAgent.id);
+  }
+  await fund(accountId, 10_000);
+  let disinfoRefused = false;
+  try {
+    await activateAiAgent(accountId, {
+      agentId: endAgent.id,
+      action: "disinfo",
+      durationDays: 1,
+      nationId: "golia",
+      sectorId: "defense",
+      direction: "up",
+    });
+  } catch (err) {
+    disinfoRefused =
+      err instanceof Error &&
+      err.message.includes("no longer start Disinformation");
+  }
+  assert(disinfoRefused, "AI Agents refuse Disinformation");
+
   console.log("SMOKE OK: ai-agents");
 
   await pool.end();

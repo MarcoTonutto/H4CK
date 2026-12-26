@@ -48,7 +48,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "h4ck",
     subtitle: "Pick a target, then run a hack",
     about: [
-      "H4CK starts with a target. Search a person, a company, or a nation, then choose the job. Steal copies data. Scam spends data you already hold on that target to take money. Other jobs include Spy and Disinformation.",
+      "H4CK starts with a target. Search a person, a company, or a nation, then choose the job. Steal copies data. Scam spends data you already hold on that target to take money. Other jobs include Spy, Hidden Port, Sabotage, and Counter-hack. Nation Disinformation, Block Services, and Electoral Interference run in FakeNewser.",
       "A job takes time. You can stop a running manual hack and get the start costs back. History lists hacks that already finished, including jobs from AI Agents. Sell stolen data in BigBlackMarket.",
     ],
     screenshots: [
@@ -82,7 +82,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "aiagents",
     subtitle: "Agents that run hacks while you work",
     about: [
-      "AI Agents run Steal, Scam, or Disinformation while you do other work. The first agent comes with the app. Later agents cost more.",
+      "AI Agents run Steal or Scam while you do other work. The first agent comes with the app. Later agents cost more.",
       "Pay in advance for the days you want an agent to work, then pick the job and the risk. Easy jobs have a higher chance of success. The agent picks a target that fits. Agents skip you, your company, and players who still have the new player shield. Alerts for an agent start off. You can turn them on for that agent.",
     ],
     screenshots: [
@@ -123,7 +123,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Headlines, nations, and the world map",
     about: [
       "GlobalNews23 is a news desk you can read. Headlines collect notes about blocs and the day. Nations opens the world map.",
-      "On the map you can switch Politics and Products, then tap a nation to read what it likes. This app does not change those likes. Disinformation in H4CK is the job that nudges a nation.",
+      "On the map you can switch Politics and Products, then tap a nation to read what it likes. This app does not change those likes. Disinformation in FakeNewser is the job that nudges a nation.",
     ],
     screenshots: [
       shot("globalnews23.webp", "GlobalNews23 Headlines and a sponsored banner"),
@@ -184,7 +184,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Daily, weekly, and secret jobs",
     about: [
       "Missions gives you jobs after Gambero finishes the tutorial. Until then the Store keeps this app closed.",
-      "When it is open you get one daily job and one weekly job. Secret jobs can appear every few days. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Pay arrives when the job is done.",
+      "When it is open you get one daily job and one weekly job. Secret jobs can appear every few days. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Nation Disinformation, Block Services, and Electoral Interference are assigned only if FakeNewser is already installed, and those cards open FakeNewser. Pay arrives when the job is done.",
     ],
     screenshots: [
       shot("missions.webp", "Missions daily and weekly job cards"),
@@ -223,6 +223,17 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     ],
     screenshots: [
       shot("antivirus.webp", "Antivirus scan panel and empty findings"),
+    ],
+  },
+  fakenewser: {
+    id: "fakenewser",
+    subtitle: "Nation stories, service cuts, and ballot noise",
+    about: [
+      "FakeNewser is the desk for nation jobs that used to sit in H4CK. Pick a nation, then Disinformation, Block Services, or Electoral Interference. Costs, times, and results stay the same as before.",
+      "Disinformation needs a product and a push up or down. Block Services and Electoral Interference cost money when you start. You can stop a running job and get the start costs back.",
+    ],
+    screenshots: [
+      shot("fakenewser.webp", "FakeNewser nation desk with the three nation jobs"),
     ],
   },
 };

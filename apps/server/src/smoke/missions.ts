@@ -8,10 +8,12 @@ import {
   GAMBERO_STEAL_TARGET_KIND,
   INDUSTRY_SECTOR_IDS,
   cheapestServerHubUpgradePrice,
+  isFakeNewserHackType,
   missionTargetHackType,
   missionsDailyRewardMoney,
   type MissionTargetRef,
 } from "@h4ck/shared";
+import { pickDailyTargets, pickWeeklyTargets } from "../missions/targets.js";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import { getStoreStatus, installStoreApp } from "../economy/store.js";
@@ -124,7 +126,7 @@ async function main() {
   await markGamberoTutorialDone(accountId);
   await pool.query(
     `INSERT INTO installed_apps (account_id, app_id, paid_price)
-     VALUES ($1, 'h4ck', 0), ($1, 'serverhub', 0)
+     VALUES ($1, 'h4ck', 0), ($1, 'serverhub', 0), ($1, 'fakenewser', 0)
      ON CONFLICT DO NOTHING`,
     [accountId],
   );
@@ -180,6 +182,43 @@ async function main() {
     Number(paid.rows[0]!.paid) === daily.rewardMoney,
     "daily reward paid once",
   );
+
+  const noAppId = await createAccount(
+    `smoke-missions-nofake-${stamp}@example.com`,
+  );
+  await upsertMyProfile(noAppId, `Mn${stamp.toString(36).slice(-6)}`, "nofake");
+  await markGamberoTutorialDone(noAppId);
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'h4ck', 0), ($1, 'serverhub', 0)
+     ON CONFLICT DO NOTHING`,
+    [noAppId],
+  );
+  await pool.query(
+    `UPDATE player_state
+     SET has_server = TRUE, memory_level = 1, memory_cap = 1000, money = 200000
+     WHERE account_id = $1`,
+    [noAppId],
+  );
+  for (let i = 0; i < 40; i += 1) {
+    const dailyPicks = await pickDailyTargets(noAppId);
+    const weeklyPicks = await pickWeeklyTargets(noAppId, "multiple", 2);
+    for (const target of [...dailyPicks, ...weeklyPicks]) {
+      assert(
+        !isFakeNewserHackType(missionTargetHackType(target)),
+        `Missions assigned ${missionTargetHackType(target)} without FakeNewser`,
+      );
+    }
+  }
+  const noAppStatus = await getMissionsStatus(noAppId);
+  for (const mission of [noAppStatus.daily, noAppStatus.weekly]) {
+    for (const target of mission?.targets ?? []) {
+      assert(
+        !isFakeNewserHackType(missionTargetHackType(target)),
+        `Offered mission assigned ${missionTargetHackType(target)} without FakeNewser`,
+      );
+    }
+  }
 
   // Unused import guard for tutorial target constants in case pools change.
   void GAMBERO_STEAL_TARGET_ID;

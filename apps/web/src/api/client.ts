@@ -54,6 +54,8 @@ import type {
   ReportRequest,
   SearchProfilesResponse,
   ServerHubStatusResponse,
+  FakeNewserStatusResponse,
+  StartFakeNewserRequest,
   StartHackRequest,
   SaveHomeLayoutResponse,
   StoreStatusResponse,
@@ -430,6 +432,28 @@ export function startHack(
 
 export function cancelHack(jobId: string): Promise<CancelHackResponse> {
   return request("/api/h4ck/cancel", {
+    method: "POST",
+    body: JSON.stringify({ jobId }),
+  });
+}
+
+export function fetchFakeNewser(): Promise<FakeNewserStatusResponse> {
+  return request<FakeNewserStatusResponse>("/api/fakenewser");
+}
+
+export function startFakeNewser(
+  body: StartFakeNewserRequest,
+): Promise<{ ok: boolean; job: HackJobView }> {
+  return request("/api/fakenewser/start", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelFakeNewserJob(
+  jobId: string,
+): Promise<CancelHackResponse> {
+  return request("/api/fakenewser/cancel", {
     method: "POST",
     body: JSON.stringify({ jobId }),
   });

@@ -183,7 +183,7 @@ export async function getStoreStatus(
   const clock = getGlobalClock();
   const activeHackJobs = await loadActiveHackJobs(
     accountId,
-    installedSet.has("h4ck"),
+    installedSet.has("h4ck") || installedSet.has("fakenewser"),
   );
   const gamberoStep = await loadGamberoOnboardingStep(accountId);
 

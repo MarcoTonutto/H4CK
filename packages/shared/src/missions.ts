@@ -152,6 +152,8 @@ export function missionsFeasibleHackTypes(opts: {
   targetKind: TargetKind;
   money: number;
   heldData: number;
+  /** Nation Disinformation, Block Services, and Electoral Interference need FakeNewser. */
+  fakeNewserInstalled?: boolean;
 }): HackType[] {
   const money = Math.max(0, opts.money);
   const held = Math.max(0, Math.floor(opts.heldData));
@@ -160,7 +162,7 @@ export function missionsFeasibleHackTypes(opts: {
   if (opts.targetKind === "npc" || opts.targetKind === "player") {
     out.push("spy");
   }
-  if (opts.targetKind === "state") {
+  if (opts.targetKind === "state" && opts.fakeNewserInstalled === true) {
     out.push("disinfo");
     if (money >= BLOCK_SERVICES_COST) out.push("block_services");
     if (money >= ELECTORAL_INTERFERENCE_COST) {

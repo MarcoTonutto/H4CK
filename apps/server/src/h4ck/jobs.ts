@@ -12,6 +12,7 @@ import {
   SABOTAGE_PACKETS_CONSUMED,
   SCAM_PACKETS_FOR_CAP,
   hackStartMoneyCost,
+  isFakeNewserHackType,
   isIndustrySectorId,
   nationIdFromStateTargetId,
   purchasePrice,
@@ -74,7 +75,9 @@ import {
   getRunningManualJob,
   listRunningManualJobs,
   lockPlayer,
+  requireFakeNewserInstalled,
   requireH4ckInstalled,
+  requireH4ckOrFakeNewserInstalled,
 } from "./guards.js";
 import {
   applyLoadedTemporaryEffects,
@@ -136,7 +139,18 @@ export async function startHack(
     packetQty?: number;
   },
 ): Promise<HackJobView> {
-  await requireH4ckInstalled(accountId);
+  const agentStart = Boolean(opts.agentId);
+  if (agentStart && opts.hackType === "disinfo") {
+    throw Object.assign(
+      new Error("AI Agents no longer start Disinformation"),
+      { statusCode: 409, code: "AI_DISINFO_REMOVED" },
+    );
+  }
+  if (agentStart || !isFakeNewserHackType(opts.hackType)) {
+    await requireH4ckInstalled(accountId);
+  } else {
+    await requireFakeNewserInstalled(accountId);
+  }
 
   await completeDueJobsForAttacker(accountId);
 
@@ -1118,7 +1132,7 @@ export async function cancelHack(
   accountId: string,
   jobId: string,
 ): Promise<CancelHackResponse> {
-  await requireH4ckInstalled(accountId);
+  await requireH4ckOrFakeNewserInstalled(accountId);
 
   const client = await pool.connect();
   let dueOutcome: FinishJobOutcome | null = null;
@@ -1138,6 +1152,9 @@ export async function cancelHack(
         statusCode: 404,
         code: "HACK_NOT_FOUND",
       });
+    }
+    if (!isFakeNewserHackType(job.hack_type)) {
+      await requireH4ckInstalled(accountId);
     }
 
     if (job.status === "cancelled") {

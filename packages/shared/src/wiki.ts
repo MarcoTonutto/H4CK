@@ -109,6 +109,7 @@ import {
   FIGA_TICK_HZ,
 } from "./figa.js";
 import { GAMBERO_FINAL_MISSION_REWARD } from "./gambero.js";
+import { FAKENEWSER_PRICE } from "./fakenewser.js";
 import {
   ANTIVIRUS_PRICE,
   ANTIVIRUS_SCAN_BASE_MS,
@@ -528,6 +529,7 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "MAIL_PRICE",
   "VIRUS_PRICE",
   "ANTIVIRUS_PRICE",
+  "FAKENEWSER_PRICE",
   "VIRUS_CREATE_DATA_COST",
   "VIRUS_CAMOUFLAGE_COST",
   "VIRUS_CAMOUFLAGE_MS",
@@ -589,18 +591,19 @@ export function buildGameWiki(): WikiSection[] {
     mail: "MAIL_PRICE",
     virus: "VIRUS_PRICE",
     antivirus: "ANTIVIRUS_PRICE",
+    fakenewser: "FAKENEWSER_PRICE",
   };
   const storeNotes: Record<string, string> = {
     moneybank:
       "This is where you see your money and every payment. Download it from the Store. It is not already on the home screen.",
     workworkwork:
       "Pick a job and get paid every day. Gambero can open this app for free during the tutorial.",
-    h4ck: "Steal data, scam for money, spy, and do other hacks. Gambero can open this app for free during the tutorial.",
+    h4ck: "Steal data, scam for money, spy, and do other hacks on people, companies, and nations. Nation Disinformation, Block Services, and Electoral Interference live in FakeNewser. Gambero can open this app for free during the tutorial.",
     serverhub:
       "Buy a server, grow Disk space, and make hacks faster and stronger. Gambero can open this app for free during the tutorial.",
     bitch: "See who holds copies of your data, then delete those copies.",
     aiagents:
-      "Helpers that steal, scam, or spread disinformation while you do other things.",
+      "Helpers that steal or scam while you do other things.",
     bigblackmarket:
       "The market for data, collectible cards, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
     entrepeniour: "Start your own company and look after your team.",
@@ -618,6 +621,8 @@ export function buildGameWiki(): WikiSection[] {
     mail: "Write to other players. You can send money, data, cards, or a virus.",
     virus: "Make a virus, wait while it builds, and camouflage it if you want.",
     antivirus: "Scan your system for viruses and remove the ones you pick.",
+    fakenewser:
+      "Run nation Disinformation, Block Services, and Electoral Interference. Download it from the Store.",
   };
   const storeEntries: WikiEntry[] = STORE_CATALOG_LIST.map((listing) =>
     entry(
@@ -900,7 +905,7 @@ export function buildGameWiki(): WikiSection[] {
         "H4CK is where you pick a target, then pick a job. Wait until the job ends. Then you see if it worked.",
       guide: [
         "First pick who you want to hit. Then pick the job. Some jobs need data from that target. Some jobs cost money.",
-        "Steal copies data. Scam uses your data on that target to take money. Spy shows hidden facts about a person. Disinformation nudges what a nation likes.",
+        "Steal copies data. Scam uses your data on that target to take money. Spy shows hidden facts about a person. Disinformation, Block Services, and Electoral Interference run from FakeNewser.",
         "You can stop a running manual hack. You get back the money and the reserved data. Nothing happens to the target.",
         "History shows hacks that already finished, including hacks from AI Agents.",
       ],
@@ -1652,7 +1657,7 @@ export function buildGameWiki(): WikiSection[] {
       title: "AI Agents",
       chip: "AI Agents",
       summary:
-        "AI Agents run Steal, Scam, or Disinformation while you do other work.",
+        "AI Agents run Steal or Scam while you do other work.",
       guide: [
         "The first agent comes with the app. Later agents cost more and more.",
         "Pay in advance for the days you want an agent to work. Then pick the job and the risk.",
@@ -2843,6 +2848,14 @@ export function buildGameWiki(): WikiSection[] {
           `${money(ANTIVIRUS_PRICE)} money`,
           ["ANTIVIRUS_PRICE"],
           [ANTIVIRUS_PRICE],
+        ),
+        entry(
+          "fakenewser-unlock",
+          "FakeNewser Store unlock",
+          `${money(FAKENEWSER_PRICE)} money`,
+          ["FAKENEWSER_PRICE"],
+          [FAKENEWSER_PRICE],
+          "Nation Disinformation, Block Services, and Electoral Interference start here. The jobs keep the same costs, times, and results they had in H4CK.",
         ),
         entry(
           "virus-tabs",
