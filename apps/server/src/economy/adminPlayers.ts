@@ -399,7 +399,7 @@ async function loadRecentActions(
   }>(
     `SELECT id, hack_type, target_label, status, created_at, ends_at
      FROM hack_jobs
-     WHERE attacker_id = $1 AND agent_id IS NULL
+     WHERE attacker_id = $1 AND agent_id IS NULL AND helper_id IS NULL
      ORDER BY created_at DESC
      LIMIT 20`,
     [accountId],

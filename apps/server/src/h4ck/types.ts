@@ -56,6 +56,7 @@ export interface HackJobRow {
   result_json: Record<string, unknown> | null;
   mission_id: string | null;
   agent_id: string | null;
+  helper_id?: string | null;
   heat_scale: number;
   money_cost?: number;
   reserved_packet_qty?: number;
@@ -78,6 +79,7 @@ export function jobToView(row: HackJobRow): HackJobView {
     result: row.result_json,
     missionId: row.mission_id,
     agentId: row.agent_id,
+    helperId: row.helper_id ?? null,
     heatScale: row.heat_scale ?? 1,
     moneyCost: row.money_cost ?? 0,
     reservedPacketQty: row.reserved_packet_qty ?? 0,

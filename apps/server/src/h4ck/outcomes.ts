@@ -385,7 +385,14 @@ export async function applyStealSuccess(
   // crawler's Data Yield and never reads the server level.
   // Syndicate group steal uses its own roll and never calls this path.
   let lootLevel = 0;
-  if (job.agent_id) {
+  if (job.helper_id) {
+    const { rows: helperRows } = await client.query<{
+      data_yield_level: number;
+    }>(`SELECT data_yield_level FROM ai_helpers WHERE id = $1`, [job.helper_id]);
+    lootLevel = clampCrawlerDataYieldLevel(
+      Number(helperRows[0]?.data_yield_level ?? 1),
+    );
+  } else if (job.agent_id) {
     const { rows: crawlerRows } = await client.query<{
       data_yield_level: number;
     }>(`SELECT data_yield_level FROM ai_agents WHERE id = $1`, [job.agent_id]);

@@ -28,6 +28,19 @@ export async function requireFakeNewserInstalled(
 }
 
 /** In-flight nation jobs started from H4CK can still finish or cancel. */
+export async function requireAiHelpersInstalled(
+  accountId: string,
+): Promise<void> {
+  const installed = await isAppInstalled(accountId, "aihelpers");
+  if (!installed) {
+    throw Object.assign(
+      new Error("AIHelpers is not installed. Buy it from Store"),
+      { statusCode: 403, code: "AIHELPERS_NOT_INSTALLED" },
+    );
+  }
+}
+
+/** In-flight nation jobs started from H4CK can still finish or cancel. */
 export async function requireH4ckOrFakeNewserInstalled(
   accountId: string,
 ): Promise<void> {
@@ -75,7 +88,7 @@ export async function getRunningManualJob(
 ): Promise<HackJobRow | null> {
   const { rows } = await client.query<HackJobRow>(
     `SELECT * FROM hack_jobs
-     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL AND helper_id IS NULL
      ORDER BY started_at ASC
      LIMIT 1
      FOR UPDATE`,
@@ -91,7 +104,7 @@ export async function listRunningManualJobs(
 ): Promise<HackJobRow[]> {
   const { rows } = await client.query<HackJobRow>(
     `SELECT * FROM hack_jobs
-     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL AND helper_id IS NULL
      ORDER BY started_at ASC
      FOR UPDATE`,
     [accountId],
@@ -118,6 +131,20 @@ export function assertManualHackSlotAvailable(
       { statusCode: 409, code: "HACK_IN_PROGRESS" },
     );
   }
+}
+
+export async function getRunningHelperJob(
+  client: PoolClient,
+  helperId: string,
+): Promise<HackJobRow | null> {
+  const { rows } = await client.query<HackJobRow>(
+    `SELECT * FROM hack_jobs
+     WHERE helper_id = $1 AND status = 'running'
+     LIMIT 1
+     FOR UPDATE`,
+    [helperId],
+  );
+  return rows[0] ?? null;
 }
 
 export async function getRunningAgentJob(

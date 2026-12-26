@@ -53,6 +53,9 @@ function kindLabel(kind: string): string {
   if (kind === "ai_agent_buy") return "DataCrawlers purchase";
   if (kind === "ai_agent_run") return "DataCrawlers run";
   if (kind === "ai_agent_upgrade") return "DataCrawlers Data Yield upgrade";
+  if (kind === "ai_helper_buy") return "AIHelpers purchase";
+  if (kind === "ai_helper_run") return "AIHelpers run";
+  if (kind === "ai_helper_upgrade") return "AIHelpers upgrade";
   if (kind === "gambero_daily") return "Gambero daily reward (legacy)";
   if (kind === "gambero_onboarding") return "Gambero reward";
   if (kind === "mission_reward") return "Missions reward";

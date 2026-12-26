@@ -126,7 +126,7 @@ async function loadActiveHackJobs(
   }>(
     `SELECT id::text, hack_type, target_label, started_at, ends_at
      FROM hack_jobs
-     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL AND helper_id IS NULL
      ORDER BY started_at ASC, ends_at ASC`,
     [accountId],
   );

@@ -14,6 +14,7 @@ import { pool } from "../db/pool.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
 import { autoCloseCompanyInTransaction } from "../economy/entrepeniourActions.js";
 import { clearRunFieldsSql } from "../economy/aiAgentsTypes.js";
+import { clearHelperRunFieldsSql } from "../economy/aiHelpersTypes.js";
 import { detachAccountForDeletion } from "../economy/syndicate.js";
 import { recrownFigaChampionIfClosed } from "../economy/figa.js";
 import { cancelRunningManualHacksInTransaction } from "../h4ck/jobs.js";
@@ -256,6 +257,21 @@ async function stopAgents(client: PoolClient, accountId: string): Promise<number
   const { rowCount } = await client.query(
     `UPDATE ai_agents
      SET ${clearRunFieldsSql()},
+         stop_reason = 'account_closed'
+     WHERE account_id = $1 AND status = 'active'`,
+    [accountId],
+  );
+  await client.query(
+    `UPDATE hack_jobs
+     SET status = 'failed',
+         completed_at = now(),
+         result_json = jsonb_build_object('ok', false, 'reason', 'helper_stopped')
+     WHERE attacker_id = $1 AND helper_id IS NOT NULL AND status = 'running'`,
+    [accountId],
+  );
+  await client.query(
+    `UPDATE ai_helpers
+     SET ${clearHelperRunFieldsSql()},
          stop_reason = 'account_closed'
      WHERE account_id = $1 AND status = 'active'`,
     [accountId],

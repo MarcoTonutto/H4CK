@@ -12,6 +12,7 @@ import {
   SABOTAGE_PACKETS_CONSUMED,
   SCAM_PACKETS_FOR_CAP,
   hackStartMoneyCost,
+  isAiHelperHackType,
   isFakeNewserHackType,
   isIndustrySectorId,
   nationIdFromStateTargetId,
@@ -72,9 +73,11 @@ import {
   assertNotPoliceLocked,
   assertManualHackSlotAvailable,
   getRunningAgentJob,
+  getRunningHelperJob,
   getRunningManualJob,
   listRunningManualJobs,
   lockPlayer,
+  requireAiHelpersInstalled,
   requireFakeNewserInstalled,
   requireH4ckInstalled,
   requireH4ckOrFakeNewserInstalled,
@@ -130,6 +133,8 @@ export async function startHack(
     missionId?: string | null;
     /** When set, job occupies this agent's parallel slot */
     agentId?: string | null;
+    /** When set, job occupies this helper's parallel slot */
+    helperId?: string | null;
     /** Fail heat multiplier (agents default to 1 = same as manual) */
     heatScale?: number;
     /**
@@ -140,6 +145,12 @@ export async function startHack(
   },
 ): Promise<HackJobView> {
   const agentStart = Boolean(opts.agentId);
+  const helperStart = Boolean(opts.helperId);
+  if (agentStart && helperStart) {
+    throw Object.assign(new Error("A job cannot belong to two runners"), {
+      statusCode: 400,
+    });
+  }
   if (agentStart && opts.hackType === "disinfo") {
     throw Object.assign(
       new Error("DataCrawlers no longer start Disinformation"),
@@ -152,7 +163,20 @@ export async function startHack(
       { statusCode: 409, code: "CRAWLER_STEAL_ONLY" },
     );
   }
-  if (agentStart || !isFakeNewserHackType(opts.hackType)) {
+  if (helperStart && !isAiHelperHackType(opts.hackType)) {
+    throw Object.assign(
+      new Error("AIHelpers cannot start that hack"),
+      { statusCode: 409, code: "HELPER_HACK_BLOCKED" },
+    );
+  }
+  if (helperStart) {
+    await requireAiHelpersInstalled(accountId);
+    if (isFakeNewserHackType(opts.hackType)) {
+      await requireFakeNewserInstalled(accountId);
+    } else {
+      await requireH4ckInstalled(accountId);
+    }
+  } else if (agentStart || !isFakeNewserHackType(opts.hackType)) {
     await requireH4ckInstalled(accountId);
   } else {
     await requireFakeNewserInstalled(accountId);
@@ -168,6 +192,7 @@ export async function startHack(
   );
 
   const agentId = opts.agentId ?? null;
+  const helperId = opts.helperId ?? null;
   const heatScale =
     typeof opts.heatScale === "number" && opts.heatScale > 0
       ? Math.min(1, opts.heatScale)
@@ -188,6 +213,12 @@ export async function startHack(
     await client.query("BEGIN");
     const player = await lockPlayer(client, accountId);
     assertNotPoliceLocked(player);
+    if (helperId && !player.has_server) {
+      throw Object.assign(
+        new Error("Buy a server in ServerHub before a helper can strike"),
+        { statusCode: 409, code: "NO_SERVER" },
+      );
+    }
 
     if (agentId) {
       const existingAgent = await getRunningAgentJob(client, agentId);
@@ -195,6 +226,14 @@ export async function startHack(
         throw Object.assign(
           new Error("This agent already has a running job"),
           { statusCode: 409, code: "AGENT_HACK_IN_PROGRESS" },
+        );
+      }
+    } else if (helperId) {
+      const existingHelper = await getRunningHelperJob(client, helperId);
+      if (existingHelper) {
+        throw Object.assign(
+          new Error("This helper already has a running job"),
+          { statusCode: 409, code: "HELPER_HACK_IN_PROGRESS" },
         );
       }
     } else {
@@ -208,10 +247,16 @@ export async function startHack(
     let disinfoDirection: DisinfoDirection | null = null;
 
     if (opts.hackType === "steal_data") {
-      assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
+      assertMemoryNotFull(
+        player,
+        agentId || helperId ? "startAi" : "stealData",
+      );
       const free = player.memory_cap - player.memory_used;
       if (free < 1) {
-        assertMemoryNotFull(player, agentId ? "startAi" : "stealData");
+        assertMemoryNotFull(
+          player,
+          agentId || helperId ? "startAi" : "stealData",
+        );
       }
     } else if (opts.hackType === "spy") {
       // No held-data gate: Spy is free, never consumes packets.
@@ -306,9 +351,9 @@ export async function startHack(
       disinfoSectorId = assertSectorId(opts.sectorId);
       disinfoDirection = opts.direction;
     } else if (opts.hackType === "hidden_port") {
-      if (agentId) {
+      if (agentId || helperId) {
         throw Object.assign(
-          new Error("Hidden Port is manual only (not DataCrawlers)"),
+          new Error("Hidden Port is manual only"),
           { statusCode: 400, code: "HIDDEN_PORT_MANUAL_ONLY" },
         );
       }
@@ -575,9 +620,9 @@ export async function startHack(
       `INSERT INTO hack_jobs (
          attacker_id, hack_type, target_kind, target_id, target_label,
          status, packet_id, ends_at, success_chance, mission_id,
-         agent_id, heat_scale, money_cost, reserved_packet_qty,
+         agent_id, helper_id, heat_scale, money_cost, reserved_packet_qty,
          disinfo_sector_id, disinfo_direction
-       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       ) VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING *`,
       [
         accountId,
@@ -590,6 +635,7 @@ export async function startHack(
         chance,
         missionId,
         agentId,
+        helperId,
         heatScale,
         await discountedHackStartCost(
           accountId,
@@ -783,7 +829,7 @@ async function finishJob(
       kind: job.target_kind,
       power,
       secTarget,
-      fromAgent: Boolean(job.agent_id),
+      fromAgent: Boolean(job.agent_id || job.helper_id),
       levels: levelsFromRow(dropRows[0] ?? {}),
       heatScale: job.heat_scale ?? 1,
     });
@@ -815,7 +861,7 @@ async function finishJob(
         confiscatedPackets: bump.confiscatedPackets,
         lockMs: bump.lockMs,
       };
-      // Police lock stops all active agents for this account.
+      // Police lock stops all active crawlers and helpers for this account.
       await client.query(
         `UPDATE ai_agents
          SET status = 'idle',
@@ -832,6 +878,37 @@ async function finishJob(
              disinfo_nation_id = NULL,
              disinfo_sector_id = NULL,
              disinfo_direction = NULL
+         WHERE account_id = $1 AND status = 'active'`,
+        [job.attacker_id],
+      );
+      const { rows: helperJobs } = await client.query<{ id: string }>(
+        `SELECT id FROM hack_jobs
+         WHERE attacker_id = $1 AND helper_id IS NOT NULL AND status = 'running'
+           AND id <> $2
+         FOR UPDATE`,
+        [job.attacker_id, job.id],
+      );
+      for (const helperJob of helperJobs) {
+        await releasePacketsForJob(client, helperJob.id);
+      }
+      await client.query(
+        `UPDATE hack_jobs
+         SET status = 'failed',
+             completed_at = now(),
+             result_json = jsonb_build_object('ok', false, 'reason', 'police_lock')
+         WHERE attacker_id = $1 AND helper_id IS NOT NULL AND status = 'running'
+           AND id <> $2`,
+        [job.attacker_id, job.id],
+      );
+      await client.query(
+        `UPDATE ai_helpers
+         SET status = 'idle',
+             duration_days = NULL,
+             prepaid_cost = NULL,
+             run_started_at = NULL,
+             run_ends_at = NULL,
+             next_attack_at = NULL,
+             stop_reason = 'police_lock'
          WHERE account_id = $1 AND status = 'active'`,
         [job.attacker_id],
       );
@@ -1057,7 +1134,16 @@ async function pushHackIdleEvents(
     onHackFinished(accountId, view),
   );
 
-  if (view.status === "succeeded" && view.agentId == null) {
+  if (view.helperId) {
+    try {
+      const { noteHelperJobFinished } = await import("../economy/aiHelpers.js");
+      await noteHelperJobFinished(view.helperId);
+    } catch {
+      /* helper pause must not fail the job */
+    }
+  }
+
+  if (view.status === "succeeded" && view.agentId == null && view.helperId == null) {
     try {
       const { maybeGrantAmarketPlayDrop } = await import(
         "../economy/amarket.js"
@@ -1148,7 +1234,7 @@ export async function cancelHack(
 
     const { rows } = await client.query<HackJobRow>(
       `SELECT * FROM hack_jobs
-       WHERE id = $1 AND attacker_id = $2 AND agent_id IS NULL
+       WHERE id = $1 AND attacker_id = $2 AND agent_id IS NULL AND helper_id IS NULL
        FOR UPDATE`,
       [jobId, accountId],
     );
@@ -1275,7 +1361,7 @@ export async function cancelRunningManualHacksInTransaction(
 ): Promise<{ cancelled: number; refundedMoney: number; settledDue: number }> {
   const { rows } = await client.query<HackJobRow>(
     `SELECT * FROM hack_jobs
-     WHERE attacker_id = $1 AND agent_id IS NULL AND status = 'running'
+     WHERE attacker_id = $1 AND agent_id IS NULL AND helper_id IS NULL AND status = 'running'
      ORDER BY ends_at
      FOR UPDATE`,
     [accountId],
@@ -1348,7 +1434,7 @@ export async function forceCompleteJob(
       const { rows } = await client.query<HackJobRow>(
         `SELECT * FROM hack_jobs
          WHERE id = $1 AND attacker_id = $2 AND status = 'running'
-           AND agent_id IS NULL
+           AND agent_id IS NULL AND helper_id IS NULL
          FOR UPDATE`,
         [jobId, accountId],
       );

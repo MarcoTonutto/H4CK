@@ -236,6 +236,17 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
       shot("fakenewser.webp", "FakeNewser nation desk with the three nation jobs"),
     ],
   },
+  aihelpers: {
+    id: "aihelpers",
+    subtitle: "Helpers that repeat one hack on one target",
+    about: [
+      "AIHelpers buy helpers that keep hitting one target with one hack while you do other work. The first helper comes with the app. Later helpers cost more. Each helper is separate from your DataCrawlers.",
+      "Pick a target and a hack that fits that target. Hidden Port is not on this list. A run needs a server and H4CK or FakeNewser, matching the hack. Pay for 1 to 30 days. After each attack ends, the helper waits its pause, then tries again. Stop does not refund. Change the target, the hack, or an upgrade only while the helper is idle.",
+    ],
+    screenshots: [
+      shot("aihelpers.webp", "AIHelpers idle helper with target, hack, pause, and upgrades"),
+    ],
+  },
 };
 
 export const STORE_APP_PAGE_LIST: StoreAppPage[] = (

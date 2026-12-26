@@ -20,6 +20,7 @@ export * from "./hack-estimate-bands.js";
 export * from "./parallel-threads.js";
 export * from "./temporary-effects.js";
 export * from "./ai-agents.js";
+export * from "./ai-helpers.js";
 export * from "./ai-risk.js";
 export * from "./jobs.js";
 export * from "./bank.js";
