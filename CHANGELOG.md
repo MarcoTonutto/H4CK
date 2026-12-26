@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### FakeNewser world command look (2026-12-27)
+
+- FakeNewser now looks like a world command board. Job costs, times, and effects stay the same
+
 ### AIHelpers (2026-12-26)
 
 - New Store app AIHelpers at 1 000 000. It is not preinstalled. The first helper is free with the app. Later helpers follow the same purchase curve as DataCrawlers, with a separate cap of 10
