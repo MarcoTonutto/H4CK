@@ -21,7 +21,7 @@ import {
   startVirusCamouflage,
   startVirusCraft,
 } from "../economy/virus.js";
-import { runMidnightVirusSiphons } from "../economy/virusEffects.js";
+import { runVirusSiphons } from "../economy/virusEffects.js";
 import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -260,6 +260,38 @@ async function main() {
     scan.findings[0]?.creatorNick !== creator.nick,
     "scan does not name the original creator",
   );
+  assert(
+    scan.removeCost === scan.scanCost,
+    "removing a virus costs the same list price as a scan",
+  );
+  assert(
+    scan.removeCostNow === scan.scanCostNow,
+    "removing a virus costs the same price now as a scan",
+  );
+
+  await startAntivirusScan(victim.id);
+  const duringRescan = await getAntivirusStatus(victim.id);
+  assert(duringRescan.scan?.status === "running", "second scan is running");
+  assert(
+    duringRescan.findings && duringRescan.findings.length === 1,
+    "old scan findings stay visible while the new scan runs",
+  );
+  assert(
+    duringRescan.findings[0]?.creatorNick === seller.nick,
+    "old findings still name the player who sold the trap",
+  );
+  await pool.query(
+    `UPDATE antivirus_scans
+     SET ends_at = now() - interval '1 second'
+     WHERE account_id = $1 AND status = 'running'`,
+    [victim.id],
+  );
+  await completeDueAntivirusScans();
+  const afterRescan = await getAntivirusStatus(victim.id);
+  assert(
+    afterRescan.findings && afterRescan.findings.length === 1,
+    "new scan replaces findings when it finishes",
+  );
 
   const victimMoneyBefore = await moneyOf(victim.id);
   const creatorMoneyBefore = await moneyOf(creator.id);
@@ -268,11 +300,11 @@ async function main() {
   assert(expectedTake > 0, "victim has money for Cash Siphon");
   await pool.query(
     `INSERT INTO world_state (key, value, updated_at)
-     VALUES ('virus_siphon_game_day', '1970-01-01', now())
+     VALUES ('virus_siphon_slot', '1970-01-01T00:00:00.000Z', now())
      ON CONFLICT (key) DO UPDATE
        SET value = EXCLUDED.value, updated_at = now()`,
   );
-  await runMidnightVirusSiphons();
+  await runVirusSiphons();
   const victimMoneyAfter = await moneyOf(victim.id);
   const creatorMoneyAfter = await moneyOf(creator.id);
   const sellerMoneyAfter = await moneyOf(seller.id);
@@ -288,6 +320,35 @@ async function main() {
     creatorMoneyAfter === creatorMoneyBefore,
     "Cash Siphon does not pay the original creator",
   );
+  const again = await runVirusSiphons();
+  assert(again.processed === 0, "Cash Siphon does not run twice in the same 3 hour window");
+  assert(
+    (await moneyOf(victim.id)) === victimMoneyAfter,
+    "same window does not take money again",
+  );
+  await pool.query(
+    `INSERT INTO world_state (key, value, updated_at)
+     VALUES ('virus_siphon_slot', '1970-01-01T00:00:00.000Z', now())
+     ON CONFLICT (key) DO UPDATE
+       SET value = EXCLUDED.value, updated_at = now()`,
+  );
+  await pool.query(
+    `UPDATE virus_infections
+     SET last_siphon_slot = '1970-01-01T00:00:00.000Z'
+     WHERE victim_account_id = $1 AND virus_type = 'cash_siphon' AND active = TRUE`,
+    [victim.id],
+  );
+  const secondTake = virusMoneyStealAmount(await moneyOf(victim.id));
+  const sellerBeforeSecond = await moneyOf(seller.id);
+  await runVirusSiphons();
+  assert(
+    (await moneyOf(victim.id)) === victimMoneyAfter - secondTake,
+    "Cash Siphon takes the same full share on the next 3 hour window",
+  );
+  assert(
+    (await moneyOf(seller.id)) === sellerBeforeSecond + secondTake,
+    "the next 3 hour window pays the camouflager the full share",
+  );
 
   await pool.query(
     `INSERT INTO virus_infections (
@@ -299,11 +360,11 @@ async function main() {
   const sellerVirusDataBefore = await virusDataQty(seller.id, victim.id);
   await pool.query(
     `INSERT INTO world_state (key, value, updated_at)
-     VALUES ('virus_siphon_game_day', '1970-01-01', now())
+     VALUES ('virus_siphon_slot', '1970-01-01T00:00:00.000Z', now())
      ON CONFLICT (key) DO UPDATE
        SET value = EXCLUDED.value, updated_at = now()`,
   );
-  await runMidnightVirusSiphons();
+  await runVirusSiphons();
   const creatorVirusDataAfter = await virusDataQty(creator.id, victim.id);
   const sellerVirusDataAfter = await virusDataQty(seller.id, victim.id);
   assert(

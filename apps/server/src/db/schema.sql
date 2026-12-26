@@ -1625,6 +1625,7 @@ CREATE TABLE IF NOT EXISTS virus_infections (
     )),
   infected_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_daily_game_day  DATE,
+  last_siphon_slot     TEXT,
   removed_at           TIMESTAMPTZ,
   active               BOOLEAN NOT NULL DEFAULT TRUE
 );
