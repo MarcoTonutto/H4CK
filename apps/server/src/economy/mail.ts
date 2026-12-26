@@ -975,6 +975,7 @@ export async function downloadMailAttachments(
         const infect = await tryInfectFromCamouflagedVirus(client, {
           virusId: virus.id,
           creatorAccountId: virus.creator_account_id,
+          infectorAccountId: virus.owner_account_id,
           victimAccountId: accountId,
           virusType: virus.virus_type,
         });

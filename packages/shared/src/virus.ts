@@ -362,6 +362,7 @@ export interface AntivirusFindingView {
   infectionId: string;
   virusType: VirusTypeId;
   name: string;
+  /** Nick of the player who camouflaged or delivered the trap. */
   creatorNick: string;
   infectedAt: string;
   activeForMs: number;

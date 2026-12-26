@@ -124,6 +124,8 @@ function migrationFile(name: string): string {
  *     from the pre-098 production prices (fair divisor 1 000), world ÷ 10
  *     (fair divisor 10 000). If the unused 10 000 player rebase already ran
  *     on a test database, player prices are divided by 10 instead.
+ * 099 records who delivered a virus infection, so Antivirus names that
+ *     player. Siphon loot still goes to creator_account_id.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -561,6 +563,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "098_stock_price_scale_player_x1000_world_div10",
     resolveSql: () =>
       migrationFile("098_stock_price_scale_player_x1000_world_div10.sql"),
+  },
+  {
+    id: "099_virus_infection_infector",
+    resolveSql: () => migrationFile("099_virus_infection_infector.sql"),
   },
 ];
 

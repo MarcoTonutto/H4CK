@@ -398,8 +398,8 @@ async function main() {
 
   await pool.query(
     `INSERT INTO virus_infections (
-       creator_account_id, victim_account_id, virus_type
-     ) VALUES ($1, $2, 'slow_hack')`,
+       creator_account_id, infector_account_id, victim_account_id, virus_type
+     ) VALUES ($1, $1, $2, 'slow_hack')`,
     [b.id, a.id],
   );
   const slowed = await stealNpc();
@@ -412,8 +412,8 @@ async function main() {
 
   await pool.query(
     `INSERT INTO virus_infections (
-       creator_account_id, victim_account_id, virus_type
-     ) VALUES ($1, $2, 'dull_hack')`,
+       creator_account_id, infector_account_id, victim_account_id, virus_type
+     ) VALUES ($1, $1, $2, 'dull_hack')`,
     [b.id, a.id],
   );
   const dulled = await stealNpc();
@@ -443,8 +443,8 @@ async function main() {
 
   await pool.query(
     `INSERT INTO virus_infections (
-       creator_account_id, victim_account_id, virus_type
-     ) VALUES ($1, $2, 'slow_hack'), ($1, $2, 'dull_hack')`,
+       creator_account_id, infector_account_id, victim_account_id, virus_type
+     ) VALUES ($1, $1, $2, 'slow_hack'), ($1, $1, $2, 'dull_hack')`,
     [a.id, b.id],
   );
 
