@@ -15,13 +15,13 @@ import {
   AI_AGENT_RUN_DAYS_MIN,
   aiAgentPurchaseCost,
   aiAgentRunCost,
+  CRAWLER_DATA_YIELD_MAX_LEVEL,
+  CRAWLER_DATA_YIELD_START_LEVEL,
+  crawlerDataYieldUpgradeCost,
+  crawlerStealQtyMaxForLevel,
+  crawlerStealQtyMinForLevel,
 } from "./ai-agents.js";
-import {
-  AI_HARD_STEAL_MAX_DAYS,
-  AI_RISK_EASY_MIN_CHANCE,
-  AI_RISK_HARD_MIN_CHANCE,
-  AI_RISK_MID_MIN_CHANCE,
-} from "./ai-risk.js";
+import { AI_RISK_EASY_MIN_CHANCE } from "./ai-risk.js";
 import {
   AMARKET_CARD_LISTING_TTL_DAYS,
   AMARKET_PLAY_DROP_CHANCE,
@@ -466,6 +466,11 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "AI_AGENT_MAX_OWNED",
   "AI_AGENT_BASE_COST",
   "AI_AGENT_RUN_COST_DAY1",
+  "CRAWLER_DATA_YIELD_START_LEVEL",
+  "CRAWLER_DATA_YIELD_MAX_LEVEL",
+  "crawlerDataYieldUpgradeCost",
+  "crawlerStealQtyMinForLevel",
+  "crawlerStealQtyMaxForLevel",
   "STOCK_IPO_MIN_CASH",
   "STOCK_AND_TONIC_FEE_RATE",
   "STOCK_IPO_TOTAL_SHARES",
@@ -603,7 +608,7 @@ export function buildGameWiki(): WikiSection[] {
       "Buy a server, grow Disk space, and make hacks faster and stronger. Gambero can open this app for free during the tutorial.",
     bitch: "See who holds copies of your data, then delete those copies.",
     aiagents:
-      "Helpers that steal or scam while you do other things.",
+      "Crawlers that steal data while you do other things.",
     bigblackmarket:
       "The market for data, collectible cards, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
     entrepeniour: "Start your own company and look after your team.",
@@ -907,7 +912,7 @@ export function buildGameWiki(): WikiSection[] {
         "First pick who you want to hit. Then pick the job. Some jobs need data from that target. Some jobs cost money.",
         "Steal copies data. Scam uses your data on that target to take money. Spy shows hidden facts about a person. Disinformation, Block Services, and Electoral Interference run from FakeNewser.",
         "You can stop a running manual hack. You get back the money and the reserved data. Nothing happens to the target.",
-        "History shows hacks that already finished, including hacks from AI Agents.",
+        "History shows hacks that already finished, including hacks from DataCrawlers.",
       ],
       entries: [
         entry(
@@ -1312,7 +1317,7 @@ export function buildGameWiki(): WikiSection[] {
           `${STEAL_QTY_MIN} to ${STEAL_QTY_MAX} data`,
           ["STEAL_QTY_MIN", "STEAL_QTY_MAX"],
           [STEAL_QTY_MIN, STEAL_QTY_MAX],
-          "Raise Data Yield in ServerHub to get more data from each Steal. Group steals in a syndicate use their own amount.",
+          "Raise Data Yield in ServerHub to get more data from each Steal you start yourself. Each crawler uses its own Data Yield. Group steals in a syndicate use their own amount.",
         ),
         entry(
           "steal-loot-max",
@@ -1654,16 +1659,17 @@ export function buildGameWiki(): WikiSection[] {
     },
     {
       id: "ai-agents",
-      title: "AI Agents",
-      chip: "AI Agents",
+      title: "DataCrawlers",
+      chip: "DataCrawlers",
       summary:
-        "AI Agents run Steal or Scam while you do other work.",
+        "DataCrawlers steal data while you do other work.",
       guide: [
-        "The first agent comes with the app. Later agents cost more and more.",
-        "Pay in advance for the days you want an agent to work. Then pick the job and the risk.",
-        "Easy means a high chance of success. Hard means a lower chance. The agent picks a fair random target from the ones that fit.",
-        "Agents skip you, your own company, and players who still have the new player shield.",
-        "Hack alerts from agents start off. You can turn alerts on for one agent.",
+        "The first crawler comes with the app. Later crawlers cost more and more.",
+        "Pay in advance for the days you want a crawler to work. A crawler always steals from easy targets. You cannot pick the job or the risk.",
+        "Easy means a high chance of success. The crawler picks a fair random target from the ones that fit.",
+        "Each crawler starts at Data Yield level 1. You can raise that crawler's Data Yield up to level 20. ServerHub Data Yield does not change crawler loot. The crawler upgrade does not need a server.",
+        "Crawlers skip you, your own company, and players who still have the new player shield.",
+        "Hack alerts from crawlers start off. You can turn alerts on for one crawler.",
       ],
       entries: [
         entry(
@@ -1675,29 +1681,29 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "ai-max",
-          "Most agents you can own",
+          "Most crawlers you can own",
           String(AI_AGENT_MAX_OWNED),
           ["AI_AGENT_MAX_OWNED"],
           [AI_AGENT_MAX_OWNED],
         ),
         entry(
           "ai-base-cost",
-          "Second agent",
+          "Second crawler",
           `${money(AI_AGENT_BASE_COST)} money`,
           ["AI_AGENT_BASE_COST"],
           [AI_AGENT_BASE_COST],
-          `The first agent is free with the app. After that, each new agent costs ${AI_AGENT_COST_RADIX} times the one before.`,
+          `The first crawler is free with the app. After that, each new crawler costs ${AI_AGENT_COST_RADIX} times the one before.`,
         ),
         entry(
           "ai-radix",
-          "Later agent price grows by",
+          "Later crawler price grows by",
           `${AI_AGENT_COST_RADIX} times`,
           ["AI_AGENT_COST_RADIX"],
           [AI_AGENT_COST_RADIX],
         ),
         entry(
           "ai-purchase-table",
-          "Price for agents 1 to 5",
+          "Price for crawlers 1 to 5",
           [1, 2, 3, 4, 5]
             .map((n) => `${n}: ${money(aiAgentPurchaseCost(n))}`)
             .join("; "),
@@ -1734,7 +1740,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "ai-heat-scale",
-          "Failed agent hacks raise Interception",
+          "Failed crawler hacks raise Interception",
           AI_AGENT_HEAT_SCALE === 1
             ? "the same as your own failed hacks"
             : `${AI_AGENT_HEAT_SCALE} times your own failed hacks`,
@@ -1743,31 +1749,45 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "ai-risk-easy",
-          "Easy risk needs success of at least",
+          "Easy steal needs success of at least",
           pct(AI_RISK_EASY_MIN_CHANCE),
           ["AI_RISK_EASY_MIN_CHANCE"],
           [AI_RISK_EASY_MIN_CHANCE],
         ),
         entry(
-          "ai-risk-mid",
-          "Medium risk needs success of at least",
-          pct(AI_RISK_MID_MIN_CHANCE),
-          ["AI_RISK_MID_MIN_CHANCE"],
-          [AI_RISK_MID_MIN_CHANCE],
+          "crawler-yield-start",
+          "Data Yield level of a new crawler",
+          String(CRAWLER_DATA_YIELD_START_LEVEL),
+          ["CRAWLER_DATA_YIELD_START_LEVEL"],
+          [CRAWLER_DATA_YIELD_START_LEVEL],
         ),
         entry(
-          "ai-risk-hard",
-          "Hard risk needs success of at least",
-          pct(AI_RISK_HARD_MIN_CHANCE),
-          ["AI_RISK_HARD_MIN_CHANCE"],
-          [AI_RISK_HARD_MIN_CHANCE],
+          "crawler-yield-max",
+          "Highest crawler Data Yield level",
+          String(CRAWLER_DATA_YIELD_MAX_LEVEL),
+          ["CRAWLER_DATA_YIELD_MAX_LEVEL"],
+          [CRAWLER_DATA_YIELD_MAX_LEVEL],
         ),
         entry(
-          "ai-hard-steal-days",
-          "Hard Steal will not pick a job longer than",
-          `${AI_HARD_STEAL_MAX_DAYS} days`,
-          ["AI_HARD_STEAL_MAX_DAYS"],
-          [AI_HARD_STEAL_MAX_DAYS],
+          "crawler-yield-qty-1",
+          "Data from one crawler Steal at Data Yield level 1",
+          `${crawlerStealQtyMinForLevel(1)} to ${crawlerStealQtyMaxForLevel(1)} data`,
+          ["crawlerStealQtyMinForLevel", "crawlerStealQtyMaxForLevel"],
+          [crawlerStealQtyMinForLevel(1), crawlerStealQtyMaxForLevel(1)],
+        ),
+        entry(
+          "crawler-yield-cost-1-2",
+          "Crawler Data Yield upgrade from level 1 to 2",
+          `${money(crawlerDataYieldUpgradeCost(1) ?? 0)} money`,
+          ["crawlerDataYieldUpgradeCost"],
+          [crawlerDataYieldUpgradeCost(1) ?? 0],
+        ),
+        entry(
+          "crawler-yield-cost-19-20",
+          "Crawler Data Yield upgrade from level 19 to 20",
+          `${money(crawlerDataYieldUpgradeCost(19) ?? 0)} money`,
+          ["crawlerDataYieldUpgradeCost"],
+          [crawlerDataYieldUpgradeCost(19) ?? 0],
         ),
       ],
     },

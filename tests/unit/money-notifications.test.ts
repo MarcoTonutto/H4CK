@@ -68,7 +68,7 @@ describe("money notification copy", () => {
     const grouped = moneyNotificationCopy({
       amount: -300,
       kind: "ai_agent_run",
-      memo: "AI Agents run cost",
+      memo: "DataCrawlers run cost",
       groupedCount: 3,
     });
     assert.equal(grouped.title, "-300 money");

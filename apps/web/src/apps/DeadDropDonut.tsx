@@ -362,8 +362,8 @@ export function DeadDropDonutApp({ onClose }: Props) {
                       fail.
                     </li>
                     <li>
-                      Zombie Proxies reduces Interception gain when your AI
-                      Agents fail.
+                      Zombie Proxies reduces Interception gain when your
+                      DataCrawlers fail.
                     </li>
                     <li>
                       Lay Low shortens the Interception cool-down window.

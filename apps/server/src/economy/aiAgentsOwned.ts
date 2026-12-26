@@ -1,5 +1,5 @@
 /**
- * AI Agents ownership surface: status, purchase, activate, stop.
+ * DataCrawlers ownership surface: status, purchase, activate, stop, Data Yield.
  */
 import {
   AI_AGENT_COST_RADIX,
@@ -10,19 +10,25 @@ import {
   AI_AGENT_RUN_DAYS_MAX,
   AI_AGENT_RUN_DAYS_MIN,
   AI_AGENTS_PRICE,
+  CRAWLER_DATA_YIELD_MAX_LEVEL,
+  CRAWLER_DATA_YIELD_START_LEVEL,
+  CRAWLER_RUN_ACTION,
+  CRAWLER_RUN_RISK_BAND,
   aiAgentNextPurchaseCost,
   aiAgentPurchaseCost,
   aiAgentRunCost,
+  clampCrawlerDataYieldLevel,
+  crawlerDataYieldUpgradeCost,
+  crawlerStealQtyMaxForLevel,
+  crawlerStealQtyMinForLevel,
+  purchasePrice,
   type AiAgentAction,
   type AiAgentHistoryEntry,
   type AiAgentRiskBand,
   type AiAgentView,
   type AiAgentsStatusResponse,
-  type DisinfoDirection,
   type HackJobView,
-  type IndustrySectorId,
   type TargetKind,
-  type WorldNationId,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
@@ -42,10 +48,36 @@ async function requireAiAgentsInstalled(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "aiagents");
   if (!installed) {
     throw Object.assign(
-      new Error("AI Agents is not installed. Buy it from Store"),
+      new Error("DataCrawlers is not installed. Buy it from Store"),
       { statusCode: 403, code: "APP_NOT_INSTALLED" },
     );
   }
+}
+
+function crawlerYieldView(
+  level: number,
+  accountantDiscount: boolean,
+  hubSyn: number,
+): Pick<
+  AiAgentView,
+  | "dataYieldLevel"
+  | "stealQtyMin"
+  | "stealQtyMax"
+  | "nextDataYieldCost"
+  | "nextDataYieldCostNow"
+> {
+  const dataYieldLevel = clampCrawlerDataYieldLevel(level);
+  const nextDataYieldCost = crawlerDataYieldUpgradeCost(dataYieldLevel);
+  return {
+    dataYieldLevel,
+    stealQtyMin: crawlerStealQtyMinForLevel(dataYieldLevel),
+    stealQtyMax: crawlerStealQtyMaxForLevel(dataYieldLevel),
+    nextDataYieldCost,
+    nextDataYieldCostNow:
+      nextDataYieldCost == null
+        ? null
+        : purchasePrice(nextDataYieldCost, accountantDiscount, hubSyn),
+  };
 }
 
 function agentToView(
@@ -53,6 +85,8 @@ function agentToView(
   activeJob: HackJobView | null,
   runLootEvents = 0,
   history: AiAgentHistoryEntry[] = [],
+  accountantDiscount = false,
+  hubSyn = 0,
 ): AiAgentView {
   return {
     id: row.id,
@@ -75,6 +109,11 @@ function agentToView(
     disinfoSectorId: row.disinfo_sector_id,
     disinfoDirection: row.disinfo_direction,
     notificationsEnabled: Boolean(row.notifications_enabled),
+    ...crawlerYieldView(
+      Number(row.data_yield_level ?? CRAWLER_DATA_YIELD_START_LEVEL),
+      accountantDiscount,
+      hubSyn,
+    ),
   };
 }
 
@@ -145,13 +184,17 @@ export async function getAiAgentsStatus(
   const { rows: moneyRows } = await query<{
     money: string;
     police_lock_until: Date | null;
+    active_job_id: string | null;
   }>(
-    `SELECT money::text, police_lock_until FROM player_state WHERE account_id = $1`,
+    `SELECT money::text, police_lock_until, active_job_id FROM player_state WHERE account_id = $1`,
     [accountId],
   );
   const money = Number(moneyRows[0]?.money ?? 0);
   const lockUntil = moneyRows[0]?.police_lock_until ?? null;
   const policeLocked = Boolean(lockUntil && lockUntil.getTime() > Date.now());
+  const accountantDiscount = moneyRows[0]?.active_job_id === "accountant";
+  const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
+  const hubSyn = await syndicateDiscountFor(accountId, "hub_subsidy");
 
   const purchaseCosts = Array.from(
     { length: AI_AGENT_MAX_OWNED },
@@ -176,6 +219,8 @@ export async function getAiAgentsStatus(
         runCostDay30: AI_AGENT_RUN_COST_DAY30,
         costRadix: AI_AGENT_COST_RADIX,
         purchaseCosts,
+        dataYieldStartLevel: CRAWLER_DATA_YIELD_START_LEVEL,
+        dataYieldMaxLevel: CRAWLER_DATA_YIELD_MAX_LEVEL,
       },
       gameDayUtc: clock.gameDayUtc,
       policeLocked,
@@ -205,6 +250,8 @@ export async function getAiAgentsStatus(
         jobs.get(row.id) ?? null,
         lootByAgent.get(row.id) ?? 0,
         historyByAgent.get(row.id) ?? [],
+        accountantDiscount,
+        hubSyn,
       ),
     ),
     ownedCount,
@@ -219,6 +266,8 @@ export async function getAiAgentsStatus(
       runCostDay30: AI_AGENT_RUN_COST_DAY30,
       costRadix: AI_AGENT_COST_RADIX,
       purchaseCosts,
+      dataYieldStartLevel: CRAWLER_DATA_YIELD_START_LEVEL,
+      dataYieldMaxLevel: CRAWLER_DATA_YIELD_MAX_LEVEL,
     },
     gameDayUtc: clock.gameDayUtc,
     policeLocked,
@@ -246,7 +295,7 @@ export async function buyAiAgent(accountId: string): Promise<{
     if (slotIndex > AI_AGENT_MAX_OWNED) {
       throw Object.assign(
         new Error(
-          `Maximum of ${AI_AGENT_MAX_OWNED} AI agents owned`,
+          `Maximum of ${AI_AGENT_MAX_OWNED} crawlers owned`,
         ),
         { statusCode: 400, code: "AGENT_CAP" },
       );
@@ -281,7 +330,7 @@ export async function buyAiAgent(accountId: string): Promise<{
         accountId,
         -cost,
         "ai_agent_buy",
-        `Buy AI agent #${slotIndex}`,
+        `Buy crawler #${slotIndex}`,
       ));
     }
     const { rows } = await client.query<AiAgentRow>(
@@ -318,7 +367,7 @@ async function lockAgent(
   );
   const row = rows[0];
   if (!row) {
-    throw Object.assign(new Error("Agent not found"), { statusCode: 404 });
+    throw Object.assign(new Error("Crawler not found"), { statusCode: 404 });
   }
   return row;
 }
@@ -327,12 +376,9 @@ export async function activateAiAgent(
   accountId: string,
   opts: {
     agentId: string;
-    action: AiAgentAction;
-    riskBand?: AiAgentRiskBand;
     durationDays: number;
-    nationId?: string;
-    sectorId?: string;
-    direction?: DisinfoDirection;
+    action?: AiAgentAction;
+    riskBand?: AiAgentRiskBand;
   },
 ): Promise<{ ok: true; paid: number; balanceAfter: number; agent: AiAgentView }> {
   await requireAiAgentsInstalled(accountId);
@@ -342,50 +388,32 @@ export async function activateAiAgent(
   const prepaid = aiAgentRunCost(durationDays);
 
   const mem = await getMemoryStatus(accountId);
-  if (mem.full && opts.action === "steal") {
+  if (mem.full) {
     throw Object.assign(
       new Error("Disk is full. Free space before activating steal runs"),
       { statusCode: 409, code: "MEMORY_FULL" },
     );
   }
 
-  const disinfoNationId: WorldNationId | null = null;
-  const disinfoSectorId: IndustrySectorId | null = null;
-  const disinfoDirection: DisinfoDirection | null = null;
-
-  if (opts.action === "disinfo") {
-    throw Object.assign(
-      new Error("AI Agents no longer start Disinformation"),
-      { statusCode: 409, code: "AI_DISINFO_REMOVED" },
-    );
-  }
-
-  if (!opts.riskBand) {
-    throw Object.assign(new Error("Risk band required for steal/scam"), {
-      statusCode: 400,
-    });
-  }
-  const riskBand: AiAgentRiskBand = opts.riskBand;
-
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const agent = await lockAgent(client, accountId, opts.agentId);
     if (agent.status === "active") {
-      throw Object.assign(new Error("Agent is already on a run"), {
+      throw Object.assign(new Error("Crawler is already on a run"), {
         statusCode: 409,
         code: "AGENT_ACTIVE",
       });
     }
 
-    const memoLabel = `${opts.action}/${riskBand}`;
+    const memoLabel = `${CRAWLER_RUN_ACTION}/${CRAWLER_RUN_RISK_BAND}`;
 
     const { balanceAfter } = await applyMoneyDelta(
       client,
       accountId,
       -prepaid,
       "ai_agent_run",
-      `AI agent #${agent.slot_index} run · ${durationDays}d · ${memoLabel}`,
+      `Crawler #${agent.slot_index} run · ${durationDays}d · ${memoLabel}`,
     );
 
     const now = new Date();
@@ -404,22 +432,19 @@ export async function activateAiAgent(
            pending_scam_target_kind = NULL,
            pending_scam_target_id = NULL,
            pending_scam_target_label = NULL,
-           disinfo_nation_id = $8,
-           disinfo_sector_id = $9,
-           disinfo_direction = $10
+           disinfo_nation_id = NULL,
+           disinfo_sector_id = NULL,
+           disinfo_direction = NULL
        WHERE id = $1
        RETURNING *`,
       [
         agent.id,
-        opts.action,
-        riskBand,
+        CRAWLER_RUN_ACTION,
+        CRAWLER_RUN_RISK_BAND,
         durationDays,
         prepaid,
         now.toISOString(),
         ends.toISOString(),
-        disinfoNationId,
-        disinfoSectorId,
-        disinfoDirection,
       ],
     );
 
@@ -502,11 +527,100 @@ export async function setAiAgentNotifications(
   );
   const row = rows[0];
   if (!row) {
-    throw Object.assign(new Error("Agent not found"), { statusCode: 404 });
+    throw Object.assign(new Error("Crawler not found"), { statusCode: 404 });
   }
   const jobs = await listAgentJobs(accountId);
   return {
     ok: true,
     agent: agentToView(row, jobs.get(row.id) ?? null),
   };
+}
+
+export async function upgradeAiAgentDataYield(
+  accountId: string,
+  agentId: string,
+): Promise<{
+  ok: true;
+  paid: number;
+  balanceAfter: number;
+  agent: AiAgentView;
+}> {
+  await requireAiAgentsInstalled(accountId);
+  await assertAccountNotPoliceLocked(accountId);
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const agent = await lockAgent(client, accountId, agentId);
+    const current = clampCrawlerDataYieldLevel(
+      Number(agent.data_yield_level ?? CRAWLER_DATA_YIELD_START_LEVEL),
+    );
+    if (current >= CRAWLER_DATA_YIELD_MAX_LEVEL) {
+      throw Object.assign(
+        new Error(
+          `Data Yield is already at max level ${CRAWLER_DATA_YIELD_MAX_LEVEL}`,
+        ),
+        { statusCode: 400, code: "LOOT_MAX" },
+      );
+    }
+    const listPrice = crawlerDataYieldUpgradeCost(current);
+    if (listPrice == null) {
+      throw Object.assign(
+        new Error(
+          `Data Yield is already at max level ${CRAWLER_DATA_YIELD_MAX_LEVEL}`,
+        ),
+        { statusCode: 400, code: "LOOT_MAX" },
+      );
+    }
+
+    const { rows: stateRows } = await client.query<{
+      active_job_id: string | null;
+    }>(
+      `SELECT active_job_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    const accountantDiscount = stateRows[0]?.active_job_id === "accountant";
+    const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
+    const hubSyn = await syndicateDiscountFor(
+      accountId,
+      "hub_subsidy",
+      client,
+    );
+    const price = purchasePrice(listPrice, accountantDiscount, hubSyn);
+    const { balanceAfter } = await applyMoneyDelta(
+      client,
+      accountId,
+      -price,
+      "ai_agent_upgrade",
+      `Crawler #${agent.slot_index} Data Yield → L${current + 1}`,
+    );
+
+    const { rows } = await client.query<AiAgentRow>(
+      `UPDATE ai_agents
+       SET data_yield_level = $2
+       WHERE id = $1
+       RETURNING *`,
+      [agent.id, current + 1],
+    );
+    await client.query("COMMIT");
+    const jobs = await listAgentJobs(accountId);
+    return {
+      ok: true,
+      paid: price,
+      balanceAfter,
+      agent: agentToView(
+        rows[0]!,
+        jobs.get(rows[0]!.id) ?? null,
+        0,
+        [],
+        accountantDiscount,
+        hubSyn,
+      ),
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }

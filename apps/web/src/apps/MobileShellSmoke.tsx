@@ -38,6 +38,11 @@ function idleAgent(): AiAgentView {
     runLootEvents: 0,
     history: [],
     notificationsEnabled: false,
+    dataYieldLevel: 1,
+    stealQtyMin: 14,
+    stealQtyMax: 27,
+    nextDataYieldCost: 9_000,
+    nextDataYieldCostNow: 9_000,
   };
 }
 
@@ -75,6 +80,11 @@ function activeAgent(): AiAgentView {
     runLootEvents: 4,
     history: [],
     notificationsEnabled: false,
+    dataYieldLevel: 1,
+    stealQtyMin: 14,
+    stealQtyMax: 27,
+    nextDataYieldCost: 9_000,
+    nextDataYieldCostNow: 9_000,
   };
 }
 
@@ -164,9 +174,9 @@ export function MobileShellSmoke() {
             ←
           </button>
           <div className={styles.brandBlock}>
-            <p className={styles.brand}>AI Agents</p>
+            <p className={styles.brand}>DataCrawlers</p>
             <p className={styles.tagline}>
-              Run steal and scam jobs while you do other work.
+              Crawlers steal data while you do other work.
             </p>
           </div>
           <div className={styles.wallet}>
@@ -177,7 +187,7 @@ export function MobileShellSmoke() {
 
         <div className={styles.body}>
           <section className={styles.panel}>
-            <h2 className={styles.panelTitle}>Your bots</h2>
+            <h2 className={styles.panelTitle}>Your crawlers</h2>
             <p className={styles.panelCopy}>
               Idle bots show the activate form (overflow check). Active bots keep
               the compact status row.
@@ -188,7 +198,7 @@ export function MobileShellSmoke() {
             <article className={styles.agentCard} data-state="idle">
               <AgentWorkingLane agent={idle} />
               <div className={styles.agentHead}>
-                <h3 className={styles.agentName}>Agent #1</h3>
+                <h3 className={styles.agentName}>Crawler #1</h3>
                 <span className={styles.badge}>idle</span>
               </div>
               <p className={styles.meta}>Idle · ready to activate</p>
@@ -202,7 +212,7 @@ export function MobileShellSmoke() {
             <article className={styles.agentCard} data-state="active">
               <AgentWorkingLane agent={active} />
               <div className={styles.agentHead}>
-                <h3 className={styles.agentName}>Agent #2</h3>
+                  <h3 className={styles.agentName}>Crawler #2</h3>
                 <span className={`${styles.badge} ${styles.badgeActive}`}>
                   active
                 </span>
@@ -222,7 +232,7 @@ export function MobileShellSmoke() {
                 data-smoke-pad={i + 3}
               >
                 <div className={styles.agentHead}>
-                  <h3 className={styles.agentName}>Agent #{i + 3}</h3>
+                  <h3 className={styles.agentName}>Crawler #{i + 3}</h3>
                   <span className={styles.badge}>idle</span>
                 </div>
                 <p className={styles.meta}>

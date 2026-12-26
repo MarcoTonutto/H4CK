@@ -172,7 +172,7 @@ export function CipherIntel({
           />
         ))}
         <CipherLine
-          label="Agents"
+          label="Crawlers"
           plain={agents}
           unlocked={unlocked}
           tick={tick + 7}

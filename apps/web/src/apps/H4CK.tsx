@@ -953,7 +953,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
           <section className={styles.panel} aria-label="Hack history">
             <h2 className={styles.panelTitle}>History</h2>
             <p className={styles.note}>
-              Your settled hacks, newest first. Manual and AI Agents included.
+              Your settled hacks, newest first. Manual and DataCrawlers included.
             </p>
             <div className={styles.historyFilters}>
               <label className={styles.fieldLabel} htmlFor="h4ck-history-type">
@@ -1034,7 +1034,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
               >
                 <option value="all">All origins</option>
                 <option value="manual">Manual</option>
-                <option value="ai_agents">AI Agents</option>
+                <option value="ai_agents">DataCrawlers</option>
               </select>
               {historyOriginFilter === "ai_agents" &&
               historyAgents.length > 0 ? (
@@ -1053,10 +1053,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       setHistoryAgentId(e.target.value);
                     }}
                   >
-                    <option value="all">All AI Agents</option>
+                    <option value="all">All DataCrawlers</option>
                     {historyAgents.map((agent) => (
                       <option key={agent.id} value={agent.id}>
-                        {`Agent ${agent.slotIndex}`}
+                        {`Crawler ${agent.slotIndex}`}
                       </option>
                     ))}
                   </select>
@@ -1091,7 +1091,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     <span className={styles.historyMeta}>
                       {" "}
                       · {entry.targetKind}
-                      {entry.fromAiAgent ? " · AI Agents" : " · Manual"}
+                      {entry.fromAiAgent ? " · DataCrawlers" : " · Manual"}
                     </span>
                   </p>
                   <p className={styles.historyDetail}>
@@ -1484,7 +1484,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "hidden_port" as const,
                       name: "Hidden Port",
                       hint: "Plant a backdoor that helps your later hacks here.",
-                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your AI Agents) on this target are ${HIDDEN_PORT_SUCCESS_DELTA_PP}% more likely to succeed (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in ${HIDDEN_PORT_DURATION_MULT === 0.5 ? "half" : `${HIDDEN_PORT_DURATION_MULT}×`} the time for 24 hours. Target players are told only if the plant fails.`,
+                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your DataCrawlers) on this target are ${HIDDEN_PORT_SUCCESS_DELTA_PP}% more likely to succeed (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in ${HIDDEN_PORT_DURATION_MULT === 0.5 ? "half" : `${HIDDEN_PORT_DURATION_MULT}×`} the time for 24 hours. Target players are told only if the plant fails.`,
                     },
                     {
                       id: "sabotage" as const,
@@ -1716,7 +1716,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     {hackType === "spy"
                       ? "Unlocks a snapshot of hidden profile stats. Target players get a notice."
                       : hackType === "hidden_port"
-                        ? "Plants a 24-hour backdoor for your later hacks and AI Agents on this target. Players are told only if the plant fails."
+                        ? "Plants a 24-hour backdoor for your later hacks and DataCrawlers on this target. Players are told only if the plant fails."
                         : hackType === "sabotage"
                           ? "Cuts company daily income by another 5% for 24 hours (stacks). Founders are notified."
                           : hackType === "counter_hack"
@@ -1742,8 +1742,8 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
 
             {data.memory.full ? (
               <p className={styles.note}>
-                Disk full. You cannot Steal, Backup, buy data, or start Steal AI
-                Agents until you free space. Sell data in BigBlackMarket.
+                Disk full. You cannot Steal, Backup, buy data, or start Steal
+                DataCrawlers until you free space. Sell data in BigBlackMarket.
               </p>
             ) : null}
           </section>

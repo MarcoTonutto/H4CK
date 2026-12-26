@@ -117,6 +117,11 @@ function baseAgent(
     runLootEvents: loot,
     history: sampleHistory(slot),
     notificationsEnabled: false,
+    dataYieldLevel: 1,
+    stealQtyMin: 14,
+    stealQtyMax: 27,
+    nextDataYieldCost: 9_000,
+    nextDataYieldCostNow: 9_000,
   };
 }
 
@@ -212,7 +217,7 @@ export function AiAgentsVizSmoke() {
     <div className={styles.shell} data-app="aiagents" data-smoke="ai-agents-viz">
       <header className={styles.header}>
         <div className={styles.brandBlock}>
-          <p className={styles.brand}>AI Agents</p>
+          <p className={styles.brand}>DataCrawlers</p>
           <p className={styles.tagline}>
             Smoke · sparse start · loot grows nodes+casts · bait vs mesh
           </p>

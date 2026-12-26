@@ -154,7 +154,7 @@ CREATE TABLE IF NOT EXISTS player_state (
   power_level     INT NOT NULL DEFAULT 0 CHECK (power_level >= 0),
   speed_level     INT NOT NULL DEFAULT 0 CHECK (speed_level >= 0),
   security_level  INT NOT NULL DEFAULT 0 CHECK (security_level >= 0),
-  -- Data Yield: widens personal / AI Agents steal qty (0…20)
+  -- Data Yield: widens personal steal qty (0…20). Crawlers use their own level.
   loot_level      INT NOT NULL DEFAULT 0
     CHECK (loot_level >= 0 AND loot_level <= 20),
   -- Newbie PvP shield: once any exit condition fires, stays ended
@@ -508,6 +508,9 @@ CREATE TABLE IF NOT EXISTS ai_agents (
       OR disinfo_direction IN ('up', 'down')
     ),
   notifications_enabled       BOOLEAN NOT NULL DEFAULT false,
+  -- Per-crawler Data Yield (1…20). Does not read ServerHub loot_level.
+  data_yield_level            INT NOT NULL DEFAULT 1
+    CHECK (data_yield_level >= 1 AND data_yield_level <= 20),
   UNIQUE (account_id, slot_index)
 );
 

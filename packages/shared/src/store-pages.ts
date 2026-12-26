@@ -49,7 +49,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Pick a target, then run a hack",
     about: [
       "H4CK starts with a target. Search a person, a company, or a nation, then choose the job. Steal copies data. Scam spends data you already hold on that target to take money. Other jobs include Spy, Hidden Port, Sabotage, and Counter-hack. Nation Disinformation, Block Services, and Electoral Interference run in FakeNewser.",
-      "A job takes time. You can stop a running manual hack and get the start costs back. History lists hacks that already finished, including jobs from AI Agents. Sell stolen data in BigBlackMarket.",
+      "A job takes time. You can stop a running manual hack and get the start costs back. History lists hacks that already finished, including jobs from DataCrawlers. Sell stolen data in BigBlackMarket.",
     ],
     screenshots: [
       shot("h4ck.webp", "H4CK new operation with a searched target"),
@@ -80,13 +80,13 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
   },
   aiagents: {
     id: "aiagents",
-    subtitle: "Agents that run hacks while you work",
+    subtitle: "Crawlers that steal while you work",
     about: [
-      "AI Agents run Steal or Scam while you do other work. The first agent comes with the app. Later agents cost more.",
-      "Pay in advance for the days you want an agent to work, then pick the job and the risk. Easy jobs have a higher chance of success. The agent picks a target that fits. Agents skip you, your company, and players who still have the new player shield. Alerts for an agent start off. You can turn them on for that agent.",
+      "DataCrawlers steal data while you do other work. The first crawler comes with the app. Later crawlers cost more.",
+      "Pay in advance for the days you want a crawler to work. A crawler always steals from easy targets. You cannot pick the job or the risk. Each crawler starts at Data Yield level 1. You can raise that crawler's Data Yield up to level 20. ServerHub Data Yield does not change crawler loot. Crawlers skip you, your company, and players who still have the new player shield. Alerts for a crawler start off. You can turn them on for that crawler.",
     ],
     screenshots: [
-      shot("aiagents.webp", "AI Agents idle agent ready to start a run"),
+      shot("aiagents.webp", "DataCrawlers idle crawler ready to start a run"),
     ],
   },
   bigblackmarket: {
@@ -158,7 +158,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Cover programs for quieter hacks",
     about: [
       "Dead Drop Donut sells four cover programs: Log Wipe, Zombie Proxies, Lay Low, and Burner Identity. Each program has five levels.",
-      "Log Wipe cuts Interception when your own hacks fail. Zombie Proxies does the same for AI Agents. Lay Low shortens the cool-down. Burner Identity lowers Interception after a police raid. Bought levels stay even if you remove the app. You need the app installed to buy more.",
+      "Log Wipe cuts Interception when your own hacks fail. Zombie Proxies does the same for DataCrawlers. Lay Low shortens the cool-down. Burner Identity lowers Interception after a police raid. Bought levels stay even if you remove the app. You need the app installed to buy more.",
     ],
     screenshots: [
       shot("deaddropdonut.webp", "Dead Drop Donut Cover tab with Log Wipe"),

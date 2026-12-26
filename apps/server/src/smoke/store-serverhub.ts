@@ -213,7 +213,7 @@ async function main() {
       h4ck: "Steal data from targets, or scam them for money.",
       serverhub: "Grow Disk space, speed up hacks, and back up data.",
       bitch: "Find who holds your data and remove those copies.",
-      aiagents: "Run steal and scam jobs while you do other work.",
+      aiagents: "Crawlers steal data on easy targets while you do other work.",
       bigblackmarket:
         "Trade data, collectible cards, and viruses. Your inventory lives here.",
       entrepeniour: "Found your company and manage your team.",

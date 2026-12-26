@@ -52,7 +52,7 @@ export interface StoreListing {
 export const BIG_BLACK_MARKET_PRICE = 800;
 /** Buyer + seller each pay this fraction of list price (sink) */
 export const BIG_BLACK_MARKET_FEE_RATE = 0.02;
-/** Store unlock — AI Agents (parallel steal/scam bots) */
+/** Store unlock — DataCrawlers (parallel steal crawlers) */
 export const AI_AGENTS_PRICE = 10_000;
 /** Store unlock — B.I.T.C.H. (Ban Invasive Trackers & Clear History) */
 export const BITCH_PRICE = 50_000;
@@ -137,8 +137,8 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   },
   aiagents: {
     id: "aiagents",
-    name: "AI Agents",
-    blurb: "Run steal and scam jobs while you do other work.",
+    name: "DataCrawlers",
+    blurb: "Crawlers steal data on easy targets while you do other work.",
     price: AI_AGENTS_PRICE,
     free: false,
   },

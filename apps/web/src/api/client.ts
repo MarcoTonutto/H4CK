@@ -630,6 +630,20 @@ export function activateAiAgent(
   });
 }
 
+export function upgradeAiAgentDataYield(
+  agentId: string,
+): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  agent: AiAgentView;
+}> {
+  return request("/api/ai-agents/upgrade", {
+    method: "POST",
+    body: JSON.stringify({ agentId }),
+  });
+}
+
 export function stopAiAgent(
   agentId: string,
 ): Promise<{ ok: boolean; agent: AiAgentView }> {

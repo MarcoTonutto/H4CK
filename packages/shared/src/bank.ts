@@ -26,6 +26,7 @@ export type LedgerKind =
   | "company_salary"
   | "ai_agent_buy"
   | "ai_agent_run"
+  | "ai_agent_upgrade"
   | "server_upkeep"
   | "bitch_continuous_delete"
   | "bitch_continuous_delete_upgrade"

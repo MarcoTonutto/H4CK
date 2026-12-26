@@ -72,8 +72,8 @@ export const OS_APPS: Record<
     system: false,
   },
   aiagents: {
-    name: "AI Agents",
-    label: "Bots",
+    name: "DataCrawlers",
+    label: "Crawl",
     preinstalled: false,
     system: false,
   },

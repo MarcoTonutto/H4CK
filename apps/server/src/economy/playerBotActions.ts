@@ -521,11 +521,8 @@ async function tryAiAgents(accountId: string): Promise<boolean> {
   }
   const idle = status.agents.find((agent) => agent.status !== "active");
   if (!idle) return false;
-  const action = Math.random() < 0.5 ? "steal" : "scam";
   await activateAiAgent(accountId, {
     agentId: idle.id,
-    action,
-    riskBand: "easy",
     durationDays: AI_AGENT_RUN_DAYS_MIN,
   });
   return true;
