@@ -111,6 +111,12 @@ export function AntivirusApp({ onClose }: Props) {
                   ? "unavailable"
                   : formatMoney(data.scanCostNow)}
               </p>
+              <p className={styles.meta}>
+                Removing one virus costs the same as a scan:{" "}
+                {data.removeCostNow == null
+                  ? "unavailable"
+                  : formatMoney(data.removeCostNow)}
+              </p>
               {data.scan?.status === "running" ? (
                 <>
                   <p>
@@ -138,28 +144,45 @@ export function AntivirusApp({ onClose }: Props) {
               <h2>Findings</h2>
               {data.findings == null ? (
                 <p className={styles.meta}>Finish a scan to see viruses.</p>
-              ) : data.findings.length === 0 ? (
-                <p className={styles.meta}>No virus found.</p>
               ) : (
-                data.findings.map((f) => (
-                  <article key={f.infectionId} className={styles.item}>
-                    <strong>{f.name}</strong>
+                <>
+                  {data.scan?.status === "running" ? (
                     <p className={styles.meta}>
-                      From {f.creatorNick}. Active for{" "}
-                      {formatDuration(f.activeForMs)}.
+                      These results stay until the new scan finishes.
                     </p>
-                    <button
-                      type="button"
-                      className={styles.btn}
-                      disabled={busy}
-                      onClick={() =>
-                        void run(() => removeAntivirusInfection(f.infectionId))
-                      }
-                    >
-                      Remove for {formatMoney(data.removeCostNow)}
-                    </button>
-                  </article>
-                ))
+                  ) : null}
+                  {data.findings.length === 0 ? (
+                    <p className={styles.meta}>No virus found.</p>
+                  ) : (
+                    data.findings.map((f) => (
+                      <article key={f.infectionId} className={styles.item}>
+                        <strong>{f.name}</strong>
+                        <p className={styles.meta}>
+                          From {f.creatorNick}. Active for{" "}
+                          {formatDuration(f.activeForMs)}.
+                        </p>
+                        <button
+                          type="button"
+                          className={styles.btn}
+                          disabled={
+                            busy ||
+                            data.scan?.status === "running" ||
+                            data.removeCostNow == null
+                          }
+                          onClick={() =>
+                            void run(() =>
+                              removeAntivirusInfection(f.infectionId),
+                            )
+                          }
+                        >
+                          {data.removeCostNow == null
+                            ? "Remove unavailable"
+                            : `Remove for ${formatMoney(data.removeCostNow)}`}
+                        </button>
+                      </article>
+                    ))
+                  )}
+                </>
               )}
             </section>
           </>

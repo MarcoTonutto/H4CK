@@ -111,7 +111,6 @@ import {
 import { GAMBERO_FINAL_MISSION_REWARD } from "./gambero.js";
 import {
   ANTIVIRUS_PRICE,
-  ANTIVIRUS_REMOVE_COST,
   ANTIVIRUS_SCAN_BASE_MS,
   ANTIVIRUS_SCAN_PER_VIRUS_MS,
   MAIL_PRICE,
@@ -123,6 +122,7 @@ import {
   VIRUS_HACK_SUCCESS_DELTA_PP,
   VIRUS_MONEY_STEAL_FRACTION,
   VIRUS_PRICE,
+  VIRUS_SIPHON_INTERVAL_MS,
   VIRUS_STEAL_LOOT_KEEP,
   VIRUS_TYPE_IDS,
   VIRUS_TYPE_NAMES,
@@ -535,7 +535,7 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "VIRUS_HACK_DURATION_MULT",
   "VIRUS_HACK_SUCCESS_DELTA_PP",
   "VIRUS_STEAL_LOOT_KEEP",
-  "ANTIVIRUS_REMOVE_COST",
+  "VIRUS_SIPHON_INTERVAL_MS",
   "ANTIVIRUS_SCAN_BASE_MS",
   "ANTIVIRUS_SCAN_PER_VIRUS_MS",
   "HQ_NATION_MULT",
@@ -2819,7 +2819,7 @@ export function buildGameWiki(): WikiSection[] {
         "Virus uses tabs: Create, Camouflage, and Infections. If a virus is building, Crafting is the first tab and shows a dial. If nothing is building, Crafting is hidden.",
         "You sell viruses only in BigBlackMarket, and only if the virus is ready and not camouflaged.",
         "Camouflage uses up the virus and infects the data or cards you chose. The next player who receives that group can get the virus. In Inventory, Mail, and Virus you can see which of your groups are infected. Other players cannot.",
-        `Antivirus scan costs half of the cheapest ServerHub upgrade you can buy now, rounded down. Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price.`,
+        `Antivirus scan costs half of the cheapest ServerHub upgrade you can buy now, rounded down. Removing one virus costs the same as a scan. Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price. If you start a new scan, the last findings stay on screen until the new scan finishes.`,
       ],
       entries: [
         entry(
@@ -2869,8 +2869,16 @@ export function buildGameWiki(): WikiSection[] {
           ),
         ),
         entry(
+          "virus-siphon-interval",
+          "Cash Siphon and Data Siphon run every",
+          msToHours(VIRUS_SIPHON_INTERVAL_MS),
+          ["VIRUS_SIPHON_INTERVAL_MS"],
+          [VIRUS_SIPHON_INTERVAL_MS],
+          "Each run delivers the same amount as before. The amount is not split across the hours.",
+        ),
+        entry(
           "virus-cash-siphon",
-          "Cash Siphon takes each day",
+          "Cash Siphon takes each run",
           pct(VIRUS_MONEY_STEAL_FRACTION),
           ["VIRUS_MONEY_STEAL_FRACTION"],
           [VIRUS_MONEY_STEAL_FRACTION],
@@ -2878,7 +2886,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "virus-data-siphon",
-          "Data Siphon copies each day",
+          "Data Siphon copies each run",
           "The same quantity as a steal at the Data Yield of the player who delivered the virus",
           ["STEAL_QTY_MIN", "STEAL_QTY_MAX"],
           [STEAL_QTY_MIN, STEAL_QTY_MAX],
@@ -2962,9 +2970,10 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "antivirus-remove",
           "Remove one virus",
-          `${money(ANTIVIRUS_REMOVE_COST)} money`,
-          ["ANTIVIRUS_REMOVE_COST"],
-          [ANTIVIRUS_REMOVE_COST],
+          "The same price as a scan",
+          ["AXIS_UPGRADE_BASE_COST", "ACCOUNTANT_PURCHASE_DISCOUNT"],
+          [AXIS_UPGRADE_BASE_COST, ACCOUNTANT_PURCHASE_DISCOUNT],
+          `Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price.`,
         ),
       ],
     },

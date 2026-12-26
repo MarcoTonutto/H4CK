@@ -5,18 +5,20 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   ANTIVIRUS_PRICE,
-  ANTIVIRUS_REMOVE_COST,
   MAIL_PRICE,
   VIRUS_CAMOUFLAGE_COST,
   VIRUS_CAMOUFLAGE_MS,
   VIRUS_CREATE_DATA_COST,
   VIRUS_CREATE_MS,
   VIRUS_PRICE,
+  VIRUS_SIPHON_INTERVAL_MS,
   VIRUS_TYPE_BLURBS,
   VIRUS_TYPE_COLORS,
   VIRUS_TYPE_IDS,
+  antivirusRemoveCost,
   antivirusScanCost,
   antivirusScanDurationMs,
+  virusSiphonSlotUtc,
   cheapestAvailableServerHubUpgrade,
   memoryUpgradeCost,
   purchasePrice,
@@ -34,12 +36,20 @@ describe("virus mail antivirus", () => {
     assert.equal(VIRUS_CREATE_DATA_COST, 5_000);
     assert.equal(VIRUS_CAMOUFLAGE_COST, 100_000);
     assert.equal(VIRUS_CAMOUFLAGE_MS, 4 * 60 * 60 * 1000);
-    assert.equal(ANTIVIRUS_REMOVE_COST, 100_000);
+    assert.equal(VIRUS_SIPHON_INTERVAL_MS, 3 * 60 * 60 * 1000);
     assert.equal(VIRUS_CREATE_MS.cash_siphon, 6 * 86_400_000);
     assert.equal(VIRUS_CREATE_MS.data_siphon, 1 * 86_400_000);
     assert.equal(VIRUS_CREATE_MS.slow_hack, 3 * 86_400_000);
     assert.equal(VIRUS_CREATE_MS.dull_hack, 5 * 86_400_000);
     assert.equal(VIRUS_CREATE_MS.thin_loot, 2 * 86_400_000);
+    assert.equal(
+      VIRUS_TYPE_BLURBS.cash_siphon,
+      "Every 3 hours steals 5% of the infected player's money.",
+    );
+    assert.equal(
+      VIRUS_TYPE_BLURBS.data_siphon,
+      "Every 3 hours copies data from the infected player, like a steal. Their packets stay.",
+    );
     assert.equal(
       VIRUS_TYPE_BLURBS.slow_hack,
       "Hacks launched by the infected player take 10% longer.",
@@ -90,6 +100,10 @@ describe("virus mail antivirus", () => {
     );
     assert.equal(antivirusScanCost(false, noServerLevels), 500);
     assert.equal(
+      antivirusRemoveCost(false, noServerLevels),
+      antivirusScanCost(false, noServerLevels),
+    );
+    assert.equal(
       purchasePrice(antivirusScanCost(false, noServerLevels) ?? 0, true),
       485,
     );
@@ -108,11 +122,34 @@ describe("virus mail antivirus", () => {
     assert.equal(cheapestAfterFirst, 2_000);
     assert.equal(antivirusScanCost(true, afterFirstServer), 1_000);
     assert.equal(
+      antivirusRemoveCost(true, afterFirstServer),
+      antivirusScanCost(true, afterFirstServer),
+    );
+    assert.equal(
       purchasePrice(antivirusScanCost(true, afterFirstServer) ?? 0, true),
       970,
     );
 
     assert.equal(antivirusScanDurationMs(0), 24 * 60 * 60 * 1000);
     assert.equal(antivirusScanDurationMs(2), 48 * 60 * 60 * 1000);
+  });
+
+  it("places siphon windows on the 3 hour game clock", () => {
+    assert.equal(
+      virusSiphonSlotUtc(new Date("2026-12-26T00:00:00.000Z")),
+      "2026-12-26T00:00:00.000Z",
+    );
+    assert.equal(
+      virusSiphonSlotUtc(new Date("2026-12-26T02:59:59.000Z")),
+      "2026-12-26T00:00:00.000Z",
+    );
+    assert.equal(
+      virusSiphonSlotUtc(new Date("2026-12-26T03:00:00.000Z")),
+      "2026-12-26T03:00:00.000Z",
+    );
+    assert.equal(
+      virusSiphonSlotUtc(new Date("2026-12-26T16:10:00.000Z")),
+      "2026-12-26T15:00:00.000Z",
+    );
   });
 });

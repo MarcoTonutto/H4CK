@@ -218,8 +218,8 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "antivirus",
     subtitle: "Scan the system and remove viruses",
     about: [
-      "Antivirus scans your system. A scan has a price and takes time. When the scan finishes, Findings lists what it found.",
-      "You choose which virus to remove. Removal has its own price. Use this app when you think a letter or a trade left a virus on your machine.",
+      "Antivirus scans your system. A scan has a price and takes time. When the scan finishes, Findings lists what it found. If you start another scan, the last findings stay on screen until the new scan finishes.",
+      "You choose which virus to remove. Removing one virus costs the same as a scan. Use this app when you think a letter or a trade left a virus on your machine.",
     ],
     screenshots: [
       shot("antivirus.webp", "Antivirus scan panel and empty findings"),

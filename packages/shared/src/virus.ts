@@ -1,5 +1,5 @@
 /**
- * Virus, Mail, and Antivirus: Store prices, craft times, daily effects,
+ * Virus, Mail, and Antivirus: Store prices, craft times, siphon effects,
  * camouflage, scan, and API types. Numbers confirmed by Marco.
  */
 
@@ -36,8 +36,9 @@ export const VIRUS_DATA_STEAL_MAX = 100;
 export const VIRUS_HACK_DURATION_MULT = 1.1;
 export const VIRUS_HACK_SUCCESS_DELTA_PP = 0.05;
 export const VIRUS_STEAL_LOOT_KEEP = 0.95;
+/** Cash Siphon and Data Siphon fire once in each 3 hour window on the game clock. */
+export const VIRUS_SIPHON_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
-export const ANTIVIRUS_REMOVE_COST = 100_000;
 export const ANTIVIRUS_SCAN_BASE_MS = 24 * 60 * 60 * 1000;
 export const ANTIVIRUS_SCAN_PER_VIRUS_MS = 12 * 60 * 60 * 1000;
 
@@ -65,9 +66,9 @@ export const VIRUS_TYPE_NAMES: Record<VirusTypeId, string> = {
 };
 
 export const VIRUS_TYPE_BLURBS: Record<VirusTypeId, string> = {
-  cash_siphon: "Each day steals 5% of the infected player's money.",
+  cash_siphon: "Every 3 hours steals 5% of the infected player's money.",
   data_siphon:
-    "Each day copies data from the infected player, like a steal. Their packets stay.",
+    "Every 3 hours copies data from the infected player, like a steal. Their packets stay.",
   slow_hack: "Hacks launched by the infected player take 10% longer.",
   dull_hack:
     "Hacks launched by the infected player lose 5 percentage points of success.",
@@ -207,6 +208,25 @@ export function antivirusScanCost(
   const cheapest = cheapestAvailableServerHubUpgrade(hasServer, levels);
   if (cheapest == null) return null;
   return Math.floor(cheapest / 2);
+}
+
+/** Removing one virus costs the same as a scan. */
+export function antivirusRemoveCost(
+  hasServer: boolean,
+  levels: ServerAxesLevels,
+): number | null {
+  return antivirusScanCost(hasServer, levels);
+}
+
+/**
+ * Start of the current 3 hour siphon window on the shared UTC game clock.
+ * Windows begin at 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, and 21:00.
+ */
+export function virusSiphonSlotUtc(now: Date = new Date()): string {
+  const slotStartMs =
+    Math.floor(now.getTime() / VIRUS_SIPHON_INTERVAL_MS) *
+    VIRUS_SIPHON_INTERVAL_MS;
+  return new Date(slotStartMs).toISOString();
 }
 
 export function antivirusScanDurationMs(virusCount: number): number {
@@ -374,8 +394,8 @@ export interface AntivirusStatusResponse {
   scanCost: number | null;
   scanCostNow: number | null;
   cheapestUpgrade: number | null;
-  removeCost: number;
-  removeCostNow: number;
+  removeCost: number | null;
+  removeCostNow: number | null;
   scan: {
     id: string;
     startedAt: string;

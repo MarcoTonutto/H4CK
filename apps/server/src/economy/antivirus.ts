@@ -2,8 +2,8 @@
  * Antivirus: timed scan and paid removal of one chosen virus.
  */
 import {
-  ANTIVIRUS_REMOVE_COST,
   VIRUS_TYPE_NAMES,
+  antivirusRemoveCost,
   antivirusScanCost,
   antivirusScanDurationMs,
   cheapestAvailableServerHubUpgrade,
@@ -77,6 +77,44 @@ async function loadFindings(
   }));
 }
 
+type ScanRow = {
+  id: string;
+  started_at: Date;
+  ends_at: Date;
+  status: "running" | "done";
+  virus_count_at_start: number;
+  findings_json: AntivirusFindingView[] | null;
+};
+
+async function loadLatestScan(accountId: string): Promise<ScanRow | null> {
+  const { rows } = await pool.query<ScanRow>(
+    `SELECT id, started_at, ends_at, status, virus_count_at_start, findings_json
+     FROM antivirus_scans
+     WHERE account_id = $1
+     ORDER BY started_at DESC
+     LIMIT 1`,
+    [accountId],
+  );
+  return rows[0] ?? null;
+}
+
+async function loadPreviousDoneFindings(
+  accountId: string,
+): Promise<AntivirusFindingView[] | null> {
+  const { rows } = await pool.query<{
+    findings_json: AntivirusFindingView[] | null;
+  }>(
+    `SELECT findings_json
+     FROM antivirus_scans
+     WHERE account_id = $1 AND status = 'done'
+     ORDER BY started_at DESC
+     LIMIT 1`,
+    [accountId],
+  );
+  if (rows.length === 0) return null;
+  return rows[0]?.findings_json ?? [];
+}
+
 export async function getAntivirusStatus(
   accountId: string,
 ): Promise<AntivirusStatusResponse> {
@@ -109,26 +147,18 @@ export async function getAntivirusStatus(
   };
   const hasServer = Boolean(state?.has_server);
   const scanCost = antivirusScanCost(hasServer, levels);
+  const removeCost = antivirusRemoveCost(hasServer, levels);
   const cheapestUpgrade = cheapestAvailableServerHubUpgrade(
     hasServer,
     levels,
   );
-  const { rows: scanRows } = await pool.query<{
-    id: string;
-    started_at: Date;
-    ends_at: Date;
-    status: "running" | "done";
-    virus_count_at_start: number;
-    findings_json: AntivirusFindingView[] | null;
-  }>(
-    `SELECT id, started_at, ends_at, status, virus_count_at_start, findings_json
-     FROM antivirus_scans
-     WHERE account_id = $1
-     ORDER BY started_at DESC
-     LIMIT 1`,
-    [accountId],
-  );
-  const scan = scanRows[0] ?? null;
+  const scan = await loadLatestScan(accountId);
+  const findings =
+    scan?.status === "done"
+      ? (scan.findings_json ?? (await loadFindings(accountId)))
+      : scan?.status === "running"
+        ? await loadPreviousDoneFindings(accountId)
+        : null;
   return {
     installed,
     money: Number(state?.money ?? 0),
@@ -136,8 +166,11 @@ export async function getAntivirusStatus(
     scanCostNow:
       scanCost == null ? null : purchasePrice(scanCost, accountantDiscount),
     cheapestUpgrade,
-    removeCost: ANTIVIRUS_REMOVE_COST,
-    removeCostNow: purchasePrice(ANTIVIRUS_REMOVE_COST, accountantDiscount),
+    removeCost,
+    removeCostNow:
+      removeCost == null
+        ? null
+        : purchasePrice(removeCost, accountantDiscount),
     scan: scan
       ? {
           id: scan.id,
@@ -147,10 +180,7 @@ export async function getAntivirusStatus(
           virusCountAtStart: scan.virus_count_at_start,
         }
       : null,
-    findings:
-      scan?.status === "done"
-        ? (scan.findings_json ?? (await loadFindings(accountId)))
-        : null,
+    findings,
     accountantDiscount,
     gameDayUtc: clock.gameDayUtc,
   };
@@ -217,6 +247,12 @@ export async function removeAntivirusInfection(
   if (status.scan?.status !== "done" || !status.findings) {
     throw httpError("Finish a scan before removing a virus", 400);
   }
+  if (status.removeCostNow == null) {
+    throw httpError(
+      "No ServerHub upgrade is available to price the removal",
+      400,
+    );
+  }
   if (!status.findings.some((f) => f.infectionId === infectionId)) {
     throw httpError("That virus is not on the scan list", 400);
   }
@@ -230,13 +266,15 @@ export async function removeAntivirusInfection(
     if (moneyLessThan(rows[0]?.money ?? "0", status.removeCostNow)) {
       throw httpError("Not enough money", 400);
     }
-    await applyMoneyDelta(
-      client,
-      accountId,
-      -status.removeCostNow,
-      "antivirus_remove",
-      "Antivirus removal",
-    );
+    if (status.removeCostNow > 0) {
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -status.removeCostNow,
+        "antivirus_remove",
+        "Antivirus removal",
+      );
+    }
     const updated = await client.query(
       `UPDATE virus_infections
        SET active = FALSE, removed_at = now()

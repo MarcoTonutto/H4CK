@@ -1,5 +1,5 @@
 /**
- * Active virus infections: hack modifiers, steal loot cut, daily siphons.
+ * Active virus infections: hack modifiers, steal loot cut, timed siphons.
  * Victim is never notified.
  */
 import {
@@ -7,11 +7,11 @@ import {
   rollStealPacketQty,
   virusHackModsFromCounts,
   virusMoneyStealAmount,
+  virusSiphonSlotUtc,
   type VirusHackMods,
   type VirusTypeId,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
-import { getGlobalClock } from "../clock.js";
 import { pool, query } from "../db/pool.js";
 import {
   isNewbieProtected,
@@ -196,23 +196,22 @@ async function copySiphonData(
   return qty;
 }
 
-/** Midnight: cash siphon 5% and data siphon copy like steal, silent for the victim. */
-export async function runMidnightVirusSiphons(): Promise<{
-  settledDay: string | null;
+/** Every 3 hours: cash siphon 5% and data siphon copy like steal, silent for the victim. */
+export async function runVirusSiphons(): Promise<{
+  settledSlot: string | null;
   processed: number;
 }> {
-  const clock = getGlobalClock();
-  const day = clock.gameDayUtc;
+  const slot = virusSiphonSlotUtc();
   const client = await pool.connect();
   let processed = 0;
   try {
     await client.query("BEGIN");
     const { rows: watermark } = await client.query<{ value: string }>(
-      `SELECT value FROM world_state WHERE key = 'virus_siphon_game_day' FOR UPDATE`,
+      `SELECT value FROM world_state WHERE key = 'virus_siphon_slot' FOR UPDATE`,
     );
-    if (watermark[0]?.value === day) {
+    if (watermark[0]?.value === slot) {
       await client.query("COMMIT");
-      return { settledDay: null, processed: 0 };
+      return { settledSlot: null, processed: 0 };
     }
 
     const { rows: infections } = await client.query<{
@@ -227,10 +226,10 @@ export async function runMidnightVirusSiphons(): Promise<{
        FROM virus_infections
        WHERE active = TRUE
          AND virus_type IN ('cash_siphon', 'data_siphon')
-         AND (last_daily_game_day IS NULL OR last_daily_game_day < $1::date)
+         AND (last_siphon_slot IS NULL OR last_siphon_slot <> $1)
        ORDER BY infected_at ASC
        FOR UPDATE`,
-      [day],
+      [slot],
     );
 
     for (const inf of infections) {
@@ -242,9 +241,9 @@ export async function runMidnightVirusSiphons(): Promise<{
       if (!beneficiaryAlive[0] || beneficiaryAlive[0].anonymized_at) {
         await client.query(
           `UPDATE virus_infections
-           SET last_daily_game_day = $2::date
+           SET last_siphon_slot = $2
            WHERE id = $1`,
-          [inf.id, day],
+          [inf.id, slot],
         );
         continue;
       }
@@ -279,22 +278,22 @@ export async function runMidnightVirusSiphons(): Promise<{
 
       await client.query(
         `UPDATE virus_infections
-         SET last_daily_game_day = $2::date
+         SET last_siphon_slot = $2
          WHERE id = $1`,
-        [inf.id, day],
+        [inf.id, slot],
       );
       processed += 1;
     }
 
     await client.query(
       `INSERT INTO world_state (key, value, updated_at)
-       VALUES ('virus_siphon_game_day', $1, now())
+       VALUES ('virus_siphon_slot', $1, now())
        ON CONFLICT (key) DO UPDATE
          SET value = EXCLUDED.value, updated_at = now()`,
-      [day],
+      [slot],
     );
     await client.query("COMMIT");
-    return { settledDay: day, processed };
+    return { settledSlot: slot, processed };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

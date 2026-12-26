@@ -368,6 +368,14 @@ async function main() {
   );
   assert(av.scanCostNow != null && av.scanCostNow > 0, "scan has a price");
   assert(av.cheapestUpgrade != null, "cheapest ServerHub upgrade is listed");
+  assert(
+    av.removeCost === av.scanCost,
+    "remove list price matches scan list price",
+  );
+  assert(
+    av.removeCostNow === av.scanCostNow,
+    "remove price now matches scan price now",
+  );
 
   await installStoreApp(a.id, "h4ck");
   await pool.query(

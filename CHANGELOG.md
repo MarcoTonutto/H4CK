@@ -19,6 +19,13 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Virus siphon every 3 hours, scan findings, and removal price (2026-12-26)
+
+- Cash Siphon and Data Siphon run every 3 hours on the game clock, not once per game day. Each run still takes floor of victim money times 0.05, or copies the same quantity as a steal at the Data Yield of the player who camouflaged. Amounts are not split. Slow Hack, Dull Hack, and Thin Loot stay as they were. Loot still goes to the player who camouflaged
+- Removing one virus costs the same as an Antivirus scan: half of the cheapest ServerHub upgrade you can buy now, rounded down. Accountant still takes 3 percent off
+- If a scan already found viruses and you start another scan, the old findings stay on screen until the new scan finishes
+- Migration **100**
+
 ### Round upgrade prices, Data Yield 1.84, and Scam curve (2026-12-24)
 
 - Upgrade list prices use the existing formulas, then round: nearest thousand below 100000, three significant figures from 100000, halfway up
