@@ -376,7 +376,7 @@ export async function getVirusStatus(
     `SELECT i.id, i.virus_type, i.victim_account_id, p.nick, i.infected_at
      FROM virus_infections i
      LEFT JOIN userfaces_profiles p ON p.account_id = i.victim_account_id
-     WHERE i.creator_account_id = $1 AND i.active = TRUE
+     WHERE i.infector_account_id = $1 AND i.active = TRUE
      ORDER BY i.infected_at DESC`,
     [accountId],
   );
@@ -1028,6 +1028,7 @@ export async function buyVirusListing(
       const infect = await tryInfectFromCamouflagedVirus(client, {
         virusId: row.id,
         creatorAccountId: row.creator_account_id,
+        infectorAccountId: row.owner_account_id,
         victimAccountId: buyerId,
         virusType: row.virus_type,
       });

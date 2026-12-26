@@ -75,6 +75,7 @@ export async function infectRecipientFromObject(
   const infect = await tryInfectFromCamouflagedVirus(client, {
     virusId: stamp.virusId,
     creatorAccountId: stamp.creatorAccountId,
+    infectorAccountId: stamp.camouflagerAccountId,
     victimAccountId: recipientId,
     virusType: stamp.virusType,
   });

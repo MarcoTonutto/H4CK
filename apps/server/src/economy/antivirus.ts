@@ -61,7 +61,7 @@ async function loadFindings(
   }>(
     `SELECT i.id, i.virus_type, p.nick, i.infected_at
      FROM virus_infections i
-     LEFT JOIN userfaces_profiles p ON p.account_id = i.creator_account_id
+     LEFT JOIN userfaces_profiles p ON p.account_id = i.infector_account_id
      WHERE i.victim_account_id = $1 AND i.active = TRUE
      ORDER BY i.infected_at ASC`,
     [accountId],

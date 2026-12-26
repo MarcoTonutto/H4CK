@@ -1617,6 +1617,7 @@ CREATE TABLE IF NOT EXISTS virus_infections (
   id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   virus_id             UUID REFERENCES viruses(id) ON DELETE SET NULL,
   creator_account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  infector_account_id  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   victim_account_id    UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   virus_type           TEXT NOT NULL
     CHECK (virus_type IN (

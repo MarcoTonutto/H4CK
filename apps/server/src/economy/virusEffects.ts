@@ -118,6 +118,7 @@ export async function tryInfectFromCamouflagedVirus(
   opts: {
     virusId: string | null;
     creatorAccountId: string;
+    infectorAccountId: string;
     victimAccountId: string;
     virusType: VirusTypeId;
   },
@@ -129,11 +130,13 @@ export async function tryInfectFromCamouflagedVirus(
   try {
     await client.query(
       `INSERT INTO virus_infections (
-         virus_id, creator_account_id, victim_account_id, virus_type
-       ) VALUES ($1, $2, $3, $4)`,
+         virus_id, creator_account_id, infector_account_id,
+         victim_account_id, virus_type
+       ) VALUES ($1, $2, $3, $4, $5)`,
       [
         opts.virusId,
         opts.creatorAccountId,
+        opts.infectorAccountId,
         opts.victimAccountId,
         opts.virusType,
       ],
