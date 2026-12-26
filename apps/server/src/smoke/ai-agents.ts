@@ -210,9 +210,41 @@ async function main() {
     `UPDATE player_state SET has_server = FALSE, loot_level = 0 WHERE account_id = $1`,
     [accountId],
   );
+  status = await getAiAgentsStatus(accountId);
+  assert(status.hasServer === false, "status reports no server");
   const upgradeCost = crawlerDataYieldUpgradeCost(1);
   assert(upgradeCost === 9_000, `crawler 1 to 2 costs ${upgradeCost}`);
-  await fund(accountId, upgradeCost!);
+  await fund(accountId, upgradeCost! + 5_000);
+  let blockedNoServer = false;
+  try {
+    await activateAiAgent(accountId, {
+      agentId: bought.agent.id,
+      durationDays: 1,
+    });
+  } catch (err) {
+    blockedNoServer =
+      err instanceof Error &&
+      err.message.includes("Buy a server in ServerHub");
+  }
+  assert(blockedNoServer, "crawler run refused without a server");
+  const afterBlocked = await getAiAgentsStatus(accountId);
+  assert(
+    afterBlocked.agents[0]?.status === "idle",
+    "crawler stays idle when activate is refused",
+  );
+  assert(
+    afterBlocked.money === upgradeCost! + 5_000,
+    "refused activate without a server does not charge the run",
+  );
+  const easyWithoutServer = await pickWorldTarget(
+    accountId,
+    "easy",
+    "steal_data",
+  );
+  assert(
+    easyWithoutServer == null,
+    "easy crawler pick without a server does not fall back to a harder target",
+  );
   const upgraded = await upgradeAiAgentDataYield(accountId, bought.agent.id);
   assert(upgraded.paid === 9_000, `upgrade paid ${upgraded.paid}`);
   assert(upgraded.agent.dataYieldLevel === 2, "crawler upgraded to level 2");
@@ -257,6 +289,8 @@ async function main() {
      WHERE account_id = $1`,
     [accountId],
   );
+  status = await getAiAgentsStatus(accountId);
+  assert(status.hasServer === true, "status reports server");
   await fund(accountId, 100_000);
   const activated = await activateAiAgent(accountId, {
     agentId: bought.agent.id,

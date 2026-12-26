@@ -24,7 +24,7 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - The AI Agents app is now DataCrawlers. The agents are crawlers. Store price, crawler purchase prices, prepaid days, and the roster cap of 10 stay the same
 - A crawler always steals on easy targets. There is no job picker and no risk picker
 - A new crawler starts at Data Yield level 1 and can be raised to level 20. Steal quantity uses the same curve as ServerHub Data Yield at that crawler level. ServerHub Data Yield no longer changes crawler loot
-- The upgrade price is half the ServerHub Data Yield list price for that passage, then the same list rounding. Accountant and Hub Subsidy apply. The crawler upgrade does not need a server
+- The upgrade price is half the ServerHub Data Yield list price for that passage, then the same list rounding. Accountant and Hub Subsidy apply. The crawler upgrade does not need a server. A crawler run needs a server. Without a server the run does not start. Easy Steal does not fall back to a harder target
 - Owned agents become crawlers at level 1, with no refund. A run already in progress lets the job already started finish, then continues as easy Steal until the prepaid time ends
 - Migration **101**
 

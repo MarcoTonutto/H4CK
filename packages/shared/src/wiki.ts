@@ -1666,7 +1666,8 @@ export function buildGameWiki(): WikiSection[] {
       guide: [
         "The first crawler comes with the app. Later crawlers cost more and more.",
         "Pay in advance for the days you want a crawler to work. A crawler always steals from easy targets. You cannot pick the job or the risk.",
-        "Easy means a high chance of success. The crawler picks a fair random target from the ones that fit.",
+        "A crawler run needs a server. Without a server you can still buy a crawler and upgrade its Data Yield.",
+        "Easy means a high chance of success. The crawler picks a fair random target from the ones that fit. It does not switch to a harder target.",
         "Each crawler starts at Data Yield level 1. You can raise that crawler's Data Yield up to level 20. ServerHub Data Yield does not change crawler loot. The crawler upgrade does not need a server.",
         "Crawlers skip you, your own company, and players who still have the new player shield.",
         "Hack alerts from crawlers start off. You can turn alerts on for one crawler.",

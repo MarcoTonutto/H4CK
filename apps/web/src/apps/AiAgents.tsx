@@ -1260,6 +1260,13 @@ export function AiAgentsApp({ onClose }: Props) {
                   Disk is full: steal runs will stop until you free space.
                 </p>
               ) : null}
+              {data.installed && !data.hasServer ? (
+                <p className={styles.panelCopy}>
+                  Buy a server in ServerHub before you start a crawler run.
+                  Buying a crawler and upgrading Data Yield do not need a
+                  server.
+                </p>
+              ) : null}
             </section>
 
             <section className={styles.agentList} aria-label="Crawlers">
@@ -1337,13 +1344,27 @@ export function AiAgentsApp({ onClose }: Props) {
                             Last stop: {agent.stopReason.replaceAll("_", " ")}
                           </p>
                         ) : (
-                          <p className={styles.meta}>Idle · ready to activate</p>
+                          <p className={styles.meta}>
+                            {data.hasServer
+                              ? "Idle · ready to activate"
+                              : "Idle · needs a server to start a run"}
+                          </p>
                         )}
-                        <ActivateForm
-                          agent={agent}
-                          busy={Boolean(busy) || data.policeLocked}
-                          onActivate={(opts) => void onActivate(agent.id, opts)}
-                        />
+                        {data.hasServer ? (
+                          <ActivateForm
+                            agent={agent}
+                            busy={Boolean(busy) || data.policeLocked}
+                            onActivate={(opts) =>
+                              void onActivate(agent.id, opts)
+                            }
+                          />
+                        ) : (
+                          <p className={styles.panelCopy}>
+                            Buy a server in ServerHub before you start a
+                            crawler run. You can still upgrade this crawler
+                            Data Yield.
+                          </p>
+                        )}
                       </>
                     )}
 

@@ -83,7 +83,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Crawlers that steal while you work",
     about: [
       "DataCrawlers steal data while you do other work. The first crawler comes with the app. Later crawlers cost more.",
-      "Pay in advance for the days you want a crawler to work. A crawler always steals from easy targets. You cannot pick the job or the risk. Each crawler starts at Data Yield level 1. You can raise that crawler's Data Yield up to level 20. ServerHub Data Yield does not change crawler loot. Crawlers skip you, your company, and players who still have the new player shield. Alerts for a crawler start off. You can turn them on for that crawler.",
+      "Pay in advance for the days you want a crawler to work. A crawler run needs a server. A crawler always steals from easy targets. You cannot pick the job or the risk. Each crawler starts at Data Yield level 1. You can raise that crawler's Data Yield up to level 20, even without a server. ServerHub Data Yield does not change crawler loot. Crawlers skip you, your company, and players who still have the new player shield. Alerts for a crawler start off. You can turn them on for that crawler.",
     ],
     screenshots: [
       shot("aiagents.webp", "DataCrawlers idle crawler ready to start a run"),

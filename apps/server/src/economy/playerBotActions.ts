@@ -521,6 +521,7 @@ async function tryAiAgents(accountId: string): Promise<boolean> {
   }
   const idle = status.agents.find((agent) => agent.status !== "active");
   if (!idle) return false;
+  if (!status.hasServer) return false;
   await activateAiAgent(accountId, {
     agentId: idle.id,
     durationDays: AI_AGENT_RUN_DAYS_MIN,

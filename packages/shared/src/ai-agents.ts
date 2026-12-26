@@ -212,6 +212,8 @@ export interface AiAgentsStatusResponse {
   installed: boolean;
   money: number;
   memory: MemoryStatus;
+  /** Crawler runs need a server. Buying and upgrading a crawler do not. */
+  hasServer: boolean;
   agents: AiAgentView[];
   ownedCount: number;
   /** Hard roster cap (AI_AGENT_MAX_OWNED). */

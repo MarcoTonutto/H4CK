@@ -54,6 +54,23 @@ async function requireAiAgentsInstalled(accountId: string): Promise<void> {
   }
 }
 
+async function playerHasServer(accountId: string): Promise<boolean> {
+  const { rows } = await query<{ has_server: boolean }>(
+    `SELECT has_server FROM player_state WHERE account_id = $1`,
+    [accountId],
+  );
+  return Boolean(rows[0]?.has_server);
+}
+
+async function requireServerForCrawlerRun(accountId: string): Promise<void> {
+  if (!(await playerHasServer(accountId))) {
+    throw Object.assign(
+      new Error("Buy a server in ServerHub before you start a crawler run"),
+      { statusCode: 409, code: "NO_SERVER" },
+    );
+  }
+}
+
 function crawlerYieldView(
   level: number,
   accountantDiscount: boolean,
@@ -185,14 +202,17 @@ export async function getAiAgentsStatus(
     money: string;
     police_lock_until: Date | null;
     active_job_id: string | null;
+    has_server: boolean;
   }>(
-    `SELECT money::text, police_lock_until, active_job_id FROM player_state WHERE account_id = $1`,
+    `SELECT money::text, police_lock_until, active_job_id, has_server
+     FROM player_state WHERE account_id = $1`,
     [accountId],
   );
   const money = Number(moneyRows[0]?.money ?? 0);
   const lockUntil = moneyRows[0]?.police_lock_until ?? null;
   const policeLocked = Boolean(lockUntil && lockUntil.getTime() > Date.now());
   const accountantDiscount = moneyRows[0]?.active_job_id === "accountant";
+  const hasServer = Boolean(moneyRows[0]?.has_server);
   const { syndicateDiscountFor } = await import("./syndicateUpgrades.js");
   const hubSyn = await syndicateDiscountFor(accountId, "hub_subsidy");
 
@@ -206,6 +226,7 @@ export async function getAiAgentsStatus(
       installed: false,
       money,
       memory,
+      hasServer,
       agents: [],
       ownedCount: 0,
       maxAgents: AI_AGENT_MAX_OWNED,
@@ -244,6 +265,7 @@ export async function getAiAgentsStatus(
     installed: true,
     money,
     memory,
+    hasServer,
     agents: rows.map((row) =>
       agentToView(
         row,
@@ -383,6 +405,7 @@ export async function activateAiAgent(
 ): Promise<{ ok: true; paid: number; balanceAfter: number; agent: AiAgentView }> {
   await requireAiAgentsInstalled(accountId);
   await assertAccountNotPoliceLocked(accountId);
+  await requireServerForCrawlerRun(accountId);
 
   const durationDays = Math.floor(opts.durationDays);
   const prepaid = aiAgentRunCost(durationDays);
