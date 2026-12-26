@@ -156,24 +156,24 @@ export async function tryInfectFromCamouflagedVirus(
 async function copySiphonData(
   client: PoolClient,
   victimId: string,
-  creatorId: string,
+  infectorId: string,
 ): Promise<number> {
-  const { rows: creatorRows } = await client.query<{
+  const { rows: infectorRows } = await client.query<{
     memory_cap: number;
     memory_used: number;
     loot_level: number;
   }>(
     `SELECT memory_cap, memory_used, loot_level FROM player_state
      WHERE account_id = $1 FOR UPDATE`,
-    [creatorId],
+    [infectorId],
   );
   const free = Math.max(
     0,
-    (creatorRows[0]?.memory_cap ?? 0) - (creatorRows[0]?.memory_used ?? 0),
+    (infectorRows[0]?.memory_cap ?? 0) - (infectorRows[0]?.memory_used ?? 0),
   );
   if (free < 1) return 0;
-  const rolled = rollStealPacketQty(Number(creatorRows[0]?.loot_level ?? 0));
-  const desired = await applyThinLootToStealQty(creatorId, rolled, client);
+  const rolled = rollStealPacketQty(Number(infectorRows[0]?.loot_level ?? 0));
+  const desired = await applyThinLootToStealQty(infectorId, rolled, client);
   const qty = Math.min(desired, free);
   if (qty < 1) return 0;
   const { rows: nickRows } = await client.query<{ nick: string | null }>(
@@ -185,13 +185,13 @@ async function copySiphonData(
        owner_account_id, subject_kind, subject_id, subject_label,
        qty, source, usable_for_scam_sale, still_occupies_memory
      ) VALUES ($1, 'player', $2, $3, $4, 'virus', TRUE, TRUE)`,
-    [creatorId, victimId, nickRows[0]?.nick ?? "Unknown", qty],
+    [infectorId, victimId, nickRows[0]?.nick ?? "Unknown", qty],
   );
   await client.query(
     `UPDATE player_state
      SET memory_used = memory_used + $2, updated_at = now()
      WHERE account_id = $1`,
-    [creatorId, qty],
+    [infectorId, qty],
   );
   return qty;
 }
@@ -218,10 +218,12 @@ export async function runMidnightVirusSiphons(): Promise<{
     const { rows: infections } = await client.query<{
       id: string;
       creator_account_id: string;
+      infector_account_id: string | null;
       victim_account_id: string;
       virus_type: VirusTypeId;
     }>(
-      `SELECT id, creator_account_id, victim_account_id, virus_type
+      `SELECT id, creator_account_id, infector_account_id,
+              victim_account_id, virus_type
        FROM virus_infections
        WHERE active = TRUE
          AND virus_type IN ('cash_siphon', 'data_siphon')
@@ -232,12 +234,12 @@ export async function runMidnightVirusSiphons(): Promise<{
     );
 
     for (const inf of infections) {
-      const { rows: creatorAlive } = await client.query<{
+      // Migration 099 filled missing infector_account_id with the creator.
+      const beneficiaryId = inf.infector_account_id ?? inf.creator_account_id;
+      const { rows: beneficiaryAlive } = await client.query<{
         anonymized_at: Date | null;
-      }>(`SELECT anonymized_at FROM accounts WHERE id = $1`, [
-        inf.creator_account_id,
-      ]);
-      if (!creatorAlive[0] || creatorAlive[0].anonymized_at) {
+      }>(`SELECT anonymized_at FROM accounts WHERE id = $1`, [beneficiaryId]);
+      if (!beneficiaryAlive[0] || beneficiaryAlive[0].anonymized_at) {
         await client.query(
           `UPDATE virus_infections
            SET last_daily_game_day = $2::date
@@ -264,7 +266,7 @@ export async function runMidnightVirusSiphons(): Promise<{
           );
           await applyMoneyDelta(
             client,
-            inf.creator_account_id,
+            beneficiaryId,
             take,
             "virus_loot",
             "Virus proceeds",
@@ -272,11 +274,7 @@ export async function runMidnightVirusSiphons(): Promise<{
           );
         }
       } else {
-        await copySiphonData(
-          client,
-          inf.victim_account_id,
-          inf.creator_account_id,
-        );
+        await copySiphonData(client, inf.victim_account_id, beneficiaryId);
       }
 
       await client.query(

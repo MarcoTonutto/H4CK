@@ -2879,7 +2879,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "virus-data-siphon",
           "Data Siphon copies each day",
-          "The same quantity as a steal at the virus creator Data Yield",
+          "The same quantity as a steal at the Data Yield of the player who delivered the virus",
           ["STEAL_QTY_MIN", "STEAL_QTY_MAX"],
           [STEAL_QTY_MIN, STEAL_QTY_MAX],
           "It copies data about the infected player. Their packets stay.",
