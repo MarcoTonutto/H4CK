@@ -6,8 +6,10 @@ import {
   type AuthUserPublic,
   type HomeActiveHackView,
   type HomeLayoutItem,
+  type FakeNewserHackType,
   type OsAppId,
   type OsNotification,
+  isFakeNewserHackType,
 } from "@h4ck/shared";
 import {
   dismissAlphaWelcome,
@@ -52,6 +54,7 @@ import { DeadDropDonutApp } from "./apps/DeadDropDonut";
 import { MailApp } from "./apps/Mail";
 import { VirusApp } from "./apps/Virus";
 import { AntivirusApp } from "./apps/Antivirus";
+import { FakeNewserApp } from "./apps/FakeNewser";
 import { SyndicateCoordinatorApp } from "./apps/SyndicateCoordinator";
 import { AdminApp } from "./apps/Admin";
 import { MissionsApp } from "./apps/Missions";
@@ -114,6 +117,10 @@ export function App() {
   } | null>(null);
   const [h4ckDeepLink, setH4ckDeepLink] =
     useState<H4ckDeepLinkTarget | null>(null);
+  const [fakeNewserLink, setFakeNewserLink] = useState<{
+    nationId: string;
+    hackType: FakeNewserHackType;
+  } | null>(null);
 
   useEffect(() => {
     if (openApp !== null) return;
@@ -471,6 +478,18 @@ export function App() {
     if (openApp === "antivirus") {
       return <AntivirusApp onClose={() => setOpenApp(null)} />;
     }
+    if (openApp === "fakenewser") {
+      return (
+        <FakeNewserApp
+          onClose={() => {
+            setOpenApp(null);
+            setFakeNewserLink(null);
+          }}
+          initialNationId={fakeNewserLink?.nationId ?? null}
+          initialHackType={fakeNewserLink?.hackType ?? null}
+        />
+      );
+    }
     if (openApp === "syndicatecoordinator") {
       return <SyndicateCoordinatorApp onClose={() => setOpenApp(null)} />;
     }
@@ -479,6 +498,17 @@ export function App() {
         <MissionsApp
           onClose={() => setOpenApp(null)}
           onOpenH4ck={(target) => {
+            if (
+              target.hackType &&
+              isFakeNewserHackType(target.hackType)
+            ) {
+              setFakeNewserLink({
+                nationId: target.targetId,
+                hackType: target.hackType,
+              });
+              setOpenApp("fakenewser");
+              return;
+            }
             setH4ckDeepLink(target);
             setOpenApp("h4ck");
           }}
@@ -723,7 +753,9 @@ export function App() {
                 money={homeMoney}
                 activeHacks={activeHacks}
                 h4ckInstalled={homeItems.some(
-                  (item) => item.kind === "app" && item.id === "h4ck",
+                  (item) =>
+                    item.kind === "app" &&
+                    (item.id === "h4ck" || item.id === "fakenewser"),
                 )}
                 tracking={osStatus.tracking}
                 policeLocked={osStatus.policeLocked}

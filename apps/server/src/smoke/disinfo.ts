@@ -98,6 +98,12 @@ async function main() {
     [accountId, 1000 + SERVERHUB_PRICE],
   );
   await installStoreApp(accountId, "h4ck");
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'fakenewser', 0)
+     ON CONFLICT DO NOTHING`,
+    [accountId],
+  );
   await installStoreApp(accountId, "serverhub");
   await pool.query(
     `UPDATE player_state

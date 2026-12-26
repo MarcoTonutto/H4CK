@@ -149,6 +149,12 @@ async function main() {
     [attackerId],
   );
   await installStoreApp(attackerId, "h4ck");
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'fakenewser', 0)
+     ON CONFLICT DO NOTHING`,
+    [attackerId],
+  );
   await installStoreApp(attackerId, "moneybank");
 
   // Claim nicks so victim appears in target list

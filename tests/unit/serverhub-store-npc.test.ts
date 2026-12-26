@@ -211,5 +211,8 @@ describe("costi di sblocco app", () => {
     assert.equal(STORE_CATALOG.mail.free, true);
     assert.equal(STORE_CATALOG.virus.price, 420_000);
     assert.equal(STORE_CATALOG.antivirus.price, 123_000);
+    assert.equal(STORE_CATALOG.fakenewser.price, 5_000_000);
+    assert.equal(STORE_CATALOG.fakenewser.free, false);
+    assert.equal(OS_APPS.fakenewser.preinstalled, false);
   });
 });

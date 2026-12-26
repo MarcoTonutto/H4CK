@@ -124,7 +124,7 @@ async function main() {
   await markGamberoTutorialDone(accountId);
   await pool.query(
     `INSERT INTO installed_apps (account_id, app_id, paid_price)
-     VALUES ($1, 'h4ck', 0), ($1, 'serverhub', 0)
+     VALUES ($1, 'h4ck', 0), ($1, 'serverhub', 0), ($1, 'fakenewser', 0)
      ON CONFLICT DO NOTHING`,
     [accountId],
   );

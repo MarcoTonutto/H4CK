@@ -7,11 +7,13 @@ import type {
 import {
   OS_MESSAGE_NOTIFICATION_KINDS,
   OS_SHELL_EXCLUDED_NOTIFICATION_KINDS,
+  isFakeNewserHackType,
   isMessageNotificationKind,
   isShellExcludedNotificationKind,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
+import { isAppInstalled } from "../economy/store.js";
 import { sendToAccount } from "../realtime/hub.js";
 
 export interface NotificationRow {
@@ -348,11 +350,19 @@ export async function notifyHackComplete(
     body = `You cancelled the job on ${opts.targetLabel}. Start costs were refunded.`;
   }
 
+  const fakeNewserInstalled = isFakeNewserHackType(opts.hackType)
+    ? await isAppInstalled(accountId, "fakenewser")
+    : false;
   return createNotification(accountId, {
     kind: "hack_complete",
     title,
     body,
-    href: opts.hackType === "spy" ? { app: "userfaces" } : { app: "h4ck" },
+    href:
+      opts.hackType === "spy"
+        ? { app: "userfaces" }
+        : fakeNewserInstalled
+          ? { app: "fakenewser" }
+          : { app: "h4ck" },
     meta: {
       jobId: opts.jobId,
       status: opts.status,

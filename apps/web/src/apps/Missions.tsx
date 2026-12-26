@@ -6,6 +6,7 @@ import {
   type MissionView,
   type MissionsStatusResponse,
   type MissionTargetRef,
+  isFakeNewserHackType,
 } from "@h4ck/shared";
 import { fetchMissions } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
@@ -83,7 +84,9 @@ function MissionCard({
                     })
                   }
                 >
-                  Open H4CK
+                  {isFakeNewserHackType(missionTargetHackType(target))
+                    ? "Open FakeNewser"
+                    : "Open H4CK"}
                 </button>
               ) : null}
             </li>

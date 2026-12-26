@@ -48,7 +48,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "h4ck",
     subtitle: "Pick a target, then run a hack",
     about: [
-      "H4CK starts with a target. Search a person, a company, or a nation, then choose the job. Steal copies data. Scam spends data you already hold on that target to take money. Other jobs include Spy and Disinformation.",
+      "H4CK starts with a target. Search a person, a company, or a nation, then choose the job. Steal copies data. Scam spends data you already hold on that target to take money. Other jobs include Spy, Hidden Port, Sabotage, and Counter-hack. Nation Disinformation, Block Services, and Electoral Interference run in FakeNewser.",
       "A job takes time. You can stop a running manual hack and get the start costs back. History lists hacks that already finished, including jobs from AI Agents. Sell stolen data in BigBlackMarket.",
     ],
     screenshots: [
@@ -184,7 +184,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Daily, weekly, and secret jobs",
     about: [
       "Missions gives you jobs after Gambero finishes the tutorial. Until then the Store keeps this app closed.",
-      "When it is open you get one daily job and one weekly job. Secret jobs can appear every few days. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Pay arrives when the job is done.",
+      "When it is open you get one daily job and one weekly job. Secret jobs can appear every few days. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Nation Disinformation, Block Services, and Electoral Interference open FakeNewser. Pay arrives when the job is done.",
     ],
     screenshots: [
       shot("missions.webp", "Missions daily and weekly job cards"),
@@ -223,6 +223,17 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     ],
     screenshots: [
       shot("antivirus.webp", "Antivirus scan panel and empty findings"),
+    ],
+  },
+  fakenewser: {
+    id: "fakenewser",
+    subtitle: "Nation stories, service cuts, and ballot noise",
+    about: [
+      "FakeNewser is the desk for nation jobs that used to sit in H4CK. Pick a nation, then Disinformation, Block Services, or Electoral Interference. Costs, times, and results stay the same as before.",
+      "Disinformation needs a product and a push up or down. Block Services and Electoral Interference cost money when you start. You can stop a running job and get the start costs back.",
+    ],
+    screenshots: [
+      shot("fakenewser.webp", "FakeNewser nation desk with the three nation jobs"),
     ],
   },
 };

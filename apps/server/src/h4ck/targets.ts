@@ -29,7 +29,10 @@ import {
 import { resolveTargetSecurity } from "./targetSecurity.js";
 import { estimateForTarget } from "./estimates.js";
 import { loadVirusHackMods } from "../economy/virusEffects.js";
-import { requireH4ckInstalled } from "./guards.js";
+import {
+  requireFakeNewserInstalled,
+  requireH4ckInstalled,
+} from "./guards.js";
 import {
   listAllActiveTemporaryEffectsGrouped,
   soonestEffectExpiry,
@@ -500,9 +503,15 @@ export async function searchTargetsFor(
     /** When true, only subjects with usable intel (Scam held-data list). */
     usableOnly?: boolean;
     limit?: number;
+    /** FakeNewser reuses nation search without requiring H4CK. */
+    appGate?: "h4ck" | "fakenewser";
   },
 ): Promise<H4ckTargetSearchResponse> {
-  await requireH4ckInstalled(accountId);
+  if (opts.appGate === "fakenewser") {
+    await requireFakeNewserInstalled(accountId);
+  } else {
+    await requireH4ckInstalled(accountId);
+  }
 
   const q = (opts.q ?? "").trim();
   const limit = Math.max(1, Math.min(40, opts.limit ?? 20));

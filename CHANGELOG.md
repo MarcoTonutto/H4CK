@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### FakeNewser for nation-only jobs (2026-12-26)
+
+- Disinformation, Block Services, and Electoral Interference no longer start from H4CK. They start from FakeNewser after the Store unlock
+- FakeNewser Store price is 5 000 000. The app is not preinstalled. Job costs, times, and effects stay the same
+- Steal, Scam, and Hidden Port on nations stay in H4CK. Jobs already running keep their current rules
+
 ### Virus siphon every 3 hours, scan findings, and removal price (2026-12-26)
 
 - Cash Siphon and Data Siphon run every 3 hours on the game clock, not once per game day. Each run still takes floor of victim money times 0.05, or copies the same quantity as a steal at the Data Yield of the player who camouflaged. Amounts are not split. Slow Hack, Dull Hack, and Thin Loot stay as they were. Loot still goes to the player who camouflaged

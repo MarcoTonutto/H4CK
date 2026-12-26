@@ -23,6 +23,7 @@ export const OS_APP_IDS = [
   "mail",
   "virus",
   "antivirus",
+  "fakenewser",
   "admin",
 ] as const;
 
@@ -133,6 +134,12 @@ export const OS_APPS: Record<
   antivirus: {
     name: "Antivirus",
     label: "Scan",
+    preinstalled: false,
+    system: false,
+  },
+  fakenewser: {
+    name: "FakeNewser",
+    label: "Press",
     preinstalled: false,
     system: false,
   },
