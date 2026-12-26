@@ -128,6 +128,7 @@ function migrationFile(name: string): string {
  *     player. Siphon loot goes to that same player.
  * 100 stores the 3 hour siphon window on each infection.
  * 101 turns owned AI Agents into DataCrawlers at Data Yield level 1.
+ * 102 adds AIHelpers, helper jobs, and a separate roster from DataCrawlers.
  *     No refund. An active run keeps the job already started, then continues
  *     as easy Steal until the prepaid time ends.
  * `schema.sql` is the cumulative human-readable shape.
@@ -579,6 +580,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "101_datacrawlers_yield",
     resolveSql: () => migrationFile("101_datacrawlers_yield.sql"),
+  },
+  {
+    id: "102_aihelpers",
+    resolveSql: () => migrationFile("102_aihelpers.sql"),
   },
 ];
 

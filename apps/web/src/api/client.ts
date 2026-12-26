@@ -20,6 +20,10 @@ import type {
   AdminUnlockAppRequest,
   AiAgentView,
   AiAgentsStatusResponse,
+  AiHelpersStatusResponse,
+  AiHelperView,
+  ActivateAiHelperRequest,
+  ConfigureAiHelperRequest,
   AuthResponse,
   BankSummaryResponse,
   BitchHoldersResponse,
@@ -660,6 +664,92 @@ export function setAiAgentNotifications(
   return request("/api/ai-agents/notifications", {
     method: "POST",
     body: JSON.stringify({ agentId, enabled }),
+  });
+}
+
+export function fetchAiHelpers(): Promise<AiHelpersStatusResponse> {
+  return request<AiHelpersStatusResponse>("/api/ai-helpers");
+}
+
+export function searchAiHelperTargets(opts: {
+  kind: HackTargetCategory;
+  q?: string;
+  limit?: number;
+}): Promise<H4ckTargetSearchResponse> {
+  const params = new URLSearchParams({ kind: opts.kind });
+  if (opts.q != null && opts.q !== "") params.set("q", opts.q);
+  if (opts.limit != null) params.set("limit", String(opts.limit));
+  return request<H4ckTargetSearchResponse>(
+    `/api/ai-helpers/targets?${params.toString()}`,
+  );
+}
+
+export function buyAiHelper(): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  helper: AiHelperView;
+}> {
+  return request("/api/ai-helpers/buy", { method: "POST" });
+}
+
+export function configureAiHelper(
+  body: ConfigureAiHelperRequest,
+): Promise<{ ok: boolean; helper: AiHelperView }> {
+  return request("/api/ai-helpers/configure", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function activateAiHelper(
+  body: ActivateAiHelperRequest,
+): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  helper: AiHelperView;
+}> {
+  return request("/api/ai-helpers/activate", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function stopAiHelper(
+  helperId: string,
+): Promise<{ ok: boolean; helper: AiHelperView }> {
+  return request("/api/ai-helpers/stop", {
+    method: "POST",
+    body: JSON.stringify({ helperId }),
+  });
+}
+
+export function upgradeAiHelperDataYield(
+  helperId: string,
+): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  helper: AiHelperView;
+}> {
+  return request("/api/ai-helpers/upgrade-yield", {
+    method: "POST",
+    body: JSON.stringify({ helperId }),
+  });
+}
+
+export function upgradeAiHelperPause(
+  helperId: string,
+): Promise<{
+  ok: boolean;
+  paid: number;
+  balanceAfter: number;
+  helper: AiHelperView;
+}> {
+  return request("/api/ai-helpers/upgrade-pause", {
+    method: "POST",
+    body: JSON.stringify({ helperId }),
   });
 }
 

@@ -111,6 +111,24 @@ import {
 import { GAMBERO_FINAL_MISSION_REWARD } from "./gambero.js";
 import { FAKENEWSER_PRICE } from "./fakenewser.js";
 import {
+  AI_HELPER_MAX_OWNED,
+  AI_HELPER_RUN_COST_PER_DAY,
+  AI_HELPER_RUN_DAYS_MAX,
+  AI_HELPER_RUN_DAYS_MIN,
+  AI_HELPERS_PRICE,
+  HELPER_DATA_YIELD_MAX_LEVEL,
+  HELPER_DATA_YIELD_START_LEVEL,
+  HELPER_PAUSE_MAX_LEVEL,
+  HELPER_PAUSE_MIN_MS,
+  HELPER_PAUSE_START_LEVEL,
+  HELPER_PAUSE_START_MS,
+  HELPER_PAUSE_STEP_MS,
+  aiHelperPurchaseCost,
+  helperDataYieldUpgradeCost,
+  helperPauseMs,
+  helperPauseUpgradeCost,
+} from "./ai-helpers.js";
+import {
   ANTIVIRUS_PRICE,
   ANTIVIRUS_SCAN_BASE_MS,
   ANTIVIRUS_SCAN_PER_VIRUS_MS,
@@ -535,6 +553,7 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "VIRUS_PRICE",
   "ANTIVIRUS_PRICE",
   "FAKENEWSER_PRICE",
+  "AI_HELPERS_PRICE",
   "VIRUS_CREATE_DATA_COST",
   "VIRUS_CAMOUFLAGE_COST",
   "VIRUS_CAMOUFLAGE_MS",
@@ -563,6 +582,7 @@ export const WIKI_SECTION_IDS = [
   "bigblackmarket",
   "bitch",
   "ai-agents",
+  "ai-helpers",
   "stock-and-tonic",
   "entrepeniour",
   "figa",
@@ -597,6 +617,7 @@ export function buildGameWiki(): WikiSection[] {
     virus: "VIRUS_PRICE",
     antivirus: "ANTIVIRUS_PRICE",
     fakenewser: "FAKENEWSER_PRICE",
+    aihelpers: "AI_HELPERS_PRICE",
   };
   const storeNotes: Record<string, string> = {
     moneybank:
@@ -628,6 +649,8 @@ export function buildGameWiki(): WikiSection[] {
     antivirus: "Scan your system for viruses and remove the ones you pick.",
     fakenewser:
       "Run nation Disinformation, Block Services, and Electoral Interference. Download it from the Store.",
+    aihelpers:
+      "Helpers that repeat one chosen hack on one chosen target. Download it from the Store.",
   };
   const storeEntries: WikiEntry[] = STORE_CATALOG_LIST.map((listing) =>
     entry(
@@ -1789,6 +1812,85 @@ export function buildGameWiki(): WikiSection[] {
           `${money(crawlerDataYieldUpgradeCost(19) ?? 0)} money`,
           ["crawlerDataYieldUpgradeCost"],
           [crawlerDataYieldUpgradeCost(19) ?? 0],
+        ),
+      ],
+    },
+    {
+      id: "ai-helpers",
+      title: "AIHelpers",
+      chip: "AIHelpers",
+      summary:
+        "AIHelpers repeat one chosen hack on one chosen target while you do other work.",
+      guide: [
+        "The first helper comes with the app. Later helpers follow the same purchase curve as DataCrawlers. You can own up to the helper cap, separate from your crawlers.",
+        "Pick one target and one hack that fits that target. Hidden Port is not on the helper list. For Scam you choose how many data units the helper uses. For Disinformation you choose the product and up or down.",
+        "A run needs a server, plus H4CK or FakeNewser for the chosen hack. Pay in advance for the days. The helper strikes at the start, then waits its pause after each attack ends.",
+        "If the target cannot be hit, that strike is skipped and the helper tries again after the pause. Stop does not refund. Change the target, the hack, or an upgrade only while the helper is idle.",
+        "Each attack pays the start costs already in the game for that hack, on top of the daily run cost. Accountant and Hub Subsidy apply to helper upgrades the same way they apply to crawler upgrades.",
+        "Electoral Interference and Zombie Proxies apply to helper hits the same way they apply to your own hits and crawler hits. A Hidden Port you plant by hand still uses the Hidden Port rules already in the game.",
+      ],
+      entries: [
+        entry(
+          "aihelpers-unlock",
+          "Store unlock",
+          `${money(AI_HELPERS_PRICE)} money`,
+          ["AI_HELPERS_PRICE"],
+          [AI_HELPERS_PRICE],
+        ),
+        entry(
+          "aihelpers-max",
+          "Most helpers you can own",
+          String(AI_HELPER_MAX_OWNED),
+          ["AI_HELPER_MAX_OWNED"],
+          [AI_HELPER_MAX_OWNED],
+        ),
+        entry(
+          "aihelpers-first",
+          "First helper",
+          `${money(aiHelperPurchaseCost(1))} money`,
+          ["aiHelperPurchaseCost"],
+          [aiHelperPurchaseCost(1)],
+        ),
+        entry(
+          "aihelpers-second",
+          "Second helper",
+          `${money(aiHelperPurchaseCost(2))} money`,
+          ["aiHelperPurchaseCost"],
+          [aiHelperPurchaseCost(2)],
+        ),
+        entry(
+          "aihelpers-run",
+          "Run cost per day",
+          `${money(AI_HELPER_RUN_COST_PER_DAY)} money`,
+          ["AI_HELPER_RUN_COST_PER_DAY"],
+          [AI_HELPER_RUN_COST_PER_DAY],
+          `A run lasts ${AI_HELPER_RUN_DAYS_MIN} to ${AI_HELPER_RUN_DAYS_MAX} days.`,
+        ),
+        entry(
+          "aihelpers-yield",
+          "Data Yield",
+          `Level ${HELPER_DATA_YIELD_START_LEVEL} to ${HELPER_DATA_YIELD_MAX_LEVEL}`,
+          ["HELPER_DATA_YIELD_START_LEVEL", "HELPER_DATA_YIELD_MAX_LEVEL"],
+          [HELPER_DATA_YIELD_START_LEVEL, HELPER_DATA_YIELD_MAX_LEVEL],
+          `The first Data Yield passage costs ${money(helperDataYieldUpgradeCost(HELPER_DATA_YIELD_START_LEVEL) ?? 0)} money before discounts.`,
+        ),
+        entry(
+          "aihelpers-pause",
+          "Pause between attacks",
+          `${msToHours(helperPauseMs(HELPER_PAUSE_START_LEVEL))} at level ${HELPER_PAUSE_START_LEVEL}, down to ${msToHours(HELPER_PAUSE_MIN_MS)} at level ${HELPER_PAUSE_MAX_LEVEL}`,
+          [
+            "HELPER_PAUSE_START_MS",
+            "HELPER_PAUSE_MIN_MS",
+            "HELPER_PAUSE_STEP_MS",
+            "HELPER_PAUSE_MAX_LEVEL",
+          ],
+          [
+            HELPER_PAUSE_START_MS,
+            HELPER_PAUSE_MIN_MS,
+            HELPER_PAUSE_STEP_MS,
+            HELPER_PAUSE_MAX_LEVEL,
+          ],
+          `Each pause passage costs the same as the matching Data Yield passage. The first pause passage costs ${money(helperPauseUpgradeCost(HELPER_PAUSE_START_LEVEL) ?? 0)} money before discounts.`,
         ),
       ],
     },

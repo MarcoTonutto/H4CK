@@ -414,8 +414,10 @@ export interface HackJobView {
   successChance: number;
   result: Record<string, unknown> | null;
   missionId: string | null;
-  /** Set when the job belongs to an AI agent (null = manual) */
+  /** Set when the job belongs to a DataCrawlers crawler (null otherwise) */
   agentId?: string | null;
+  /** Set when the job belongs to an AIHelpers helper (null otherwise) */
+  helperId?: string | null;
   /** Heat multiplier on fail (default 1; agents use AI_AGENT_HEAT_SCALE = 1) */
   heatScale?: number;
   /** Money charged when the job started (0 for free types). */

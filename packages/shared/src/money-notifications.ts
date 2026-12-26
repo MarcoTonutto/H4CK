@@ -95,6 +95,12 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "DataCrawlers run cost";
     case "ai_agent_upgrade":
       return trimmed || "DataCrawlers Data Yield upgrade";
+    case "ai_helper_buy":
+      return trimmed || "AIHelpers purchase";
+    case "ai_helper_run":
+      return trimmed || "AIHelpers run cost";
+    case "ai_helper_upgrade":
+      return trimmed || "AIHelpers upgrade";
     case "bitch_continuous_delete":
       return trimmed || "B.I.T.C.H. continuous delete";
     case "bitch_continuous_delete_upgrade":

@@ -30,6 +30,7 @@ import { resolveTargetSecurity } from "./targetSecurity.js";
 import { estimateForTarget } from "./estimates.js";
 import { loadVirusHackMods } from "../economy/virusEffects.js";
 import {
+  requireAiHelpersInstalled,
   requireFakeNewserInstalled,
   requireH4ckInstalled,
 } from "./guards.js";
@@ -504,11 +505,13 @@ export async function searchTargetsFor(
     usableOnly?: boolean;
     limit?: number;
     /** FakeNewser reuses nation search without requiring H4CK. */
-    appGate?: "h4ck" | "fakenewser";
+    appGate?: "h4ck" | "fakenewser" | "aihelpers";
   },
 ): Promise<H4ckTargetSearchResponse> {
   if (opts.appGate === "fakenewser") {
     await requireFakeNewserInstalled(accountId);
+  } else if (opts.appGate === "aihelpers") {
+    await requireAiHelpersInstalled(accountId);
   } else {
     await requireH4ckInstalled(accountId);
   }

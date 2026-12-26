@@ -25,6 +25,7 @@ import { osRoutes } from "./routes/os.js";
 import { entrepeniourRoutes } from "./routes/entrepeniour.js";
 import { globalNews23Routes } from "./routes/globalnews23.js";
 import { aiAgentsRoutes } from "./routes/aiAgents.js";
+import { aiHelpersRoutes } from "./routes/aiHelpers.js";
 import { bitchRoutes } from "./routes/bitch.js";
 import { figaRoutes } from "./routes/figa.js";
 import { stockAndTonicRoutes } from "./routes/stockAndTonic.js";
@@ -82,6 +83,7 @@ async function main() {
   await app.register(entrepeniourRoutes);
   await app.register(globalNews23Routes);
   await app.register(aiAgentsRoutes);
+  await app.register(aiHelpersRoutes);
   await app.register(bitchRoutes);
   await app.register(figaRoutes);
   await app.register(stockAndTonicRoutes);

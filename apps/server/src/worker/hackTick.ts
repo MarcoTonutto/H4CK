@@ -1,5 +1,6 @@
 import { FIGA_RUN_CLEANUP_INTERVAL_MS } from "@h4ck/shared";
 import { tickAiAgents } from "../economy/aiAgents.js";
+import { tickAiHelpers } from "../economy/aiHelpers.js";
 import { tickBitch } from "../economy/bitch.js";
 import { cleanupExpiredFigaRuns } from "../economy/figa.js";
 import { tickSyndicateGroupAttacks } from "../economy/syndicateGroupAttacks.js";
@@ -51,6 +52,14 @@ export function startHackTick(log: {
           }
         } catch (err) {
           log.error({ err }, "AI agents tick failed");
+        }
+        try {
+          const helpers = await tickAiHelpers();
+          if (helpers.expired > 0 || helpers.dispatched > 0) {
+            log.info(helpers, "AIHelpers tick");
+          }
+        } catch (err) {
+          log.error({ err }, "AIHelpers tick failed");
         }
         try {
           const bitch = await tickBitch();

@@ -124,7 +124,7 @@ async function hasBackup(accountId: string): Promise<boolean> {
 async function runningManual(accountId: string): Promise<boolean> {
   const { rows } = await pool.query(
     `SELECT 1 FROM hack_jobs
-     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL AND helper_id IS NULL
      LIMIT 1`,
     [accountId],
   );

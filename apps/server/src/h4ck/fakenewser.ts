@@ -57,7 +57,7 @@ export async function getFakeNewserStatus(
 
   const { rows: running } = await query<HackJobRow>(
     `SELECT * FROM hack_jobs
-     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL
+     WHERE attacker_id = $1 AND status = 'running' AND agent_id IS NULL AND helper_id IS NULL
      ORDER BY started_at ASC`,
     [accountId],
   );

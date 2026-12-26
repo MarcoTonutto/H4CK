@@ -19,6 +19,15 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### AIHelpers (2026-12-26)
+
+- New Store app AIHelpers at 1 000 000. It is not preinstalled. The first helper is free with the app. Later helpers follow the same purchase curve as DataCrawlers, with a separate cap of 10
+- Each helper keeps one chosen target and one chosen hack. Hidden Port is not on the helper list. Scam lets the player choose how many data units the helper uses. Disinformation lets the player choose the product and up or down
+- A run lasts 1 to 30 days and costs 100 000 per day. The run needs a server and H4CK or FakeNewser for the chosen hack. The first strike starts at once. After an attack ends, the helper waits its full pause, then tries again
+- Pause starts at 4 hours at level 0. Six upgrade passages take it to 1 hour. Data Yield starts at level 1 and can rise to 20, with the same quantity and price curve as crawler Data Yield. Accountant and Hub Subsidy apply. Upgrades, target, and hack change only while the helper is idle. Stop does not refund
+- If the target cannot be hit, that strike is skipped and the helper retries after the pause. Each attack still pays the start costs already in the game for Sabotage, Block Services, and Electoral Interference. Electoral Interference and Zombie Proxies apply to helper hits
+- Migration **102**
+
 ### DataCrawlers (2026-12-26)
 
 - The AI Agents app is now DataCrawlers. The agents are crawlers. Store price, crawler purchase prices, prepaid days, and the roster cap of 10 stay the same

@@ -74,6 +74,7 @@ export async function listH4ckHistory(
     "attacker_id = $1",
     "status = ANY($2::text[])",
     "completed_at IS NOT NULL",
+    "helper_id IS NULL",
   ];
   params.push(SETTLED);
 
@@ -89,7 +90,7 @@ export async function listH4ckHistory(
     params.push(opts.agentId);
     filters.push(`agent_id = $${params.length}`);
   } else if (opts.origin === "manual") {
-    filters.push("agent_id IS NULL");
+    filters.push("agent_id IS NULL AND helper_id IS NULL");
   } else if (opts.origin === "ai_agents") {
     filters.push("agent_id IS NOT NULL");
   }
