@@ -207,7 +207,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Build a payload and disguise it",
     about: [
       "Virus is the bench where you make a payload. Create spends data and waits while the virus builds. If a virus is building, Crafting is the first tab and shows the time left.",
-      "Camouflage uses up a ready virus and infects the data you chose or one card. You can see the infected mark on your groups. Other players cannot see those inventory marks. When a card is listed on BigBlackMarket, everyone can see whether that card has a virus attached. Infections lists who is carrying a virus. You sell a virus only in BigBlackMarket, and only when it is ready and not camouflaged.",
+      "Camouflage uses up a ready virus and infects the data you chose or one card. You can see the infected mark on your groups. Other players cannot see those inventory marks. When you list a card or data on BigBlackMarket, only you can see whether it has a virus attached. Infections lists who is carrying a virus. You sell a virus only in BigBlackMarket, and only when it is ready and not camouflaged.",
     ],
     screenshots: [
       shot("virus.webp", "Virus Create tab with the five payload types"),

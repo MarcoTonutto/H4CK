@@ -782,9 +782,9 @@ export function VirusApp({ onClose }: Props) {
               <div className={styles.meterList}>
                 <h2>Infected objects</h2>
                 <p className={styles.meta}>
-                  Only you can see these marks in your inventory. When you list
-                  a card on BigBlackMarket, everyone can see whether it has a
-                  virus attached.
+                  Only you can see these marks. When you list a card or data on
+                  BigBlackMarket, only you can see whether it has a virus
+                  attached.
                 </p>
                 {data.infectedObjects.map((item, index) => (
                   <article

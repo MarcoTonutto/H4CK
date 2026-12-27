@@ -59,6 +59,11 @@ interface ListingRow {
   created_at: Date;
   expires_at: Date;
   seller_nick: string | null;
+  infection_active: boolean;
+  infection_virus_id: string | null;
+  infection_creator_account_id: string | null;
+  infection_camouflager_account_id: string | null;
+  infection_virus_type: string | null;
 }
 
 async function requireMarketInstalled(accountId: string): Promise<void> {
@@ -100,6 +105,9 @@ function listingToView(row: ListingRow, viewerId: string): MarketListing {
     createdAt: row.created_at.toISOString(),
     expiresAt: row.expires_at.toISOString(),
     mine: row.seller_account_id === viewerId,
+    ...(row.seller_account_id === viewerId
+      ? { hasVirus: packetInfection(row) !== null }
+      : {}),
   };
 }
 
@@ -108,8 +116,15 @@ async function listActiveListings(
 ): Promise<MarketListing[]> {
   await expireDueListings();
   const { rows } = await pool.query<ListingRow>(
-    `SELECT ml.*, uf.nick AS seller_nick
+    `SELECT ml.*, uf.nick AS seller_nick,
+            dp.infection_active,
+            dp.infection_virus_id,
+            dp.infection_creator_account_id,
+            dp.infection_camouflager_account_id,
+            dp.infection_virus_type
      FROM market_listings ml
+     LEFT JOIN data_packets dp ON dp.id = ml.packet_id
+       AND ml.seller_account_id = $1
      LEFT JOIN userfaces_profiles uf ON uf.account_id = ml.seller_account_id
      JOIN accounts seller ON seller.id = ml.seller_account_id
        AND seller.anonymized_at IS NULL
@@ -124,6 +139,7 @@ async function listActiveListings(
          )
        )
      ORDER BY ml.created_at DESC`,
+    [viewerId],
   );
   return rows.map((row) => listingToView(row, viewerId));
 }
@@ -298,7 +314,17 @@ async function insertListingForPacket(
       String(MARKET_LISTING_TTL_DAYS),
     ],
   );
-  return listingToView(rows[0]!, accountId);
+  return listingToView(
+    {
+      ...rows[0]!,
+      infection_active: packet.infection_active,
+      infection_virus_id: packet.infection_virus_id,
+      infection_creator_account_id: packet.infection_creator_account_id,
+      infection_camouflager_account_id: packet.infection_camouflager_account_id,
+      infection_virus_type: packet.infection_virus_type,
+    },
+    accountId,
+  );
 }
 
 /**

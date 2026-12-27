@@ -608,7 +608,9 @@ function listingView(
     createdAt: row.created_at.toISOString(),
     expiresAt: row.expires_at.toISOString(),
     mine: row.seller_account_id === viewerId,
-    hasVirus: row.infection_active,
+    ...(row.seller_account_id === viewerId
+      ? { hasVirus: Boolean(row.infection_active) }
+      : {}),
   };
 }
 

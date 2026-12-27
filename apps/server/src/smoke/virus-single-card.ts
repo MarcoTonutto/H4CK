@@ -1,10 +1,10 @@
 /**
  * Card camouflage accepts one card. Data camouflage still accepts groups.
- * BigBlackMarket tells every viewer whether a listed card has a virus.
+ * BigBlackMarket tells only the seller whether a listed card or data has a virus.
  */
 import "dotenv/config";
 import { readFileSync } from "node:fs";
-import type { AmarketStatusResponse } from "@h4ck/shared";
+import type { AmarketStatusResponse, MarketStatusResponse } from "@h4ck/shared";
 import cookie from "@fastify/cookie";
 import Fastify from "fastify";
 import { createSessionToken, hashPassword, hashToken } from "../auth/crypto.js";
@@ -17,6 +17,7 @@ import {
   startVirusCamouflage,
 } from "../economy/virus.js";
 import { amarketRoutes } from "../routes/amarket.js";
+import { marketRoutes } from "../routes/market.js";
 import { virusRoutes } from "../routes/virus.js";
 import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
@@ -101,6 +102,14 @@ async function snapshot(accountId: string, virusId: string): Promise<string> {
   return JSON.stringify([money.rows, holdings.rows, virus.rows]);
 }
 
+function assertHidden(listing: object | undefined, message: string): void {
+  assert(listing, `${message}: listing exists`);
+  const leaked = Object.keys(listing).filter((key) =>
+    /virus|infect|camouflag/i.test(key),
+  );
+  assert(leaked.length === 0, `${message}: ${leaked.join(", ")}`);
+}
+
 async function main() {
   const seller = await makeAccount("s");
   const buyer = await makeAccount("b");
@@ -128,6 +137,7 @@ async function main() {
   await app.register(cookie, { secret: config.sessionSecret });
   await app.register(virusRoutes);
   await app.register(amarketRoutes);
+  await app.register(marketRoutes);
   await app.ready();
 
   const post = (
@@ -282,15 +292,77 @@ async function main() {
     );
     const cleanId = (cleanListing.json() as { id: string }).id;
 
-    for (const who of [sellerCookie, buyerCookie]) {
-      const view = await market(who);
-      assert(
-        view.listings.find((row) => row.id === infectedId)?.hasVirus === true,
-        "seller and buyer see that the card has a virus",
+    const sellerCards = await market(sellerCookie);
+    assert(
+      sellerCards.listings.find((row) => row.id === infectedId)?.hasVirus ===
+        true,
+      "seller sees that the card has a virus",
+    );
+    assert(
+      sellerCards.listings.find((row) => row.id === cleanId)?.hasVirus ===
+        false,
+      "seller sees that the card has no virus",
+    );
+    const buyerCards = await market(buyerCookie);
+    for (const id of [infectedId, cleanId]) {
+      assertHidden(
+        buyerCards.listings.find((row) => row.id === id),
+        "buyer receives no virus status for a card listing",
       );
+    }
+
+    const dataMarket = async (who: string): Promise<MarketStatusResponse> => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/market",
+        headers: { cookie: who },
+      });
       assert(
-        view.listings.find((row) => row.id === cleanId)?.hasVirus === false,
-        "seller and buyer see that the card has no virus",
+        response.statusCode === 200,
+        `data market loads: ${response.body}`,
+      );
+      return response.json() as MarketStatusResponse;
+    };
+    const sellerPackets = await pool.query<{
+      id: string;
+      infection_active: boolean;
+    }>(
+      `SELECT id, infection_active FROM data_packets
+       WHERE owner_account_id = $1 AND still_occupies_memory = TRUE`,
+      [seller],
+    );
+    assert(
+      sellerPackets.rows.length === 2,
+      "seller has infected and clean data",
+    );
+    const dataListingIds: Array<{ id: string; infected: boolean }> = [];
+    for (const row of sellerPackets.rows) {
+      const listed = await post("/api/market/list", {
+        packetId: row.id,
+        price: 100,
+      });
+      assert(listed.statusCode === 200, `data listed: ${listed.body}`);
+      const listing = (
+        listed.json() as {
+          listing: { id: string; hasVirus?: boolean };
+        }
+      ).listing;
+      assert(
+        listing.hasVirus === row.infection_active,
+        "data listing response tells the seller the virus status",
+      );
+      dataListingIds.push({ id: listing.id, infected: row.infection_active });
+    }
+    const sellerData = await dataMarket(sellerCookie);
+    const buyerData = await dataMarket(buyerCookie);
+    for (const { id, infected } of dataListingIds) {
+      assert(
+        sellerData.listings.find((row) => row.id === id)?.hasVirus === infected,
+        "seller sees the virus status of each own data listing",
+      );
+      assertHidden(
+        buyerData.listings.find((row) => row.id === id),
+        "buyer receives no virus status for a data listing",
       );
     }
 
@@ -306,9 +378,13 @@ async function main() {
     assert(relisted.statusCode === 200, `relist card: ${relisted.body}`);
     const relistedId = (relisted.json() as { id: string }).id;
     assert(
-      (await market(buyerCookie)).listings.find((row) => row.id === relistedId)
+      (await market(sellerCookie)).listings.find((row) => row.id === relistedId)
         ?.hasVirus === true,
       "cancelled and relisted card keeps its virus",
+    );
+    assertHidden(
+      (await market(buyerCookie)).listings.find((row) => row.id === relistedId),
+      "buyer receives no virus status for a relisted card",
     );
 
     // Groups created before the single card rule are split by migration 103.
@@ -614,15 +690,21 @@ async function main() {
         );
         const id = (listed.json() as { id: string }).id;
         const expectedVirus = index === count - 1;
-        for (const who of [ownerCookie, buyerCookie]) {
-          const view = (await market(who)).listings.find(
-            (row) => row.id === id,
-          );
-          assert(
-            view?.qty === 1 && view.hasVirus === expectedVirus,
-            "market shows the virus only on the infected single card",
-          );
-        }
+        const ownerView = (await market(ownerCookie)).listings.find(
+          (row) => row.id === id,
+        );
+        assert(
+          ownerView?.qty === 1 && ownerView.hasVirus === expectedVirus,
+          "seller sees the virus only on the infected single card",
+        );
+        const buyerView = (await market(buyerCookie)).listings.find(
+          (row) => row.id === id,
+        );
+        assert(buyerView?.qty === 1, "buyer sees the repaired single card");
+        assertHidden(
+          buyerView,
+          "buyer receives no virus status for a repaired card",
+        );
         if (index === 0 && cardId === legacyCard) {
           const purchase = await post(
             "/api/amarket/buy",
@@ -658,6 +740,35 @@ async function main() {
     assert(
       infections.rows.length === 1,
       "buying an infected card still infects the buyer",
+    );
+    const boughtCards = bought.json() as AmarketStatusResponse;
+    for (const listing of boughtCards.listings) {
+      if (listing.listingKind !== "virus") {
+        assertHidden(
+          listing,
+          "card purchase response reveals no virus status of other listings",
+        );
+      }
+    }
+    const infectedDataListing = dataListingIds.find((row) => row.infected)!;
+    const dataBuyer = await makeAccount("d");
+    const boughtData = await post(
+      "/api/market/buy-data",
+      { listingId: infectedDataListing.id },
+      await sessionCookie(dataBuyer),
+    );
+    assert(
+      boughtData.statusCode === 200,
+      `buy infected data: ${boughtData.body}`,
+    );
+    const dataInfections = await pool.query(
+      `SELECT id FROM virus_infections
+       WHERE victim_account_id = $1 AND active = TRUE`,
+      [dataBuyer],
+    );
+    assert(
+      dataInfections.rows.length >= 1,
+      "buying infected data still infects the buyer",
     );
     console.log("virus-single-card smoke ok");
   } finally {
