@@ -1706,8 +1706,8 @@ CREATE TABLE IF NOT EXISTS virus_infections (
   active               BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS virus_infections_one_per_creator_type_uidx
-  ON virus_infections (victim_account_id, creator_account_id, virus_type)
+CREATE UNIQUE INDEX IF NOT EXISTS virus_infections_one_per_infector_type_uidx
+  ON virus_infections (victim_account_id, infector_account_id, virus_type)
   WHERE active = TRUE;
 
 CREATE INDEX IF NOT EXISTS virus_infections_victim_active_idx

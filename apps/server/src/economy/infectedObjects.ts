@@ -5,10 +5,7 @@
  */
 import type { VirusTypeId } from "@h4ck/shared";
 import type { PoolClient } from "pg";
-import {
-  isNewbieShieldBlockingViruses,
-  tryInfectFromCamouflagedVirus,
-} from "./virusEffects.js";
+import { tryInfectFromCamouflagedVirus } from "./virusEffects.js";
 
 export interface InfectionStamp {
   virusId: string | null;
@@ -63,25 +60,19 @@ export function viewerSeesInfection(
   return Boolean(stamp && stamp.camouflagerAccountId === viewerId);
 }
 
+/** The object is always delivered, even when the recipient is protected or already infected. */
 export async function infectRecipientFromObject(
   client: PoolClient,
   recipientId: string,
   stamp: InfectionStamp,
-  blockedMessage: string,
 ): Promise<void> {
-  if (await isNewbieShieldBlockingViruses(recipientId, client)) {
-    throw httpError(blockedMessage, 400);
-  }
-  const infect = await tryInfectFromCamouflagedVirus(client, {
+  await tryInfectFromCamouflagedVirus(client, {
     virusId: stamp.virusId,
     creatorAccountId: stamp.creatorAccountId,
     infectorAccountId: stamp.camouflagerAccountId,
     victimAccountId: recipientId,
     virusType: stamp.virusType,
   });
-  if (infect === "blocked") {
-    throw httpError(blockedMessage, 400);
-  }
 }
 
 export async function markPacketInfected(
@@ -192,20 +183,41 @@ export async function insertInfectedCardGroup(
   );
 }
 
+/** Lock the exact infected card chosen by its owner. */
+export async function selectInfectedCard(
+  client: PoolClient,
+  accountId: string,
+  cardId: string,
+  infectedCardId: string,
+  qty: number,
+): Promise<InfectedCardGroupRow> {
+  if (qty !== 1) {
+    throw httpError("An infected card is transferred one at a time", 400);
+  }
+  const groups = await lockInfectedCardGroups(client, accountId, cardId);
+  const group = groups.find(
+    (row) => row.id === infectedCardId && row.qty === 1,
+  );
+  if (!group) {
+    throw httpError("Infected card not found", 400);
+  }
+  return group;
+}
+
 export async function takeInfectedCardGroup(
   client: PoolClient,
   accountId: string,
   cardId: string,
   qty: number,
+  infectedCardId: string,
 ): Promise<InfectedCardGroupRow> {
-  const groups = await lockInfectedCardGroups(client, accountId, cardId);
-  const group = groups.find((row) => row.qty === qty);
-  if (!group) {
-    throw httpError(
-      "An infected card group moves whole. Choose that full quantity.",
-      400,
-    );
-  }
+  const group = await selectInfectedCard(
+    client,
+    accountId,
+    cardId,
+    infectedCardId,
+    qty,
+  );
   await client.query(`DELETE FROM infected_card_groups WHERE id = $1`, [
     group.id,
   ]);

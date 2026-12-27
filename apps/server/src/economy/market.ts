@@ -476,10 +476,11 @@ export async function createMarketListingFromSubject(
       subjectKind,
       subjectId,
     );
+    // Infected data is listed separately by its packet identifier.
     const carved = await carveUsableQtyOnSubject(
       client,
       accountId,
-      packets,
+      packets.filter((packet) => !packet.infection_active),
       listQty,
     );
     await assertPacketNotListed(client, carved.id);
@@ -723,7 +724,6 @@ export async function buyMarketListing(
         client,
         buyerId,
         infection,
-        "This purchase cannot complete",
       );
     }
     await markPacketSold(client, packet.id);

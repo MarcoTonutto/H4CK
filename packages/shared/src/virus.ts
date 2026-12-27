@@ -328,6 +328,8 @@ export interface MailAttachmentView {
   virusId: string | null;
   virusName: string | null;
   virusVisible: boolean;
+  /** Sent only to the sender of a camouflaged object. */
+  hasVirus?: boolean;
 }
 
 export interface MailMessageView {

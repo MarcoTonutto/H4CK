@@ -122,34 +122,28 @@ export async function tryInfectFromCamouflagedVirus(
     victimAccountId: string;
     virusType: VirusTypeId;
   },
-): Promise<"infected" | "blocked" | "duplicate"> {
-  if (opts.creatorAccountId === opts.victimAccountId) return "blocked";
+): Promise<"infected" | "protected" | "duplicate"> {
   if (await isNewbieShieldBlockingViruses(opts.victimAccountId, client)) {
-    return "blocked";
+    return "protected";
   }
-  try {
-    await client.query(
-      `INSERT INTO virus_infections (
-         virus_id, creator_account_id, infector_account_id,
-         victim_account_id, virus_type
-       ) VALUES ($1, $2, $3, $4, $5)`,
-      [
-        opts.virusId,
-        opts.creatorAccountId,
-        opts.infectorAccountId,
-        opts.victimAccountId,
-        opts.virusType,
-      ],
-    );
-    return "infected";
-  } catch (err) {
-    const code =
-      err && typeof err === "object" && "code" in err
-        ? String((err as { code: string }).code)
-        : "";
-    if (code === "23505") return "duplicate";
-    throw err;
-  }
+  // Skipping a duplicate keeps the surrounding delivery transaction usable.
+  const result = await client.query(
+    `INSERT INTO virus_infections (
+       virus_id, creator_account_id, infector_account_id,
+       victim_account_id, virus_type
+     ) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (victim_account_id, infector_account_id, virus_type)
+       WHERE active = TRUE
+     DO NOTHING`,
+    [
+      opts.virusId,
+      opts.creatorAccountId,
+      opts.infectorAccountId,
+      opts.victimAccountId,
+      opts.virusType,
+    ],
+  );
+  return result.rowCount === 0 ? "duplicate" : "infected";
 }
 
 /** Copy data about the infected player, like H4CK steal. Victim packets stay. */

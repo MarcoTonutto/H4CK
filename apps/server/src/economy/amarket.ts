@@ -22,6 +22,7 @@ import {
   amarketSuggestedFloor,
   type AmarketAuditKind,
   type AmarketBountyView,
+  type AmarketInfectedCardView,
   type AmarketListingView,
   type AmarketPackKind,
   type AmarketPlayDropSource,
@@ -40,6 +41,7 @@ import { drawPackCards, drawPlayCard } from "./amarketDraw.js";
 import {
   cleanCardAvailable,
   infectRecipientFromObject,
+  selectInfectedCard,
   stampFromCardGroup,
   takeInfectedCardGroup,
 } from "./infectedObjects.js";
@@ -328,6 +330,10 @@ export async function expireDueAmarketListings(
          WHERE account_id = $1 AND card_id = $2`,
         [row.seller_account_id, row.card_id, row.qty],
       );
+      await runner.query(
+        `UPDATE infected_card_groups SET listing_id = NULL WHERE listing_id = $1`,
+        [row.id],
+      );
       await writeAudit(runner, row.seller_account_id, "listing_expire", {
         listingId: row.id,
         cardId: row.card_id,
@@ -374,6 +380,10 @@ export async function cancelClosedAccountAmarketOrders(
          SET listed_qty = GREATEST(0, listed_qty - $3)
          WHERE account_id = $1 AND card_id = $2`,
         [row.seller_account_id, row.card_id, row.qty],
+      );
+      await runner.query(
+        `UPDATE infected_card_groups SET listing_id = NULL WHERE listing_id = $1`,
+        [row.id],
       );
     }
     const { rows: bounties } = await runner.query<{
@@ -517,18 +527,28 @@ async function buildSeriesProgress(
     ]),
   );
   const { rows: infectedRows } = await client.query<{
+    id: string;
     card_id: string;
-    qty: string;
+    qty: number;
+    listing_id: string | null;
   }>(
-    `SELECT card_id, COALESCE(SUM(qty), 0)::text AS qty
+    `SELECT id, card_id, qty, listing_id
      FROM infected_card_groups
-     WHERE account_id = $1 AND camouflager_account_id = $1
-     GROUP BY card_id`,
+     WHERE account_id = $1
+     ORDER BY created_at ASC, id ASC`,
     [accountId],
   );
-  const infectedMap = new Map(
-    infectedRows.map((row) => [row.card_id, Math.max(0, Number(row.qty))]),
-  );
+  const infectedMap = new Map<string, AmarketInfectedCardView[]>();
+  for (const row of infectedRows) {
+    const entries = infectedMap.get(row.card_id) ?? [];
+    entries.push({
+      id: row.id,
+      qty: Number(row.qty),
+      listed: row.listing_id !== null,
+      listingId: row.listing_id,
+    });
+    infectedMap.set(row.card_id, entries);
+  }
   const cardLocks = await loadLockKeys(accountId, "card", client);
   const { rows: prizes } = await client.query<{
     series_id: string;
@@ -547,6 +567,13 @@ async function buildSeriesProgress(
       const h = map.get(c.id);
       const qty = h?.qty ?? 0;
       const listedQty = h?.listedQty ?? 0;
+      const infectedCards = infectedMap.get(c.id) ?? [];
+      const infectedQty = infectedCards.reduce((sum, card) => sum + card.qty, 0);
+      const infectedListed = infectedCards.reduce(
+        (sum, card) => sum + (card.listed ? card.qty : 0),
+        0,
+      );
+      const infectedAvailable = infectedQty - infectedListed;
       return {
         cardId: c.id,
         name: c.name,
@@ -556,7 +583,14 @@ async function buildSeriesProgress(
         listedQty,
         availableQty: Math.max(0, qty - listedQty),
         owned: qty > 0,
-        infectedQty: infectedMap.get(c.id) ?? 0,
+        infectedQty,
+        cleanQty: Math.max(0, qty - infectedQty),
+        cleanListedQty: Math.max(0, listedQty - infectedListed),
+        cleanAvailableQty: Math.max(
+          0,
+          qty - listedQty - infectedAvailable,
+        ),
+        infectedCards,
         locked: cardLocks.has(c.id),
       };
     });
@@ -983,6 +1017,7 @@ export async function createAmarketListing(
   cardId: string,
   qty: number,
   price: number,
+  infectedCardId?: string,
 ): Promise<AmarketListingView> {
   await requireAmarket(accountId);
   await assertAccountNotPoliceLocked(accountId);
@@ -1021,29 +1056,32 @@ export async function createAmarketListing(
         code: "INSUFFICIENT_CARDS",
       });
     }
-    const clean = await cleanCardAvailable(
-      client,
-      accountId,
-      cardId,
-      holding.qty,
-      holding.listed_qty,
-    );
     let infectionStamp: ReturnType<typeof stampFromCardGroup> | null = null;
     let infectedGroupId: string | null = null;
-    if (clean < qty) {
-      const { lockInfectedCardGroups } = await import("./infectedObjects.js");
-      const groups = await lockInfectedCardGroups(client, accountId, cardId);
-      const group = groups.find((row) => row.qty === qty);
-      if (!group) {
-        throw Object.assign(
-          new Error(
-            "An infected card group moves whole. Choose that full quantity.",
-          ),
-          { statusCode: 400 },
-        );
-      }
+    if (infectedCardId) {
+      const group = await selectInfectedCard(
+        client,
+        accountId,
+        cardId,
+        infectedCardId,
+        qty,
+      );
       infectionStamp = stampFromCardGroup(group);
       infectedGroupId = group.id;
+    } else {
+      const clean = await cleanCardAvailable(
+        client,
+        accountId,
+        cardId,
+        holding.qty,
+        holding.listed_qty,
+      );
+      if (clean < qty) {
+        throw Object.assign(new Error("Not enough clean cards available"), {
+          statusCode: 400,
+          code: "INSUFFICIENT_CARDS",
+        });
+      }
     }
     await client.query(
       `UPDATE amarket_holdings SET listed_qty = listed_qty + $3
@@ -1278,7 +1316,6 @@ export async function buyAmarketListing(
             row.infection_creator_account_id,
           virusType: row.infection_virus_type as "cash_siphon" | "data_siphon" | "slow_hack" | "dull_hack" | "thin_loot",
         },
-        "This purchase cannot complete",
       );
     }
     await notifyAmarketCard(client, accountId, row.card_id, row.qty);
@@ -1463,6 +1500,7 @@ export async function cancelAmarketBounty(
 export async function fillAmarketBounty(
   accountId: string,
   bountyId: string,
+  infectedCardId?: string,
 ): Promise<AmarketStatusResponse> {
   await requireAmarket(accountId);
   await assertAccountNotPoliceLocked(accountId);
@@ -1512,24 +1550,32 @@ export async function fillAmarketBounty(
         code: "INSUFFICIENT_CARDS",
       });
     }
-    const clean = holding
-      ? await cleanCardAvailable(
-          client,
-          accountId,
-          row.card_id,
-          holding.qty,
-          holding.listed_qty,
-        )
-      : 0;
     let bountyInfection: ReturnType<typeof stampFromCardGroup> | null = null;
-    if (clean < row.qty) {
+    if (infectedCardId) {
       const group = await takeInfectedCardGroup(
         client,
         accountId,
         row.card_id,
         row.qty,
+        infectedCardId,
       );
       bountyInfection = stampFromCardGroup(group);
+    } else {
+      const clean = holding
+        ? await cleanCardAvailable(
+            client,
+            accountId,
+            row.card_id,
+            holding.qty,
+            holding.listed_qty,
+          )
+        : 0;
+      if (clean < row.qty) {
+        throw Object.assign(new Error("Not enough clean cards available"), {
+          statusCode: 400,
+          code: "INSUFFICIENT_CARDS",
+        });
+      }
     }
     const price = Number(row.price);
     const sellerPayout = amarketCardSellerPayout(price);
@@ -1546,7 +1592,6 @@ export async function fillAmarketBounty(
         client,
         row.poster_account_id,
         bountyInfection,
-        "This bounty cannot be filled",
       );
     }
     await notifyAmarketCard(

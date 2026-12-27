@@ -41,6 +41,9 @@ function attachmentLines(msg: MailMessageView): string[] {
   if (msg.attachment.virusVisible) {
     lines.push(`Virus ${msg.attachment.virusName}`);
   }
+  if (msg.mine && msg.attachment.hasVirus) {
+    lines.push("Infected attachment");
+  }
   return lines;
 }
 
@@ -168,6 +171,9 @@ export function MailApp({ onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
+      if (cardId && !selectedCard) {
+        throw new Error("The selected card is no longer available");
+      }
       const qty = selectedPacket ? Math.min(sendDataQty, selectedPacket.qty) : 0;
       const next = await sendMail({
         toNick: replyToNick ?? toNick,
@@ -186,6 +192,9 @@ export function MailApp({ onClose }: Props) {
             : null,
         dataQty: qty,
         cardId: selectedCard?.cardId ?? null,
+        ...(selectedCard?.groupId
+          ? { infectedCardId: selectedCard.groupId }
+          : {}),
         cardQty: selectedCard
           ? selectedCard.infected
             ? selectedCard.availableQty

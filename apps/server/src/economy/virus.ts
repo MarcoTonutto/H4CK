@@ -99,6 +99,7 @@ function cardName(cardId: string | null): string | null {
 
 function toView(row: VirusRow, viewerId: string): VirusItemView {
   const youAreCreator = row.creator_account_id === viewerId;
+  const isOwner = row.owner_account_id === viewerId;
   const camouflaged =
     row.camouflaged_at != null || row.status === "camouflaged";
   return {
@@ -109,12 +110,12 @@ function toView(row: VirusRow, viewerId: string): VirusItemView {
     creatorAccountId: row.creator_account_id,
     ownerAccountId: row.owner_account_id,
     youAreCreator,
-    camouflaged: camouflaged && youAreCreator,
-    disguiseKind: youAreCreator ? row.disguise_kind : null,
-    disguiseCardId: youAreCreator ? row.disguise_card_id : null,
-    disguiseCardName: youAreCreator ? cardName(row.disguise_card_id) : null,
-    disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
-    disguiseSubjectKind: youAreCreator ? row.disguise_subject_kind : null,
+    camouflaged: camouflaged && isOwner,
+    disguiseKind: isOwner ? row.disguise_kind : null,
+    disguiseCardId: isOwner ? row.disguise_card_id : null,
+    disguiseCardName: isOwner ? cardName(row.disguise_card_id) : null,
+    disguiseDataQty: isOwner ? row.disguise_data_qty : 0,
+    disguiseSubjectKind: isOwner ? row.disguise_subject_kind : null,
     craftStartedAt: row.craft_started_at
       ? row.craft_started_at.toISOString()
       : null,
@@ -394,7 +395,6 @@ export async function getVirusStatus(
     `SELECT card_id, COALESCE(SUM(qty), 0)::text AS qty
      FROM infected_card_groups
      WHERE account_id = $1
-       AND camouflager_account_id = $1
        AND listing_id IS NULL
      GROUP BY card_id`,
     [accountId],
@@ -437,7 +437,7 @@ export async function getVirusStatus(
     qty: number;
   }>(
     `SELECT card_id, qty FROM infected_card_groups
-     WHERE account_id = $1 AND camouflager_account_id = $1
+     WHERE account_id = $1
      ORDER BY created_at DESC`,
     [accountId],
   );
@@ -984,15 +984,6 @@ export async function buyVirusListing(
       await import("@h4ck/shared");
     const buyerTotal = bigBlackMarketBuyerTotal(price);
     const sellerPayout = bigBlackMarketSellerPayout(price);
-    const camouflagedPreview = row.camouflaged_at != null;
-    if (camouflagedPreview) {
-      const { isNewbieShieldBlockingViruses } = await import(
-        "./virusEffects.js"
-      );
-      if (await isNewbieShieldBlockingViruses(buyerId, client)) {
-        throw httpError("This purchase cannot complete", 400);
-      }
-    }
     const { rows: moneyRows } = await client.query<{ money: string }>(
       `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
       [buyerId],
@@ -1034,16 +1025,13 @@ export async function buyVirusListing(
     const camouflaged = row.camouflaged_at != null;
     if (camouflaged) {
       await transferDisguiseToBuyer(client, row, buyerId);
-      const infect = await tryInfectFromCamouflagedVirus(client, {
+      await tryInfectFromCamouflagedVirus(client, {
         virusId: row.id,
         creatorAccountId: row.creator_account_id,
         infectorAccountId: row.owner_account_id,
         victimAccountId: buyerId,
         virusType: row.virus_type,
       });
-      if (infect === "blocked") {
-        throw httpError("This purchase cannot complete", 400);
-      }
       await client.query(
         `UPDATE viruses
          SET status = 'consumed',

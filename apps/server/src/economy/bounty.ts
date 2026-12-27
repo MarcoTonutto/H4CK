@@ -374,6 +374,7 @@ export async function cancelMarketBounty(
 export async function fillMarketBounty(
   fillerId: string,
   bountyId: string,
+  infectedPacketId?: string,
 ): Promise<{
   ok: true;
   paid: number;
@@ -493,6 +494,7 @@ export async function fillMarketBounty(
       bounty.subject_kind,
       bounty.subject_id,
       client,
+      infectedPacketId,
     );
     const packets = await lockUsableScamPacketsOnSubject(
       client,
@@ -500,20 +502,20 @@ export async function fillMarketBounty(
       bounty.subject_kind,
       bounty.subject_id,
     );
-    const infectedMatch = packets.find(
-      (packet) => packet.infection_active && packet.qty === qty,
-    );
-    const cleanPackets = packets.filter((packet) => !packet.infection_active);
-    const cleanAvailable = cleanPackets.reduce(
-      (sum: number, p: PacketRow) => sum + p.qty,
-      0,
-    );
-    const chosen =
-      cleanAvailable >= qty
-        ? cleanPackets
-        : infectedMatch
-          ? [infectedMatch]
-          : packets;
+    const chosen = infectedPacketId
+      ? packets.filter(
+          (packet) =>
+            packet.id === infectedPacketId &&
+            packet.infection_active &&
+            packet.qty === qty,
+        )
+      : packets.filter((packet) => !packet.infection_active);
+    if (infectedPacketId && chosen.length === 0) {
+      throw Object.assign(
+        new Error("Choose an infected data group with the quantity required by this bounty"),
+        { statusCode: 400 },
+      );
+    }
     const available = chosen.reduce((sum: number, p: PacketRow) => sum + p.qty, 0);
     if (available < qty) {
       throw Object.assign(
@@ -565,7 +567,6 @@ export async function fillMarketBounty(
         client,
         bounty.poster_account_id,
         infection,
-        "This bounty cannot be filled",
       );
     }
 

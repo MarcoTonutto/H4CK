@@ -590,6 +590,11 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "103_split_infected_card_groups",
     resolveSql: () => migrationFile("103_split_infected_card_groups.sql"),
   },
+  {
+    id: "104_virus_infection_by_camouflager",
+    resolveSql: () =>
+      migrationFile("104_virus_infection_by_camouflager.sql"),
+  },
 ];
 
 async function migrate() {

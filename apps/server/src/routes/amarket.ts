@@ -88,6 +88,7 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
         cardId: z.string().min(1),
         qty: z.number().int().positive(),
         price: z.number().int().min(0),
+        infectedCardId: z.string().uuid().optional(),
       })
       .safeParse(req.body);
     if (!body.success) {
@@ -99,6 +100,7 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
         body.data.cardId,
         body.data.qty,
         body.data.price,
+        body.data.infectedCardId,
       );
     } catch (err) {
       return reply
@@ -209,13 +211,20 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
     const user = await requireUser(req, reply);
     if (!user) return;
     const body = z
-      .object({ bountyId: z.string().uuid() })
+      .object({
+        bountyId: z.string().uuid(),
+        infectedCardId: z.string().uuid().optional(),
+      })
       .safeParse(req.body);
     if (!body.success) {
       return reply.status(400).send({ error: "Invalid fill" });
     }
     try {
-      return await fillAmarketBounty(user.id, body.data.bountyId);
+      return await fillAmarketBounty(
+        user.id,
+        body.data.bountyId,
+        body.data.infectedCardId,
+      );
     } catch (err) {
       return reply
         .status(errorStatus(err))
