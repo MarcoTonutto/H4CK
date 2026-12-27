@@ -33,9 +33,6 @@ const ENV_KEYS = [
   "AUTH_EMAIL_TRANSPORT",
   "AUTH_EMAIL_LOCAL_DIRECTORY",
   "AUTH_PUBLIC_URL",
-  "AUTH_EMAIL_CONFIRMATION_SECONDS",
-  "AUTH_PASSWORD_RESET_SECONDS",
-  "AUTH_EXISTING_ACCOUNTS",
   "REGISTRATION_MODE",
   "NODE_ENV",
 ] as const;
@@ -63,10 +60,6 @@ async function main() {
     AUTH_EMAIL_TRANSPORT: "local",
     AUTH_EMAIL_LOCAL_DIRECTORY: directory,
     AUTH_PUBLIC_URL: "http://localhost:5173",
-    // Durations used only by this automated test.
-    AUTH_EMAIL_CONFIRMATION_SECONDS: "3600",
-    AUTH_PASSWORD_RESET_SECONDS: "1800",
-    AUTH_EXISTING_ACCOUNTS: "allow",
     REGISTRATION_MODE: "open",
   });
 
@@ -149,8 +142,7 @@ async function main() {
     await app.ready();
     await ensureGamberoSeeded();
 
-    // No default lifetime or transition policy is assumed.
-    delete process.env.AUTH_PASSWORD_RESET_SECONDS;
+    delete process.env.AUTH_EMAIL_TRANSPORT;
     assert.equal(getAccountEmailSettings(), null);
     const unavailable = await post("/api/auth/register", {
       email,
@@ -163,10 +155,9 @@ async function main() {
         .rowCount,
       0,
     );
-    process.env.AUTH_PASSWORD_RESET_SECONDS = "1800";
-    delete process.env.AUTH_EXISTING_ACCOUNTS;
-    assert.equal(getAccountEmailSettings(), null);
-    process.env.AUTH_EXISTING_ACCOUNTS = "allow";
+    process.env.AUTH_EMAIL_TRANSPORT = "local";
+    assert.equal(getAccountEmailSettings()?.confirmationSeconds, 24 * 60 * 60);
+    assert.equal(getAccountEmailSettings()?.passwordResetSeconds, 60 * 60);
     process.env.NODE_ENV = "production";
     assert.equal(getAccountEmailSettings(), null);
     process.env.NODE_ENV = "test";
@@ -196,7 +187,7 @@ async function main() {
       [id],
     );
     assert.equal(stored.rows[0]?.token_hash, hashToken(firstConfirmation));
-    assert.equal(Number(stored.rows[0]?.seconds), 3600);
+    assert.equal(Number(stored.rows[0]?.seconds), 86400);
 
     const wrong = await post("/api/auth/login", {
       email,
@@ -222,8 +213,12 @@ async function main() {
     });
     assert.equal(wrongPurpose.statusCode, 400);
 
+    assert.match(confirmationMail.text, /expires 24 hours after it was sent/);
+    // Age the link as if 24 hours and one second had passed.
     await pool.query(
-      `UPDATE account_email_tokens SET expires_at = now() - interval '1 second'
+      `UPDATE account_email_tokens
+       SET created_at = created_at - interval '24 hours 1 second',
+           expires_at = expires_at - interval '24 hours 1 second'
        WHERE account_id = $1`,
       [id],
     );
@@ -245,6 +240,14 @@ async function main() {
     assert.equal((await mail(email, "email_confirmation")).length, 2);
     const confirmation = await latestToken(email, "email_confirmation");
     assert.notEqual(confirmation, firstConfirmation);
+    // A confirmation link is still valid after 23 hours.
+    await pool.query(
+      `UPDATE account_email_tokens
+       SET created_at = created_at - interval '23 hours',
+           expires_at = expires_at - interval '23 hours'
+       WHERE token_hash = $1`,
+      [hashToken(confirmation)],
+    );
 
     const confirmations = await Promise.all([
       post("/api/auth/email/confirm", { token: confirmation }),
@@ -286,8 +289,20 @@ async function main() {
     assert.deepEqual(recovery.json(), recoveryUnknown.json());
     assert.equal((await mail(unknown, "password_reset")).length, 0);
     const expiredReset = await latestToken(email, "password_reset");
+    const resetLifetime = await pool.query<{ seconds: string }>(
+      `SELECT EXTRACT(EPOCH FROM (expires_at - created_at))::text AS seconds
+       FROM account_email_tokens WHERE token_hash = $1`,
+      [hashToken(expiredReset)],
+    );
+    assert.equal(Number(resetLifetime.rows[0]?.seconds), 3600);
+    assert.match(
+      (await mail(email, "password_reset"))[0]!.text,
+      /expires 1 hour after it was sent/,
+    );
     await pool.query(
-      `UPDATE account_email_tokens SET expires_at = now() - interval '1 second'
+      `UPDATE account_email_tokens
+       SET created_at = created_at - interval '1 hour 1 second',
+           expires_at = expires_at - interval '1 hour 1 second'
        WHERE token_hash = $1`,
       [hashToken(expiredReset)],
     );
@@ -303,6 +318,14 @@ async function main() {
 
     await post("/api/auth/password/forgot", { email });
     const reset = await latestToken(email, "password_reset");
+    // A password reset link is still valid after 59 minutes.
+    await pool.query(
+      `UPDATE account_email_tokens
+       SET created_at = created_at - interval '59 minutes',
+           expires_at = expires_at - interval '59 minutes'
+       WHERE token_hash = $1`,
+      [hashToken(reset)],
+    );
     assert.equal(
       (
         await post("/api/auth/password/reset", {
@@ -389,7 +412,7 @@ async function main() {
       400,
     );
 
-    // Both possible decisions for existing accounts are supported.
+    // Existing accounts keep signing in without confirming their email.
     const legacy = await pool.query<{ id: string }>(
       `INSERT INTO accounts (email, password_hash, email_confirmation_state)
        VALUES ($1, $2, 'legacy') RETURNING id`,
@@ -397,22 +420,27 @@ async function main() {
     );
     const legacyId = legacy.rows[0]!.id;
     ids.push(legacyId);
-    const legacySession = await loginAccount(legacyEmail, password);
-    process.env.AUTH_EXISTING_ACCOUNTS = "require_confirmation";
-    assert.equal(await getUserBySessionToken(legacySession.sessionToken), null);
-    await assert.rejects(loginAccount(legacyEmail, password));
-    await post("/api/auth/email/resend", { email: legacyEmail });
-    const legacyToken = await latestToken(legacyEmail, "email_confirmation");
-    assert.equal(
-      (
-        await post("/api/auth/email/confirm", {
-          token: legacyToken,
-        })
-      ).statusCode,
-      200,
-    );
+    const legacyLogin = await post("/api/auth/login", {
+      email: legacyEmail,
+      password,
+    });
+    assert.equal(legacyLogin.statusCode, 200, legacyLogin.body);
+    const legacySession = sessionFrom(legacyLogin);
+    assert(legacySession);
+    assert.equal((await getUserBySessionToken(legacySession))?.id, legacyId);
     await loginAccount(legacyEmail, password);
-    process.env.AUTH_EXISTING_ACCOUNTS = "allow";
+    await post("/api/auth/email/resend", { email: legacyEmail });
+    assert.equal((await mail(legacyEmail, "email_confirmation")).length, 0);
+    const legacyState = await pool.query<{
+      email_confirmation_state: string;
+      email_confirmed_at: Date | null;
+    }>(
+      `SELECT email_confirmation_state, email_confirmed_at
+       FROM accounts WHERE id = $1`,
+      [legacyId],
+    );
+    assert.equal(legacyState.rows[0]?.email_confirmation_state, "legacy");
+    assert.equal(legacyState.rows[0]?.email_confirmed_at, null);
 
     // Blocked, closed, system and bot accounts do not receive recovery email.
     await post("/api/auth/password/forgot", { email: legacyEmail });

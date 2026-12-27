@@ -1,4 +1,9 @@
-import { GAMBERO_ACCOUNT_ID, GAMBERO_EMAIL } from "@h4ck/shared";
+import {
+  EMAIL_CONFIRMATION_LINK_SECONDS,
+  GAMBERO_ACCOUNT_ID,
+  GAMBERO_EMAIL,
+  PASSWORD_RESET_LINK_SECONDS,
+} from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { closeAccountSockets } from "../realtime/hub.js";
@@ -71,7 +76,7 @@ function messageFor(
       text:
         "Open this link to confirm your email address for Future Hackers:\n\n" +
         `${link}\n\n` +
-        "This link can be used once and expires.\n\n" +
+        `This link can be used once and expires ${EMAIL_CONFIRMATION_LINK_SECONDS / 3600} hours after it was sent.\n\n` +
         "If you did not create this account, ignore this email.",
     };
   }
@@ -80,7 +85,7 @@ function messageFor(
     text:
       "Open this link to choose a new password for Future Hackers:\n\n" +
       `${link}\n\n` +
-      "This link can be used once and expires.\n\n" +
+      `This link can be used once and expires ${PASSWORD_RESET_LINK_SECONDS / 3600} hour after it was sent.\n\n` +
       "If you did not request a password reset, ignore this email.",
   };
 }

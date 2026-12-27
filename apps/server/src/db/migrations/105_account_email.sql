@@ -1,5 +1,5 @@
--- Legacy accounts remain distinguishable until the transition for existing
--- players is decided. Internal accounts (bots and Gambero) are created by the server.
+-- Legacy accounts keep their existing access without marking their email as confirmed.
+-- Internal accounts (bots and Gambero) are created by the server.
 ALTER TABLE accounts
   ADD COLUMN IF NOT EXISTS email_confirmation_state TEXT NOT NULL DEFAULT 'internal'
     CHECK (email_confirmation_state IN ('internal', 'legacy', 'pending', 'confirmed')),

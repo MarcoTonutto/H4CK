@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  EMAIL_CONFIRMATION_LINK_SECONDS,
+  PASSWORD_RESET_LINK_SECONDS,
+} from "@h4ck/shared";
 import "../config.js";
 
 export type AccountEmailPurpose = "email_confirmation" | "password_reset";
@@ -17,7 +21,6 @@ export interface AccountEmailSettings {
   publicUrl: string;
   confirmationSeconds: number;
   passwordResetSeconds: number;
-  existingAccounts: "allow" | "require_confirmation";
   localDirectory: string;
 }
 
@@ -32,33 +35,9 @@ export function emailError(
   return Object.assign(new Error(message), { statusCode, code });
 }
 
-function positiveSeconds(value: string | undefined): number | null {
-  if (!value || !/^\d+$/.test(value.trim())) return null;
-  const seconds = Number(value.trim());
-  // Upper bound keeps date calculations valid; it is not a link lifetime.
-  if (
-    !Number.isSafeInteger(seconds) ||
-    seconds <= 0 ||
-    seconds > 2_147_483_647
-  ) {
-    return null;
-  }
-  return seconds;
-}
-
-export function existingAccountEmailPolicy():
-  "allow" | "require_confirmation" | null {
-  const value = process.env.AUTH_EXISTING_ACCOUNTS;
-  if (value === "allow" || value === "require_confirmation") return value;
-  return null;
-}
-
 export function emailConfirmationBlocksAccess(state: string): boolean {
-  if (state === "pending") return true;
-  if (state === "legacy") {
-    return existingAccountEmailPolicy() === "require_confirmation";
-  }
-  return false;
+  // Accounts created before email confirmation keep their existing access.
+  return state === "pending";
 }
 
 export function localEmailDirectory(): string {
@@ -68,23 +47,9 @@ export function localEmailDirectory(): string {
   );
 }
 
-/**
- * Link lifetimes and the treatment of existing accounts have no defaults:
- * they are product decisions that have not been made yet.
- */
 export function getAccountEmailSettings(): AccountEmailSettings | null {
   const production = process.env.NODE_ENV === "production";
   if (process.env.AUTH_EMAIL_TRANSPORT !== "local" || production) {
-    return null;
-  }
-  const confirmationSeconds = positiveSeconds(
-    process.env.AUTH_EMAIL_CONFIRMATION_SECONDS,
-  );
-  const passwordResetSeconds = positiveSeconds(
-    process.env.AUTH_PASSWORD_RESET_SECONDS,
-  );
-  const existingAccounts = existingAccountEmailPolicy();
-  if (!confirmationSeconds || !passwordResetSeconds || !existingAccounts) {
     return null;
   }
   const rawUrl = process.env.AUTH_PUBLIC_URL || "http://localhost:5173";
@@ -93,9 +58,8 @@ export function getAccountEmailSettings(): AccountEmailSettings | null {
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     return {
       publicUrl: url.origin,
-      confirmationSeconds,
-      passwordResetSeconds,
-      existingAccounts,
+      confirmationSeconds: EMAIL_CONFIRMATION_LINK_SECONDS,
+      passwordResetSeconds: PASSWORD_RESET_LINK_SECONDS,
       localDirectory: localEmailDirectory(),
     };
   } catch {
