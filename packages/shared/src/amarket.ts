@@ -460,6 +460,8 @@ export interface AmarketListingView {
    * Buyers never receive this field as true.
    */
   camouflagedVirus?: boolean;
+  /** Whether the listed card has a virus attached. Visible to every viewer. */
+  hasVirus?: boolean;
 }
 
 export interface AmarketBountyView {

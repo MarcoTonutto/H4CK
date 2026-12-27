@@ -167,6 +167,7 @@ type StoreTile =
       imagePath: string;
       qty: number;
       buyerPays: number;
+      hasVirus?: boolean;
     }
   | {
       key: string;
@@ -180,6 +181,17 @@ type StoreTile =
       qty: number;
       buyerPays: number;
     };
+
+function CardVirusStatus({ hasVirus }: { hasVirus: boolean }) {
+  return (
+    <span
+      className={hasVirus ? styles.cardVirusAttached : styles.cardVirusNone}
+      data-testid="bbm-card-virus-status"
+    >
+      {hasVirus ? "Virus attached" : "No virus attached"}
+    </span>
+  );
+}
 
 export function BbmStore({
   dataListings,
@@ -271,6 +283,7 @@ export function BbmStore({
         imagePath: listing.imagePath,
         qty: listing.qty,
         buyerPays: amarketCardBuyerTotal(listing.price),
+        hasVirus: listing.hasVirus,
       });
     }
   }
@@ -373,6 +386,11 @@ export function BbmStore({
                   ? `${tile.rarity} · ×${tile.qty}`
                   : `×${tile.qty}`}
               </span>
+              {tile.kind === "card-listing" && tile.hasVirus !== undefined ? (
+                <CardVirusStatus hasVirus={tile.hasVirus} />
+              ) : tile.kind === "card-offer" ? (
+                <CardVirusStatus hasVirus={false} />
+              ) : null}
               {tile.kind === "data" ? (
                 <>
                   <span>
@@ -1389,8 +1407,9 @@ export function BbmItemDetail({
           </p>
           {card.owned && (card.infectedQty ?? 0) > 0 ? (
             <p className={styles.infectedNotice}>
-              Infected copies: {card.infectedQty}. Only you can see this mark.
-              Other players will not see it.
+              Infected copies: {card.infectedQty}. When you list an infected
+              card on BigBlackMarket, everyone can see that it has a virus
+              attached.
             </p>
           ) : null}
           {card.owned && card.locked ? (
@@ -1428,6 +1447,9 @@ export function BbmItemDetail({
                       <p className={styles.rowMeta}>
                         {formatMoney(listing.price)}
                       </p>
+                      {listing.hasVirus !== undefined ? (
+                        <CardVirusStatus hasVirus={listing.hasVirus} />
+                      ) : null}
                     </div>
                     <button
                       type="button"

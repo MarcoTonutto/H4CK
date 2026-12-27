@@ -241,7 +241,6 @@ export function VirusApp({ onClose }: Props) {
   const [camoId, setCamoId] = useState("");
   const [disguiseKind, setDisguiseKind] = useState<VirusDisguiseKind>("card");
   const [cardId, setCardId] = useState("");
-  const [cardQty, setCardQty] = useState("1");
   const [packetId, setPacketId] = useState("");
   const [dataQty, setDataQty] = useState("1");
   const [now, setNow] = useState(() => Date.now());
@@ -666,8 +665,8 @@ export function VirusApp({ onClose }: Props) {
             <h2>Camouflage</h2>
             <p className={styles.meta}>
               Costs {formatMoney(data.camouflageCostNow)} and takes 4 hours.
-              Choose data from one target, or copies of the same card. The
-              virus is used up. You can see which of your objects are infected.
+              Choose data from one target, or one card. The virus is used up.
+              You can see which of your objects are infected.
             </p>
             {camouflaging.length > 0 ? (
               <div className={styles.meterList}>
@@ -709,7 +708,6 @@ export function VirusApp({ onClose }: Props) {
                       setDataQty("1");
                     } else {
                       setCardId("");
-                      setCardQty("1");
                     }
                   }}
                 >
@@ -733,13 +731,6 @@ export function VirusApp({ onClose }: Props) {
                       </option>
                     ))}
                   </select>
-                </label>
-                <label>
-                  Card quantity
-                  <input
-                    value={cardQty}
-                    onChange={(e) => setCardQty(e.target.value)}
-                  />
                 </label>
               </div>
             ) : (
@@ -780,8 +771,7 @@ export function VirusApp({ onClose }: Props) {
                     packetId: disguiseKind === "data" ? packetId || null : null,
                     dataQty:
                       disguiseKind === "data" ? Number(dataQty) || 0 : 0,
-                    cardQty:
-                      disguiseKind === "card" ? Number(cardQty) || 1 : 1,
+                    cardQty: 1,
                   }),
                 )
               }
@@ -792,7 +782,9 @@ export function VirusApp({ onClose }: Props) {
               <div className={styles.meterList}>
                 <h2>Infected objects</h2>
                 <p className={styles.meta}>
-                  Only you can see these marks. Other players will not see them.
+                  Only you can see these marks in your inventory. When you list
+                  a card on BigBlackMarket, everyone can see whether it has a
+                  virus attached.
                 </p>
                 {data.infectedObjects.map((item, index) => (
                   <article
