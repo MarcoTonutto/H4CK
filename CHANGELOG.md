@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### H4CK animations (2026-12-27)
+
+- H4CK shows the same animations as AIHelpers while a hack is running, and a new animation for Hidden Port
+
 ### FakeNewser world command look (2026-12-27)
 
 - FakeNewser now looks like a world command board. Job costs, times, and effects stay the same
