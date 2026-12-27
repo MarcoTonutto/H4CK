@@ -5,6 +5,7 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mock } from "node:test";
 import {
   AMARKET_SERIES,
   NEWBIE_DATA_THRESHOLD,
@@ -29,6 +30,11 @@ import { claimAmarketCompletedSeries } from "../economy/amarket.js";
 import { startHack } from "../h4ck/jobs.js";
 import { listTargetsFor } from "../h4ck/targets.js";
 import { sumCleanScamQtyOnSubject } from "../h4ck/packets.js";
+import {
+  pickDailyTargets,
+  pickWeeklyTargets,
+  replaceFakeNewserJobsWithoutApp,
+} from "../missions/targets.js";
 import { amarketRoutes } from "../routes/amarket.js";
 import { marketRoutes } from "../routes/market.js";
 import { virusRoutes } from "../routes/virus.js";
@@ -2006,6 +2012,145 @@ async function main() {
       ).rows;
       assert(notifications.length > 0);
       assert(!JSON.stringify(notifications).includes("Amarket"));
+    }
+  });
+
+  await test("23. Missions assign Scam and Sabotage only when clean data is available", async () => {
+    const owner = await makeAccount();
+    const id = await seededVirus(owner, owner);
+    const npc = "npc-duna-the-dog";
+    const company = "company-civicnet-domo";
+    const nation = "state-golia";
+    const first = await addData(owner, 100, npc);
+    await infectData(owner, id, first, 100);
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label, qty,
+         source, usable_for_scam_sale, still_occupies_memory,
+         infection_active, infection_virus_id, infection_creator_account_id,
+         infection_camouflager_account_id, infection_virus_type
+       )
+       SELECT $1, w.kind, w.id, w.label, 100, 'steal', TRUE, TRUE,
+              TRUE, $2, $1, $1, 'slow_hack'
+       FROM world_targets w
+       WHERE w.id = ANY($3::text[])`,
+      [owner.id, id, [company, nation]],
+    );
+
+    const originalRandom = Math.random;
+    const originalQuery = pool.query.bind(pool);
+    let selected = npc;
+    let actionChoice = 0;
+
+    // Restrict mission candidates to one target without changing other players.
+    const queryMock = mock.method(
+      pool,
+      "query",
+      async (text: string, values?: unknown[]) => {
+        const result = await originalQuery(text, values);
+        if (text === "SELECT id, kind, label, sec_rating FROM world_targets") {
+          return {
+            ...result,
+            rows: result.rows.filter((row: Body) => row.id === selected),
+          };
+        }
+        if (
+          (text.includes("SELECT uf.account_id, uf.nick, ps.memory_used") &&
+            text.includes("uf.account_id <> $2")) ||
+          (text.includes("FROM player_companies c") &&
+            text.includes("ORDER BY lower(c.name)"))
+        ) {
+          return { ...result, rows: [] };
+        }
+        return result;
+      },
+    );
+    Math.random = () => actionChoice;
+
+    const sample = async () => {
+      const result: Record<string, Set<string>> = {
+        daily: new Set(),
+        "weekly strong": new Set(),
+        "weekly multiple": new Set(),
+        replacement: new Set(),
+      };
+      for (const target of [npc, company]) {
+        selected = target;
+        for (let i = 0; i < 5; i++) {
+          actionChoice = (i + 0.5) / 5;
+          const groups = {
+            daily: await pickDailyTargets(owner.id),
+            "weekly strong": await pickWeeklyTargets(owner.id, "strong", 1),
+            "weekly multiple": await pickWeeklyTargets(owner.id, "multiple", 3),
+          };
+          for (const [name, targets] of Object.entries(groups)) {
+            assert.equal(targets.length, 1);
+            assert.equal(targets[0]!.id, target);
+            result[name]!.add(targets[0]!.hackType ?? "");
+          }
+          const replacement = await replaceFakeNewserJobsWithoutApp(owner.id, [
+            {
+              kind: "state",
+              id: nation,
+              label: "Test nation",
+              done: false,
+              hackType: "disinfo",
+            },
+          ]);
+          assert(replacement);
+          result.replacement!.add(replacement[0]!.hackType ?? "");
+        }
+      }
+      return result;
+    };
+
+    try {
+      const infectedOnly = await sample();
+      for (const [name, types] of Object.entries(infectedOnly)) {
+        assert(
+          !types.has("scam") && !types.has("sabotage"),
+          `${name} assigns an action that needs clean data: ${[...types]}`,
+        );
+      }
+
+      await pool.query(
+        `INSERT INTO data_packets (
+           owner_account_id, subject_kind, subject_id, subject_label, qty,
+           source, usable_for_scam_sale, still_occupies_memory
+         )
+         SELECT $1, w.kind, w.id, w.label, 1, 'steal', TRUE, TRUE
+         FROM world_targets w
+         WHERE w.id = ANY($2::text[])`,
+        [owner.id, [npc, company, nation]],
+      );
+      const mixed = await sample();
+      for (const [name, types] of Object.entries(mixed)) {
+        assert(
+          types.has("scam"),
+          `${name} assigns Scam when clean data is available: ${[...types]}`,
+        );
+        assert(
+          !types.has("sabotage"),
+          `${name} assigns Sabotage with insufficient clean data`,
+        );
+      }
+
+      await pool.query(
+        `UPDATE data_packets SET qty = 100
+         WHERE owner_account_id = $1 AND subject_id = $2
+           AND infection_active = FALSE`,
+        [owner.id, company],
+      );
+      const enough = await sample();
+      for (const name of ["daily", "weekly strong", "weekly multiple"]) {
+        assert(
+          enough[name]!.has("sabotage"),
+          `${name} assigns Sabotage when enough clean data is available`,
+        );
+      }
+    } finally {
+      Math.random = originalRandom;
+      queryMock.mock.restore();
     }
   });
 
