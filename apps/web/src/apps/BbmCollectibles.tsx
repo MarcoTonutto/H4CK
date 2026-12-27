@@ -1819,16 +1819,16 @@ function CardBountyFill({
     <div
       style={{
         display: "flex",
-        flexDirection: "column",
+        alignItems: "center",
         gap: 8,
         minWidth: 0,
-        maxWidth: "55%",
+        ...(hasInfected ? { width: "100%" } : {}),
       }}
     >
       {hasInfected && card ? (
         <select
           className={styles.input}
-          style={{ width: "100%", minWidth: 0 }}
+          style={{ flex: 1, width: "100%", minWidth: 0 }}
           aria-label={`Card to deliver for ${bounty.cardName} bounty`}
           value={choice}
           disabled={busy !== null}
@@ -1959,7 +1959,11 @@ export function BbmBountyExtras({
         ) : (
           <ul className={styles.list}>
             {(cards?.bounties ?? []).map((bounty) => (
-              <li key={bounty.id} className={styles.row}>
+              <li
+                key={bounty.id}
+                className={styles.row}
+                style={{ flexWrap: "wrap" }}
+              >
                 <div className={styles.rowInfo}>
                   <p className={styles.rowTitle}>
                     {bounty.cardName} · ×{bounty.qty}
