@@ -62,7 +62,7 @@ import {
   getPacketForOwner,
   releasePacketsForJob,
   reservePacketsForJob,
-  sumUsableScamQtyOnSubject,
+  sumCleanScamQtyOnSubject,
 } from "./packets.js";
 import { assertPacketUnlocked } from "../economy/itemLock.js";
 import { resolvePlayerCompanyTarget } from "./playerCompanyTarget.js";
@@ -297,7 +297,7 @@ export async function startHack(
         }
         await assertPacketUnlocked(accountId, packet, client);
       }
-      const held = await sumUsableScamQtyOnSubject(
+      const held = await sumCleanScamQtyOnSubject(
         accountId,
         opts.targetKind,
         target.resolvedId,
@@ -399,7 +399,7 @@ export async function startHack(
           { statusCode: 400, code: "SABOTAGE_NEEDS_MONEY" },
         );
       }
-      const held = await sumUsableScamQtyOnSubject(
+      const held = await sumCleanScamQtyOnSubject(
         accountId,
         "company",
         target.resolvedId,

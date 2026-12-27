@@ -410,6 +410,14 @@ export interface AmarketCardHoldingView {
   availableQty: number;
 }
 
+/** A distinct infected card, visible only to its current owner. */
+export interface AmarketInfectedCardView {
+  id: string;
+  qty: number;
+  listed: boolean;
+  listingId: string | null;
+}
+
 export interface AmarketSeriesProgressView {
   seriesId: string;
   name: string;
@@ -428,8 +436,12 @@ export interface AmarketSeriesProgressView {
     listedQty: number;
     availableQty: number;
     owned: boolean;
-    /** Camouflager-only. Recipients never receive this above zero. */
+    /** Owner-only inventory information. */
     infectedQty?: number;
+    cleanQty?: number;
+    cleanListedQty?: number;
+    cleanAvailableQty?: number;
+    infectedCards?: AmarketInfectedCardView[];
     /** True when the owner locked this card from BigBlackMarket inventory. */
     locked?: boolean;
   }>;
@@ -556,6 +568,8 @@ export interface AmarketCreateListingRequest {
   qty: number;
   /** Total list price for qty */
   price: number;
+  /** Omit to list clean copies. */
+  infectedCardId?: string;
 }
 
 export interface AmarketCancelListingRequest {
@@ -578,4 +592,6 @@ export interface AmarketCancelBountyRequest {
 
 export interface AmarketFillBountyRequest {
   bountyId: string;
+  /** Omit to deliver clean copies. */
+  infectedCardId?: string;
 }

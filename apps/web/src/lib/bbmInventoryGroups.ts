@@ -13,6 +13,7 @@ export interface InventoryDataGroup {
   qty: number;
   availableQty: number;
   listedQty: number;
+  camouflagingQty?: number;
   infected?: boolean;
   packetId?: string;
   locked?: boolean;
@@ -26,7 +27,7 @@ export function inventoryDataGroupKey(
 }
 
 function packetAvailable(packet: MarketPacketOption): boolean {
-  return packet.usableForScamSale && !packet.listed && !packet.locked;
+  return packet.usableForScamSale && !packet.listed && !packet.locked && !packet.camouflaging;
 }
 
 export function groupInventoryDataByTarget(
@@ -49,6 +50,7 @@ export function groupInventoryDataByTarget(
         qty: packet.qty,
         availableQty: packetAvailable(packet) ? packet.qty : 0,
         listedQty: packet.listed ? packet.qty : 0,
+        camouflagingQty: packet.camouflaging ? packet.qty : 0,
         infected: Boolean(packet.infected),
         packetId: packet.infected ? packet.id : undefined,
         locked: Boolean(packet.locked),
@@ -59,6 +61,8 @@ export function groupInventoryDataByTarget(
     group.qty += packet.qty;
     if (packetAvailable(packet)) group.availableQty += packet.qty;
     if (packet.listed) group.listedQty += packet.qty;
+    if (packet.camouflaging)
+      group.camouflagingQty = (group.camouflagingQty ?? 0) + packet.qty;
     if (packet.locked) group.locked = true;
   }
   return groups;
@@ -93,7 +97,14 @@ export function inventoryDataGroupStatus(group: InventoryDataGroup): string {
         : group.listedQty > 0
           ? "Listed on BigBlackMarket"
           : "Cannot be sold";
-  const withLock = group.locked ? `Locked. ${base}` : base;
+  const camouflaging = group.camouflagingQty ?? 0;
+  const status =
+    camouflaging > 0
+      ? group.availableQty === 0 && group.listedQty === 0
+        ? "Camouflaging"
+        : `${base} · ${camouflaging} camouflaging`
+      : base;
+  const withLock = group.locked ? `Locked. ${status}` : status;
   if (!group.infected) return withLock;
   return `Infected group. Only you can see this mark. ${withLock}`;
 }

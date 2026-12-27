@@ -21,7 +21,7 @@ import {
   isNewbieProtected,
   markNewbieShieldEndedMany,
 } from "../h4ck/newbie.js";
-import { sumUsableScamQtyOnSubject } from "../h4ck/packets.js";
+import { sumCleanScamQtyOnSubject } from "../h4ck/packets.js";
 import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { isAppInstalled } from "../economy/store.js";
@@ -230,7 +230,7 @@ async function assignHackTypes(
   const fakeNewserInstalled = await isAppInstalled(accountId, "fakenewser");
   const out: MissionTargetRef[] = [];
   for (const row of rows) {
-    const held = await sumUsableScamQtyOnSubject(accountId, row.kind, row.id);
+    const held = await sumCleanScamQtyOnSubject(accountId, row.kind, row.id);
     const hackType = pickHackType(
       missionsFeasibleHackTypes({
         targetKind: row.kind,
@@ -266,7 +266,7 @@ export async function replaceFakeNewserJobsWithoutApp(
       out.push(target);
       continue;
     }
-    const held = await sumUsableScamQtyOnSubject(
+    const held = await sumCleanScamQtyOnSubject(
       accountId,
       target.kind,
       target.id,

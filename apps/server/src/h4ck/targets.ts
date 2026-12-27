@@ -21,7 +21,7 @@ import {
   markNewbieShieldEndedMany,
   resolveNewbieShield,
 } from "./newbie.js";
-import { listPackets } from "./packets.js";
+import { listCleanScamPackets } from "./packets.js";
 import {
   listPlayerCompanyTargets,
   resolvePlayerCompanyTarget,
@@ -122,7 +122,7 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
 }
 
 function usablePacketQtyMap(
-  packets: Awaited<ReturnType<typeof listPackets>>,
+  packets: Awaited<ReturnType<typeof listCleanScamPackets>>,
 ): Map<string, number> {
   const map = new Map<string, number>();
   for (const p of packets) {
@@ -152,7 +152,7 @@ export async function listTargetsFor(
      ORDER BY kind, label`,
   );
 
-  const packets = await listPackets(accountId);
+  const packets = await listCleanScamPackets(accountId);
   const usableSubjects = new Set(
     packets
       .filter(
@@ -519,7 +519,7 @@ export async function searchTargetsFor(
   const q = (opts.q ?? "").trim();
   const limit = Math.max(1, Math.min(40, opts.limit ?? 20));
   const attacker = await loadAttackerPreview(accountId);
-  const packets = await listPackets(accountId);
+  const packets = await listCleanScamPackets(accountId);
   const usableSubjects = new Set(
     packets
       .filter(

@@ -92,6 +92,9 @@ export function BigBlackMarketApp({ onClose }: Props) {
     "all" | "data" | "cards" | "viruses"
   >("all");
   const [inventoryQuery, setInventoryQuery] = useState("");
+  const [dataBountyChoices, setDataBountyChoices] = useState<
+    Record<string, string>
+  >({});
 
   const [bountyKind, setBountyKind] = useState<BountyKindTab>("player");
   const [bountyQuery, setBountyQuery] = useState("");
@@ -267,11 +270,11 @@ export function BigBlackMarketApp({ onClose }: Props) {
     }
   }
 
-  async function onFillBounty(bounty: MarketBounty) {
+  async function onFillBounty(bounty: MarketBounty, infectedPacketId?: string) {
     setBusy(`bounty-fill:${bounty.id}`);
     setError(null);
     try {
-      await fillMarketBounty(bounty.id);
+      await fillMarketBounty(bounty.id, infectedPacketId);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Fill failed");
@@ -489,8 +492,39 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   ) : (
                     <ul className={styles.list}>
                       {bounties.map((row) => {
+                        const matching = (data?.listablePackets ?? []).filter(
+                          (packet) =>
+                            packet.subjectKind === row.subjectKind &&
+                            packet.subjectId === row.subjectId &&
+                            packet.usableForScamSale &&
+                            !packet.listed &&
+                            !packet.locked,
+                        );
+                        const infected = matching.filter(
+                          (packet) =>
+                            packet.infected && packet.qty === row.dataQty,
+                        );
+                        const hasInfected = (
+                          data?.listablePackets ?? []
+                        ).some(
+                          (packet) =>
+                            packet.subjectKind === row.subjectKind &&
+                            packet.subjectId === row.subjectId &&
+                            packet.infected,
+                        );
+                        const cleanQty = matching
+                          .filter((packet) => !packet.infected)
+                          .reduce((sum, packet) => sum + packet.qty, 0);
+                        const choice = dataBountyChoices[row.id] ?? "";
+                        const chosenInfected = infected.find(
+                          (packet) => packet.id === choice,
+                        );
                         const canFill =
-                          !row.mine && row.viewerOwnedQty >= row.dataQty;
+                          !row.mine &&
+                          (hasInfected
+                            ? Boolean(chosenInfected) ||
+                              (choice === "clean" && cleanQty >= row.dataQty)
+                            : row.viewerOwnedQty >= row.dataQty);
                         return (
                           <li key={row.id} className={styles.row}>
                             <div className={styles.rowInfo}>
@@ -509,6 +543,37 @@ export function BigBlackMarketApp({ onClose }: Props) {
                                 {row.viewerOwnedQty} ·{" "}
                                 {formatExpiry(row.expiresAt)}
                               </p>
+                              {!row.mine && hasInfected ? (
+                                <select
+                                  className={styles.input}
+                                  style={{ width: "100%", marginTop: 8 }}
+                                  aria-label={`Data to deliver for ${row.subjectLabel} bounty`}
+                                  value={choice}
+                                  disabled={busy !== null}
+                                  onChange={(e) =>
+                                    setDataBountyChoices((previous) => ({
+                                      ...previous,
+                                      [row.id]: e.target.value,
+                                    }))
+                                  }
+                                >
+                                  <option value="">Choose data</option>
+                                  {cleanQty >= row.dataQty ? (
+                                    <option value="clean">
+                                      {row.subjectLabel} · {cleanQty} data
+                                    </option>
+                                  ) : null}
+                                  {infected.map((packet, index) => (
+                                    <option key={packet.id} value={packet.id}>
+                                      {row.subjectLabel} · {packet.qty} infected
+                                      data
+                                      {infected.length > 1
+                                        ? ` (${index + 1})`
+                                        : ""}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : null}
                             </div>
                             {row.mine ? (
                               <button
@@ -532,7 +597,9 @@ export function BigBlackMarketApp({ onClose }: Props) {
                                 className={styles.primary}
                                 disabled={busy !== null || !canFill}
                                 aria-busy={busy === `bounty-fill:${row.id}`}
-                                onClick={() => void onFillBounty(row)}
+                                onClick={() =>
+                                  void onFillBounty(row, chosenInfected?.id)
+                                }
                               >
                                 <BusyLabel
                                   busy={busy === `bounty-fill:${row.id}`}

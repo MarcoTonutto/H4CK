@@ -33,7 +33,9 @@ async function buildBankSummary(
     amount: Number(r.amount),
     balanceAfter: Number(r.balance_after),
     kind: r.kind,
-    memo: r.memo,
+    memo: r.kind.startsWith("amarket_")
+      ? r.memo.replace(/^Amarket /, "BigBlackMarket ")
+      : r.memo,
     createdAt: r.created_at.toISOString(),
   }));
 

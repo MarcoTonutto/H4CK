@@ -340,14 +340,20 @@ export async function marketRoutes(app: FastifyInstance) {
     const user = await requireUser(request, reply);
     if (!user) return;
 
-    const parsed = bountyIdSchema.safeParse(request.body ?? {});
+    const parsed = bountyIdSchema
+      .extend({ infectedPacketId: z.string().uuid().optional() })
+      .safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({ error: "Invalid body" });
     }
 
     try {
       await assertActionRateLimit("marketOrder", user.id);
-      return await fillMarketBounty(user.id, parsed.data.bountyId);
+      return await fillMarketBounty(
+        user.id,
+        parsed.data.bountyId,
+        parsed.data.infectedPacketId,
+      );
     } catch (err: unknown) {
       return sendCaught(reply, err, "Could not fill bounty");
     }

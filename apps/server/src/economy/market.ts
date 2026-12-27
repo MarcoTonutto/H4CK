@@ -156,6 +156,7 @@ async function listablePacketsFor(
     usable_for_scam_sale: boolean;
     listed: boolean;
     reserved: boolean;
+    camouflaging: boolean;
     infection_active: boolean;
     infection_camouflager_account_id: string | null;
     owner_account_id: string;
@@ -175,7 +176,9 @@ async function listablePacketsFor(
                 AND ml.status = 'active'
                 AND ml.expires_at > now()
             ) AS listed,
-            (dp.reserved_by_job_id IS NOT NULL) AS reserved
+            (dp.reserved_by_job_id IS NOT NULL
+              OR dp.reserved_by_virus_id IS NOT NULL) AS reserved,
+            (dp.reserved_by_virus_id IS NOT NULL) AS camouflaging
      FROM data_packets dp
      WHERE dp.owner_account_id = $1
        AND dp.still_occupies_memory = TRUE
@@ -202,7 +205,8 @@ async function listablePacketsFor(
       subjectId: row.subject_id,
       qty: row.qty,
       usableForScamSale: row.usable_for_scam_sale && !row.reserved,
-      listed: row.listed || row.reserved,
+      listed: row.listed || (row.reserved && !row.camouflaging),
+      camouflaging: row.camouflaging,
       npcSaleQuote:
         row.usable_for_scam_sale && !row.listed && !row.reserved && !locked
           ? npcSalePrice(row.qty)
@@ -374,6 +378,12 @@ export async function createMarketListing(
       );
     }
 
+    if (packet.reserved_by_virus_id != null) {
+      throw Object.assign(
+        new Error("This data is being camouflaged and cannot be sold"),
+        { statusCode: 400, code: "PACKET_RESERVED" },
+      );
+    }
     await assertPacketNotListed(client, packetId);
     await assertPacketUnlocked(accountId, packet, client);
 
@@ -476,10 +486,11 @@ export async function createMarketListingFromSubject(
       subjectKind,
       subjectId,
     );
+    // Infected data is listed separately by its packet identifier.
     const carved = await carveUsableQtyOnSubject(
       client,
       accountId,
-      packets,
+      packets.filter((packet) => !packet.infection_active),
       listQty,
     );
     await assertPacketNotListed(client, carved.id);
@@ -717,15 +728,6 @@ export async function buyMarketListing(
         [listing.seller_account_id, packet.qty],
       );
     }
-    const infection = packetInfection(packet);
-    if (infection) {
-      await infectRecipientFromObject(
-        client,
-        buyerId,
-        infection,
-        "This purchase cannot complete",
-      );
-    }
     await markPacketSold(client, packet.id);
 
     const { rows: newPacketRows } = await client.query<PacketRow>(
@@ -752,6 +754,14 @@ export async function buyMarketListing(
       [buyerId, qty],
     );
 
+    const infection = packetInfection(packet);
+    if (infection) {
+      await infectRecipientFromObject(
+        client,
+        buyerId,
+        infection,
+      );
+    }
     await client.query(
       `UPDATE market_listings
        SET status = 'sold',

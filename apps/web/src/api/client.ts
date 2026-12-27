@@ -525,7 +525,10 @@ export function cancelMarketBounty(
   });
 }
 
-export function fillMarketBounty(bountyId: string): Promise<{
+export function fillMarketBounty(
+  bountyId: string,
+  infectedPacketId?: string,
+): Promise<{
   ok: boolean;
   paid: number;
   balanceAfter: number;
@@ -534,7 +537,10 @@ export function fillMarketBounty(bountyId: string): Promise<{
 }> {
   return request("/api/market/bounty/fill", {
     method: "POST",
-    body: JSON.stringify({ bountyId }),
+    body: JSON.stringify({
+      bountyId,
+      ...(infectedPacketId ? { infectedPacketId } : {}),
+    }),
   });
 }
 
@@ -1524,6 +1530,7 @@ export function createAmarketListing(body: {
   cardId: string;
   qty: number;
   price: number;
+  infectedCardId?: string;
 }): Promise<AmarketListingView> {
   return request<AmarketListingView>("/api/amarket/list", {
     method: "POST",
@@ -1567,10 +1574,14 @@ export function cancelAmarketBounty(bountyId: string): Promise<{ ok: boolean }> 
 
 export function fillAmarketBounty(
   bountyId: string,
+  infectedCardId?: string,
 ): Promise<AmarketStatusResponse> {
   return request<AmarketStatusResponse>("/api/amarket/bounty/fill", {
     method: "POST",
-    body: JSON.stringify({ bountyId }),
+    body: JSON.stringify({
+      bountyId,
+      ...(infectedCardId ? { infectedCardId } : {}),
+    }),
   });
 }
 
@@ -1890,6 +1901,7 @@ export function sendMail(body: {
   dataQty?: number;
   cardId?: string | null;
   cardQty?: number;
+  infectedCardId?: string | null;
   virusId?: string | null;
 }): Promise<MailStatusResponse> {
   return request<MailStatusResponse>("/api/mail/send", {

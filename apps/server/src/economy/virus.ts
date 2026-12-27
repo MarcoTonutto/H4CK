@@ -37,6 +37,7 @@ import { isAppInstalled } from "./store.js";
 import {
   markPacketInfected,
   insertInfectedCardGroup,
+  cleanCardAvailable,
 } from "./infectedObjects.js";
 import { tryInfectFromCamouflagedVirus } from "./virusEffects.js";
 import {
@@ -99,6 +100,7 @@ function cardName(cardId: string | null): string | null {
 
 function toView(row: VirusRow, viewerId: string): VirusItemView {
   const youAreCreator = row.creator_account_id === viewerId;
+  const isOwner = row.owner_account_id === viewerId;
   const camouflaged =
     row.camouflaged_at != null || row.status === "camouflaged";
   return {
@@ -109,12 +111,12 @@ function toView(row: VirusRow, viewerId: string): VirusItemView {
     creatorAccountId: row.creator_account_id,
     ownerAccountId: row.owner_account_id,
     youAreCreator,
-    camouflaged: camouflaged && youAreCreator,
-    disguiseKind: youAreCreator ? row.disguise_kind : null,
-    disguiseCardId: youAreCreator ? row.disguise_card_id : null,
-    disguiseCardName: youAreCreator ? cardName(row.disguise_card_id) : null,
-    disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
-    disguiseSubjectKind: youAreCreator ? row.disguise_subject_kind : null,
+    camouflaged: camouflaged && isOwner,
+    disguiseKind: isOwner ? row.disguise_kind : null,
+    disguiseCardId: isOwner ? row.disguise_card_id : null,
+    disguiseCardName: isOwner ? cardName(row.disguise_card_id) : null,
+    disguiseDataQty: isOwner ? row.disguise_data_qty : 0,
+    disguiseSubjectKind: isOwner ? row.disguise_subject_kind : null,
     craftStartedAt: row.craft_started_at
       ? row.craft_started_at.toISOString()
       : null,
@@ -394,7 +396,6 @@ export async function getVirusStatus(
     `SELECT card_id, COALESCE(SUM(qty), 0)::text AS qty
      FROM infected_card_groups
      WHERE account_id = $1
-       AND camouflager_account_id = $1
        AND listing_id IS NULL
      GROUP BY card_id`,
     [accountId],
@@ -414,9 +415,12 @@ export async function getVirusStatus(
        AND still_occupies_memory = TRUE
        AND reserved_by_job_id IS NULL
        AND reserved_by_virus_id IS NULL
-       AND NOT (
-         infection_active = TRUE
-         AND infection_camouflager_account_id = $1
+       AND infection_active = FALSE
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = data_packets.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
        )
      ORDER BY obtained_at DESC`,
     [accountId],
@@ -437,7 +441,7 @@ export async function getVirusStatus(
     qty: number;
   }>(
     `SELECT card_id, qty FROM infected_card_groups
-     WHERE account_id = $1 AND camouflager_account_id = $1
+     WHERE account_id = $1
      ORDER BY created_at DESC`,
     [accountId],
   );
@@ -582,7 +586,13 @@ async function reserveDisguise(
        WHERE account_id = $1 AND card_id = $2 FOR UPDATE`,
       [accountId, cardId],
     );
-    const available = (rows[0]?.qty ?? 0) - (rows[0]?.listed_qty ?? 0);
+    const available = await cleanCardAvailable(
+      client,
+      accountId,
+      cardId,
+      rows[0]?.qty ?? 0,
+      rows[0]?.listed_qty ?? 0,
+    );
     if (available < wantCards) {
       throw httpError("You do not have that card free", 400);
     }
@@ -624,6 +634,20 @@ async function reserveDisguise(
     const packet = rows[0];
     if (!packet || packet.qty < dataQty) {
       throw httpError("Not enough free data on that packet", 400);
+    }
+    if (packet.infection_active) {
+      throw httpError("Not enough free data on that packet", 400);
+    }
+    const { rows: listedData } = await client.query(
+      `SELECT 1 FROM market_listings
+       WHERE packet_id = $1 AND status = 'active' AND expires_at > now()`,
+      [packet.id],
+    );
+    if (listedData.length > 0) {
+      throw httpError(
+        "This data is for sale on BigBlackMarket. Cancel the listing to camouflage it.",
+        400,
+      );
     }
     await assertPacketUnlocked(accountId, packet, client);
     if (packet.qty === dataQty) {
@@ -853,18 +877,8 @@ export async function cancelVirusListing(
   accountId: string,
   virusId: string,
 ): Promise<void> {
-  const { rows } = await pool.query<VirusRow>(
-    `SELECT * FROM viruses WHERE id = $1 FOR UPDATE`,
-    [virusId],
-  );
-  const row = rows[0];
-  if (!row || row.owner_account_id !== accountId) {
-    throw httpError("Listing not found", 404);
-  }
-  if (row.status !== "listed_market") {
-    throw httpError("Listing not found", 404);
-  }
-  await pool.query(
+  // A single conditional update lets only cancellation or purchase succeed.
+  const { rowCount } = await pool.query(
     `UPDATE viruses
      SET status = CASE
            WHEN camouflaged_at IS NOT NULL THEN 'camouflaged'
@@ -873,9 +887,14 @@ export async function cancelVirusListing(
          listing_price = NULL,
          listing_expires_at = NULL,
          updated_at = now()
-     WHERE id = $1`,
-    [virusId],
+     WHERE id = $1
+       AND owner_account_id = $2
+       AND status = 'listed_market'`,
+    [virusId, accountId],
   );
+  if (!rowCount) {
+    throw httpError("Listing not found", 404);
+  }
 }
 
 export async function transferDisguiseToBuyer(
@@ -984,14 +1003,12 @@ export async function buyVirusListing(
       await import("@h4ck/shared");
     const buyerTotal = bigBlackMarketBuyerTotal(price);
     const sellerPayout = bigBlackMarketSellerPayout(price);
-    const camouflagedPreview = row.camouflaged_at != null;
-    if (camouflagedPreview) {
-      const { isNewbieShieldBlockingViruses } = await import(
-        "./virusEffects.js"
+    // Lock both players in a stable order so crossed purchases cannot deadlock.
+    for (const playerId of [buyerId, row.owner_account_id].sort()) {
+      await client.query(
+        `SELECT account_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
+        [playerId],
       );
-      if (await isNewbieShieldBlockingViruses(buyerId, client)) {
-        throw httpError("This purchase cannot complete", 400);
-      }
     }
     const { rows: moneyRows } = await client.query<{ money: string }>(
       `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
@@ -1034,16 +1051,13 @@ export async function buyVirusListing(
     const camouflaged = row.camouflaged_at != null;
     if (camouflaged) {
       await transferDisguiseToBuyer(client, row, buyerId);
-      const infect = await tryInfectFromCamouflagedVirus(client, {
+      await tryInfectFromCamouflagedVirus(client, {
         virusId: row.id,
         creatorAccountId: row.creator_account_id,
         infectorAccountId: row.owner_account_id,
         victimAccountId: buyerId,
         virusType: row.virus_type,
       });
-      if (infect === "blocked") {
-        throw httpError("This purchase cannot complete", 400);
-      }
       await client.query(
         `UPDATE viruses
          SET status = 'consumed',

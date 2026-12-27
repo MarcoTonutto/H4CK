@@ -41,6 +41,9 @@ function attachmentLines(msg: MailMessageView): string[] {
   if (msg.attachment.virusVisible) {
     lines.push(`Virus ${msg.attachment.virusName}`);
   }
+  if (msg.mine && msg.attachment.hasVirus) {
+    lines.push("Infected attachment");
+  }
   return lines;
 }
 
@@ -99,7 +102,9 @@ export function MailApp({ onClose }: Props) {
       card.groupId ? card.groupId === cardId : card.cardId === cardId,
     ) ?? null;
   const sendDataQty = selectedPacket
-    ? Math.min(Math.max(1, dataQty), selectedPacket.qty)
+    ? selectedPacket.infected
+      ? selectedPacket.qty
+      : Math.min(Math.max(1, dataQty), selectedPacket.qty)
     : 0;
   const openedMail =
     data?.inbox.find((msg) => msg.id === openedId) ?? null;
@@ -168,6 +173,9 @@ export function MailApp({ onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
+      if (cardId && !selectedCard) {
+        throw new Error("The selected card is no longer available");
+      }
       const qty = selectedPacket ? Math.min(sendDataQty, selectedPacket.qty) : 0;
       const next = await sendMail({
         toNick: replyToNick ?? toNick,
@@ -186,6 +194,9 @@ export function MailApp({ onClose }: Props) {
             : null,
         dataQty: qty,
         cardId: selectedCard?.cardId ?? null,
+        ...(selectedCard?.groupId
+          ? { infectedCardId: selectedCard.groupId }
+          : {}),
         cardQty: selectedCard
           ? selectedCard.infected
             ? selectedCard.availableQty
@@ -389,6 +400,13 @@ export function MailApp({ onClose }: Props) {
                   <strong>To {msg.toNick}</strong>
                   <p className={styles.subject}>{mailTitle(msg.title)}</p>
                   <p>{msg.body || "(no text)"}</p>
+                  {attachmentLines(msg).length > 0 ? (
+                    <ul className={styles.attachList}>
+                      {attachmentLines(msg).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </article>
               ))}
             </div>
@@ -499,7 +517,7 @@ export function MailApp({ onClose }: Props) {
                         ? packet.packetId === nextKey
                         : `${packet.subjectKind}:${packet.subjectId}` === nextKey,
                     );
-                    setDataQty(next ? 1 : 0);
+                    setDataQty(next ? (next.infected ? next.qty : 1) : 0);
                   }}
                 >
                   <option value="">None</option>
@@ -526,7 +544,9 @@ export function MailApp({ onClose }: Props) {
                     max={Math.max(1, selectedPacket.qty)}
                     step={1}
                     value={sendDataQty}
-                    disabled={busy || selectedPacket.qty < 1}
+                    disabled={
+                      busy || selectedPacket.qty < 1 || selectedPacket.infected
+                    }
                     aria-label="Data to send"
                     onChange={(e) => setDataQty(Number(e.target.value))}
                   />

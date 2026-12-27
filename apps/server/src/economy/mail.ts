@@ -37,10 +37,7 @@ import {
   takeInfectedCardGroup,
   type InfectionStamp,
 } from "./infectedObjects.js";
-import {
-  isNewbieShieldBlockingViruses,
-  tryInfectFromCamouflagedVirus,
-} from "./virusEffects.js";
+import { tryInfectFromCamouflagedVirus } from "./virusEffects.js";
 import {
   markMailMissionCardSent,
   markMailMissionInstalled,
@@ -77,6 +74,7 @@ interface MailRow {
   infection_creator_account_id: string | null;
   infection_camouflager_account_id: string | null;
   infection_virus_type: string | null;
+  additional_infection: InfectionStamp | null;
   virus_id: string | null;
   virus_camouflaged: boolean;
   virus_type: VirusTypeId | null;
@@ -120,6 +118,7 @@ async function nickOf(accountId: string): Promise<string> {
 
 function virusView(row: VirusRow, viewerId: string): VirusItemView {
   const youAreCreator = row.creator_account_id === viewerId;
+  const isOwner = row.owner_account_id === viewerId;
   return {
     id: row.id,
     virusType: row.virus_type,
@@ -128,14 +127,14 @@ function virusView(row: VirusRow, viewerId: string): VirusItemView {
     creatorAccountId: row.creator_account_id,
     ownerAccountId: row.owner_account_id,
     youAreCreator,
-    camouflaged: row.camouflaged_at != null && youAreCreator,
-    disguiseKind: youAreCreator ? row.disguise_kind : null,
-    disguiseCardId: youAreCreator ? row.disguise_card_id : null,
-    disguiseCardName: youAreCreator
+    camouflaged: row.camouflaged_at != null && isOwner,
+    disguiseKind: isOwner ? row.disguise_kind : null,
+    disguiseCardId: isOwner ? row.disguise_card_id : null,
+    disguiseCardName: isOwner
       ? (AMARKET_CARDS_BY_ID.get(row.disguise_card_id ?? "")?.name ?? null)
       : null,
-    disguiseDataQty: youAreCreator ? row.disguise_data_qty : 0,
-    disguiseSubjectKind: youAreCreator ? row.disguise_subject_kind : null,
+    disguiseDataQty: isOwner ? row.disguise_data_qty : 0,
+    disguiseSubjectKind: isOwner ? row.disguise_subject_kind : null,
     craftStartedAt: row.craft_started_at
       ? row.craft_started_at.toISOString()
       : null,
@@ -188,6 +187,10 @@ function attachmentFromRow(row: MailRow, viewerId: string): MailAttachmentView {
         ? null
         : VIRUS_TYPE_NAMES[row.virus_type],
     virusVisible: Boolean(row.virus_id) && !hideVirus,
+    ...(row.from_account_id === viewerId &&
+    (row.infection_active || row.virus_camouflaged)
+      ? { hasVirus: true }
+      : {}),
   };
 }
 
@@ -268,6 +271,12 @@ export async function getMailStatus(
        AND still_occupies_memory = TRUE
        AND reserved_by_job_id IS NULL
        AND reserved_by_virus_id IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = data_packets.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )
        AND NOT (
          infection_active = TRUE
          AND infection_camouflager_account_id = $1
@@ -291,6 +300,12 @@ export async function getMailStatus(
        AND reserved_by_virus_id IS NULL
        AND infection_active = TRUE
        AND infection_camouflager_account_id = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = data_packets.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )
      ORDER BY obtained_at ASC`,
     [accountId],
   );
@@ -310,7 +325,6 @@ export async function getMailStatus(
   }>(
     `SELECT id, card_id, qty FROM infected_card_groups
      WHERE account_id = $1
-       AND camouflager_account_id = $1
        AND listing_id IS NULL
      ORDER BY created_at ASC`,
     [accountId],
@@ -531,6 +545,25 @@ async function takeMailDataFromSender(
   } else {
     packets = [];
   }
+  // Check listings after locking the packets, so a concurrent listing is visible.
+  if (packets.length > 0) {
+    const { rows: listed } = await client.query<{ packet_id: string }>(
+      `SELECT packet_id FROM market_listings
+       WHERE packet_id = ANY($1::uuid[])
+         AND status = 'active'
+         AND expires_at > now()`,
+      [packets.map((packet) => packet.id)],
+    );
+    const listedIds = new Set(listed.map((row) => row.packet_id));
+    if (input.packetId && listedIds.has(input.packetId)) {
+      throw httpError(
+        "Data is listed on BigBlackMarket. Cancel listing first",
+        409,
+        "PACKET_LISTED",
+      );
+    }
+    packets = packets.filter((packet) => !listedIds.has(packet.id));
+  }
   const dataLocks = await loadLockKeys(input.fromAccountId, "data", client);
   const unlockedPackets = packets.filter((packet) => {
     const key = packetLockKey({
@@ -543,21 +576,10 @@ async function takeMailDataFromSender(
     });
     return !dataLocks.has(key);
   });
-  const chooseMailPackets = (pool: MailDataPacketRow[]) => {
-    const infectedMatch = pool.find(
-      (packet) => packet.infection_active && packet.qty === input.dataQty,
-    );
-    const cleanPackets = pool.filter((packet) => !packet.infection_active);
-    const cleanAvailable = cleanPackets.reduce(
-      (sum, packet) => sum + packet.qty,
-      0,
-    );
-    return cleanAvailable >= input.dataQty
-      ? cleanPackets
-      : infectedMatch
-        ? [infectedMatch]
-        : pool;
-  };
+  const chooseMailPackets = (pool: MailDataPacketRow[]) =>
+    input.packetId
+      ? pool.filter((packet) => packet.id === input.packetId)
+      : pool.filter((packet) => !packet.infection_active);
   const chosen = chooseMailPackets(unlockedPackets);
   const first = chosen[0];
   const available = chosen.reduce((sum, packet) => sum + packet.qty, 0);
@@ -631,6 +653,7 @@ export async function sendMail(
     dataQty?: number;
     cardId?: string | null;
     cardQty?: number;
+    infectedCardId?: string | null;
     virusId?: string | null;
   },
 ): Promise<MailStatusResponse> {
@@ -669,6 +692,7 @@ export async function sendMail(
     let dataKind: string | null = null;
     let dataSubjectId: string | null = null;
     let mailInfection: InfectionStamp | null = null;
+    let additionalInfection: InfectionStamp | null = null;
     let cardQty = 0;
     if (
       dataQty > 0 &&
@@ -687,6 +711,9 @@ export async function sendMail(
       mailInfection = taken.infection;
     }
 
+    if (input.infectedCardId && !input.cardId) {
+      throw httpError("Choose the card to send", 400);
+    }
     if (input.cardId) {
       if (!AMARKET_CARDS_BY_ID.has(input.cardId)) {
         throw httpError("Unknown card", 400);
@@ -700,24 +727,32 @@ export async function sendMail(
       const holdingQty = rows[0]?.qty ?? 0;
       const listedQty = rows[0]?.listed_qty ?? 0;
       const wantCards = Math.max(1, Math.floor(input.cardQty ?? 1));
-      const clean = await cleanCardAvailable(
-        client,
-        accountId,
-        input.cardId,
-        holdingQty,
-        listedQty,
-      );
-      if (clean >= wantCards) {
-        cardQty = wantCards;
-      } else {
+      if (input.infectedCardId) {
         const group = await takeInfectedCardGroup(
           client,
           accountId,
           input.cardId,
           wantCards,
+          input.infectedCardId,
         );
         cardQty = group.qty;
-        mailInfection = stampFromCardGroup(group);
+        if (mailInfection) {
+          additionalInfection = stampFromCardGroup(group);
+        } else {
+          mailInfection = stampFromCardGroup(group);
+        }
+      } else {
+        const clean = await cleanCardAvailable(
+          client,
+          accountId,
+          input.cardId,
+          holdingQty,
+          listedQty,
+        );
+        if (clean < wantCards) {
+          throw httpError("Not enough clean cards available", 400);
+        }
+        cardQty = wantCards;
       }
       if (holdingQty - listedQty < cardQty) {
         throw httpError("You do not have that card free", 400);
@@ -769,8 +804,9 @@ export async function sendMail(
          data_qty, data_subject_kind, data_subject_id, data_subject_label,
          card_id, card_qty, virus_id, virus_camouflaged,
          infection_active, infection_virus_id, infection_creator_account_id,
-         infection_camouflager_account_id, infection_virus_type
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+         infection_camouflager_account_id, infection_virus_type,
+         additional_infection
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         accountId,
         recipient.id,
@@ -790,6 +826,7 @@ export async function sendMail(
         mailInfection?.creatorAccountId ?? null,
         mailInfection?.camouflagerAccountId ?? null,
         mailInfection?.virusType ?? null,
+        additionalInfection ? JSON.stringify(additionalInfection) : null,
       ],
     );
 
@@ -898,12 +935,6 @@ export async function downloadMailAttachments(
         throw httpError("Recipient Disk is full", 400);
       }
     }
-    if (mail.virus_camouflaged || mail.infection_active) {
-      if (await isNewbieShieldBlockingViruses(accountId, client)) {
-        throw httpError("This mail cannot be delivered", 400);
-      }
-    }
-
     const money = Number(mail.money_amount);
     if (money > 0) {
       await applyMoneyDelta(
@@ -965,23 +996,27 @@ export async function downloadMailAttachments(
             mail.infection_creator_account_id,
           virusType: mail.infection_virus_type as VirusTypeId,
         },
-        "This mail cannot be delivered",
+      );
+    }
+
+    if (mail.additional_infection) {
+      await infectRecipientFromObject(
+        client,
+        accountId,
+        mail.additional_infection,
       );
     }
 
     if (virus) {
       if (mail.virus_camouflaged) {
         await transferDisguiseToBuyer(client, virus, accountId);
-        const infect = await tryInfectFromCamouflagedVirus(client, {
+        await tryInfectFromCamouflagedVirus(client, {
           virusId: virus.id,
           creatorAccountId: virus.creator_account_id,
           infectorAccountId: virus.owner_account_id,
           victimAccountId: accountId,
           virusType: virus.virus_type,
         });
-        if (infect === "blocked") {
-          throw httpError("This mail cannot be delivered", 400);
-        }
         await client.query(
           `UPDATE viruses
            SET status = 'consumed', owner_account_id = $2, updated_at = now()
