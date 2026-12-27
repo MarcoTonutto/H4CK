@@ -131,6 +131,7 @@ function migrationFile(name: string): string {
  * 102 adds AIHelpers, helper jobs, and a separate roster from DataCrawlers.
  *     No refund. An active run keeps the job already started, then continues
  *     as easy Steal until the prepaid time ends.
+ * 103 splits infected card groups, keeping the virus on one card per group.
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -584,6 +585,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "102_aihelpers",
     resolveSql: () => migrationFile("102_aihelpers.sql"),
+  },
+  {
+    id: "103_split_infected_card_groups",
+    resolveSql: () => migrationFile("103_split_infected_card_groups.sql"),
   },
 ];
 

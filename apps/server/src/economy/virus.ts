@@ -146,14 +146,12 @@ async function finishObjectCamouflage(
        WHERE account_id = $1 AND card_id = $2`,
       [row.owner_account_id, row.disguise_card_id, Math.max(1, row.disguise_data_qty || 1)],
     );
-    const cardQty = Math.max(
-      1,
-      row.disguise_kind === "card" ? row.disguise_data_qty || 1 : 1,
-    );
+    // Earlier camouflages could reserve several cards. All of them are released
+    // above, and only the first card receives the virus.
     await insertInfectedCardGroup(client, {
       accountId: row.owner_account_id,
       cardId: row.disguise_card_id,
-      qty: cardQty,
+      qty: 1,
       stamp,
     });
   }

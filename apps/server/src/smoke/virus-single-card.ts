@@ -3,6 +3,7 @@
  * BigBlackMarket tells every viewer whether a listed card has a virus.
  */
 import "dotenv/config";
+import { readFileSync } from "node:fs";
 import type { AmarketStatusResponse } from "@h4ck/shared";
 import cookie from "@fastify/cookie";
 import Fastify from "fastify";
@@ -310,44 +311,340 @@ async function main() {
       "cancelled and relisted card keeps its virus",
     );
 
-    // A group created before the single card rule stays unchanged.
-    const legacyVirus = await makeVirus(seller);
-    await pool.query(
-      `UPDATE viruses SET status = 'consumed', disguise_kind = 'card',
-         disguise_card_id = $2, disguise_data_qty = 2, camouflaged_at = now()
-       WHERE id = $1`,
-      [legacyVirus, legacyCard],
+    // Groups created before the single card rule are split by migration 103.
+    const other = await makeAccount("o");
+    const otherCookie = await sessionCookie(other);
+    const threeCard = "yard-yardbirds-05";
+    const listedCard = "yard-yardbirds-07";
+    const expiredCard = "yard-yardbirds-08";
+    const pendingCard = "yard-yardbirds-09";
+    const singleListedCard = "yard-yardbirds-10";
+
+    async function legacyGroup(
+      owner: string,
+      cardId: string,
+      qty: number,
+      listingStatus?: "active" | "expired",
+    ): Promise<{ id: string; listingId: string | null }> {
+      const virus = await makeVirus(owner);
+      await pool.query(
+        `UPDATE viruses SET status = 'consumed', disguise_kind = 'card',
+           disguise_card_id = $2, disguise_data_qty = $3, camouflaged_at = now()
+         WHERE id = $1`,
+        [virus, cardId, qty],
+      );
+      let listingId: string | null = null;
+      if (listingStatus) {
+        const listing = await pool.query<{ id: string }>(
+          `INSERT INTO amarket_card_listings (
+             seller_account_id, card_id, qty, price, status, expires_at,
+             infection_active, infection_virus_id, infection_creator_account_id,
+             infection_camouflager_account_id, infection_virus_type
+           ) VALUES ($1, $2, $3, 200, $4, now() + interval '1 day',
+                     TRUE, $5, $1, $1, 'data_siphon')
+           RETURNING id`,
+          [owner, cardId, qty, listingStatus, virus],
+        );
+        listingId = listing.rows[0]!.id;
+      }
+      const group = await pool.query<{ id: string }>(
+        `INSERT INTO infected_card_groups (
+           account_id, card_id, qty, virus_id, creator_account_id,
+           camouflager_account_id, virus_type, listing_id
+         ) VALUES ($1, $2, $3, $4, $1, $1, 'data_siphon', $5)
+         RETURNING id`,
+        [owner, cardId, qty, virus, listingId],
+      );
+      return { id: group.rows[0]!.id, listingId };
+    }
+
+    for (const [owner, cardId, qty, listed] of [
+      [other, threeCard, 3, 0],
+      [other, listedCard, 4, 3],
+      [other, expiredCard, 2, 1],
+      [other, pendingCard, 3, 3],
+      [other, singleListedCard, 1, 1],
+    ] as const) {
+      await pool.query(
+        `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+         VALUES ($1, $2, $3, $4)`,
+        [owner, cardId, qty, listed],
+      );
+    }
+
+    await legacyGroup(seller, legacyCard, 2);
+    await legacyGroup(other, threeCard, 3);
+    const listedGroup = await legacyGroup(other, listedCard, 2, "active");
+    await legacyGroup(other, expiredCard, 2, "expired");
+
+    // Unrelated active listings must remain on the market.
+    const unrelated = await pool.query<{ id: string }>(
+      `INSERT INTO amarket_card_listings (
+         seller_account_id, card_id, qty, price, status, expires_at
+       ) VALUES ($1, $2, 1, 100, 'active', now() + interval '1 day'),
+                ($1, $3, 1, 100, 'active', now() + interval '1 day')
+       RETURNING id`,
+      [other, listedCard, expiredCard],
     );
-    await pool.query(
-      `INSERT INTO infected_card_groups (
-         account_id, card_id, qty, virus_id, creator_account_id,
-         camouflager_account_id, virus_type
-       ) VALUES ($1, $2, 2, $3, $1, $1, 'data_siphon')`,
-      [seller, legacyCard, legacyVirus],
-    );
-    const legacySingle = await post("/api/amarket/list", {
-      cardId: legacyCard,
-      qty: 1,
-      price: 100,
-    });
-    assert(
-      legacySingle.statusCode === 400,
-      "existing group still cannot be split",
-    );
-    const legacyWhole = await post("/api/amarket/list", {
-      cardId: legacyCard,
-      qty: 2,
-      price: 100,
-    });
-    assert(
-      legacyWhole.statusCode === 200,
-      `existing whole group can be listed: ${legacyWhole.body}`,
-    );
-    assert(
-      (legacyWhole.json() as { hasVirus: boolean }).hasVirus === true,
-      "existing group listing reports the virus",
+    const singleListed = await legacyGroup(
+      other,
+      singleListedCard,
+      1,
+      "active",
     );
 
+    const pendingVirus = await makeVirus(other);
+    await pool.query(
+      `UPDATE viruses SET status = 'camouflaging', disguise_kind = 'card',
+         disguise_card_id = $2, disguise_data_qty = 3,
+         camouflage_started_at = now(),
+         camouflage_ends_at = now() + interval '4 hours',
+         camouflage_object_rule = TRUE
+       WHERE id = $1`,
+      [pendingVirus, pendingCard],
+    );
+    const pendingDataVirus = await makeVirus(other);
+    await pool.query(
+      `UPDATE viruses SET status = 'camouflaging', disguise_kind = 'data',
+         disguise_data_qty = 2,
+         camouflage_started_at = now(),
+         camouflage_ends_at = now() + interval '4 hours',
+         camouflage_object_rule = TRUE
+       WHERE id = $1`,
+      [pendingDataVirus],
+    );
+    await pool.query(
+      `INSERT INTO data_packets (
+         owner_account_id, subject_kind, subject_id, subject_label,
+         qty, source, usable_for_scam_sale, still_occupies_memory,
+         reserved_by_virus_id
+       ) VALUES ($1, 'npc', 'npc-duna-the-dog', 'DunaTheDog', 2, 'steal',
+                 TRUE, TRUE, $2)`,
+      [other, pendingDataVirus],
+    );
+
+    const accounts = [seller, other];
+    const groupsOf = async () =>
+      (
+        await pool.query(
+          `SELECT * FROM infected_card_groups
+           WHERE account_id = ANY($1::uuid[]) ORDER BY id`,
+          [accounts],
+        )
+      ).rows;
+    const dataOf = async () =>
+      (
+        await pool.query(
+          `SELECT * FROM data_packets
+           WHERE owner_account_id = ANY($1::uuid[]) ORDER BY id`,
+          [accounts],
+        )
+      ).rows;
+    const moneyOf = async () =>
+      JSON.stringify(
+        (
+          await pool.query(
+            `SELECT account_id, money::text FROM player_state
+             WHERE account_id = ANY($1::uuid[]) ORDER BY account_id`,
+            [accounts],
+          )
+        ).rows,
+      );
+    const holdingOf = async (owner: string, cardId: string) => {
+      const result = await pool.query<{ qty: number; listed_qty: number }>(
+        `SELECT qty, listed_qty FROM amarket_holdings
+         WHERE account_id = $1 AND card_id = $2`,
+        [owner, cardId],
+      );
+      return result.rows[0]!;
+    };
+
+    const groupsBefore = await groupsOf();
+    const dataBefore = JSON.stringify(await dataOf());
+    const moneyBefore = await moneyOf();
+    const pendingState = async () =>
+      JSON.stringify([
+        (
+          await pool.query(`SELECT * FROM viruses WHERE id = $1`, [
+            pendingVirus,
+          ])
+        ).rows,
+        await holdingOf(other, pendingCard),
+      ]);
+    const pendingBefore = await pendingState();
+
+    const repair = readFileSync(
+      new URL(
+        "../db/migrations/103_split_infected_card_groups.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const applyRepair = async () => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(repair);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    };
+    await applyRepair();
+
+    const groupsAfter = await groupsOf();
+    assert(
+      groupsAfter.length === groupsBefore.length,
+      "every infected group keeps one infected card",
+    );
+    for (const original of groupsBefore) {
+      const repaired = groupsAfter.find((row) => row.id === original.id);
+      assert(repaired && repaired.qty === 1, "repaired group infects one card");
+      for (const field of [
+        "account_id",
+        "card_id",
+        "virus_id",
+        "creator_account_id",
+        "camouflager_account_id",
+        "virus_type",
+      ]) {
+        assert(
+          repaired[field] === original[field],
+          `repaired card keeps ${field}`,
+        );
+      }
+      if (original.qty === 1) {
+        assert(
+          repaired.listing_id === original.listing_id,
+          "single infected card keeps its listing",
+        );
+      } else {
+        assert(repaired.listing_id === null, "split card returns to inventory");
+      }
+    }
+    assert(
+      JSON.stringify(await dataOf()) === dataBefore,
+      "repair leaves camouflaged data groups unchanged",
+    );
+    assert((await moneyOf()) === moneyBefore, "repair moves no money");
+    assert(
+      (await pendingState()) === pendingBefore,
+      "repair leaves pending camouflage and its reserved cards unchanged",
+    );
+    const listingStatuses = await pool.query<{ id: string; status: string }>(
+      `SELECT id, status FROM amarket_card_listings
+       WHERE id = ANY($1::uuid[])`,
+      [
+        [
+          listedGroup.listingId,
+          singleListed.listingId,
+          ...unrelated.rows.map((row) => row.id),
+        ],
+      ],
+    );
+    for (const row of listingStatuses.rows) {
+      assert(
+        row.status ===
+          (row.id === listedGroup.listingId ? "cancelled" : "active"),
+        "only listings of several infected cards return to the seller",
+      );
+    }
+    assert(
+      (await holdingOf(other, listedCard)).listed_qty === 1 &&
+        (await holdingOf(other, expiredCard)).listed_qty === 1 &&
+        (await holdingOf(seller, legacyCard)).qty === 2,
+      "repair releases only active group listings and keeps every card",
+    );
+    await applyRepair();
+    assert(
+      JSON.stringify(await groupsOf()) === JSON.stringify(groupsAfter) &&
+        (await holdingOf(other, listedCard)).listed_qty === 1,
+      "repeating the repair changes nothing",
+    );
+
+    await completeDueVirusWork();
+    assert(
+      (await pendingState()) === pendingBefore,
+      "pending camouflage waits for its original end time",
+    );
+    await finish(pendingVirus);
+    await finish(pendingDataVirus);
+    const pendingHolding = await holdingOf(other, pendingCard);
+    assert(
+      pendingHolding.qty === 3 && pendingHolding.listed_qty === 0,
+      "completed camouflage releases all three cards",
+    );
+    const pendingGroups = (await groupsOf()).filter(
+      (row) => row.card_id === pendingCard,
+    );
+    assert(
+      pendingGroups.length === 1 &&
+        pendingGroups[0]!.qty === 1 &&
+        pendingGroups[0]!.virus_id === pendingVirus,
+      "pending camouflage infects only one card when it finishes",
+    );
+    const pendingData = (await dataOf()).filter(
+      (row) => row.infection_virus_id === pendingDataVirus,
+    );
+    assert(
+      pendingData.length === 1 &&
+        pendingData[0]!.qty === 2 &&
+        pendingData[0]!.infection_active === true,
+      "pending data camouflage still infects a group",
+    );
+
+    // Clean cards are listed first, then the single infected card.
+    for (const [ownerCookie, cardId, count] of [
+      [sellerCookie, legacyCard, 2],
+      [otherCookie, threeCard, 3],
+      [otherCookie, pendingCard, 3],
+    ] as const) {
+      for (let index = 0; index < count; index += 1) {
+        const listed = await post(
+          "/api/amarket/list",
+          { cardId, qty: 1, price: 100 },
+          ownerCookie,
+        );
+        assert(
+          listed.statusCode === 200,
+          `repaired card sold individually: ${listed.body}`,
+        );
+        const id = (listed.json() as { id: string }).id;
+        const expectedVirus = index === count - 1;
+        for (const who of [ownerCookie, buyerCookie]) {
+          const view = (await market(who)).listings.find(
+            (row) => row.id === id,
+          );
+          assert(
+            view?.qty === 1 && view.hasVirus === expectedVirus,
+            "market shows the virus only on the infected single card",
+          );
+        }
+        if (index === 0 && cardId === legacyCard) {
+          const purchase = await post(
+            "/api/amarket/buy",
+            { listingId: id },
+            buyerCookie,
+          );
+          assert(
+            purchase.statusCode === 200,
+            `buy cleaned card: ${purchase.body}`,
+          );
+          const buyerInfections = await pool.query(
+            `SELECT id FROM virus_infections
+             WHERE victim_account_id = $1 AND active = TRUE`,
+            [buyer],
+          );
+          assert(
+            buyerInfections.rows.length === 0,
+            "buying a cleaned card does not infect the buyer",
+          );
+        }
+      }
+    }
     const bought = await post(
       "/api/amarket/buy",
       { listingId: relistedId },
