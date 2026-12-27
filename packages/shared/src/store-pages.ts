@@ -227,13 +227,13 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
   },
   fakenewser: {
     id: "fakenewser",
-    subtitle: "Nation stories, service cuts, and ballot noise",
+    subtitle: "World command for nation jobs",
     about: [
-      "FakeNewser is the desk for nation jobs that used to sit in H4CK. Pick a nation, then Disinformation, Block Services, or Electoral Interference. Costs, times, and results stay the same as before.",
+      "FakeNewser is the world command board for nation jobs that used to sit in H4CK. Pick a nation, then Disinformation, Block Services, or Electoral Interference. Costs, times, and results stay the same as before.",
       "Disinformation needs a product and a push up or down. Block Services and Electoral Interference cost money when you start. You can stop a running job and get the start costs back.",
     ],
     screenshots: [
-      shot("fakenewser.webp", "FakeNewser nation desk with the three nation jobs"),
+      shot("fakenewser.webp", "FakeNewser world command board with the three nation jobs"),
     ],
   },
   aihelpers: {

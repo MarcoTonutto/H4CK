@@ -140,7 +140,7 @@ export const OS_APPS: Record<
   },
   fakenewser: {
     name: "FakeNewser",
-    label: "Press",
+    label: "World",
     preinstalled: false,
     system: false,
   },

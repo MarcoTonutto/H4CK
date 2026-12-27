@@ -85,6 +85,26 @@ const ACTIONS: Array<{
   },
 ];
 
+function CommandGlobe({ live }: { live: boolean }) {
+  return (
+    <div
+      className={styles.globe}
+      data-live={live ? "true" : "false"}
+      aria-hidden="true"
+    >
+      <div className={styles.globeHalo} />
+      <div className={styles.globeSphere}>
+        <div className={styles.globeGrid} />
+        <div className={styles.globeMeridian} />
+        <div className={styles.globeEquator} />
+        <span className={styles.globePulse} />
+        <span className={`${styles.globePulse} ${styles.globePulseLate}`} />
+      </div>
+      <div className={styles.globeSweep} />
+    </div>
+  );
+}
+
 export function FakeNewserApp({
   onClose,
   initialNationId = null,
@@ -222,14 +242,23 @@ export function FakeNewserApp({
         ? nation.estimates?.block_services
         : nation?.estimates?.electoral_interference;
 
+  const liveJobs = data?.activeJobs.length ?? 0;
+  const lamp = !data
+    ? "Standby"
+    : liveJobs > 0
+      ? "Live ops"
+      : slotsFull
+        ? "Slots full"
+        : "Ready";
+
   return (
     <div className={styles.shell} data-app="fakenewser">
       <header className={styles.header}>
         <button type="button" className={styles.back} onClick={onClose}>
           Home
         </button>
-        <div className={styles.masthead}>
-          <p className={styles.kicker}>Nation desk</p>
+        <div className={styles.brand}>
+          <p className={styles.kicker}>Global command</p>
           <h1 className={styles.title}>FakeNewser</h1>
         </div>
         <span className={styles.wallet}>
@@ -237,9 +266,28 @@ export function FakeNewserApp({
         </span>
       </header>
       <div className={styles.body}>
+        <section className={styles.board} aria-label="World command status">
+          <CommandGlobe live={liveJobs > 0} />
+          <div className={styles.boardMeta}>
+            <p className={styles.lamp} data-state={liveJobs > 0 ? "live" : "ready"}>
+              <span className={styles.lampDot} />
+              {lamp}
+            </p>
+            <p className={styles.boardLine}>
+              {data
+                ? `${data.nations.length} nations on the board`
+                : "Linking world feed"}
+            </p>
+            <p className={styles.boardLine}>
+              {data
+                ? `Manual slots ${data.manualHackSlotsUsed} / ${data.manualHackSlotCap}`
+                : "Manual slots --"}
+            </p>
+          </div>
+        </section>
         <p className={styles.deck}>
-          Stories, service cuts, and ballot noise for one nation at a time.
-          Steal, Scam, and Hidden Port on nations stay in H4CK.
+          One nation at a time. Disinformation, Block Services, and Electoral
+          Interference. Steal, Scam, and Hidden Port on nations stay in H4CK.
         </p>
         {phase === "loading" ? (
           <LoadingBlock label="Loading FakeNewser..." />
@@ -252,7 +300,7 @@ export function FakeNewserApp({
 
         {data && data.activeJobs.length > 0 ? (
           <section className={styles.panel} aria-live="polite">
-            <h2>On the wire</h2>
+            <h2>Live operations</h2>
             {data.activeJobs.map((job) => {
               const pct = progressPct(job.startedAt, job.endsAt);
               void tick;
@@ -265,6 +313,16 @@ export function FakeNewserApp({
                       ? ` · ${job.disinfoSectorId ?? ""} ${job.disinfoDirection ?? ""}`
                       : ""}
                   </p>
+                  <div
+                    className={styles.meter}
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={pct}
+                    aria-label={`${jobLabel(job.hackType)} progress`}
+                  >
+                    <span style={{ width: `${pct}%` }} />
+                  </div>
                   <p className={styles.meta}>
                     {pct}% · {formatRemaining(job.endsAt)} left · success ~
                     {Math.round(job.successChance * 100)}%
@@ -285,7 +343,7 @@ export function FakeNewserApp({
 
         {data && !nation ? (
           <section className={styles.panel}>
-            <h2>Pick a nation</h2>
+            <h2>Select nation</h2>
             <label className={styles.label} htmlFor="fakenewser-search">
               Search nations
             </label>
@@ -325,6 +383,7 @@ export function FakeNewserApp({
 
         {data && nation ? (
           <section className={styles.panel}>
+            <p className={styles.theater}>Active theater</p>
             <h2>{nation.label}</h2>
             <button
               type="button"
@@ -404,7 +463,7 @@ export function FakeNewserApp({
               disabled={busy || Boolean(actionGate(hackType))}
               onClick={() => void onStart()}
             >
-              <BusyLabel busy={busy} idle="Run this story" pending="Starting" />
+              <BusyLabel busy={busy} idle="Execute" pending="Starting" />
             </button>
           </section>
         ) : null}
@@ -412,7 +471,7 @@ export function FakeNewserApp({
       {cancelJob ? (
         <div className={styles.modal} role="dialog" aria-modal="true">
           <div className={styles.modalCard}>
-            <p>Cancel this job? Start costs come back. Nothing hits the nation.</p>
+            <p>Cancel this order? Start costs come back. Nothing hits the nation.</p>
             <div className={styles.modalActions}>
               <button
                 type="button"
