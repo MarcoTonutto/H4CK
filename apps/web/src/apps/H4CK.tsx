@@ -74,6 +74,7 @@ import {
 } from "../lib/interceptionUi";
 import { resolveLoadPhase } from "../lib/loadState";
 import { HackEstimateIcons } from "./HackEstimateIcons";
+import { AiHelperAttackViz } from "./AiHelperAttackViz";
 import { HackJobViz } from "./HackJobViz";
 import styles from "./H4CK.module.css";
 
@@ -1201,7 +1202,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                 const pct = progressPct(job.startedAt, job.endsAt);
                 return (
                   <article key={job.id} className={styles.activeJobCard}>
-                    <HackJobViz hackType={job.hackType} />
+                    <AiHelperAttackViz hackType={job.hackType} />
                     <div className={styles.barTrack} aria-hidden="true">
                       <div
                         className={styles.barFill}

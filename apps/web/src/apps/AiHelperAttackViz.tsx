@@ -360,6 +360,111 @@ function ElectionScene() {
   );
 }
 
+function HiddenPortScene() {
+  return (
+    <svg viewBox="0 0 320 150" aria-hidden="true">
+      <path d="M18 134h284" stroke="#4d5f91" strokeWidth="2" />
+      <rect
+        x="108"
+        y="18"
+        width="108"
+        height="116"
+        rx="3"
+        fill="#1b2545"
+        stroke="#91a8ff"
+        strokeWidth="2.5"
+      />
+      <path
+        d="M108 40h108M108 62h108M108 84h108M108 106h108M108 128h108M135 18v22M189 18v22M124 40v22M200 40v22M124 84v22M200 84v22M124 106v22M200 106v22"
+        fill="none"
+        stroke="#52659e"
+        strokeWidth="1.5"
+      />
+      <path
+        className={styles.hiddenOutline}
+        d="M133 134V65a29 29 0 0 1 58 0v69"
+        fill="#080d20"
+        stroke="#b5c5ff"
+        strokeWidth="2"
+        strokeDasharray="5 4"
+      />
+      <path
+        className={styles.hiddenLight}
+        d="M137 132V65a25 25 0 0 1 50 0v67Z"
+        fill="#344c9c"
+      />
+      <path
+        d="M137 132l17-37h16l17 37M137 65l17 30h16l17-30M154 95v37M170 95v37"
+        fill="none"
+        stroke="#b5c5ff"
+        strokeOpacity=".55"
+        strokeWidth="1.5"
+      />
+      {[0, 1, 2].map((i) => (
+        <path
+          key={i}
+          className={styles.hiddenPacket}
+          d="M158 108l5-5 5 5-5 5Z"
+          fill="#e1e7ff"
+          style={{ animationDelay: `${i * -0.55}s` }}
+        />
+      ))}
+      <g className={styles.hiddenDoor}>
+        <path
+          d="M133 134V65a29 29 0 0 1 58 0v69Z"
+          fill="#26335f"
+          stroke="#91a8ff"
+          strokeWidth="2.5"
+        />
+        <path d="M145 76v44m17-60v60" stroke="#52659e" strokeWidth="1.5" />
+        <circle cx="181" cy="99" r="3.5" fill="#e1e7ff" />
+      </g>
+      <g className={styles.hiddenKey}>
+        <circle
+          cx="35"
+          cy="91"
+          r="13"
+          fill="#1b2545"
+          stroke="#b5c5ff"
+          strokeWidth="3"
+        />
+        <path
+          d="M48 91h42m-12 0v12m-11-12v8"
+          fill="none"
+          stroke="#b5c5ff"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+      <path
+        className={styles.hiddenRoute}
+        d="M216 76h31"
+        fill="none"
+        stroke="#b5c5ff"
+        strokeWidth="2.5"
+        strokeDasharray="5 4"
+      />
+      <g fill="#1b2545" stroke="#91a8ff" strokeWidth="2">
+        {[0, 1, 2].map((i) => (
+          <g key={i}>
+            <rect x="247" y={43 + i * 29} width="55" height="25" rx="4" />
+            <path d="M256 55h16" />
+            <circle
+              className={styles.hiddenSignal}
+              cx="290"
+              cy={55 + i * 29}
+              r="3"
+              fill="#dce3ff"
+              stroke="none"
+            />
+          </g>
+        ))}
+      </g>
+    </svg>
+  );
+}
+
 export function AiHelperAttackViz({ hackType }: { hackType: HackType }) {
   if (
     hackType === "steal_data" ||
@@ -389,6 +494,9 @@ export function AiHelperAttackViz({ hackType }: { hackType: HackType }) {
       break;
     case "electoral_interference":
       scene = <ElectionScene />;
+      break;
+    case "hidden_port":
+      scene = <HiddenPortScene />;
       break;
     default:
       return null;
