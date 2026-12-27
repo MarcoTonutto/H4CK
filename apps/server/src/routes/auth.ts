@@ -6,6 +6,9 @@ import {
   LEGAL_ACCEPTANCE_REQUIRED_MESSAGE,
 } from "@h4ck/shared";
 import { deleteOwnAccount } from "../auth/anonymize.js";
+import { sendAccountEmail } from "../auth/accountEmail.js";
+import { requireAccountEmailSettings } from "../auth/accountEmailDelivery.js";
+import { accountEmailRoutes } from "./accountEmail.js";
 import { parseRegisterBody } from "../auth/registerValidation.js";
 import {
   AUTH_GENERIC_ERROR,
@@ -56,6 +59,8 @@ function sendRateLimited(
 }
 
 export async function authRoutes(app: FastifyInstance) {
+  await app.register(accountEmailRoutes);
+
   app.get("/api/auth/registration", async () => {
     return { registrationMode: config.registrationMode };
   });
@@ -81,18 +86,32 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     try {
-      const { user, sessionToken } = await registerAccount(
-        parsed.data.email,
-        parsed.data.password,
-        {
-          inviteCode: parsed.data.inviteCode,
-          clientIp: request.ip,
-          acceptLegal: true,
-        },
-      );
-      setSessionCookie(reply, sessionToken);
-      await markAttendanceAndPay(user.id);
-      return { user };
+      const settings = requireAccountEmailSettings();
+      await registerAccount(parsed.data.email, parsed.data.password, {
+        inviteCode: parsed.data.inviteCode,
+        clientIp: request.ip,
+        acceptLegal: true,
+        requireEmailConfirmation: true,
+      });
+      try {
+        await sendAccountEmail(
+          parsed.data.email,
+          "email_confirmation",
+          settings,
+        );
+      } catch {
+        request.log.error("Confirmation email delivery failed after registration.");
+        return reply.status(201).send({
+          confirmationRequired: true,
+          message:
+            "Your account was created, but the confirmation email could not be sent. Request a new confirmation email.",
+        });
+      }
+      return reply.status(201).send({
+        confirmationRequired: true,
+        message:
+          "Check your email and open the confirmation link. Then log in to start playing.",
+      });
     } catch (err: unknown) {
       if (isInvalidInviteError(err)) {
         return reply.status(400).send({ error: INVALID_INVITE_CODE_MESSAGE });

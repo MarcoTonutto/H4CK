@@ -265,8 +265,11 @@ export function useOsNotifications(enabled: boolean) {
         }
       };
 
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (wsRef.current === socket) wsRef.current = null;
+        if (event.code === 4001) {
+          window.dispatchEvent(new Event("h4ck:session-revoked"));
+        }
         scheduleReconnect();
       };
 

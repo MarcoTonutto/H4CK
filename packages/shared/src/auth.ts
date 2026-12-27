@@ -64,6 +64,11 @@ export interface AuthResponse {
   user: AuthUserPublic;
 }
 
+export interface RegisterResponse {
+  confirmationRequired: true;
+  message: string;
+}
+
 export interface MeResponse {
   user: AuthUserPublic | null;
 }

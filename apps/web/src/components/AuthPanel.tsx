@@ -1,15 +1,25 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AuthUserPublic, RegistrationMode } from "@h4ck/shared";
-import { fetchRegistrationMode, login, register } from "../api/client";
+import {
+  accountEmailAction,
+  fetchRegistrationMode,
+  login,
+  register,
+} from "../api/client";
 import { BusyLabel } from "./Loading";
+import { PasswordField } from "./PasswordField";
 import styles from "./AuthPanel.module.css";
 
 interface AuthPanelProps {
   onAuthed: (user: AuthUserPublic) => void;
 }
 
+type Mode = "login" | "register" | "forgot" | "resend";
+
+const CONFIRMATION_REQUIRED = "Confirm your email address before logging in.";
+
 export function AuthPanel({ onAuthed }: AuthPanelProps) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
@@ -17,6 +27,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
   const [registrationMode, setRegistrationMode] =
     useState<RegistrationMode>("open");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -33,11 +44,19 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
     };
   }, []);
 
+  function changeMode(next: Mode) {
+    setMode(next);
+    setPassword("");
+    setError(null);
+    setNotice(null);
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       if (mode === "login") {
         const { user } = await login({
@@ -45,43 +64,70 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
           password,
         });
         onAuthed(user);
-      } else {
+      } else if (mode === "register") {
         if (!acceptLegal) {
           setError(
             "Confirm that you are at least 16 and that you accept the Terms and Privacy Policy.",
           );
           return;
         }
-        const { user } = await register({
+        const result = await register({
           email: email.trim(),
           password,
           inviteCode: inviteCode.trim() || undefined,
           acceptLegal: true,
         });
-        onAuthed(user);
+        setPassword("");
+        setMode("resend");
+        setNotice(result.message);
+      } else {
+        const result = await accountEmailAction(
+          mode === "forgot" ? "password/forgot" : "email/resend",
+          { email: email.trim() },
+        );
+        setNotice(result.message);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Auth failed");
+      const message = err instanceof Error ? err.message : "Auth failed";
+      if (mode === "login" && message === CONFIRMATION_REQUIRED) {
+        setMode("resend");
+        setPassword("");
+        setNotice(message);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
   }
 
   const inviteRequired = registrationMode === "invite";
+  const emailOnly = mode === "forgot" || mode === "resend";
+
+  const title =
+    mode === "login"
+      ? "Sign in to your OS"
+      : mode === "register"
+        ? "Create your OS account"
+        : mode === "forgot"
+          ? "Reset your password"
+          : "Confirm your email";
 
   return (
     <div className={styles.wrap}>
       <div className={styles.card}>
         <p className={styles.eyebrow}>Future Hackers</p>
-        <h1 className={styles.title}>
-          {mode === "login" ? "Sign in to your OS" : "Create your OS account"}
-        </h1>
+        <h1 className={styles.title}>{title}</h1>
         <p className={styles.sub}>
           {mode === "login"
             ? "Sign in with email and password."
-            : inviteRequired
-              ? "New accounts need a one-time invite code. Your public name comes after the OS boots."
-              : "Sign up with email and password. Your public name comes after the OS boots."}
+            : mode === "forgot"
+              ? "Enter your email address to receive a link to choose a new password."
+              : mode === "resend"
+                ? "Open the confirmation link sent to your email before logging in. You can request another link below."
+                : inviteRequired
+                  ? "New accounts need a one-time invite code. Your public name comes after the OS boots."
+                  : "Sign up with email and password. Your public name comes after the OS boots."}
         </p>
 
         <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
@@ -98,11 +144,12 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               disabled={busy}
             />
           </label>
-          <label className={styles.label}>
-            Password
-            <input
+          {!emailOnly ? (
+            <PasswordField
+              key={mode}
+              label="Password"
+              labelClassName={styles.label}
               className={styles.input}
-              type="password"
               name="password"
               autoComplete={
                 mode === "login" ? "current-password" : "new-password"
@@ -113,7 +160,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               onChange={(e) => setPassword(e.target.value)}
               disabled={busy}
             />
-          </label>
+          ) : null}
           {mode === "register" && inviteRequired ? (
             <label className={styles.label}>
               Invite code
@@ -152,7 +199,16 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
             </div>
           ) : null}
 
-          {error ? <p className={styles.error}>{error}</p> : null}
+          {error ? (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p className={styles.notice} role="status">
+              {notice}
+            </p>
+          ) : null}
 
           <button
             className={styles.submit}
@@ -162,11 +218,40 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
           >
             <BusyLabel
               busy={busy}
-              idle={mode === "login" ? "Log in" : "Create account"}
+              idle={
+                mode === "login"
+                  ? "Log in"
+                  : mode === "register"
+                    ? "Create account"
+                    : mode === "forgot"
+                      ? "Send reset link"
+                      : "Resend confirmation email"
+              }
               pending="Working…"
             />
           </button>
         </form>
+
+        {mode === "login" ? (
+          <>
+            <button
+              type="button"
+              className={styles.switch}
+              disabled={busy}
+              onClick={() => changeMode("forgot")}
+            >
+              Forgot your password?
+            </button>
+            <button
+              type="button"
+              className={styles.switch}
+              disabled={busy}
+              onClick={() => changeMode("resend")}
+            >
+              Resend confirmation email
+            </button>
+          </>
+        ) : null}
 
         <p className={styles.legalLinks}>
           <a href="/privacy">Privacy Policy</a>
@@ -178,12 +263,14 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
           className={styles.switch}
           disabled={busy}
           onClick={() =>
-            setMode((m) => (m === "login" ? "register" : "login"))
+            changeMode(mode === "login" ? "register" : "login")
           }
         >
           {mode === "login"
             ? "Need an account? Register"
-            : "Already registered? Log in"}
+            : emailOnly
+              ? "Back to log in"
+              : "Already registered? Log in"}
         </button>
       </div>
     </div>

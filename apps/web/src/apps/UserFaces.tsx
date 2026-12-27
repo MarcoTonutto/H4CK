@@ -470,7 +470,12 @@ export function UserFacesApp({
 
     socket.onopen = () => setWsState("on");
     socket.onerror = () => setWsState("err");
-    socket.onclose = () => setWsState("off");
+    socket.onclose = (event) => {
+      setWsState("off");
+      if (event.code === 4001) {
+        window.dispatchEvent(new Event("h4ck:session-revoked"));
+      }
+    };
     socket.onmessage = (event) => {
       let payload: WsServerMessage;
       try {

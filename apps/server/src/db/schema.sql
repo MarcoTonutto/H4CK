@@ -28,9 +28,24 @@ CREATE TABLE IF NOT EXISTS accounts (
   os_first_install_completed_at TIMESTAMPTZ,
   -- Set when the account is closed and personal data is wiped
   anonymized_at   TIMESTAMPTZ,
+  email_confirmation_state TEXT NOT NULL DEFAULT 'internal'
+    CHECK (email_confirmation_state IN ('internal', 'legacy', 'pending', 'confirmed')),
+  email_confirmed_at TIMESTAMPTZ,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS account_email_tokens (
+  token_hash  TEXT PRIMARY KEY,
+  account_id  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  purpose     TEXT NOT NULL CHECK (purpose IN ('email_confirmation', 'password_reset')),
+  email       TEXT NOT NULL,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS account_email_tokens_account_idx
+  ON account_email_tokens (account_id, purpose);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -240,3 +240,16 @@ See `.env.example`:
 | `SESSION_SECRET` | change in production |
 | `REGISTRATION_MODE` | `invite` or `open`. Default `open` (no one-time code). Set `invite` to require admin codes again. |
 | `VITE_API_URL` | empty (use Vite proxy in dev) |
+
+## Account email
+
+New players register with an email address and a password. The game sends a confirmation link, and the player cannot log in until the email is confirmed. The sign-in screen allows the player to request another confirmation email or a password reset link. Both links are single-use and expire. Resetting the password closes all previous sessions.
+
+Only local test delivery is implemented. Set `AUTH_EMAIL_TRANSPORT=local` to save messages as files in `AUTH_EMAIL_LOCAL_DIRECTORY` (default: the `h4ck-account-email` directory in the system temporary directory). This transport is disabled when `NODE_ENV=production`. A production email sender has not been chosen or connected.
+
+The following settings have no default values, pending a decision:
+- `AUTH_EMAIL_CONFIRMATION_SECONDS`: lifetime of email confirmation links, in seconds.
+- `AUTH_PASSWORD_RESET_SECONDS`: lifetime of password reset links, in seconds.
+- `AUTH_EXISTING_ACCOUNTS`: `allow` lets accounts created before migration 105 keep signing in; `require_confirmation` requires those accounts to confirm their email.
+
+If these settings or the email transport are missing, registration and sending account email are unavailable. `AUTH_PUBLIC_URL` sets the public address used in email links (local default: `http://localhost:5173`).
