@@ -825,7 +825,7 @@ async function main() {
     await post(
       buyer,
       "/api/amarket/list",
-      { cardId: card, qty: 1, price: 1000, infectedCardId, infectedCardId },
+      { cardId: card, qty: 1, price: 1000, infectedCardId },
       400,
     );
 
