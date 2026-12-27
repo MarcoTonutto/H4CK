@@ -3,6 +3,7 @@ import {
   NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
 } from "@h4ck/shared";
+import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { query } from "../db/pool.js";
 
@@ -111,13 +112,16 @@ export function isNewbieProtected(input: NewbieShieldInput): NewbieShieldResult 
 /** Persist that the newbie shield has ended (idempotent). */
 export async function markNewbieShieldEnded(
   accountId: string,
+  client?: PoolClient,
 ): Promise<void> {
-  await query(
-    `UPDATE player_state
+  const sql = `UPDATE player_state
      SET newbie_shield_ended = TRUE, updated_at = now()
-     WHERE account_id = $1 AND newbie_shield_ended = FALSE`,
-    [accountId],
-  );
+     WHERE account_id = $1 AND newbie_shield_ended = FALSE`;
+  if (client) {
+    await client.query(sql, [accountId]);
+  } else {
+    await query(sql, [accountId]);
+  }
 }
 
 /** Batch persist for list/search paths. */

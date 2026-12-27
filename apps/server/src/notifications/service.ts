@@ -32,7 +32,13 @@ export function toNotificationView(row: NotificationRow): OsNotification {
     id: row.id,
     kind: row.kind,
     title: row.title,
-    body: row.body,
+    body:
+      row.kind === "money_move"
+        ? row.body.replace(
+            /\bAmarket (set prize|Store|buy|sale|bounty cancelled) ·/g,
+            "BigBlackMarket $1 ·",
+          )
+        : row.body,
     createdAt: row.created_at.toISOString(),
     readAt: row.read_at ? row.read_at.toISOString() : null,
     href: row.href_json ?? null,

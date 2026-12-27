@@ -541,15 +541,29 @@ try {
     await camouflage("seller", dataVirus, { data: 3 });
     let page = await inventory("seller", "Data", /Infected/);
     await page.getByRole("button", { name: "Sell to players" }).click();
-    await page.getByLabel("How many data", { exact: true }).fill("2");
     await page.getByLabel("Price per data").fill("100");
-    const partial = await action(page, "/api/market/list", () =>
-      page.getByRole("button", { name: /^List for players/ }).click(),
+    const quantity = page.getByLabel("How many data", { exact: true });
+    assert.equal(await quantity.inputValue(), "3");
+    assert(await quantity.isDisabled(), "infected data is sold as a whole group");
+    const [infectedPacket] = await sql(
+      `SELECT id FROM data_packets WHERE infection_virus_id = $1`,
+      [dataVirus],
     );
+    const partial = await fetch(`${BASE}/api/market/list`, {
+      method: "POST",
+      headers: {
+        cookie: accounts.seller.cookie,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        packetId: infectedPacket.id,
+        qty: 2,
+        price: 200,
+      }),
+    });
     assert.equal(partial.status, 400);
-    await page.getByText(/infected data group moves whole/i).waitFor();
+    assert.match(await partial.text(), /infected data group moves whole/i);
 
-    await page.getByLabel("How many data", { exact: true }).fill("3");
     await shot("seller", "08-vendita-dati-infetti");
     const listed = await action(page, "/api/market/list", () =>
       page.getByRole("button", { name: /^List for players/ }).click(),
@@ -578,7 +592,10 @@ try {
     const npcVirus = await create("seller", "cash_siphon");
     await camouflage("seller", npcVirus, { data: 2 });
     page = await inventory("seller", "Data", /Infected/);
-    await page.getByLabel("How many data", { exact: true }).fill("2");
+    assert.equal(
+      await page.getByLabel("How many data", { exact: true }).inputValue(),
+      "2",
+    );
     const before = await money("seller");
     const sold = await action(page, "/api/market/sell-npc", () =>
       page.getByRole("button", { name: /^Sell now/ }).click(),
@@ -690,7 +707,10 @@ try {
       "18-mail-destinatario",
     );
     assert.equal(await cardCount("newbie", card), 2);
-    assert.deepEqual(await infections("newbie"), []);
+    assert.deepEqual(
+      (await infections("newbie")).map((infection) => infection.virus_id),
+      [group.virus_id],
+    );
     assert.equal(await cardCount("report", card), 2);
   });
 
@@ -717,7 +737,11 @@ try {
       "20-bounty-scelta-carta-infetta",
     );
     assert.equal(await cardCount("newbie", card), 3);
-    assert.deepEqual(await infections("newbie"), []);
+    assert(
+      (await infections("newbie")).some(
+        (infection) => infection.virus_id === infected.virusId,
+      ),
+    );
     const tile = await cardTile("newbie", "Rake Rick", false);
     assert.match(await tile.innerText(), /×3/);
     assert.equal(
@@ -786,7 +810,16 @@ try {
       [bounty.id],
     );
     assert.equal(done.status, "filled");
-    assert.deepEqual(await infections("newbie"), []);
+    const newbieInfections = await infections("newbie");
+    assert.equal(newbieInfections.length, 4);
+    assert(
+      newbieInfections.some((infection) => infection.virus_id === virus.id),
+    );
+    const [shield] = await sql(
+      `SELECT newbie_shield_ended FROM player_state WHERE account_id = $1`,
+      [accounts.newbie.id],
+    );
+    assert.equal(shield.newbie_shield_ended, false);
     const received = await sql(
       `SELECT qty, infection_active FROM data_packets
        WHERE owner_account_id = $1 AND still_occupies_memory`,
@@ -848,6 +881,170 @@ try {
       ),
     );
   });
+  await test("13. Mail proposes the whole infected data group", async () => {
+    const [virus] = await sql(
+      `INSERT INTO viruses (creator_account_id, owner_account_id, virus_type, status)
+       VALUES ($1, $1, 'thin_loot', 'consumed') RETURNING id`,
+      [accounts.report.id],
+    );
+    const [packet] = await sql(
+      `INSERT INTO data_packets
+         (owner_account_id, subject_kind, subject_id, subject_label, qty,
+          source, usable_for_scam_sale, still_occupies_memory,
+          infection_active, infection_virus_id, infection_creator_account_id,
+          infection_camouflager_account_id, infection_virus_type)
+       VALUES ($1, 'npc', 'browser-mail-data', 'Mail test data', 8,
+               'steal', TRUE, TRUE, TRUE, $2, $1, $1, 'thin_loot')
+       RETURNING id`,
+      [accounts.report.id, virus.id],
+    );
+    await sql(
+      `UPDATE player_state SET memory_used = memory_used + 8 WHERE account_id = $1`,
+      [accounts.report.id],
+    );
+    const page = await openMail("report");
+    await page.getByRole("button", { name: "Compose", exact: true }).click();
+    await page.locator("#mail-compose-to").fill(accounts.victim.nick);
+    await page
+      .getByRole("option", { name: new RegExp(accounts.victim.nick) })
+      .click();
+    await page.getByLabel("Title").fill("Whole data group");
+    await page
+      .locator("select")
+      .filter({ has: page.locator(`option[value="${packet.id}"]`) })
+      .selectOption(packet.id);
+    const quantity = page.getByLabel("Data to send");
+    assert.equal(await quantity.inputValue(), "8");
+    assert(await quantity.isDisabled());
+    await quantity.scrollIntoViewIfNeeded();
+    await shot("report", "26-mail-gruppo-dati-intero");
+    const sent = await action(page, "/api/mail/send", () =>
+      page.getByRole("button", { name: "Send", exact: true }).click(),
+    );
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    await receiveMail("victim", "Whole data group");
+    assert(
+      (await infections("victim")).some(
+        (infection) => infection.virus_id === virus.id,
+      ),
+    );
+  });
+
+  await test("14. Data being camouflaged and listed data are unavailable", async () => {
+    const [virus] = await sql(
+      `INSERT INTO viruses (creator_account_id, owner_account_id, virus_type, status)
+       VALUES ($1, $1, 'slow_hack', 'ready') RETURNING id`,
+      [accounts.report.id],
+    );
+    const packets = [];
+    for (const [subject, label, qty] of [
+      ["browser-camouflage", "Camouflage test data", 7],
+      ["browser-listed", "Listed test data", 6],
+    ]) {
+      const [packet] = await sql(
+        `INSERT INTO data_packets
+           (owner_account_id, subject_kind, subject_id, subject_label, qty,
+            source, usable_for_scam_sale, still_occupies_memory)
+         VALUES ($1, 'npc', $2, $3, $4, 'steal', TRUE, TRUE)
+         RETURNING id`,
+        [accounts.report.id, subject, label, qty],
+      );
+      packets.push(packet.id);
+    }
+    await sql(
+      `UPDATE player_state SET memory_used = memory_used + 13 WHERE account_id = $1`,
+      [accounts.report.id],
+    );
+    await api("report", "/api/virus/camouflage", {
+      virusId: virus.id,
+      disguiseKind: "data",
+      packetId: packets[0],
+      dataQty: 7,
+    });
+    const { listing } = await api("report", "/api/market/list", {
+      packetId: packets[1],
+      qty: 6,
+      price: 1000,
+    });
+
+    let page = await inventory("report", "Data", /Camouflage test data/);
+    await page
+      .getByText(/7 data camouflaging/)
+      .first()
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /^Sell now/ }).count(),
+      0,
+    );
+    await shot("report", "27-dati-in-camuffamento-non-vendibili");
+
+    page = await open("report", "Virus");
+    await page.getByRole("tab", { name: "Camouflage" }).click();
+    const panel = page.locator("#virus-panel-camouflage");
+    const selects = panel.locator("select");
+    await selects.nth(1).selectOption("data");
+    assert.equal(
+      await panel.locator(`option[value="${packets[1]}"]`).count(),
+      0,
+    );
+    await shot("report", "28-dati-in-vendita-esclusi-camuffamento");
+
+    await api("report", "/api/market/cancel", { listingId: listing.id });
+    page = await open("report", "Virus");
+    await page.getByRole("tab", { name: "Camouflage" }).click();
+    await page
+      .locator("#virus-panel-camouflage select")
+      .nth(1)
+      .selectOption("data");
+    await page
+      .locator(`#virus-panel-camouflage option[value="${packets[1]}"]`)
+      .waitFor({ state: "attached" });
+
+    await sql(
+      `UPDATE viruses SET camouflage_ends_at = now() - interval '1 second'
+       WHERE id = $1`,
+      [virus.id],
+    );
+    await api("report", "/api/virus");
+    page = await inventory("report", "Data", /Camouflage test data/);
+    assert.equal(
+      await page.getByLabel("How many data", { exact: true }).inputValue(),
+      "7",
+    );
+  });
+
+  await test("15. Newbie whose protection expired receives the object without delay", async () => {
+    await sql(
+      `UPDATE accounts SET created_at = now() - interval '20 days' WHERE id = $1`,
+      [accounts.newbie.id],
+    );
+    await sql(
+      `UPDATE player_state SET newbie_shield_ended = FALSE WHERE account_id = $1`,
+      [accounts.newbie.id],
+    );
+    const infected = await seedCard(
+      "buyer",
+      "yard-yardbirds-08",
+      "dull_hack",
+    );
+    const listed = await listCard("buyer", "Bird Poop Bill", 1, true);
+    assert.equal(listed.status, 200);
+    const started = Date.now();
+    await buy("newbie", "Cards", "Bird Poop Bill", "/api/amarket/buy");
+    assert(Date.now() - started < 10000);
+    assert(
+      (await infections("newbie")).some(
+        (infection) => infection.virus_id === infected.virusId,
+      ),
+    );
+    const [shield] = await sql(
+      `SELECT newbie_shield_ended FROM player_state WHERE account_id = $1`,
+      [accounts.newbie.id],
+    );
+    assert.equal(shield.newbie_shield_ended, true);
+    await shot("newbie", "29-principiante-protezione-scaduta");
+  });
+
 } catch (error) {
   process.exitCode = 1;
 } finally {

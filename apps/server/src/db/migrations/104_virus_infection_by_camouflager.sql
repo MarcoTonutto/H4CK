@@ -1,4 +1,21 @@
 -- A victim can have one active virus of each type from each player who camouflaged it.
+LOCK TABLE virus_infections IN SHARE ROW EXCLUSIVE MODE;
+
+-- Keep the first active infection and close later duplicates, preserving their history.
+WITH ranked AS (
+  SELECT id,
+         ROW_NUMBER() OVER (
+           PARTITION BY victim_account_id, infector_account_id, virus_type
+           ORDER BY infected_at ASC, id ASC
+         ) AS position
+  FROM virus_infections
+  WHERE active = TRUE
+)
+UPDATE virus_infections v
+SET active = FALSE, removed_at = now()
+FROM ranked r
+WHERE v.id = r.id AND r.position > 1;
+
 DROP INDEX IF EXISTS virus_infections_one_per_creator_type_uidx;
 
 CREATE UNIQUE INDEX IF NOT EXISTS virus_infections_one_per_infector_type_uidx

@@ -79,6 +79,12 @@ export async function sellPacketToNpc(
       );
     }
 
+    if (packet.reserved_by_virus_id != null) {
+      throw Object.assign(
+        new Error("This data is being camouflaged and cannot be sold"),
+        { statusCode: 400, code: "PACKET_RESERVED" },
+      );
+    }
     if (await isPacketListed(client, packet.id)) {
       throw Object.assign(
         new Error("Data is listed on BigBlackMarket. Cancel listing first"),

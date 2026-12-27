@@ -63,6 +63,7 @@ export interface MarketPacketOption {
   usableForScamSale: boolean;
   /** Already listed on an active BigBlackMarket announcement */
   listed: boolean;
+  camouflaging?: boolean;
   /** Immediate NPC buyer quote (100 × qty) when usable and not listed */
   npcSaleQuote: number;
   /** Camouflager-only mark. Recipients never receive this as true. */

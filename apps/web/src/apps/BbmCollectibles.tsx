@@ -1053,7 +1053,7 @@ export function BbmItemDetail({
   onError: (message: string) => void;
   setBusy: (value: string | null) => void;
 }) {
-  const [qty, setQty] = useState(1);
+  const [editableQty, setQty] = useState(1);
   const [pricePerUnit, setPricePerUnit] = useState("130");
   const [sellToPlayers, setSellToPlayers] = useState(false);
   const [cardQty, setCardQty] = useState("1");
@@ -1135,6 +1135,8 @@ export function BbmItemDetail({
         ) ?? null);
 
   const maxQty = dataGroup?.availableQty ?? 1;
+  const wholeInfectedData = target.kind === "data" && Boolean(dataGroup?.infected);
+  const qty = wholeInfectedData ? maxQty : editableQty;
   const canSellData =
     dataGroup != null && dataGroup.availableQty > 0 && !dataGroup.locked;
   const perUnitParsed = Number(pricePerUnit);
@@ -1153,6 +1155,7 @@ export function BbmItemDetail({
     target.kind,
     target.kind === "data" ? target.subjectKind : "",
     target.kind === "data" ? target.subjectId : target.id,
+    target.kind === "data" ? (target.packetId ?? "") : "",
   ]);
 
   const availableQty = dataGroup?.availableQty ?? 0;
@@ -1248,6 +1251,12 @@ export function BbmItemDetail({
             {dataGroup.locked ? (
               <p className={styles.lockedNotice}>Locked</p>
             ) : null}
+            {(dataGroup.camouflagingQty ?? 0) > 0 ? (
+              <p className={styles.meta}>
+                {dataGroup.camouflagingQty} data camouflaging. This data cannot
+                be sold until camouflage finishes.
+              </p>
+            ) : null}
             {dataGroup.listedQty > 0 ? (
               <p className={styles.meta}>
                 {dataGroup.locked
@@ -1308,7 +1317,7 @@ export function BbmItemDetail({
                   max={maxQty}
                   step={1}
                   value={Math.min(qty, maxQty)}
-                  disabled={busy !== null}
+                  disabled={busy !== null || wholeInfectedData}
                   aria-labelledby="bbm-detail-qty-label"
                   onChange={(e) => setQty(Number(e.target.value))}
                 />
@@ -1319,7 +1328,7 @@ export function BbmItemDetail({
                   max={maxQty}
                   step={1}
                   value={qty}
-                  disabled={busy !== null}
+                  disabled={busy !== null || wholeInfectedData}
                   aria-label="How many data"
                   onChange={(e) => {
                     const next = Number(e.target.value);

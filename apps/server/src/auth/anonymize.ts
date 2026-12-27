@@ -239,7 +239,7 @@ async function cancelOpenAmarketOrders(
         accountId,
         escrow,
         "amarket_bounty_refund",
-        `Amarket bounty cancelled · ${row.card_id} ×${row.qty}`,
+        `BigBlackMarket bounty cancelled · ${row.card_id} ×${row.qty}`,
       );
     }
   }

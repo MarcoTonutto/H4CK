@@ -234,6 +234,42 @@ export async function sumUsableScamQtyOnSubject(
   return Math.max(0, Math.floor(Number(rows[0]?.qty ?? 0)));
 }
 
+/** Clean free data that Scam and Sabotage can use without consuming an infected group. */
+export async function sumCleanScamQtyOnSubject(
+  accountId: string,
+  subjectKind: TargetKind,
+  subjectId: string,
+  client?: PoolClient,
+): Promise<number> {
+  const sql = `SELECT COALESCE(SUM(dp.qty), 0)::text AS qty
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND dp.subject_kind = $2
+       AND dp.subject_id = $3
+       AND dp.infection_active = FALSE
+       AND ${USABLE_FREE_SQL}`;
+  const params = [accountId, subjectKind, subjectId];
+  const { rows } = client
+    ? await client.query<{ qty: string }>(sql, params)
+    : await query<{ qty: string }>(sql, params);
+  return Math.max(0, Math.floor(Number(rows[0]?.qty ?? 0)));
+}
+
+export async function listCleanScamPackets(
+  accountId: string,
+): Promise<DataPacketView[]> {
+  const { rows } = await query<PacketRow>(
+    `SELECT dp.*
+     FROM data_packets dp
+     WHERE dp.owner_account_id = $1
+       AND dp.infection_active = FALSE
+       AND ${USABLE_FREE_SQL}
+     ORDER BY dp.obtained_at DESC`,
+    [accountId],
+  );
+  return rows.map((row) => packetToView(row, false));
+}
+
 /**
  * Lock free usable packets on a subject (ordered) for atomic carve/consume.
  * Skips active market listings and job reservations.
@@ -473,12 +509,14 @@ export async function reservePacketsForJob(
     );
   }
 
-  const locked = await lockUsableScamPacketsOnSubject(
-    client,
-    opts.accountId,
-    opts.subjectKind,
-    opts.subjectId,
-  );
+  const locked = (
+    await lockUsableScamPacketsOnSubject(
+      client,
+      opts.accountId,
+      opts.subjectKind,
+      opts.subjectId,
+    )
+  ).filter((packet) => !packet.infection_active);
   const available = locked.reduce((sum, p) => sum + p.qty, 0);
   if (available < want) {
     throw Object.assign(

@@ -44,13 +44,13 @@ export async function loadPlayerShieldRow(
   return rows[0] ?? null;
 }
 
-/** Newbie shield blocks virus infection. */
-export async function isNewbieShieldBlockingViruses(
+/** Record the end of newbie protection against hacks when an exit condition is met. */
+async function recordNewbieShieldEnd(
   accountId: string,
-  client?: PoolClient,
-): Promise<boolean> {
+  client: PoolClient,
+): Promise<void> {
   const row = await loadPlayerShieldRow(accountId, client);
-  if (!row) return false;
+  if (!row) return;
   const shield = isNewbieProtected({
     totalData: row.memory_used,
     accountCreatedAt: row.created_at,
@@ -58,10 +58,8 @@ export async function isNewbieShieldBlockingViruses(
     shieldEnded: row.newbie_shield_ended,
   });
   if (shield.shouldMarkEnded) {
-    await markNewbieShieldEnded(accountId);
-    return false;
+    await markNewbieShieldEnded(accountId, client);
   }
-  return shield.protected;
 }
 
 /** Slow Hack and Dull Hack on the player who launches the hack. */
@@ -122,10 +120,9 @@ export async function tryInfectFromCamouflagedVirus(
     victimAccountId: string;
     virusType: VirusTypeId;
   },
-): Promise<"infected" | "protected" | "duplicate"> {
-  if (await isNewbieShieldBlockingViruses(opts.victimAccountId, client)) {
-    return "protected";
-  }
+): Promise<"infected" | "duplicate"> {
+  // Newbie protection against hacks does not prevent infection from a received object.
+  await recordNewbieShieldEnd(opts.victimAccountId, client);
   // Skipping a duplicate keeps the surrounding delivery transaction usable.
   const result = await client.query(
     `INSERT INTO virus_infections (

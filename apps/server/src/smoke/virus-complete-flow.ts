@@ -6,6 +6,8 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
+  AMARKET_SERIES,
+  NEWBIE_DATA_THRESHOLD,
   VIRUS_CAMOUFLAGE_COST,
   VIRUS_CREATE_DATA_COST,
   bigBlackMarketBuyerTotal,
@@ -21,7 +23,12 @@ import { config } from "../config.js";
 import { pool } from "../db/pool.js";
 import { downloadMailAttachments, markMailRead } from "../economy/mail.js";
 import { mailRoutes } from "../routes/mail.js";
-import { isNewbieShieldBlockingViruses } from "../economy/virusEffects.js";
+import { readFile } from "node:fs/promises";
+import { isNewbieProtected } from "../h4ck/newbie.js";
+import { claimAmarketCompletedSeries } from "../economy/amarket.js";
+import { startHack } from "../h4ck/jobs.js";
+import { listTargetsFor } from "../h4ck/targets.js";
+import { sumCleanScamQtyOnSubject } from "../h4ck/packets.js";
 import { amarketRoutes } from "../routes/amarket.js";
 import { marketRoutes } from "../routes/market.js";
 import { virusRoutes } from "../routes/virus.js";
@@ -521,6 +528,26 @@ async function deliverMail(
   noInfectionDetails(final);
   assert.equal(final.attachment.virusVisible, false);
   assert.equal(final.attachment.virusId, null);
+}
+
+async function shield(
+  who: Account,
+): Promise<{ ended: boolean; protected: boolean }> {
+  const row = await one(
+    `SELECT ps.memory_used, ps.power_level, ps.newbie_shield_ended, a.created_at
+     FROM player_state ps JOIN accounts a ON a.id = ps.account_id
+     WHERE ps.account_id = $1`,
+    [who.id],
+  );
+  return {
+    ended: Boolean(row.newbie_shield_ended),
+    protected: isNewbieProtected({
+      totalData: row.memory_used,
+      accountCreatedAt: row.created_at,
+      powerLevel: row.power_level,
+      shieldEnded: row.newbie_shield_ended,
+    }).protected,
+  };
 }
 
 const results: Array<{ name: string; ok: boolean }> = [];
@@ -1247,13 +1274,23 @@ async function main() {
   });
 
   for (const channel of channels) {
-    await test(`9. Protected newbie receives the object: ${channel}`, async () => {
+    await test(`9. Protected newbie receives the object and is infected: ${channel}`, async () => {
       const sender = await makeAccount();
       const newbie = await makeAccount(true);
-      assert(await isNewbieShieldBlockingViruses(newbie.id));
-      await deliver(channel, sender, newbie);
-      assert.deepEqual(await infections(newbie), []);
-      assert(await isNewbieShieldBlockingViruses(newbie.id));
+      assert.deepEqual(await shield(newbie), { ended: false, protected: true });
+      const id = await deliver(channel, sender, newbie);
+      assert.deepEqual(
+        (await infections(newbie)).map((item) => item.virus_id),
+        [id],
+      );
+      assert.deepEqual(await shield(newbie), { ended: false, protected: true });
+      const notifications = (
+        await pool.query(
+          `SELECT title, body FROM os_notifications WHERE account_id = $1`,
+          [newbie.id],
+        )
+      ).rows;
+      assert(!/infected|virus/i.test(JSON.stringify(notifications)));
     });
 
     await test(`10. Original creator receives a virus camouflaged by another player: ${channel}`, async () => {
@@ -1342,6 +1379,634 @@ async function main() {
       new Set((await infections(recipient)).map((item) => item.virus_id)),
       new Set([cardVirus, dataVirus]),
     );
+  });
+
+  for (const channel of channels) {
+    await test(`14. Newbie whose protection expired by age receives the virus: ${channel}`, async () => {
+      const sender = await makeAccount();
+      const newbie = await makeAccount(true);
+      await pool.query(
+        `UPDATE accounts SET created_at = now() - interval '20 days' WHERE id = $1`,
+        [newbie.id],
+      );
+      const started = Date.now();
+      const id = await deliver(channel, sender, newbie);
+      assert(Date.now() - started < 10_000, "delivery does not wait for a lock");
+      assert.deepEqual(
+        (await infections(newbie)).map((item) => item.virus_id),
+        [id],
+      );
+      assert.equal((await shield(newbie)).ended, true);
+    });
+
+    if (channel.startsWith("data")) {
+      await test(`14. Newbie crossing the data threshold receives the virus: ${channel}`, async () => {
+        const sender = await makeAccount();
+        const newbie = await makeAccount(true);
+        await addData(newbie, NEWBIE_DATA_THRESHOLD - 1);
+        assert.equal((await shield(newbie)).protected, true);
+        const started = Date.now();
+        const id = await deliver(channel, sender, newbie);
+        assert(Date.now() - started < 10_000, "delivery does not wait for a lock");
+        assert.deepEqual(
+          (await infections(newbie)).map((item) => item.virus_id),
+          [id],
+        );
+        assert.deepEqual(await shield(newbie), {
+          ended: true,
+          protected: false,
+        });
+      });
+    }
+  }
+
+  await test("14. Infected card mailed with data crossing the threshold infects the newbie", async () => {
+    const sender = await makeAccount();
+    const newbie = await makeAccount(true);
+    await addCard(sender, deliveryCard, 1);
+    const id = await seededVirus(sender, sender);
+    await infectCard(sender, id, deliveryCard);
+    const data = await addData(sender, 60);
+    await deliverMail(sender, newbie, "Card and data", true, {
+      cardId: deliveryCard,
+      cardQty: 1,
+      infectedCardId: await infectedId(id),
+      packetId: data,
+      dataQty: 60,
+    });
+    assert.deepEqual(
+      (await infections(newbie)).map((item) => item.virus_id),
+      [id],
+    );
+    assert.equal((await shield(newbie)).ended, true);
+  });
+
+  await test("15. Migration closes duplicate infections before creating the unique index", async () => {
+    const victim = await makeAccount();
+    const creator1 = await makeAccount();
+    const creator2 = await makeAccount();
+    const creator3 = await makeAccount();
+    const camouflager = await makeAccount();
+    const sql = await readFile(
+      new URL(
+        "../db/migrations/104_virus_infection_by_camouflager.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        `DROP INDEX virus_infections_one_per_infector_type_uidx`,
+      );
+      const insert = async (
+        creator: Account,
+        infector: Account,
+        type: VirusTypeId,
+        minutes: number,
+      ) =>
+        (
+          await client.query<{ id: string }>(
+            `INSERT INTO virus_infections
+               (creator_account_id, infector_account_id, victim_account_id,
+                virus_type, infected_at)
+             VALUES ($1, $2, $3, $4, now() - ($5::int * interval '1 minute'))
+             RETURNING id`,
+            [creator.id, infector.id, victim.id, type, minutes],
+          )
+        ).rows[0]!.id;
+      const first = await insert(creator1, camouflager, "slow_hack", 30);
+      const second = await insert(creator2, camouflager, "slow_hack", 20);
+      const third = await insert(creator3, camouflager, "slow_hack", 10);
+      const otherCamouflager = await insert(
+        creator1,
+        creator1,
+        "slow_hack",
+        5,
+      );
+      const otherType = await insert(creator1, camouflager, "dull_hack", 5);
+
+      await client.query(sql);
+
+      const { rows } = await client.query<{
+        id: string;
+        active: boolean;
+        removed_at: Date | null;
+      }>(
+        `SELECT id, active, removed_at FROM virus_infections
+         WHERE victim_account_id = $1`,
+        [victim.id],
+      );
+      assert.equal(rows.length, 5);
+      assert.deepEqual(
+        new Set(rows.filter((row) => row.active).map((row) => row.id)),
+        new Set([first, otherCamouflager, otherType]),
+      );
+      for (const id of [second, third]) {
+        const row = rows.find((item) => item.id === id)!;
+        assert.equal(row.active, false);
+        assert(row.removed_at);
+      }
+      const index = await client.query(
+        `SELECT 1 FROM pg_indexes
+         WHERE indexname = 'virus_infections_one_per_infector_type_uidx'`,
+      );
+      assert.equal(index.rowCount, 1);
+    } finally {
+      await client.query("ROLLBACK");
+      client.release();
+    }
+  });
+
+  for (const mode of [
+    "free",
+    "listed",
+    "camouflaging",
+    "mixed",
+    "mixed listed",
+  ] as const) {
+    await test(`16. Series prize leaves no ghost infected card: ${mode}`, async () => {
+      const owner = await makeAccount();
+      const buyer = await makeAccount();
+      const ids = AMARKET_SERIES[0]!.cards.map((card) => card.id);
+      const first = ids[0]!;
+      for (const id of ids.slice(1)) await addCard(owner, id, 1);
+      await addCard(owner, first, mode.startsWith("mixed") ? 2 : 1);
+      const id = await seededVirus(owner, owner);
+      let infectedListing: string | null = null;
+      if (mode === "camouflaging") {
+        await post(owner, "/api/virus/camouflage", {
+          virusId: id,
+          disguiseKind: "card",
+          cardId: first,
+          cardQty: 1,
+        });
+      } else {
+        await infectCard(owner, id, first);
+        if (mode === "listed" || mode === "mixed listed") {
+          infectedListing = (
+            await post(owner, "/api/amarket/list", {
+              cardId: first,
+              qty: 1,
+              price: 1000,
+              infectedCardId: await infectedId(id),
+            })
+          ).id;
+        }
+        if (mode === "mixed listed") {
+          await post(owner, "/api/amarket/list", {
+            cardId: first,
+            qty: 1,
+            price: 1100,
+          });
+        }
+      }
+
+      const prizes = await claimAmarketCompletedSeries(owner.id);
+      assert.equal(prizes.length, 1);
+      await finishCamouflage(owner, id);
+
+      if (mode.startsWith("mixed")) {
+        assert.equal((await holding(owner, first)).qty, 1);
+        assert(await infectedId(id), "the infected copy remains");
+        if (infectedListing) {
+          assert.equal(
+            (
+              await one(
+                `SELECT status FROM amarket_card_listings WHERE id = $1`,
+                [infectedListing],
+              )
+            ).status,
+            "active",
+          );
+        }
+        return;
+      }
+
+      assert.deepEqual(await holding(owner, first), { qty: 0, listed_qty: 0 });
+      assert.deepEqual((await cardView(owner, first)).infectedCards, []);
+      if (infectedListing) {
+        assert.equal(
+          (
+            await one(
+              `SELECT status FROM amarket_card_listings WHERE id = $1`,
+              [infectedListing],
+            )
+          ).status,
+          "cancelled",
+        );
+      }
+      if (mode === "camouflaging") {
+        assert.equal((await virus(id)).status, "consumed");
+      }
+
+      await addCard(owner, first, 1);
+      const clean = await cardView(owner, first);
+      assert.deepEqual(clean.infectedCards, []);
+      assert.equal(clean.cleanAvailableQty, 1);
+      const listing = await post(owner, "/api/amarket/list", {
+        cardId: first,
+        qty: 1,
+        price: 1000,
+      });
+      assert.equal(listing.hasVirus, false);
+      await post(buyer, "/api/amarket/buy", { listingId: listing.id });
+      assert.deepEqual(await infections(buyer), []);
+    });
+  }
+
+  await test("17. A second camouflage on the same card or data is rejected", async () => {
+    const owner = await makeAccount();
+    await addCard(owner, deliveryCard, 1);
+    const cardVirus = await seededVirus(owner, owner);
+    await infectCard(owner, cardVirus, deliveryCard);
+    const packet = await addData(owner, 5);
+    const dataVirus = await seededVirus(owner, owner);
+    const infectedData = await infectData(owner, dataVirus, packet, 5);
+    const second = await seededVirus(owner, owner, "dull_hack");
+    const before = await money(owner);
+
+    await post(
+      owner,
+      "/api/virus/camouflage",
+      {
+        virusId: second,
+        disguiseKind: "card",
+        cardId: deliveryCard,
+        cardQty: 1,
+      },
+      400,
+    );
+    for (const dataQty of [5, 2]) {
+      await post(
+        owner,
+        "/api/virus/camouflage",
+        {
+          virusId: second,
+          disguiseKind: "data",
+          packetId: infectedData,
+          dataQty,
+        },
+        400,
+      );
+    }
+    assert.equal(await money(owner), before);
+    assert.equal((await virus(second)).status, "ready");
+    assert.equal((await cardView(owner, deliveryCard)).infectedCards.length, 1);
+    const data = await one(
+      `SELECT qty, infection_virus_id FROM data_packets WHERE id = $1`,
+      [infectedData],
+    );
+    assert.deepEqual(data, { qty: 5, infection_virus_id: dataVirus });
+
+    // Another clean copy can still be camouflaged.
+    await addCard(owner, deliveryCard, 1);
+    await infectCard(owner, second, deliveryCard);
+    assert.equal((await cardView(owner, deliveryCard)).infectedCards.length, 2);
+  });
+
+  await test("18. Data being camouflaged cannot be sold and listed data cannot be camouflaged", async () => {
+    const owner = await makeAccount();
+    const recipient = await makeAccount();
+    const subject = `camo-${randomUUID().slice(0, 8)}`;
+    const packet = await addData(owner, 10, subject);
+    const id = await seededVirus(owner, owner);
+    await post(owner, "/api/virus/camouflage", {
+      virusId: id,
+      disguiseKind: "data",
+      packetId: packet,
+      dataQty: 10,
+    });
+    const before = await money(owner);
+    const view = (await get(owner, "/api/market")).listablePackets.find(
+      (item: Body) => item.id === packet,
+    );
+    assert.equal(view.camouflaging, true);
+    assert.equal(view.usableForScamSale, false);
+    assert.equal(view.npcSaleQuote, 0);
+
+    await post(
+      owner,
+      "/api/market/list",
+      { packetId: packet, qty: 10, price: 1000 },
+      400,
+    );
+    await post(
+      owner,
+      "/api/market/list",
+      { packetId: packet, qty: 3, price: 1000 },
+      400,
+    );
+    await post(owner, "/api/market/sell-npc", { packetId: packet }, 400);
+    await post(
+      owner,
+      "/api/market/sell-npc",
+      { subjectKind: "npc", subjectId: subject, qty: 10 },
+      404,
+    );
+    await post(
+      owner,
+      "/api/market/sell-npc-batch",
+      {
+        lines: [
+          { subjectKind: "npc", subjectId: subject, qty: 10, packetId: packet },
+        ],
+      },
+      404,
+    );
+    assert.equal(await money(owner), before);
+    await finishCamouflage(owner, id);
+    assert.equal(
+      (
+        await one(
+          `SELECT infection_virus_id FROM data_packets WHERE id = $1`,
+          [packet],
+        )
+      ).infection_virus_id,
+      id,
+    );
+
+    const listedPacket = await addData(owner, 6);
+    const listing = (
+      await post(owner, "/api/market/list", {
+        packetId: listedPacket,
+        qty: 6,
+        price: 1000,
+      })
+    ).listing;
+    const second = await seededVirus(owner, owner);
+    const offered = (await get(owner, "/api/virus")).packets;
+    assert(!offered.some((item: Body) => item.id === listedPacket));
+    const beforeCamouflage = await money(owner);
+    await post(
+      owner,
+      "/api/virus/camouflage",
+      {
+        virusId: second,
+        disguiseKind: "data",
+        packetId: listedPacket,
+        dataQty: 6,
+      },
+      400,
+    );
+    assert.equal(await money(owner), beforeCamouflage);
+    assert.equal((await virus(second)).status, "ready");
+
+    // Listed data cannot be mailed until the listing is cancelled.
+    const listedSubject = (
+      await one(`SELECT subject_id FROM data_packets WHERE id = $1`, [
+        listedPacket,
+      ])
+    ).subject_id;
+    await post(
+      owner,
+      "/api/mail/send",
+      {
+        toNick: recipient.nick,
+        title: "Listed data",
+        packetId: listedPacket,
+        dataQty: 6,
+      },
+      409,
+    );
+    await post(
+      owner,
+      "/api/mail/send",
+      {
+        toNick: recipient.nick,
+        title: "Listed data",
+        dataSubjectKind: "npc",
+        dataSubjectId: listedSubject,
+        dataQty: 6,
+      },
+      400,
+    );
+    const mailPackets = (await get(owner, "/api/mail")).packets;
+    assert(
+      !mailPackets.some((item: Body) => item.subjectId === listedSubject),
+    );
+    assert.equal(
+      (
+        await one(`SELECT status FROM market_listings WHERE id = $1`, [
+          listing.id,
+        ])
+      ).status,
+      "active",
+    );
+
+    await post(owner, "/api/market/cancel", { listingId: listing.id });
+    await infectData(owner, second, listedPacket, 6);
+    const infectedListing = (
+      await post(owner, "/api/market/list", {
+        packetId: listedPacket,
+        qty: 6,
+        price: 1000,
+      })
+    ).listing;
+    await post(
+      owner,
+      "/api/mail/send",
+      {
+        toNick: recipient.nick,
+        title: "Listed infected data",
+        packetId: listedPacket,
+        dataQty: 6,
+      },
+      409,
+    );
+    assert(
+      !(await get(owner, "/api/mail")).packets.some(
+        (item: Body) => item.packetId === listedPacket,
+      ),
+    );
+    await post(owner, "/api/market/cancel", {
+      listingId: infectedListing.id,
+    });
+    await deliverMail(owner, recipient, "Cancelled listing", true, {
+      packetId: listedPacket,
+      dataQty: 6,
+    });
+    assert.equal((await infections(recipient)).length, 1);
+  });
+
+  await test("19. Scam counts and uses only clean data", async () => {
+    const cases: Array<{
+      clean: number;
+      infected: number;
+      want?: number;
+      used: number;
+    }> = [
+      { clean: 10, infected: 5, want: 15, used: 0 },
+      { clean: 10, infected: 5, used: 10 },
+      { clean: 3, infected: 5, want: 5, used: 0 },
+      { clean: 3, infected: 5, used: 3 },
+      { clean: 0, infected: 5, want: 5, used: 0 },
+    ];
+    for (const item of cases) {
+      const owner = await makeAccount();
+      const target = await makeAccount();
+      const make = async (qty: number) => {
+        const packet = await addData(owner, qty);
+        await pool.query(
+          `UPDATE data_packets SET subject_kind = 'player', subject_id = $2
+           WHERE id = $1`,
+          [packet, target.id],
+        );
+        return packet;
+      };
+      const infectedPacket = await make(item.infected);
+      const id = await seededVirus(owner, owner);
+      await infectData(owner, id, infectedPacket, item.infected);
+      if (item.clean > 0) await make(item.clean);
+      await pool.query(
+        `INSERT INTO installed_apps (account_id, app_id, paid_price)
+         VALUES ($1, 'h4ck', 0) ON CONFLICT DO NOTHING`,
+        [owner.id],
+      );
+      const targets = await listTargetsFor(owner.id);
+      const shown = targets.find(
+        (entry) => entry.kind === "player" && entry.id === target.id,
+      );
+      if (shown) {
+        assert.equal(shown.estimates?.scam?.packetsHeld ?? 0, item.clean);
+      }
+      assert.equal(
+        await sumCleanScamQtyOnSubject(owner.id, "player", target.id),
+        item.clean,
+      );
+
+      const action = () =>
+        startHack(owner.id, {
+          targetKind: "player",
+          targetId: target.id,
+          hackType: "scam",
+          ...(item.want ? { packetQty: item.want } : {}),
+        });
+      if (item.used === 0) {
+        await assert.rejects(action);
+      } else {
+        await action();
+      }
+      const reserved = await one(
+        `SELECT COALESCE(SUM(qty), 0)::int AS qty FROM data_packets
+         WHERE owner_account_id = $1 AND reserved_by_job_id IS NOT NULL`,
+        [owner.id],
+      );
+      assert.equal(reserved.qty, item.used);
+      assert.deepEqual(
+        await one(
+          `SELECT qty, infection_active, reserved_by_job_id
+           FROM data_packets WHERE id = $1`,
+          [infectedPacket],
+        ),
+        {
+          qty: item.infected,
+          infection_active: true,
+          reserved_by_job_id: null,
+        },
+      );
+    }
+  });
+
+  await test("20. Crossed simultaneous purchases of cards and viruses succeed", async () => {
+    for (let i = 0; i < 10; i++) {
+      const a = await makeAccount();
+      const b = await makeAccount();
+      let la: string;
+      let lb: string;
+      if (i % 2 === 0) {
+        await addCard(a, deliveryCard, 1);
+        await addCard(b, "yard-yardbirds-04", 1);
+        la = (
+          await post(a, "/api/amarket/list", {
+            cardId: deliveryCard,
+            qty: 1,
+            price: 1000,
+          })
+        ).id;
+        lb = (
+          await post(b, "/api/amarket/list", {
+            cardId: "yard-yardbirds-04",
+            qty: 1,
+            price: 1000,
+          })
+        ).id;
+      } else {
+        la = await seededVirus(a, a);
+        lb = await seededVirus(b, b);
+        await post(a, "/api/virus/list-market", { virusId: la, price: 1000 });
+        await post(b, "/api/virus/list-market", { virusId: lb, price: 1000 });
+      }
+      await Promise.all([
+        post(a, "/api/amarket/buy", { listingId: lb }),
+        post(b, "/api/amarket/buy", { listingId: la }),
+      ]);
+    }
+  });
+
+  await test("21. Simultaneous cancellation and purchase of a virus confirm only one action", async () => {
+    const seller = await makeAccount();
+    const buyer = await makeAccount();
+    for (let i = 0; i < 12; i++) {
+      const id = await seededVirus(seller, seller);
+      await post(seller, "/api/virus/list-market", {
+        virusId: id,
+        price: 1000,
+      });
+      const [bought, cancelled] = await Promise.all([
+        app.inject({
+          method: "POST",
+          url: "/api/amarket/buy",
+          headers: { cookie: buyer.cookie },
+          payload: { listingId: id },
+        }),
+        app.inject({
+          method: "POST",
+          url: i % 2 === 0 ? "/api/amarket/cancel" : "/api/market/cancel",
+          headers: { cookie: seller.cookie },
+          payload: { listingId: id },
+        }),
+      ]);
+      const successes = [bought.statusCode, cancelled.statusCode].filter(
+        (status) => status === 200,
+      );
+      assert.equal(
+        successes.length,
+        1,
+        `buy ${bought.statusCode} ${bought.body}; cancel ${cancelled.statusCode} ${cancelled.body}`,
+      );
+      const result = await virus(id);
+      assert.equal(
+        result.owner_account_id,
+        bought.statusCode === 200 ? buyer.id : seller.id,
+      );
+      assert.equal(result.status, "ready");
+    }
+  });
+
+  await test("22. Card transactions and notifications use the name BigBlackMarket", async () => {
+    const seller = await makeAccount();
+    const buyer = await makeAccount();
+    await deliver("card market", seller, buyer, { clean: true });
+    for (const who of [seller, buyer]) {
+      const ledger = (
+        await pool.query<{ memo: string }>(
+          `SELECT memo FROM money_ledger WHERE account_id = $1`,
+          [who.id],
+        )
+      ).rows.map((row) => row.memo);
+      assert(ledger.some((memo) => memo.startsWith("BigBlackMarket ")));
+      assert(!ledger.some((memo) => memo.includes("Amarket")));
+      const notifications = (
+        await pool.query<{ title: string; body: string }>(
+          `SELECT title, body FROM os_notifications WHERE account_id = $1`,
+          [who.id],
+        )
+      ).rows;
+      assert(notifications.length > 0);
+      assert(!JSON.stringify(notifications).includes("Amarket"));
+    }
   });
 
   if (results.some((result) => !result.ok)) {

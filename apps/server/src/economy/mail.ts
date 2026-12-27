@@ -271,6 +271,12 @@ export async function getMailStatus(
        AND still_occupies_memory = TRUE
        AND reserved_by_job_id IS NULL
        AND reserved_by_virus_id IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = data_packets.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )
        AND NOT (
          infection_active = TRUE
          AND infection_camouflager_account_id = $1
@@ -294,6 +300,12 @@ export async function getMailStatus(
        AND reserved_by_virus_id IS NULL
        AND infection_active = TRUE
        AND infection_camouflager_account_id = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM market_listings ml
+         WHERE ml.packet_id = data_packets.id
+           AND ml.status = 'active'
+           AND ml.expires_at > now()
+       )
      ORDER BY obtained_at ASC`,
     [accountId],
   );
@@ -532,6 +544,25 @@ async function takeMailDataFromSender(
     packets = rows;
   } else {
     packets = [];
+  }
+  // Check listings after locking the packets, so a concurrent listing is visible.
+  if (packets.length > 0) {
+    const { rows: listed } = await client.query<{ packet_id: string }>(
+      `SELECT packet_id FROM market_listings
+       WHERE packet_id = ANY($1::uuid[])
+         AND status = 'active'
+         AND expires_at > now()`,
+      [packets.map((packet) => packet.id)],
+    );
+    const listedIds = new Set(listed.map((row) => row.packet_id));
+    if (input.packetId && listedIds.has(input.packetId)) {
+      throw httpError(
+        "Data is listed on BigBlackMarket. Cancel listing first",
+        409,
+        "PACKET_LISTED",
+      );
+    }
+    packets = packets.filter((packet) => !listedIds.has(packet.id));
   }
   const dataLocks = await loadLockKeys(input.fromAccountId, "data", client);
   const unlockedPackets = packets.filter((packet) => {
