@@ -1734,6 +1734,7 @@ CREATE TABLE IF NOT EXISTS mail_messages (
   infection_creator_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   infection_camouflager_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   infection_virus_type TEXT,
+  additional_infection JSONB,
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   read_at            TIMESTAMPTZ,
   attachments_downloaded_at TIMESTAMPTZ

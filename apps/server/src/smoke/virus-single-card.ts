@@ -265,10 +265,16 @@ async function main() {
       "data camouflage still infects a group",
     );
 
+    const selectedInfected = await pool.query<{ id: string }>(
+      `SELECT id FROM infected_card_groups WHERE account_id = $1 AND card_id = $2`,
+      [seller, infectedCard],
+    );
+    const infectedCardId = selectedInfected.rows[0]!.id;
     const infectedListing = await post("/api/amarket/list", {
       cardId: infectedCard,
       qty: 1,
       price: 100,
+      infectedCardId,
     });
     assert(
       infectedListing.statusCode === 200,
@@ -374,6 +380,7 @@ async function main() {
       cardId: infectedCard,
       qty: 1,
       price: 100,
+      infectedCardId,
     });
     assert(relisted.statusCode === 200, `relist card: ${relisted.body}`);
     const relistedId = (relisted.json() as { id: string }).id;
@@ -672,16 +679,30 @@ async function main() {
       "pending data camouflage still infects a group",
     );
 
-    // Clean cards are listed first, then the single infected card.
+    // List the clean cards, then explicitly select the single infected card.
     for (const [ownerCookie, cardId, count] of [
       [sellerCookie, legacyCard, 2],
       [otherCookie, threeCard, 3],
       [otherCookie, pendingCard, 3],
     ] as const) {
       for (let index = 0; index < count; index += 1) {
+        const owner = ownerCookie === sellerCookie ? seller : other;
+        const infectedGroup = (await groupsOf()).find(
+          (row) =>
+            row.account_id === owner &&
+            row.card_id === cardId &&
+            row.listing_id === null,
+        );
         const listed = await post(
           "/api/amarket/list",
-          { cardId, qty: 1, price: 100 },
+          {
+            cardId,
+            qty: 1,
+            price: 100,
+            ...(index === count - 1
+              ? { infectedCardId: infectedGroup!.id }
+              : {}),
+          },
           ownerCookie,
         );
         assert(

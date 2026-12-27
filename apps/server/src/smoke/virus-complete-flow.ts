@@ -1017,7 +1017,7 @@ async function main() {
     assert(!sold || sold.still_occupies_memory === false);
   });
 
-  await test("6. Reproduction: listed virus remains in inventory", async () => {
+  await test("6. Listed virus cannot be camouflaged until the listing is cancelled", async () => {
     const seller = await makeAccount();
     const id = await readyVirus(seller, "data_siphon");
     await craft(seller, "dull_hack");
@@ -1319,6 +1319,29 @@ async function main() {
     assert.equal((await virus(id)).owner_account_id, recipient.id);
     assert.equal((await virus(id)).status, "ready");
     assert.deepEqual(await infections(recipient), []);
+  });
+
+  await test("13. Mail preserves infections when sending infected data and an infected card together", async () => {
+    const sender = await makeAccount();
+    const recipient = await makeAccount();
+    const card = "yard-yardbirds-04";
+    await addCard(sender, card, 1);
+    const cardVirus = await seededVirus(sender, sender, "slow_hack");
+    await infectCard(sender, cardVirus, card);
+    const packet = await addData(sender, 2);
+    const dataVirus = await seededVirus(sender, sender, "dull_hack");
+    const infectedData = await infectData(sender, dataVirus, packet, 2);
+    await deliverMail(sender, recipient, "Two infected objects", true, {
+      packetId: infectedData,
+      dataQty: 2,
+      cardId: card,
+      cardQty: 1,
+      infectedCardId: await infectedId(cardVirus),
+    });
+    assert.deepEqual(
+      new Set((await infections(recipient)).map((item) => item.virus_id)),
+      new Set([cardVirus, dataVirus]),
+    );
   });
 
   if (results.some((result) => !result.ok)) {

@@ -675,31 +675,6 @@ export function VirusApp({ onClose }: Props) {
                 ))}
               </div>
             ) : null}
-            {data.inventory.some(
-              (v) =>
-                v.status === "listed_amarket" || v.status === "listed_market",
-            ) ? (
-              <div className={styles.meterList}>
-                {data.inventory
-                  .filter(
-                    (v) =>
-                      v.status === "listed_amarket" ||
-                      v.status === "listed_market",
-                  )
-                  .map((v) => (
-                    <article key={v.id} className={styles.infectedCard}>
-                      <div className={styles.meterHead}>
-                        <strong>{v.name}</strong>
-                        <span className={styles.meta}>For sale</span>
-                      </div>
-                      <p className={styles.meta}>
-                        This virus is for sale on BigBlackMarket. You can
-                        camouflage it after you cancel the listing.
-                      </p>
-                    </article>
-                  ))}
-              </div>
-            ) : null}
             <div className={styles.row}>
               <label>
                 Virus
@@ -750,6 +725,31 @@ export function VirusApp({ onClose }: Props) {
                 </select>
               </label>
             </div>
+            {data.inventory.some(
+              (v) =>
+                v.status === "listed_amarket" || v.status === "listed_market",
+            ) ? (
+              <div className={styles.meterList}>
+                {data.inventory
+                  .filter(
+                    (v) =>
+                      v.status === "listed_amarket" ||
+                      v.status === "listed_market",
+                  )
+                  .map((v) => (
+                    <article key={v.id} className={styles.infectedCard}>
+                      <div className={styles.meterHead}>
+                        <strong>{v.name}</strong>
+                        <span className={styles.meta}>For sale</span>
+                      </div>
+                      <p className={styles.meta}>
+                        This virus is for sale on BigBlackMarket. You can
+                        camouflage it after you cancel the listing.
+                      </p>
+                    </article>
+                  ))}
+              </div>
+            ) : null}
             {disguiseKind === "card" ? (
               <div className={styles.row}>
                 <label>

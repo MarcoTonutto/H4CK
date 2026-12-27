@@ -13,3 +13,7 @@ WHERE g.listing_id IS NOT NULL
     SELECT 1 FROM amarket_card_listings l
     WHERE l.id = g.listing_id AND l.status IN ('expired', 'cancelled')
   );
+
+-- Keep the infection of data when the same mail also carries an infected card.
+ALTER TABLE mail_messages
+  ADD COLUMN IF NOT EXISTS additional_infection JSONB;

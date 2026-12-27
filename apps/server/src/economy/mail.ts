@@ -74,6 +74,7 @@ interface MailRow {
   infection_creator_account_id: string | null;
   infection_camouflager_account_id: string | null;
   infection_virus_type: string | null;
+  additional_infection: InfectionStamp | null;
   virus_id: string | null;
   virus_camouflaged: boolean;
   virus_type: VirusTypeId | null;
@@ -660,6 +661,7 @@ export async function sendMail(
     let dataKind: string | null = null;
     let dataSubjectId: string | null = null;
     let mailInfection: InfectionStamp | null = null;
+    let additionalInfection: InfectionStamp | null = null;
     let cardQty = 0;
     if (
       dataQty > 0 &&
@@ -703,7 +705,11 @@ export async function sendMail(
           input.infectedCardId,
         );
         cardQty = group.qty;
-        mailInfection = stampFromCardGroup(group);
+        if (mailInfection) {
+          additionalInfection = stampFromCardGroup(group);
+        } else {
+          mailInfection = stampFromCardGroup(group);
+        }
       } else {
         const clean = await cleanCardAvailable(
           client,
@@ -767,8 +773,9 @@ export async function sendMail(
          data_qty, data_subject_kind, data_subject_id, data_subject_label,
          card_id, card_qty, virus_id, virus_camouflaged,
          infection_active, infection_virus_id, infection_creator_account_id,
-         infection_camouflager_account_id, infection_virus_type
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+         infection_camouflager_account_id, infection_virus_type,
+         additional_infection
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         accountId,
         recipient.id,
@@ -788,6 +795,7 @@ export async function sendMail(
         mailInfection?.creatorAccountId ?? null,
         mailInfection?.camouflagerAccountId ?? null,
         mailInfection?.virusType ?? null,
+        additionalInfection ? JSON.stringify(additionalInfection) : null,
       ],
     );
 
@@ -957,6 +965,14 @@ export async function downloadMailAttachments(
             mail.infection_creator_account_id,
           virusType: mail.infection_virus_type as VirusTypeId,
         },
+      );
+    }
+
+    if (mail.additional_infection) {
+      await infectRecipientFromObject(
+        client,
+        accountId,
+        mail.additional_infection,
       );
     }
 

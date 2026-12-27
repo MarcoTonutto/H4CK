@@ -398,6 +398,13 @@ export function MailApp({ onClose }: Props) {
                   <strong>To {msg.toNick}</strong>
                   <p className={styles.subject}>{mailTitle(msg.title)}</p>
                   <p>{msg.body || "(no text)"}</p>
+                  {attachmentLines(msg).length > 0 ? (
+                    <ul className={styles.attachList}>
+                      {attachmentLines(msg).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </article>
               ))}
             </div>
