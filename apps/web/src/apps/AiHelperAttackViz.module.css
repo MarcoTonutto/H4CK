@@ -1,0 +1,403 @@
+.reused,
+.scene {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.reused > div {
+  margin: 0;
+}
+
+.scene {
+  border: 1px solid #3a4150;
+  background: #11131a;
+  contain: layout paint;
+}
+
+.scene svg {
+  display: block;
+  width: 100%;
+  max-height: 190px;
+}
+
+.spy {
+  background: radial-gradient(ellipse at center, #102d39, #0b1820);
+}
+.sabotage {
+  background: radial-gradient(ellipse at center, #302019, #191210);
+}
+.counter_hack {
+  background: radial-gradient(ellipse at center, #123026, #0c1c17);
+}
+.block_services {
+  background: radial-gradient(ellipse at center, #2c2036, #191321);
+}
+.electoral_interference {
+  background: radial-gradient(ellipse at center, #302138, #1b1522);
+}
+
+.spyRadar {
+  fill: none;
+  stroke: #67d8ef;
+  stroke-opacity: 0.35;
+}
+
+.radarSweep {
+  transform-origin: 65px 75px;
+  animation: spin 3s linear infinite;
+}
+
+.pupil {
+  animation: look 3.2s ease-in-out infinite;
+}
+
+.eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4s ease-in-out infinite;
+}
+
+.spyScan {
+  animation: scan 2s ease-in-out infinite alternate;
+}
+
+.spyDot {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.gear,
+.gearReverse {
+  animation: spin 4s linear infinite;
+}
+
+.gearReverse {
+  animation-direction: reverse;
+  animation-duration: 3s;
+}
+
+.factory {
+  animation: shake 1.8s linear infinite;
+}
+
+.crack {
+  stroke-dasharray: 110;
+  animation: crack 1.8s ease-in-out infinite;
+}
+
+.bolt {
+  animation: bolt 1.8s ease-in-out infinite;
+}
+
+.sparks {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse 0.9s ease-in-out infinite;
+}
+
+.shieldRing {
+  transform-origin: 160px 75px;
+  animation: ring 1.8s ease-out infinite;
+}
+
+.incomingLeft {
+  animation: incomingLeft 1.8s ease-in-out infinite;
+}
+
+.incomingRight {
+  animation: incomingRight 1.8s ease-in-out infinite;
+}
+
+.deflectLeft {
+  animation: deflectLeft 1.8s ease-out infinite;
+}
+
+.deflectRight {
+  animation: deflectRight 1.8s ease-out infinite;
+}
+
+.barrier {
+  animation: barrier 2.8s ease-in-out infinite;
+}
+
+.blockedPacket {
+  animation: blockedPacket 2.1s linear infinite;
+}
+
+.ballotRoute {
+  animation: route 1s linear infinite;
+}
+
+.ballotStraight {
+  animation: ballotStraight 2.6s ease-in infinite;
+}
+
+.ballotDiverted {
+  animation: ballotDiverted 2.6s ease-in-out infinite;
+}
+
+.ballotSecond {
+  animation: ballotDiverted 2.6s ease-in-out -1.3s infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes look {
+  0%,
+  100% {
+    transform: translateX(-20px);
+  }
+  50% {
+    transform: translateX(20px);
+  }
+}
+
+@keyframes blink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes scan {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(68px);
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes shake {
+  0%,
+  35%,
+  100% {
+    transform: translate(0, 0);
+  }
+  40%,
+  55%,
+  70% {
+    transform: translate(-3px, 1px);
+  }
+  47%,
+  62% {
+    transform: translate(3px, -1px);
+  }
+}
+
+@keyframes crack {
+  0% {
+    stroke-dashoffset: 110;
+  }
+  40%,
+  85% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 110;
+  }
+}
+
+@keyframes bolt {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  30%,
+  50% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes incomingLeft {
+  0% {
+    transform: translateX(-25px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateX(28px);
+    opacity: 1;
+  }
+  60%,
+  100% {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+
+@keyframes incomingRight {
+  0% {
+    transform: translateX(25px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateX(-28px);
+    opacity: 1;
+  }
+  60%,
+  100% {
+    transform: translateX(-28px);
+    opacity: 0;
+  }
+}
+
+@keyframes deflectLeft {
+  0%,
+  45% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-35px, -12px);
+    opacity: 0;
+  }
+}
+
+@keyframes deflectRight {
+  0%,
+  45% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(35px, 12px);
+    opacity: 0;
+  }
+}
+
+@keyframes barrier {
+  0% {
+    transform: translateY(-30px);
+    opacity: 0.6;
+  }
+  20%,
+  85% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-30px);
+    opacity: 0.6;
+  }
+}
+
+@keyframes blockedPacket {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  65%,
+  80% {
+    transform: translateX(34px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+
+@keyframes route {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+
+@keyframes ballotStraight {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    transform: translate(0, 48px);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0, 65px);
+    opacity: 0;
+  }
+}
+
+@keyframes ballotDiverted {
+  0% {
+    transform: translate(0, 0) rotate(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  35% {
+    transform: translate(0, 15px) rotate(0);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(78px, 35px) rotate(12deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(78px, 65px) rotate(0);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene *,
+  .scene *::before,
+  .scene *::after {
+    animation: none !important;
+  }
+}

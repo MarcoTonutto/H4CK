@@ -742,3 +742,112 @@
     display: none;
   }
 }
+
+/* AIHelpers keeps the same motion with a larger, more readable display. */
+.viz.expanded {
+  min-height: 150px;
+}
+
+.viz.expanded .matrix {
+  min-height: 150px;
+  max-height: 150px;
+  padding: 6px 5px;
+  font-size: 0.7rem;
+}
+
+.viz.expanded .console {
+  max-height: none;
+  font-size: 0.72rem;
+}
+
+.viz.expanded .siphon {
+  display: flex;
+}
+
+.viz.expanded .wave {
+  height: 52px;
+}
+
+.viz.expanded .lureGraph {
+  font-size: 0.75rem;
+}
+
+.viz.expanded .ledger {
+  min-height: 0;
+  max-height: none;
+  font-size: 0.75rem;
+}
+
+.viz.expanded .globeStage {
+  min-height: 150px;
+}
+
+.viz.expanded .globeSphere {
+  width: 88px;
+  height: 88px;
+}
+
+.viz.expanded .globeMeridian {
+  inset: 4px 30px;
+}
+
+.viz.expanded .globeHalo {
+  width: 120px;
+  height: 120px;
+}
+
+.viz.expanded .globeLog {
+  font-size: 0.72rem;
+  justify-content: center;
+}
+
+.viz.expanded .matrix {
+  font-size: 0.62rem;
+  gap: 4px;
+}
+
+.viz.expanded .matrixCol {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.viz.expanded .matrixCol:nth-child(n + 5) {
+  display: none;
+}
+
+.viz.expanded .console {
+  font-size: 0.68rem;
+}
+
+.viz.expanded .ledgerLine:nth-child(n + 4) {
+  display: none;
+}
+
+.viz.expanded .matrixCol:nth-child(n + 4) {
+  display: none;
+}
+
+.viz.expanded .matrix {
+  justify-content: space-around;
+  text-align: center;
+  letter-spacing: 0;
+}
+
+.viz.expanded .logLine {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.viz.expanded .exfil {
+  padding: 10px 8px;
+  gap: 8px;
+}
+
+.viz.expanded .console {
+  gap: 6px;
+}
+
+.viz.expanded .siphon {
+  max-width: none;
+}

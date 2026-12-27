@@ -27,6 +27,8 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - Pause starts at 4 hours at level 0. Six upgrade passages take it to 1 hour. Data Yield starts at level 1 and can rise to 20, with the same quantity and price curve as crawler Data Yield. Accountant and Hub Subsidy apply. Upgrades, target, and hack change only while the helper is idle. Stop does not refund
 - If the target cannot be hit, that strike is skipped and the helper retries after the pause. Each attack still pays the start costs already in the game for Sabotage, Block Services, and Electoral Interference. Electoral Interference and Zombie Proxies apply to helper hits
 - Migration **102**
+- AIHelpers interface is an agent fleet console: roster, duty status, assignment, run length, and upgrades. Prices, times, and rules stay the same
+- AIHelpers shows a distinct animation for each hack while a helper is attacking
 
 ### DataCrawlers (2026-12-26)
 
