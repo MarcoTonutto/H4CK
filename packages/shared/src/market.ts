@@ -50,6 +50,8 @@ export interface MarketListing {
    * Buyers never receive this field as true.
    */
   camouflagedVirus?: boolean;
+  /** Whether the listed data has a virus attached. Sent only to the seller. */
+  hasVirus?: boolean;
 }
 
 export interface MarketPacketOption {
