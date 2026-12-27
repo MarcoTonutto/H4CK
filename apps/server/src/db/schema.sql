@@ -1739,6 +1739,8 @@ CREATE TABLE IF NOT EXISTS mail_messages (
   attachments_downloaded_at TIMESTAMPTZ
 );
 
+-- Migration 103 reduces every existing group to one infected card.
+-- The other cards remain in amarket_holdings as clean cards.
 CREATE TABLE IF NOT EXISTS infected_card_groups (
   id                           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id                   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
