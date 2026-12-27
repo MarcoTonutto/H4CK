@@ -587,6 +587,7 @@ function listingView(
     status: AmarketListingView["status"];
     created_at: Date;
     expires_at: Date;
+    infection_active: boolean;
   },
   viewerId: string,
 ): AmarketListingView {
@@ -607,6 +608,7 @@ function listingView(
     createdAt: row.created_at.toISOString(),
     expiresAt: row.expires_at.toISOString(),
     mine: row.seller_account_id === viewerId,
+    hasVirus: row.infection_active,
   };
 }
 
@@ -631,9 +633,11 @@ export async function getAmarketStatus(
       status: AmarketListingView["status"];
       created_at: Date;
       expires_at: Date;
+      infection_active: boolean;
     }>(
       `SELECT l.id, l.seller_account_id, p.nick AS seller_nick, l.card_id,
-              l.qty, l.price::text, l.status, l.created_at, l.expires_at
+              l.qty, l.price::text, l.status, l.created_at, l.expires_at,
+              l.infection_active
        FROM amarket_card_listings l
        LEFT JOIN userfaces_profiles p ON p.account_id = l.seller_account_id
        JOIN accounts seller ON seller.id = l.seller_account_id
@@ -1093,7 +1097,14 @@ export async function createAmarketListing(
       price,
     });
     await client.query("COMMIT");
-    return listingView({ ...row, seller_nick: sellerNick }, accountId);
+    return listingView(
+      {
+        ...row,
+        seller_nick: sellerNick,
+        infection_active: Boolean(infectionStamp),
+      },
+      accountId,
+    );
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

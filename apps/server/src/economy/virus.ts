@@ -716,6 +716,17 @@ export async function startVirusCamouflage(
     cardQty?: number;
   },
 ): Promise<VirusStatusResponse> {
+  if (
+    opts.disguiseKind !== "data" &&
+    opts.cardQty !== undefined &&
+    opts.cardQty !== 1
+  ) {
+    throw httpError(
+      "Choose only one card to camouflage a virus",
+      400,
+      "CAMOUFLAGE_SINGLE_CARD",
+    );
+  }
   await requireVirusApp(accountId);
   await assertAccountNotPoliceLocked(accountId);
   await completeDueVirusWork();

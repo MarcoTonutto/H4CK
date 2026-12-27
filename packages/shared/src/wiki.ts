@@ -2946,7 +2946,7 @@ export function buildGameWiki(): WikiSection[] {
         "Mail is free. Write a title. Money, data, cards, and viruses stay on the letter until the other player downloads them.",
         "Virus uses tabs: Create, Camouflage, and Infections. If a virus is building, Crafting is the first tab and shows a dial. If nothing is building, Crafting is hidden.",
         "You sell viruses only in BigBlackMarket, and only if the virus is ready and not camouflaged.",
-        "Camouflage uses up the virus and infects the data or cards you chose. The next player who receives that group can get the virus. In Inventory, Mail, and Virus you can see which of your groups are infected. Other players cannot.",
+        "Camouflage uses up the virus and infects the data you chose or one card. The next player who receives that data or card can get the virus. In Inventory, Mail, and Virus you can see which of your groups are infected. Other players cannot see those inventory marks. When a card is listed on BigBlackMarket, everyone can see whether that card has a virus attached.",
         `Antivirus scan costs half of the cheapest ServerHub upgrade you can buy now, rounded down. Removing one virus costs the same as a scan. Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price. If you start a new scan, the last findings stay on screen until the new scan finishes.`,
       ],
       entries: [
@@ -3056,7 +3056,7 @@ export function buildGameWiki(): WikiSection[] {
           `${money(VIRUS_CAMOUFLAGE_COST)} money`,
           ["VIRUS_CAMOUFLAGE_COST"],
           [VIRUS_CAMOUFLAGE_COST],
-          `Camouflage takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. The virus is used up. The chosen data or cards become one infected group.`,
+          `Camouflage takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. The virus is used up. The chosen data becomes one infected group, or the chosen single card becomes infected.`,
         ),
         entry(
           "virus-camouflage-time",

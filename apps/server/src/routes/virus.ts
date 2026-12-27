@@ -79,6 +79,23 @@ export async function virusRoutes(app: FastifyInstance) {
   app.post("/api/virus/camouflage", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;
+    const body = request.body;
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const input = body as Record<string, unknown>;
+      const multipleCards =
+        (input.disguiseKind !== "data" &&
+          typeof input.cardQty === "number" &&
+          input.cardQty > 1) ||
+        Array.isArray(input.cardId) ||
+        input.cardIds !== undefined ||
+        input.cards !== undefined;
+      if (multipleCards) {
+        return reply.status(400).send({
+          error: "Choose only one card to camouflage a virus",
+          code: "CAMOUFLAGE_SINGLE_CARD",
+        });
+      }
+    }
     const parsed = camouflageSchema.safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({ error: "Invalid body" });
