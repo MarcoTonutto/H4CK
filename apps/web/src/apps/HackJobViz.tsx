@@ -3,6 +3,8 @@ import styles from "./HackJobViz.module.css";
 
 interface Props {
   hackType: HackType;
+  /** Larger presentation used by the AIHelpers console. */
+  expanded?: boolean;
 }
 
 const STEAL_COLS = [
@@ -39,11 +41,12 @@ const SCAM_TICKS = [
  * Steal = matrix/exfil; Scam = spoof waveform; Disinfo = spinning globe.
  * Pure CSS/SVG — no heavy deps; pauses under prefers-reduced-motion.
  */
-export function HackJobViz({ hackType }: Props) {
+export function HackJobViz({ hackType, expanded = false }: Props) {
+  const extra = expanded ? ` ${styles.expanded}` : "";
   if (hackType === "disinfo") {
     return (
       <div
-        className={`${styles.viz} ${styles.disinfo}`}
+        className={`${styles.viz} ${styles.disinfo}${extra}`}
         aria-hidden="true"
         data-hack-viz="disinfo"
       >
@@ -81,7 +84,7 @@ export function HackJobViz({ hackType }: Props) {
   if (hackType === "scam") {
     return (
       <div
-        className={`${styles.viz} ${styles.scam}`}
+        className={`${styles.viz} ${styles.scam}${extra}`}
         aria-hidden="true"
         data-hack-viz="scam"
       >
@@ -148,7 +151,7 @@ export function HackJobViz({ hackType }: Props) {
 
   return (
     <div
-      className={`${styles.viz} ${styles.steal}`}
+      className={`${styles.viz} ${styles.steal}${extra}`}
       aria-hidden="true"
       data-hack-viz="steal"
     >

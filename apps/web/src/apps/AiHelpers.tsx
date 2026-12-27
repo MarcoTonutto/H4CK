@@ -12,6 +12,7 @@ import {
   SCAM_PACKETS_FOR_CAP,
   aiHelperHackFitsTarget,
   aiHelperRunCost,
+  isAiHelperHackType,
   type AiHelperHackType,
   type AiHelperView,
   type AiHelpersStatusResponse,
@@ -35,6 +36,7 @@ import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { formatDurationMs } from "../lib/formatDuration";
 import { formatMoney } from "../lib/formatMoney";
 import { resolveLoadPhase } from "../lib/loadState";
+import { AiHelperAttackViz } from "./AiHelperAttackViz";
 import styles from "./AiHelpers.module.css";
 
 interface Props {
@@ -420,6 +422,23 @@ export function AiHelpersApp({ onClose }: Props) {
                     </span>
                   </div>
                   <p className={styles.assignment}>{assignmentLabel}</p>
+                  {selected.activeJob &&
+                  isAiHelperHackType(selected.activeJob.hackType) ? (
+                    <div
+                      className={styles.attack}
+                      role="img"
+                      aria-label={`${HACK_LABEL[selected.activeJob.hackType]} attack in progress on ${selected.activeJob.targetLabel}`}
+                    >
+                      <div className={styles.attackHead}>
+                        <span>Attack in progress</span>
+                        <strong>{HACK_LABEL[selected.activeJob.hackType]}</strong>
+                      </div>
+                      <AiHelperAttackViz
+                        key={selected.activeJob.id}
+                        hackType={selected.activeJob.hackType}
+                      />
+                    </div>
+                  ) : null}
                   <dl className={styles.meters}>
                     <div className={styles.meter}>
                       <dt>Pause</dt>

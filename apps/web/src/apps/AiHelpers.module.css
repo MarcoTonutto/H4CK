@@ -321,6 +321,30 @@
   border-color: var(--ah-live);
 }
 
+.attack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--ah-line);
+  border-radius: 12px;
+  background: var(--ah-bg-2);
+}
+
+.attackHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  font-size: 0.88rem;
+  color: var(--ah-live);
+}
+
+.attackHead strong {
+  color: var(--ah-text);
+}
+
 .meters {
   display: grid;
   grid-template-columns: 1fr 1fr;
