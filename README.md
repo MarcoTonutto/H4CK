@@ -245,6 +245,8 @@ See `.env.example`:
 
 New players register with an email address and a password. The game sends a confirmation link, and the player cannot log in until the email is confirmed. The sign-in screen allows the player to request another confirmation email or a password reset link. Both links are single-use. Email confirmation links expire after 24 hours, and password reset links expire after 1 hour. Resetting the password closes all previous sessions. Accounts created before migration 105 can keep signing in without confirming their email.
 
-Only local test delivery is implemented. Set `AUTH_EMAIL_TRANSPORT=local` to save messages as files in `AUTH_EMAIL_LOCAL_DIRECTORY` (default: the `h4ck-account-email` directory in the system temporary directory). This transport is disabled when `NODE_ENV=production`. A production email sender has not been chosen or connected.
+Set `AUTH_EMAIL_TRANSPORT=local` to save messages as files in `AUTH_EMAIL_LOCAL_DIRECTORY` (default: the `h4ck-account-email` directory in the system temporary directory). This transport is disabled when `NODE_ENV=production`.
+
+Set `AUTH_EMAIL_TRANSPORT=smtp` to send through an SMTP relay. Required values: `AUTH_PUBLIC_URL`, `AUTH_EMAIL_FROM`, `AUTH_SMTP_HOST`, `AUTH_SMTP_PORT` (default 587), `AUTH_SMTP_USER`, and `AUTH_SMTP_PASSWORD`. Production links must use `https`. Keep the SMTP password only in the server environment, never in git.
 
 If the email transport is unavailable, registration and sending account email are unavailable. `AUTH_PUBLIC_URL` sets the public address used in email links (local default: `http://localhost:5173`).

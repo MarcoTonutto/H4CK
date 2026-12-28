@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Account email (2026-12-28)
+
+- The sign-in screen can show or hide the password. New accounts confirm their email before logging in. Players can request a confirmation email again, or a password reset link that lasts 1 hour. Confirmation links last 24 hours. Resetting the password closes earlier sessions. Accounts created before migration 105 keep signing in as before.
+- Account email can be sent through SMTP. Local development can still save messages as files.
+
 ### AIHelpers purchase prices (2026-12-28)
 
 - The first AIHelpers helper remains free. The second costs 1 000 000, and from the third to the tenth each costs five times the previous one, without rounding. DataCrawlers prices stay the same. Existing helpers stay with their owners without refunds.

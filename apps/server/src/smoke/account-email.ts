@@ -11,6 +11,7 @@ import {
   getAccountEmailSettings,
   type AccountEmail,
 } from "../auth/accountEmailDelivery.js";
+import { startSmtpFixture } from "./smtpFixture.js";
 import { anonymizeAccount } from "../auth/anonymize.js";
 import { createSessionToken, hashPassword, hashToken } from "../auth/crypto.js";
 import { createInviteCode } from "../auth/invites.js";
@@ -33,6 +34,12 @@ const ENV_KEYS = [
   "AUTH_EMAIL_TRANSPORT",
   "AUTH_EMAIL_LOCAL_DIRECTORY",
   "AUTH_PUBLIC_URL",
+  "AUTH_EMAIL_FROM",
+  "AUTH_SMTP_HOST",
+  "AUTH_SMTP_PORT",
+  "AUTH_SMTP_USER",
+  "AUTH_SMTP_PASSWORD",
+  "AUTH_SMTP_TLS_INSECURE",
   "REGISTRATION_MODE",
   "NODE_ENV",
 ] as const;
@@ -46,9 +53,17 @@ async function main() {
   const legacyEmail = `legacy-${stamp}@example.com`;
   const closedEmail = `closed-${stamp}@example.com`;
   const invitedEmail = `invited-${stamp}@example.com`;
+  const smtpEmail = `smtp-${stamp}@example.com`;
   const password = "initial-test-password";
   const newPassword = "changed-test-password";
-  const emails = [email, unknown, legacyEmail, closedEmail, invitedEmail];
+  const emails = [
+    email,
+    unknown,
+    legacyEmail,
+    closedEmail,
+    invitedEmail,
+    smtpEmail,
+  ];
   const ids: string[] = [];
   let inviteId: string | null = null;
   let ipCounter = 0;
@@ -160,7 +175,12 @@ async function main() {
     assert.equal(getAccountEmailSettings()?.passwordResetSeconds, 60 * 60);
     process.env.NODE_ENV = "production";
     assert.equal(getAccountEmailSettings(), null);
+    process.env.AUTH_EMAIL_TRANSPORT = "smtp";
+    process.env.AUTH_PUBLIC_URL = "https://futureh4ck.duckdns.org";
+    assert.equal(getAccountEmailSettings(), null);
     process.env.NODE_ENV = "test";
+    process.env.AUTH_EMAIL_TRANSPORT = "local";
+    process.env.AUTH_PUBLIC_URL = "http://localhost:5173";
 
     const registered = await post("/api/auth/register", {
       email: `  ${email.toUpperCase()}  `,
@@ -573,6 +593,62 @@ async function main() {
     process.env.AUTH_EMAIL_LOCAL_DIRECTORY = directory;
     await post("/api/auth/email/resend", { email: unknown });
     assert.equal((await mail(unknown, "email_confirmation")).length, 1);
+
+    const smtpUser = "smtp-user";
+    const smtpPassword = "smtp-password";
+    const fixture = await startSmtpFixture({
+      user: smtpUser,
+      password: smtpPassword,
+    });
+    try {
+      process.env.AUTH_EMAIL_TRANSPORT = "smtp";
+      process.env.AUTH_PUBLIC_URL = "https://futureh4ck.duckdns.org";
+      process.env.AUTH_EMAIL_FROM = "Future Hackers <noreply@example.com>";
+      process.env.AUTH_SMTP_HOST = "127.0.0.1";
+      process.env.AUTH_SMTP_PORT = String(fixture.port);
+      process.env.AUTH_SMTP_USER = smtpUser;
+      process.env.AUTH_SMTP_PASSWORD = smtpPassword;
+      process.env.AUTH_SMTP_TLS_INSECURE = "1";
+      process.env.NODE_ENV = "production";
+      assert.equal(getAccountEmailSettings()?.transport, "smtp");
+      process.env.AUTH_PUBLIC_URL = "http://localhost:5173";
+      assert.equal(getAccountEmailSettings(), null);
+      process.env.AUTH_PUBLIC_URL = "https://futureh4ck.duckdns.org";
+      process.env.NODE_ENV = "test";
+
+      const smtpRegistered = await post("/api/auth/register", {
+        email: smtpEmail,
+        password,
+        acceptLegal: true,
+      });
+      assert.equal(smtpRegistered.statusCode, 201, smtpRegistered.body);
+      await accountId(smtpEmail);
+      assert.equal(fixture.messages.length, 1);
+      assert.match(fixture.messages[0]!.data, /confirm-email=/);
+      assert.match(
+        fixture.messages[0]!.data,
+        /https:\/\/futureh4ck\.duckdns\.org\/#/,
+      );
+      const smtpTokenMatch = fixture.messages[0]!.data.match(
+        /#confirm-email=([^\s]+)/,
+      );
+      assert(smtpTokenMatch?.[1], "smtp email contains a confirmation link");
+      const smtpConfirmed = await post("/api/auth/email/confirm", {
+        token: decodeURIComponent(smtpTokenMatch[1]),
+      });
+      assert.equal(smtpConfirmed.statusCode, 200, smtpConfirmed.body);
+      const smtpLogin = await post("/api/auth/login", {
+        email: smtpEmail,
+        password,
+      });
+      assert.equal(smtpLogin.statusCode, 200, smtpLogin.body);
+    } finally {
+      await fixture.close();
+      process.env.AUTH_EMAIL_TRANSPORT = "local";
+      process.env.AUTH_PUBLIC_URL = "http://localhost:5173";
+      process.env.NODE_ENV = "test";
+      delete process.env.AUTH_SMTP_TLS_INSECURE;
+    }
 
     // Limits apply equally to known and unknown addresses.
     const limitIp = `${ipPrefix}.250`;
