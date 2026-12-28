@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### AIHelpers pause upgrades (2026-12-28)
+
+- The first AIHelpers pause upgrade costs 3 000 000. Each later pause upgrade costs three times the previous one, without rounding. Pause length, Data Yield prices, and helper purchase prices stay the same. Helpers that already shortened their pause keep that pause without a refund.
+
 ### Account email (2026-12-28)
 
 - The sign-in screen can show or hide the password. New accounts confirm their email before logging in. Players can request a confirmation email again, or a password reset link that lasts 1 hour. Confirmation links last 24 hours. Resetting the password closes earlier sessions. Accounts created before migration 105 keep signing in as before.

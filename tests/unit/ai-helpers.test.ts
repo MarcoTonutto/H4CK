@@ -19,6 +19,8 @@ import {
   aiHelperRunCost,
   crawlerDataYieldUpgradeCost,
   helperDataYieldUpgradeCost,
+  HELPER_PAUSE_FIRST_UPGRADE_COST,
+  HELPER_PAUSE_UPGRADE_MULTIPLIER,
   helperPauseMs,
   helperPauseUpgradeCost,
   isAiHelperHackType,
@@ -70,14 +72,14 @@ describe("AIHelpers", () => {
     assert.equal(helperPauseMs(6), HELPER_PAUSE_MIN_MS);
     assert.equal(helperPauseMs(6), 60 * 60 * 1000);
     assert.equal(helperPauseUpgradeCost(6), null);
-    assert.equal(
-      helperPauseUpgradeCost(0),
-      helperDataYieldUpgradeCost(HELPER_DATA_YIELD_START_LEVEL),
-    );
-    assert.equal(
-      helperPauseUpgradeCost(0),
-      crawlerDataYieldUpgradeCost(1),
-    );
+    assert.equal(HELPER_PAUSE_FIRST_UPGRADE_COST, 3_000_000);
+    assert.equal(HELPER_PAUSE_UPGRADE_MULTIPLIER, 3);
+    const pausePrices = [
+      3_000_000, 9_000_000, 27_000_000, 81_000_000, 243_000_000, 729_000_000,
+    ];
+    pausePrices.forEach((price, level) => {
+      assert.equal(helperPauseUpgradeCost(level), price);
+    });
   });
 
   it("reuses crawler Data Yield prices and run cost per day", () => {

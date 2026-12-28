@@ -45,6 +45,9 @@ export const HELPER_PAUSE_MAX_LEVEL = 6;
 export const HELPER_PAUSE_START_MS = 4 * 60 * 60 * 1000;
 export const HELPER_PAUSE_STEP_MS = 30 * 60 * 1000;
 export const HELPER_PAUSE_MIN_MS = 1 * 60 * 60 * 1000;
+/** Pause upgrade prices confirmed by Marco on 2026-12-28. */
+export const HELPER_PAUSE_FIRST_UPGRADE_COST = 3_000_000;
+export const HELPER_PAUSE_UPGRADE_MULTIPLIER = 3;
 
 /**
  * Hacks an AIHelpers agent may run. Hidden Port is not on this list.
@@ -176,13 +179,15 @@ export function helperPauseMs(level: number): number {
 }
 
 /**
- * Pause upgrade passage price equals the matching Data Yield passage
- * of the same helper: level 0 to 1 uses Data Yield 1 to 2, and so on.
+ * First pause passage costs 3 000 000. Each later passage costs three times
+ * the previous one, without rounding.
  */
 export function helperPauseUpgradeCost(currentLevel: number): number | null {
   const lv = clampHelperPauseLevel(currentLevel);
   if (lv >= HELPER_PAUSE_MAX_LEVEL) return null;
-  return helperDataYieldUpgradeCost(HELPER_DATA_YIELD_START_LEVEL + lv);
+  return (
+    HELPER_PAUSE_FIRST_UPGRADE_COST * HELPER_PAUSE_UPGRADE_MULTIPLIER ** lv
+  );
 }
 
 export type AiHelperStatus = "idle" | "active";

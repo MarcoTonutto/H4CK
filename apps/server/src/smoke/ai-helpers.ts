@@ -8,6 +8,7 @@ import {
   STORE_CATALOG,
   aiHelperPurchaseCost,
   helperPauseMs,
+  helperPauseUpgradeCost,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -211,7 +212,7 @@ async function main() {
   assert(helperPauseMs(0) === HELPER_PAUSE_START_MS, "pause starts at 4 hours");
 
   const accountId = await makeAccount("main");
-  await fund(accountId, AI_HELPERS_PRICE + 5_000_000);
+  await fund(accountId, AI_HELPERS_PRICE + 8_000_000);
 
   const storeBefore = await getStoreStatus(accountId);
   const listing = storeBefore.catalog.find(
@@ -236,6 +237,14 @@ async function main() {
   assert(bought.helper.pauseLevel === 0, "pause starts at level 0");
   assert(bought.helper.pauseMs === HELPER_PAUSE_START_MS, "pause is 4 hours");
   assert(bought.helper.dataYieldLevel === 1, "Data Yield starts at 1");
+  assert(
+    bought.helper.nextPauseCost === 3_000_000,
+    "first pause upgrade costs 3000000",
+  );
+  assert(
+    helperPauseUpgradeCost(1) === 9_000_000,
+    "second pause upgrade costs 9000000",
+  );
 
   const second = await buyAiHelper(accountId);
   assert(second.paid === 1_000_000, "second helper costs 1000000");
@@ -393,12 +402,14 @@ async function main() {
   assert(moneyAfterStop === moneyAfterSkip, "stop does not refund");
 
   await upgradeAiHelperDataYield(accountId, helperId);
-  await upgradeAiHelperPause(accountId, helperId);
+  const pauseUpgrade = await upgradeAiHelperPause(accountId, helperId);
+  assert(pauseUpgrade.paid === 3_000_000, "first pause upgrade paid 3000000");
   const upgraded = await getAiHelpersStatus(accountId);
   const up = upgraded.helpers.find((row) => row.id === helperId);
   assert(up?.dataYieldLevel === 2, "Data Yield upgrade at rest");
   assert(up?.pauseLevel === 1, "pause upgrade at rest");
   assert(up?.pauseMs === helperPauseMs(1), "pause becomes 3.5 hours");
+  assert(up?.nextPauseCost === 9_000_000, "next pause upgrade costs 9000000");
 
   let hiddenStart = false;
   try {
