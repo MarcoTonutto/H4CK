@@ -1891,7 +1891,7 @@ export function buildGameWiki(): WikiSection[] {
             HELPER_PAUSE_STEP_MS,
             HELPER_PAUSE_MAX_LEVEL,
           ],
-          `Each pause passage costs the same as the matching Data Yield passage. The first pause passage costs ${money(helperPauseUpgradeCost(HELPER_PAUSE_START_LEVEL) ?? 0)} money before discounts.`,
+          `The first pause passage costs ${money(helperPauseUpgradeCost(HELPER_PAUSE_START_LEVEL) ?? 0)} money. Each later pause passage costs three times the previous one, before discounts.`,
         ),
       ],
     },
