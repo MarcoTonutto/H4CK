@@ -54,6 +54,7 @@ import type {
   OsStatusResponse,
   PlayerCompanyView,
   RegisterRequest,
+  RegisterResponse,
   RegistrationModeResponse,
   ReportRequest,
   SearchProfilesResponse,
@@ -134,6 +135,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers,
   });
 
+  if (res.status === 401 && path !== "/api/auth/login") {
+    window.dispatchEvent(new Event("h4ck:session-revoked"));
+  }
+
   if (!res.ok) {
     let message = res.statusText;
     try {
@@ -173,8 +178,22 @@ export function fetchRegistrationMode(): Promise<RegistrationModeResponse> {
   return request<RegistrationModeResponse>("/api/auth/registration");
 }
 
-export function register(body: RegisterRequest): Promise<AuthResponse> {
-  return request<AuthResponse>("/api/auth/register", {
+export function register(body: RegisterRequest): Promise<RegisterResponse> {
+  return request<RegisterResponse>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function accountEmailAction(
+  action:
+    | "password/forgot"
+    | "password/reset"
+    | "email/resend"
+    | "email/confirm",
+  body: { email?: string; token?: string; password?: string },
+): Promise<{ message: string }> {
+  return request("/api/auth/" + action, {
     method: "POST",
     body: JSON.stringify(body),
   });

@@ -64,6 +64,16 @@ export interface AuthResponse {
   user: AuthUserPublic;
 }
 
+/** Password reset links are valid for 1 hour. */
+export const PASSWORD_RESET_LINK_SECONDS = 60 * 60;
+/** Email confirmation links are valid for 24 hours. */
+export const EMAIL_CONFIRMATION_LINK_SECONDS = 24 * 60 * 60;
+
+export interface RegisterResponse {
+  confirmationRequired: true;
+  message: string;
+}
+
 export interface MeResponse {
   user: AuthUserPublic | null;
 }

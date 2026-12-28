@@ -594,6 +594,9 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "104_virus_infection_by_camouflager",
     resolveSql: () =>
       migrationFile("104_virus_infection_by_camouflager.sql"),
+  },  {
+    id: "105_account_email",
+    resolveSql: () => migrationFile("105_account_email.sql"),
   },
 ];
 

@@ -5,6 +5,7 @@ import {
   LEGAL_CONTROLLER_NAME,
 } from "@h4ck/shared";
 import { deleteMyAccount } from "../api/client";
+import { PasswordField } from "./PasswordField";
 import type { LegalKind } from "./LegalDocument";
 import styles from "./AccountScreen.module.css";
 
@@ -68,9 +69,10 @@ export function AccountScreen({
         <section className={styles.note}>
           <h2 className={styles.noteTitle}>Lost password</h2>
           <p>
-            This alpha does not send email, so there is no automatic reset.
-            Write to {LEGAL_CONTACT_EMAIL} and ask {LEGAL_CONTROLLER_NAME} to
-            set a new password by hand. That address is a placeholder until a
+            Use "Forgot your password?" on the sign-in screen to receive a
+            password reset link at your email address. You can also write to{" "}
+            {LEGAL_CONTACT_EMAIL} and ask {LEGAL_CONTROLLER_NAME} to set a new
+            password by hand. That contact address is a placeholder until a
             real inbox is published.
           </p>
         </section>
@@ -87,18 +89,16 @@ export function AccountScreen({
             deletion waits.
           </p>
           <form className={styles.form} onSubmit={(event) => void onDelete(event)}>
-            <label className={styles.label}>
-              Password
-              <input
-                className={styles.input}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                disabled={busy}
-              />
-            </label>
+            <PasswordField
+              label="Password"
+              labelClassName={styles.label}
+              className={styles.input}
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              disabled={busy}
+            />
             <label className={styles.label}>
               Type {ACCOUNT_DELETE_CONFIRM_PHRASE}
               <input

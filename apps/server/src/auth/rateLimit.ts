@@ -252,6 +252,37 @@ export async function assertRegisterNotLimited(
   }
 }
 
+function emailActionKey(action: string, kind: "ip" | "email", value: string) {
+  return `${PREFIX}email:${action}:${kind}:${value}`;
+}
+
+/** Separate counters using the existing registration limits. */
+export async function assertAccountEmailNotLimited(
+  action: "password_reset" | "email_confirmation",
+  ip: string,
+  email = "",
+): Promise<void> {
+  const ipKey = emailActionKey(action, "ip", ip || "unknown");
+  const ipCount = await incr(ipKey, AUTH_RATE_LIMIT.registerIpWindowSeconds);
+  if (ipCount > AUTH_RATE_LIMIT.registerMaxPerIp) {
+    throw new AuthRateLimitError(
+      await ttlSeconds(ipKey, AUTH_RATE_LIMIT.registerIpWindowSeconds),
+    );
+  }
+  const normalized = normalizeEmail(email);
+  if (!normalized) return;
+  const emailKey = emailActionKey(action, "email", normalized);
+  const emailCount = await incr(
+    emailKey,
+    AUTH_RATE_LIMIT.registerEmailWindowSeconds,
+  );
+  if (emailCount > AUTH_RATE_LIMIT.registerMaxPerEmail) {
+    throw new AuthRateLimitError(
+      await ttlSeconds(emailKey, AUTH_RATE_LIMIT.registerEmailWindowSeconds),
+    );
+  }
+}
+
 /** Drop email-keyed sign-in counters after the address is removed. */
 export async function forgetAuthEmailCounters(email: string): Promise<void> {
   const normalized = normalizeEmail(email);
@@ -260,6 +291,8 @@ export async function forgetAuthEmailCounters(email: string): Promise<void> {
     loginFailKey(normalized),
     loginLockKey(normalized),
     registerEmailKey(normalized),
+    emailActionKey("password_reset", "email", normalized),
+    emailActionKey("email_confirmation", "email", normalized),
   );
 }
 

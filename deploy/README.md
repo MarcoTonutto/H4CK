@@ -71,6 +71,7 @@ Compila almeno:
 - `SESSION_COOKIE_SAME_SITE=lax` e `SESSION_COOKIE_SECURE=1`: cookie di sessione per il sito web. Capacitor non è in questo branch: se torna un’app nativa, `ALLOW_NATIVE_APP_ORIGINS=1` e `SESSION_COOKIE_SAME_SITE=none`
 - `TRUST_PROXY=1`: il server è dietro Caddy
 - `REGISTRATION_MODE=open`: nuove iscrizioni senza codice monouso (default). Imposta `invite` per richiedere di nuovo i codici admin. Gli account gia esistenti continuano ad accedere senza invito.
+- Invio email account: `AUTH_EMAIL_TRANSPORT=smtp`, `AUTH_PUBLIC_URL` con `https`, `AUTH_EMAIL_FROM`, `AUTH_SMTP_HOST`, `AUTH_SMTP_PORT`, `AUTH_SMTP_USER`, `AUTH_SMTP_PASSWORD`. La password SMTP resta solo sul server.
 
 ```bash
 # 3) Build e avvio

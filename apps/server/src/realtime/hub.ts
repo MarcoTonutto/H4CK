@@ -49,12 +49,15 @@ export function sendToAccount(
   }
 }
 
-export function closeAccountSockets(accountId: string): void {
+export function closeAccountSockets(
+  accountId: string,
+  reason: "account closed" | "password changed" = "account closed",
+): void {
   const set = socketsByAccount.get(accountId);
   if (!set) return;
   for (const socket of set) {
     try {
-      socket.close(4000, "account closed");
+      socket.close(reason === "password changed" ? 4001 : 4000, reason);
     } catch {
       /* already closed */
     }

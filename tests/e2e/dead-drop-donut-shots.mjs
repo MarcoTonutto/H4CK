@@ -5,6 +5,7 @@
 import { chromium } from "playwright";
 import { execSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -65,14 +66,41 @@ async function tapOpenApp(page, appId) {
 
 const reg = await api("/api/auth/register", {
   method: "POST",
-  body: { email, password },
+  body: { email, password, acceptLegal: true },
 });
 if (reg.status >= 400) {
   console.error("register failed", reg);
   process.exit(1);
 }
-let cookie = cookieHeader(reg.setCookie);
-const accountId = reg.json.user.id;
+const mailDirectory =
+  process.env.AUTH_EMAIL_LOCAL_DIRECTORY ||
+  path.join(os.tmpdir(), "h4ck-account-email");
+const confirmationMail = fs
+  .readdirSync(mailDirectory)
+  .filter((name) => name.endsWith(".json"))
+  .sort()
+  .map((name) => JSON.parse(fs.readFileSync(path.join(mailDirectory, name), "utf8")))
+  .filter(
+    (message) =>
+      message.to === email && message.purpose === "email_confirmation",
+  )
+  .pop();
+if (!confirmationMail) throw new Error("Local confirmation email not found");
+const confirmationToken = confirmationMail.text.match(
+  /#confirm-email=([^\s]+)/,
+)?.[1];
+const confirmed = await api("/api/auth/email/confirm", {
+  method: "POST",
+  body: { token: decodeURIComponent(confirmationToken) },
+});
+if (confirmed.status >= 400) throw new Error("Email confirmation failed");
+const signedIn = await api("/api/auth/login", {
+  method: "POST",
+  body: { email, password },
+});
+if (signedIn.status >= 400) throw new Error("Login failed");
+let cookie = cookieHeader(signedIn.setCookie);
+const accountId = signedIn.json.user.id;
 console.log("registered", accountId);
 
 const profile = await api("/api/userfaces/me", {

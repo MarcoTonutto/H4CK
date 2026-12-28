@@ -7,6 +7,7 @@ import {
   LEGAL_TERMS_VERSION,
 } from "@h4ck/shared";
 import { config } from "../config.js";
+import { emailConfirmationBlocksAccess } from "./accountEmailDelivery.js";
 import { pool, query } from "../db/pool.js";
 import {
   createSessionToken,
@@ -56,9 +57,13 @@ interface AccountRow {
   alpha_welcome_dismissed_at: Date | null;
   os_first_install_completed_at: Date | null;
   anonymized_at: Date | null;
+  email_confirmation_state: string;
 }
 
-const ACCOUNT_RETURNING = `id, email, password_hash, created_at, is_admin, blocked_at, is_npc, alpha_welcome_dismissed_at, os_first_install_completed_at, anonymized_at`;
+const ACCOUNT_RETURNING = `id, email, password_hash, created_at, is_admin, blocked_at, is_npc, alpha_welcome_dismissed_at, os_first_install_completed_at, anonymized_at, email_confirmation_state`;
+
+export const EMAIL_CONFIRMATION_REQUIRED_MESSAGE =
+  "Confirm your email address before logging in.";
 
 async function accountHasUserFacesProfile(accountId: string): Promise<boolean> {
   const { rows } = await query<{ ok: number }>(
@@ -85,17 +90,29 @@ export type RegisterAccountOpts = {
   inviteCode?: string;
   clientIp?: string;
   acceptLegal?: boolean;
+  requireEmailConfirmation?: boolean;
 };
 
 /**
- * Create account + session + legal + invite. Does not create a UserFaces
+ * Create account + legal + invite. Public registration waits for email
+ * confirmation and does not create a session. Does not create a UserFaces
  * profile (public name comes after OS boot on the client).
  */
 export async function registerAccount(
   email: string,
   password: string,
+  opts: RegisterAccountOpts & { requireEmailConfirmation: true },
+): Promise<{ user: AuthUserPublic; sessionToken: null }>;
+export async function registerAccount(
+  email: string,
+  password: string,
   opts?: RegisterAccountOpts,
-): Promise<{ user: AuthUserPublic; sessionToken: string }> {
+): Promise<{ user: AuthUserPublic; sessionToken: string }>;
+export async function registerAccount(
+  email: string,
+  password: string,
+  opts?: RegisterAccountOpts,
+): Promise<{ user: AuthUserPublic; sessionToken: string | null }> {
   const normalized = email.trim().toLowerCase();
   if (
     !normalized ||
@@ -134,11 +151,18 @@ export async function registerAccount(
     const { rows } = await client.query<AccountRow>(
       `INSERT INTO accounts (
          email, password_hash, is_npc,
-         terms_accepted_at, terms_version, privacy_version
+         terms_accepted_at, terms_version, privacy_version,
+         email_confirmation_state
        )
-       VALUES ($1, $2, FALSE, now(), $3, $4)
+       VALUES ($1, $2, FALSE, now(), $3, $4, $5)
        RETURNING ${ACCOUNT_RETURNING}`,
-      [normalized, passwordHash, LEGAL_TERMS_VERSION, LEGAL_PRIVACY_VERSION],
+      [
+        normalized,
+        passwordHash,
+        LEGAL_TERMS_VERSION,
+        LEGAL_PRIVACY_VERSION,
+        opts?.requireEmailConfirmation ? "pending" : "internal",
+      ],
     );
     const account = rows[0];
     if (!account) {
@@ -170,16 +194,19 @@ export async function registerAccount(
       );
     }
 
-    const sessionToken = createSessionToken();
-    const tokenHash = hashToken(sessionToken);
-    const expiresAt = new Date(
-      Date.now() + config.sessionTtlSeconds * 1000,
-    ).toISOString();
-    await client.query(
-      `INSERT INTO sessions (account_id, token_hash, expires_at)
-       VALUES ($1, $2, $3)`,
-      [account.id, tokenHash, expiresAt],
-    );
+    let sessionToken: string | null = null;
+    if (!opts?.requireEmailConfirmation) {
+      sessionToken = createSessionToken();
+      const tokenHash = hashToken(sessionToken);
+      const expiresAt = new Date(
+        Date.now() + config.sessionTtlSeconds * 1000,
+      ).toISOString();
+      await client.query(
+        `INSERT INTO sessions (account_id, token_hash, expires_at)
+         VALUES ($1, $2, $3)`,
+        [account.id, tokenHash, expiresAt],
+      );
+    }
 
     await client.query("COMMIT");
     return { user: await toPublic(account), sessionToken };
@@ -234,34 +261,57 @@ export async function loginAccount(
     });
   }
 
-  const sessionToken = await createSession(account.id);
+  const sessionToken = await createSession(account);
   return { user: await toPublic(account), sessionToken };
 }
 
-async function createSession(accountId: string): Promise<string> {
-  const { rows } = await query<{ is_npc: boolean }>(
-    `SELECT is_npc FROM accounts WHERE id = $1`,
-    [accountId],
-  );
-  if (
-    accountId === GAMBERO_ACCOUNT_ID ||
-    rows[0]?.is_npc === true
-  ) {
-    authDenied();
+async function createSession(verified: AccountRow): Promise<string> {
+  const accountId = verified.id;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // Serialize with password resets and account closure.
+    const { rows } = await client.query<AccountRow>(
+      `SELECT ${ACCOUNT_RETURNING} FROM accounts WHERE id = $1 FOR UPDATE`,
+      [accountId],
+    );
+    const account = rows[0];
+    if (
+      !account ||
+      isSystemAccount(account) ||
+      account.anonymized_at ||
+      account.password_hash !== verified.password_hash
+    ) {
+      authDenied();
+    }
+    if (account.blocked_at) {
+      throw Object.assign(new Error("This account is blocked"), {
+        statusCode: 403,
+      });
+    }
+    if (emailConfirmationBlocksAccess(account.email_confirmation_state)) {
+      throw Object.assign(new Error(EMAIL_CONFIRMATION_REQUIRED_MESSAGE), {
+        statusCode: 403,
+        code: "EMAIL_CONFIRMATION_REQUIRED",
+      });
+    }
+    const token = createSessionToken();
+    const expiresAt = new Date(
+      Date.now() + config.sessionTtlSeconds * 1000,
+    ).toISOString();
+    await client.query(
+      `INSERT INTO sessions (account_id, token_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [accountId, hashToken(token), expiresAt],
+    );
+    await client.query("COMMIT");
+    return token;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
   }
-  const token = createSessionToken();
-  const tokenHash = hashToken(token);
-  const expiresAt = new Date(
-    Date.now() + config.sessionTtlSeconds * 1000,
-  ).toISOString();
-
-  await query(
-    `INSERT INTO sessions (account_id, token_hash, expires_at)
-     VALUES ($1, $2, $3)`,
-    [accountId, tokenHash, expiresAt],
-  );
-
-  return token;
 }
 
 export async function getUserBySessionToken(
@@ -272,7 +322,7 @@ export async function getUserBySessionToken(
   const { rows } = await query<AccountRow>(
     `SELECT a.id, a.email, a.password_hash, a.created_at, a.is_admin, a.blocked_at,
             a.is_npc, a.alpha_welcome_dismissed_at, a.os_first_install_completed_at,
-            a.anonymized_at
+            a.anonymized_at, a.email_confirmation_state
      FROM sessions s
      JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
@@ -280,7 +330,12 @@ export async function getUserBySessionToken(
   );
   const account = rows[0];
   if (!account) return null;
-  if (account.blocked_at || account.anonymized_at || isSystemAccount(account)) {
+  if (
+    account.blocked_at ||
+    account.anonymized_at ||
+    isSystemAccount(account) ||
+    emailConfirmationBlocksAccess(account.email_confirmation_state)
+  ) {
     // Drop the stale session so a blocked or system account cannot keep playing.
     await query(`DELETE FROM sessions WHERE token_hash = $1`, [tokenHash]);
     return null;
@@ -309,20 +364,37 @@ export async function setAccountPassword(
     });
   }
   const hash = await hashPassword(password);
-  const { rowCount } = await query(
-    `UPDATE accounts
-     SET password_hash = $2, updated_at = now()
-     WHERE id = $1
-       AND anonymized_at IS NULL
-       AND is_npc = FALSE`,
-    [accountId, hash],
-  );
-  if (!rowCount) {
-    throw Object.assign(new Error("Account cannot take a new password"), {
-      statusCode: 400,
-    });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rowCount } = await client.query(
+      `UPDATE accounts
+       SET password_hash = $2, updated_at = now()
+       WHERE id = $1
+         AND anonymized_at IS NULL
+         AND is_npc = FALSE`,
+      [accountId, hash],
+    );
+    if (!rowCount) {
+      throw Object.assign(new Error("Account cannot take a new password"), {
+        statusCode: 400,
+      });
+    }
+    await client.query(`DELETE FROM sessions WHERE account_id = $1`, [
+      accountId,
+    ]);
+    await client.query(
+      `DELETE FROM account_email_tokens
+       WHERE account_id = $1 AND purpose = 'password_reset'`,
+      [accountId],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
   }
-  await query(`DELETE FROM sessions WHERE account_id = $1`, [accountId]);
 }
 
 export async function dismissAlphaWelcome(accountId: string): Promise<void> {

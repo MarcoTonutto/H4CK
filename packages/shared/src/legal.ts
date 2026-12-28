@@ -85,7 +85,7 @@ export function privacyPolicySections(): LegalSection[] {
       id: "account",
       heading: "Account and password",
       paragraphs: [
-        "To create an account the game asks for an email address and a password. The email is stored and used to sign you in. The password is not stored. Only a one-way hash is stored, so the game can check a later sign-in without keeping the password itself.",
+        "To create an account the game asks for an email address and a password. The email is stored and used to sign you in. The game sends a confirmation link to this address, and you must confirm it before logging in. The password is not stored. Only a one-way hash is stored, so the game can check a later sign-in without keeping the password itself.",
         "The game also stores the time you created the account, and the time and text version of your confirmation that you are at least 16 and that you accept the Terms of Use and this Privacy Policy. Age is a declaration. There is no check against an identity document.",
         "Columns for a future Google or Apple sign-in exist in the database and are unused. Those sign-in methods are not offered.",
       ],
@@ -148,7 +148,7 @@ export function privacyPolicySections(): LegalSection[] {
         "No photo upload.",
         "No payment card. Nothing in the game is a real-money payment.",
         "No advertising or analytics tracker in the client.",
-        "No email from the game. There is no email sender, so the game cannot mail you a password reset or a newsletter.",
+        "No newsletter. The game sends email only to confirm your email address or to reset your password.",
       ],
     },
     {
@@ -236,7 +236,7 @@ export function termsOfUseSections(): LegalSection[] {
       heading: "Password and recovery",
       paragraphs: [
         "You sign in with email and password. Keep the password to yourself. Do not share the account.",
-        "There is no password reset by email. This alpha does not send email. If you cannot sign in, write to the contact address on the Privacy Policy and ask " +
+        'If you forget your password, use "Forgot your password?" on the sign-in screen. The game sends a single-use link that expires to your email address. Changing your password closes your previous sessions. You can also write to the contact address on the Privacy Policy and ask ' +
           LEGAL_CONTROLLER_NAME +
           " to set a new password by hand. He can do that only when he can tell the request is yours. Until the contact address is a real inbox, that request has nowhere to go. Keep your password.",
       ],

@@ -35,6 +35,7 @@ import { PoliceLockOverlay } from "./components/PoliceLockOverlay";
 import { HomeGrid } from "./components/HomeGrid";
 import { AppStub } from "./components/AppStub";
 import { AuthPanel } from "./components/AuthPanel";
+import { EmailLinkPanel, readEmailLink } from "./components/EmailLinkPanel";
 import { OsInstallAnimation } from "./components/OsInstallAnimation";
 import { OsUserFacesSetup } from "./components/OsUserFacesSetup";
 import { WorkWorkWorkApp } from "./apps/WorkWorkWork";
@@ -87,6 +88,41 @@ export function App() {
   const clock = useGlobalClock();
   const { display, synced } = clock;
   const [user, setUser] = useState<AuthUserPublic | null>(null);
+  const [emailLink, setEmailLink] = useState(readEmailLink);
+
+  useEffect(() => {
+    const onHashChange = () => setEmailLink(readEmailLink());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    const clearUser = () => {
+      meFetchGen.current += 1;
+      setUser(null);
+      setFirstAccessPhase(null);
+      setOpenApp(null);
+      setAccountOpen(false);
+      setLegalPage(null);
+      setUfDeepLink(null);
+      setH4ckDeepLink(null);
+      setHomeItems(DEFAULT_HOME);
+      setHomeMoney(null);
+      setActiveHacks([]);
+    };
+    const onRevoked = () => {
+      const generation = meFetchGen.current;
+      void fetchMe()
+        .then((result) => {
+          if (!result.user && generation === meFetchGen.current) clearUser();
+        })
+        .catch(() => {
+          /* The server already refuses requests from a revoked session. */
+        });
+    };
+    window.addEventListener("h4ck:session-revoked", onRevoked);
+    return () => window.removeEventListener("h4ck:session-revoked", onRevoked);
+  }, []);
   const [bootstrapped, setBootstrapped] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   /**
@@ -528,6 +564,20 @@ export function App() {
       );
     }
     return <AppStub appId={openApp} onClose={() => setOpenApp(null)} />;
+  }
+
+  if (emailLink) {
+    return (
+      <div className={styles.os}>
+        <div className={styles.wallpaper} aria-hidden="true" />
+        <div className={styles.stage}>
+          <EmailLinkPanel
+            key={`${emailLink.action}:${emailLink.token}`}
+            link={emailLink}
+          />
+        </div>
+      </div>
+    );
   }
 
   const publicLegal = publicLegalKind();

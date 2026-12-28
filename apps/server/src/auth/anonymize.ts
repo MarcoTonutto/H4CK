@@ -378,6 +378,10 @@ export async function anonymizeAccount(opts: {
       opts.accountId,
     ]);
     await client.query(
+      `DELETE FROM account_email_tokens WHERE account_id = $1`,
+      [opts.accountId],
+    );
+    await client.query(
       `UPDATE syndicate_invites
        SET status = 'revoked', resolved_at = now()
        WHERE status = 'pending'

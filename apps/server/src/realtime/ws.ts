@@ -67,6 +67,13 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
       }
 
       registerSocket(user.id, socket);
+      // A password reset between authentication and registration must also
+      // close this connection.
+      if (!(await getUserBySessionToken(token))) {
+        unregisterSocket(user.id, socket);
+        socket.close(4001, "password changed");
+        return;
+      }
       socket.send(
         JSON.stringify({ type: "ready", accountId: user.id } satisfies {
           type: "ready";
@@ -110,6 +117,10 @@ export async function registerWebSocket(app: FastifyInstance): Promise<void> {
         }
 
         try {
+          if (!(await getUserBySessionToken(token))) {
+            socket.close(4001, "password changed");
+            return;
+          }
           if (parsed.type === "ping") {
             const clock = getGlobalClock();
             socket.send(JSON.stringify({ type: "pong", nowUtc: clock.nowUtc }));
