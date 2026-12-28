@@ -12,7 +12,9 @@ import {
   HELPER_PAUSE_START_LEVEL,
   HELPER_PAUSE_START_MS,
   STORE_CATALOG,
+  aiAgentPurchaseCost,
   aiHelperHackFitsTarget,
+  aiHelperNextPurchaseCost,
   aiHelperPurchaseCost,
   aiHelperRunCost,
   crawlerDataYieldUpgradeCost,
@@ -28,8 +30,8 @@ describe("AIHelpers", () => {
     assert.equal(STORE_CATALOG.aihelpers.price, 1_000_000);
     assert.equal(STORE_CATALOG.aihelpers.free, false);
     assert.equal(aiHelperPurchaseCost(1), 0);
-    assert.equal(aiHelperPurchaseCost(2), 100_000);
-    assert.equal(aiHelperPurchaseCost(3), 300_000);
+    assert.equal(aiHelperPurchaseCost(2), 1_000_000);
+    assert.equal(aiHelperPurchaseCost(3), 5_000_000);
     assert.equal(AI_HELPER_MAX_OWNED, 10);
     assert.equal(isAiHelperHackType("hidden_port"), false);
     assert.equal(
@@ -38,6 +40,25 @@ describe("AIHelpers", () => {
     );
     assert.equal(isAiHelperHackType("steal_data"), true);
     assert.equal(isAiHelperHackType("disinfo"), true);
+  });
+
+  it("uses the exact helper purchase prices and keeps DataCrawlers prices", () => {
+    const helpers = [
+      0, 1_000_000, 5_000_000, 25_000_000, 125_000_000, 625_000_000,
+      3_125_000_000, 15_625_000_000, 78_125_000_000, 390_625_000_000,
+    ];
+    const crawlers = [
+      0, 100_000, 300_000, 900_000, 2_700_000, 8_100_000, 24_300_000,
+      72_900_000, 219_000_000, 656_000_000,
+    ];
+    helpers.forEach((price, owned) => {
+      assert.equal(aiHelperPurchaseCost(owned + 1), price);
+      assert.equal(aiHelperNextPurchaseCost(owned), price);
+      assert.equal(aiAgentPurchaseCost(owned + 1), crawlers[owned]);
+    });
+    assert.equal(aiHelperNextPurchaseCost(10), null);
+    assert.throws(() => aiHelperPurchaseCost(0));
+    assert.throws(() => aiHelperPurchaseCost(11));
   });
 
   it("starts pause at 4 hours and takes six passages to 1 hour", () => {

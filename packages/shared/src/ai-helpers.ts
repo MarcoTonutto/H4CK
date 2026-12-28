@@ -9,7 +9,6 @@ import type { MemoryStatus } from "./serverhub.js";
 import {
   CRAWLER_DATA_YIELD_MAX_LEVEL,
   CRAWLER_DATA_YIELD_START_LEVEL,
-  aiAgentPurchaseCost,
   crawlerDataYieldUpgradeCost,
   crawlerStealQtyMaxForLevel,
   crawlerStealQtyMinForLevel,
@@ -22,11 +21,12 @@ export const AI_HELPERS_APP_ID = "aihelpers" as const;
 /** Store unlock. Marco 2026-12-26. */
 export const AI_HELPERS_PRICE = 1_000_000;
 
-/**
- * Hard roster cap per player. Separate from the DataCrawlers cap of 10.
- * Same purchase curve: first free, second 100 000, then times 3.
- */
+/** Hard roster cap per player. Separate from the DataCrawlers cap of 10. */
 export const AI_HELPER_MAX_OWNED = 10;
+
+/** Purchase curve confirmed by Marco on 2026-12-28. First helper is free. */
+export const AI_HELPER_SECOND_PURCHASE_COST = 1_000_000;
+export const AI_HELPER_PURCHASE_MULTIPLIER = 5;
 
 /** Prepaid run duration bounds, same as DataCrawlers. */
 export const AI_HELPER_RUN_DAYS_MIN = 1;
@@ -114,7 +114,10 @@ export function aiHelperPurchaseCost(nth: number): number {
     );
   }
   if (n === 1) return 0;
-  return aiAgentPurchaseCost(n);
+  // Marco confirmed exact prices, so the DataCrawlers rounding does not apply.
+  return (
+    AI_HELPER_SECOND_PURCHASE_COST * AI_HELPER_PURCHASE_MULTIPLIER ** (n - 2)
+  );
 }
 
 export function aiHelperNextPurchaseCost(ownedCount: number): number | null {
