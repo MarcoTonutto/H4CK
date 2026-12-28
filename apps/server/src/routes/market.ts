@@ -106,7 +106,7 @@ const sellNpcBatchSchema = z.object({
       }),
     )
     .min(1)
-    .max(50),
+    .max(500),
 });
 
 const bountySubjectKindSchema = z.enum(["player", "company", "state"]);

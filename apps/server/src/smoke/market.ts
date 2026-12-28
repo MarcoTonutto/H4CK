@@ -22,6 +22,7 @@ import {
 } from "../economy/market.js";
 import { setMemoryUsedForTests } from "../economy/memory.js";
 import { installStoreApp } from "../economy/store.js";
+import { setInventoryLock } from "../economy/itemLock.js";
 import {
   sellNpcBatch,
   sellPacketToNpc,
@@ -384,8 +385,69 @@ async function main() {
   );
   assert(Number(cafeLeft[0]!.qty) === 6, "cafe remainder after batch");
 
+  const wideSeller = await makeAccount("G");
+  await fund(wideSeller, BIG_BLACK_MARKET_PRICE);
+  await installStoreApp(wideSeller, "bigblackmarket");
+  const wideLines: Array<{
+    subjectKind: "npc";
+    subjectId: string;
+    qty: number;
+  }> = [];
+  for (let i = 0; i < 51; i += 1) {
+    const subjectId = `npc-batch-${i}`;
+    await seedPacket(wideSeller, 1, "npc", subjectId, `Batch ${i}`);
+    wideLines.push({ subjectKind: "npc", subjectId, qty: 1 });
+  }
+  const wide = await sellNpcBatch(wideSeller, wideLines);
+  assert(wide.qty === 51, "batch can sell more than 50 unlocked rows");
+  assert(wide.paid === 5100, "wide batch paid 100×51");
+
+  const lockedSeller = await makeAccount("H");
+  await fund(lockedSeller, BIG_BLACK_MARKET_PRICE);
+  await installStoreApp(lockedSeller, "bigblackmarket");
+  await seedPacket(lockedSeller, 8, "npc", "npc-duna-the-dog", "DunaTheDog");
+  await seedPacket(lockedSeller, 5, "npc", "npc-cafe-wifi", "CafeWiFi_NPC");
+  await setInventoryLock(lockedSeller, {
+    kind: "data",
+    subjectKind: "npc",
+    subjectId: "npc-duna-the-dog",
+    locked: true,
+  });
+  let lockedBatchBlocked = false;
+  try {
+    await sellNpcBatch(lockedSeller, [
+      { subjectKind: "npc", subjectId: "npc-duna-the-dog", qty: 8 },
+      { subjectKind: "npc", subjectId: "npc-cafe-wifi", qty: 5 },
+    ]);
+  } catch (err) {
+    lockedBatchBlocked = (err as { code?: string }).code === "ITEM_LOCKED";
+  }
+  assert(lockedBatchBlocked, "batch refuses a locked data row");
+  const unlockedOnly = await sellNpcBatch(lockedSeller, [
+    { subjectKind: "npc", subjectId: "npc-cafe-wifi", qty: 5 },
+  ]);
+  assert(unlockedOnly.qty === 5, "unlocked row still sells in a batch");
+  const { rows: lockedLeft } = await pool.query<{ qty: string }>(
+    `SELECT COALESCE(SUM(qty), 0)::text AS qty
+     FROM data_packets
+     WHERE owner_account_id = $1
+       AND subject_id = 'npc-duna-the-dog'
+       AND still_occupies_memory = TRUE`,
+    [lockedSeller],
+  );
+  assert(Number(lockedLeft[0]!.qty) === 8, "locked data stays after unlocked sale");
+
   await pool.query(`DELETE FROM accounts WHERE id = ANY($1::uuid[])`, [
-    [sellerId, buyerId, noBmId, partialSeller, splitSeller, batchSeller],
+    [
+      sellerId,
+      buyerId,
+      noBmId,
+      partialSeller,
+      splitSeller,
+      batchSeller,
+      wideSeller,
+      lockedSeller,
+    ],
   ]);
 
   console.log(

@@ -57,7 +57,10 @@ import {
   BBM_DATA_LONG_PRESS_MS,
   BBM_SELL_BATCH_MAX_LINES,
   inventoryDataCanSelect,
+  inventorySelectAllState,
   pruneInventorySelection,
+  selectAllUnlockedInventoryData,
+  selectedInventoryDataGroups,
   selectedInventoryDataSale,
 } from "../lib/bbmInventorySelect";
 import styles from "./BigBlackMarket.module.css";
@@ -632,7 +635,12 @@ export function BbmInventory({
     !q ? true : group.subjectLabel.toLowerCase().includes(q),
   );
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [confirmingSale, setConfirmingSale] = useState(false);
+  const selectAllRef = useRef<HTMLInputElement>(null);
   const sale = selectedInventoryDataSale(dataRows, selectedKeys);
+  const selectedGroups = selectedInventoryDataGroups(dataRows, selectedKeys);
+  const selectAllState = inventorySelectAllState(dataRows, selectedKeys);
+  const selectableCount = dataRows.filter(inventoryDataCanSelect).length;
 
   useEffect(() => {
     setSelectedKeys((prev) => {
@@ -644,6 +652,23 @@ export function BbmInventory({
     });
   }, [packets, query]);
 
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = selectAllState === "some";
+    }
+  }, [selectAllState]);
+
+  const sellBarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (sale.lines.length === 0) setConfirmingSale(false);
+  }, [sale.lines.length]);
+
+  useEffect(() => {
+    if (!confirmingSale) return;
+    sellBarRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [confirmingSale]);
+
   function toggleSelect(key: string) {
     setSelectedKeys((prev) => {
       const next = new Set(prev);
@@ -651,6 +676,14 @@ export function BbmInventory({
       else next.add(key);
       return next;
     });
+  }
+
+  function toggleSelectAll() {
+    if (selectAllState === "all") {
+      setSelectedKeys(new Set());
+      return;
+    }
+    setSelectedKeys(selectAllUnlockedInventoryData(dataRows));
   }
 
   async function sellSelected() {
@@ -668,6 +701,7 @@ export function BbmInventory({
     try {
       await sellPacketNpcBatch({ lines: sale.lines });
       setSelectedKeys(new Set());
+      setConfirmingSale(false);
       await onReload();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not sell data");
@@ -706,10 +740,32 @@ export function BbmInventory({
           ) : (
             <>
               <p className={styles.hint}>
-                Select data with the box, or hold a row. Then sell the selected
-                data in one sale for {formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)}{" "}
-                per data. A tap still opens the detail.
+                Use Select all unlocked data, tick a box, or hold a row. Then
+                confirm the sale of the selected data in one sale for{" "}
+                {formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data. Locked
+                data stays in inventory. Clean data and infected data stay on
+                separate rows. A tap still opens the detail.
               </p>
+              {selectableCount > 0 ? (
+                <label
+                  className={styles.dataSelectAll}
+                  data-testid="bbm-inventory-data-select-all"
+                >
+                  <span className={styles.dataSelectCheck}>
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      checked={selectAllState === "all"}
+                      disabled={busy !== null}
+                      aria-label="Select all unlocked data"
+                      onChange={() => toggleSelectAll()}
+                    />
+                  </span>
+                  <span className={styles.dataSelectAllLabel}>
+                    Select all unlocked data
+                  </span>
+                </label>
+              ) : null}
               <ul className={`${styles.list} ${styles.dataSelectList}`}>
                 {dataRows.map((group) => (
                   <DataInventoryRow
@@ -733,6 +789,7 @@ export function BbmInventory({
               </ul>
               {sale.lines.length > 0 ? (
                 <div
+                  ref={sellBarRef}
                   className={styles.dataSelectBar}
                   data-testid="bbm-inventory-data-sell-bar"
                 >
@@ -740,32 +797,74 @@ export function BbmInventory({
                     {sale.lines.length} selected · {sale.qty} data · you get{" "}
                     {formatMoney(sale.paid)}
                   </p>
-                  <div className={styles.dataSelectActions}>
-                    <button
-                      type="button"
-                      className={styles.secondary}
-                      disabled={busy !== null}
-                      onClick={() => setSelectedKeys(new Set())}
-                    >
-                      Clear selection
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.primary}
-                      disabled={
-                        busy !== null ||
-                        sale.lines.length > BBM_SELL_BATCH_MAX_LINES
-                      }
-                      data-testid="bbm-inventory-data-sell"
-                      onClick={() => void sellSelected()}
-                    >
-                      <BusyLabel
-                        busy={busy === "sell-data-batch"}
-                        idle={`Sell now · ${formatMoney(sale.paid)}`}
-                        pending="Selling..."
-                      />
-                    </button>
-                  </div>
+                  {confirmingSale ? (
+                    <>
+                      <p className={styles.hint}>
+                        Confirm this sale. Locked data is not included. The
+                        buyer does not see whether a row has a virus.
+                      </p>
+                      <ul
+                        className={styles.dataSelectConfirmList}
+                        data-testid="bbm-inventory-data-confirm-list"
+                      >
+                        {selectedGroups.map((group) => (
+                          <li key={group.key}>
+                            {group.subjectLabel} · {group.availableQty} data
+                            {group.infected ? " · Infected" : ""}
+                          </li>
+                        ))}
+                      </ul>
+                      <div className={styles.dataSelectActions}>
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          disabled={busy !== null}
+                          onClick={() => setConfirmingSale(false)}
+                        >
+                          Keep selection
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.primary}
+                          disabled={
+                            busy !== null ||
+                            sale.lines.length > BBM_SELL_BATCH_MAX_LINES
+                          }
+                          data-testid="bbm-inventory-data-sell-confirm"
+                          onClick={() => void sellSelected()}
+                        >
+                          <BusyLabel
+                            busy={busy === "sell-data-batch"}
+                            idle={`Confirm sale · ${formatMoney(sale.paid)}`}
+                            pending="Selling..."
+                          />
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className={styles.dataSelectActions}>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={busy !== null}
+                        onClick={() => setSelectedKeys(new Set())}
+                      >
+                        Clear selection
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        disabled={
+                          busy !== null ||
+                          sale.lines.length > BBM_SELL_BATCH_MAX_LINES
+                        }
+                        data-testid="bbm-inventory-data-sell"
+                        onClick={() => setConfirmingSale(true)}
+                      >
+                        Sell now · {formatMoney(sale.paid)}
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : null}
             </>

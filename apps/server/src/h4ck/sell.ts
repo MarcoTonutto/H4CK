@@ -231,7 +231,8 @@ export async function sellSubjectQtyToNpc(
   }
 }
 
-const MAX_BATCH_LINES = 50;
+/** Technical cap so one sale can include every unlocked inventory row. */
+const MAX_BATCH_LINES = 500;
 
 /**
  * Sell a player-chosen selection (qty per subject) to the NPC buyer
