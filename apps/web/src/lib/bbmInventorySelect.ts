@@ -11,8 +11,12 @@ export const BBM_DATA_LONG_PRESS_MS = 500;
 /** Same move cancel as the home grid, so scrolling does not start a selection. */
 export const BBM_DATA_LONG_PRESS_MOVE_CANCEL_PX = 10;
 
-/** Same cap as POST /api/market/sell-npc-batch. */
-export const BBM_SELL_BATCH_MAX_LINES = 50;
+/**
+ * Same cap as POST /api/market/sell-npc-batch.
+ * High enough to sell every unlocked inventory row in one sale:
+ * world seed already has 66 targets, plus player targets and separate infected rows.
+ */
+export const BBM_SELL_BATCH_MAX_LINES = 500;
 
 export interface BbmNpcSaleLine {
   subjectKind: TargetKind;
@@ -61,4 +65,32 @@ export function pruneInventorySelection(
     if (allowed.has(key)) next.add(key);
   }
   return next;
+}
+
+/** Unlocked rows with free data. Locked, listed-only, reserved, and camouflaging rows stay out. */
+export function selectableInventoryDataKeys(
+  groups: InventoryDataGroup[],
+): string[] {
+  return groups.filter(inventoryDataCanSelect).map((group) => group.key);
+}
+
+export function selectAllUnlockedInventoryData(
+  groups: InventoryDataGroup[],
+): Set<string> {
+  return new Set(selectableInventoryDataKeys(groups));
+}
+
+export function inventorySelectAllState(
+  groups: InventoryDataGroup[],
+  selectedKeys: ReadonlySet<string>,
+): "none" | "some" | "all" {
+  const selectable = selectableInventoryDataKeys(groups);
+  if (selectable.length === 0) return "none";
+  let selected = 0;
+  for (const key of selectable) {
+    if (selectedKeys.has(key)) selected += 1;
+  }
+  if (selected === 0) return "none";
+  if (selected === selectable.length) return "all";
+  return "some";
 }
