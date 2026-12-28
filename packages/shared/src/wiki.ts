@@ -112,6 +112,7 @@ import { GAMBERO_FINAL_MISSION_REWARD } from "./gambero.js";
 import { FAKENEWSER_PRICE } from "./fakenewser.js";
 import {
   AI_HELPER_MAX_OWNED,
+  AI_HELPER_PURCHASE_MULTIPLIER,
   AI_HELPER_RUN_COST_PER_DAY,
   AI_HELPER_RUN_DAYS_MAX,
   AI_HELPER_RUN_DAYS_MIN,
@@ -1822,7 +1823,7 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "AIHelpers repeat one chosen hack on one chosen target while you do other work.",
       guide: [
-        "The first helper comes with the app. Later helpers follow the same purchase curve as DataCrawlers. You can own up to the helper cap, separate from your crawlers.",
+        `The first helper comes with the app. The second helper costs ${money(aiHelperPurchaseCost(2))} money. From the third to the tenth helper, each one costs ${AI_HELPER_PURCHASE_MULTIPLIER} times the previous one. You can own up to the helper cap, separate from your crawlers.`,
         "Pick one target and one hack that fits that target. Hidden Port is not on the helper list. For Scam you choose how many data units the helper uses. For Disinformation you choose the product and up or down.",
         "A run needs a server, plus H4CK or FakeNewser for the chosen hack. Pay in advance for the days. The helper strikes at the start, then waits its pause after each attack ends.",
         "If the target cannot be hit, that strike is skipped and the helper tries again after the pause. Stop does not refund. Change the target, the hack, or an upgrade only while the helper is idle.",

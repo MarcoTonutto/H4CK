@@ -28,6 +28,7 @@ import {
   startHack,
 } from "../h4ck/service.js";
 import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import { syndicateDiscountFor } from "../economy/syndicateUpgrades.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -61,6 +62,145 @@ async function makeAccount(tag: string): Promise<string> {
   );
   await markGamberoTutorialDone(accountId);
   return accountId;
+}
+
+const expectedPrices = [
+  0, 1_000_000, 5_000_000, 25_000_000, 125_000_000, 625_000_000, 3_125_000_000,
+  15_625_000_000, 78_125_000_000, 390_625_000_000,
+];
+
+async function testPurchasePrices() {
+  const accountId = await makeAccount("prices");
+  await pool.query(
+    `INSERT INTO installed_apps (account_id, app_id, paid_price)
+     VALUES ($1, 'aihelpers', $2)`,
+    [accountId, AI_HELPERS_PRICE],
+  );
+  await pool.query(
+    `UPDATE player_state SET active_job_id = 'accountant' WHERE account_id = $1`,
+    [accountId],
+  );
+  const syndicate = await pool.query<{ id: string }>(
+    `INSERT INTO syndicates (name, name_lower, leader_account_id)
+     VALUES ($1, $1, $2) RETURNING id`,
+    [`helpers-${accountId}`, accountId],
+  );
+  const syndicateId = syndicate.rows[0]!.id;
+  await pool.query(
+    `INSERT INTO syndicate_members (syndicate_id, account_id, role)
+     VALUES ($1, $2, 'leader')`,
+    [syndicateId, accountId],
+  );
+  await pool.query(
+    `INSERT INTO syndicate_upgrades (syndicate_id, upgrade_id, level)
+     VALUES ($1, 'hub_subsidy', 1)`,
+    [syndicateId],
+  );
+  assert(
+    (await syndicateDiscountFor(accountId, "hub_subsidy")) > 0,
+    "Hub Subsidy is active for purchase test",
+  );
+
+  await fund(accountId, 0);
+  const first = await buyAiHelper(accountId);
+  assert(
+    first.paid === 0 && first.balanceAfter === 0,
+    "first helper free with no money",
+  );
+
+  // Existing helpers bought before the price change remain owned.
+  const existing = await pool.query<{ id: string }>(
+    `INSERT INTO ai_helpers (account_id, slot_index, status, data_yield_level)
+     VALUES ($1, 2, 'idle', 2) RETURNING id`,
+    [accountId],
+  );
+  await pool.query(
+    `INSERT INTO money_ledger (account_id, amount, balance_after, kind, memo)
+     VALUES ($1, -100000, 0, 'ai_helper_buy', 'Buy helper #2')`,
+    [accountId],
+  );
+  const existingIds = [first.helper.id, existing.rows[0]!.id];
+  const initial = await getAiHelpersStatus(accountId);
+  assert(initial.money === 0, "reading existing helpers does not refund");
+  assert(
+    initial.nextHelperCost === 5_000_000,
+    "next price follows owned helpers",
+  );
+  assert(
+    JSON.stringify(initial.constants.purchaseCosts) ===
+      JSON.stringify(expectedPrices),
+    "server lists all helper purchase prices",
+  );
+
+  await fund(accountId, 4_999_999);
+  let insufficient = false;
+  try {
+    await buyAiHelper(accountId);
+  } catch (err) {
+    insufficient =
+      err instanceof Error &&
+      (err.message === "Insufficient funds" ||
+        (err as { code?: string }).code === "23514");
+    if (!insufficient) throw err;
+  }
+  assert(insufficient, "purchase with insufficient funds fails");
+  const failed = await getAiHelpersStatus(accountId);
+  assert(
+    failed.ownedCount === 2 && failed.money === 4_999_999,
+    "failed purchase rolls back",
+  );
+
+  for (let owned = 2; owned < expectedPrices.length; owned++) {
+    const price = expectedPrices[owned]!;
+    await fund(accountId, price + 10);
+    const before = await getAiHelpersStatus(accountId);
+    assert(
+      before.nextHelperCost === price,
+      `displayed price for helper ${owned + 1}`,
+    );
+    const bought = await buyAiHelper(accountId);
+    assert(bought.paid === price, `full price charged for helper ${owned + 1}`);
+    assert(bought.balanceAfter === 10, `balance after helper ${owned + 1}`);
+  }
+
+  const final = await getAiHelpersStatus(accountId);
+  assert(
+    final.ownedCount === 10 && final.nextHelperCost === null,
+    "ten helpers reach the cap",
+  );
+  assert(
+    existingIds.every((id) => final.helpers.some((helper) => helper.id === id)),
+    "existing helpers are preserved",
+  );
+  assert(
+    final.helpers.find((helper) => helper.id === existingIds[1])
+      ?.dataYieldLevel === 2,
+    "existing helper upgrades are preserved",
+  );
+  let capped = false;
+  try {
+    await buyAiHelper(accountId);
+  } catch (err) {
+    capped = (err as { code?: string }).code === "HELPER_CAP";
+  }
+  assert(capped, "eleventh helper is refused");
+
+  const ledger = await pool.query<{ amount: string }>(
+    `SELECT amount::text FROM money_ledger
+     WHERE account_id = $1 AND kind = 'ai_helper_buy'`,
+    [accountId],
+  );
+  const amounts = ledger.rows
+    .map((row) => Number(row.amount))
+    .sort((a, b) => a - b);
+  const expectedLedger = [
+    -100_000,
+    ...expectedPrices.slice(2).map((price) => -price),
+  ].sort((a, b) => a - b);
+  assert(
+    JSON.stringify(amounts) === JSON.stringify(expectedLedger),
+    "ledger records exact purchases without refunds",
+  );
 }
 
 async function main() {
@@ -98,7 +238,7 @@ async function main() {
   assert(bought.helper.dataYieldLevel === 1, "Data Yield starts at 1");
 
   const second = await buyAiHelper(accountId);
-  assert(second.paid === 100_000, "second helper costs 100000");
+  assert(second.paid === 1_000_000, "second helper costs 1000000");
 
   let hidden = false;
   try {
@@ -272,6 +412,8 @@ async function main() {
     hiddenStart = true;
   }
   assert(hiddenStart, "startHack refuses Hidden Port for helpers");
+
+  await testPurchasePrices();
 
   console.log("ai-helpers smoke ok");
   await pool.end();

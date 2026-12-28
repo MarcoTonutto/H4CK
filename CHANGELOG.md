@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### AIHelpers purchase prices (2026-12-28)
+
+- The first AIHelpers helper remains free. The second costs 1 000 000, and from the third to the tenth each costs five times the previous one, without rounding. DataCrawlers prices stay the same. Existing helpers stay with their owners without refunds.
+
 ### H4CK animations (2026-12-27)
 
 - H4CK shows the same animations as AIHelpers while a hack is running, and a new animation for Hidden Port
