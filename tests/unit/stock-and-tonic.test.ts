@@ -22,7 +22,6 @@ import {
   stockAndTonicFee,
   stockAndTonicSellerPayout,
   stockApplyTradeImpact,
-  stockClampDailyMove,
   stockDelistRefundPerShare,
   stockDividendPeriodDays,
   stockFairValuePerShare,
@@ -126,14 +125,13 @@ describe("stock-and-tonic price", () => {
     );
   });
 
-  it("midnight step stays inside daily band and never explodes", () => {
+  it("midnight step blends toward fair and never explodes", () => {
     let price = 100;
     const fair = 120;
     for (let day = 0; day < 365; day++) {
       price = stockMidnightPriceStep({
         price,
         fair,
-        dayCloseReference: price,
         noiseU01: (day % 97) / 97,
       });
       assert.ok(price >= STOCK_PRICE_FLOOR);
@@ -141,9 +139,14 @@ describe("stock-and-tonic price", () => {
     }
   });
 
-  it("clamp enforces max daily move", () => {
-    assert.equal(stockClampDailyMove(200, 100), 112);
-    assert.equal(stockClampDailyMove(50, 100), 88);
+  it("midnight keeps a trade move larger than 12 percent from the last close", () => {
+    const noisy = stockMidnightPriceStep({
+      price: 200,
+      fair: 200,
+      noiseU01: 0.5,
+    });
+    assert.ok(noisy > 112);
+    assert.ok(Math.abs(noisy - 200) < 5);
   });
 
   it("EMA blends toward new day net", () => {
