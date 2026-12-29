@@ -3,6 +3,7 @@ import {
   STOCK_MAX_TRADE_QTY,
   STOCK_SPARKLINE_POINTS,
   stockCashCoveredShares,
+  stockDailyTradeRemaining,
   type StockAndTonicStatusResponse,
   type StockListingDetailResponse,
 } from "@h4ck/shared";
@@ -21,6 +22,7 @@ import {
   loadHoldingsForAccount,
   loadListingById,
   loadPriceHistory,
+  loadSharesTradedToday,
   summarizePortfolio,
   tradeBlockReasons,
 } from "./stockAndTonicViews.js";
@@ -103,6 +105,12 @@ export async function getStockListingDetail(
   const mine = await loadHoldingShares(listingId, accountId);
   const avgCost = await loadHoldingAvgCost(listingId, accountId);
   const company = await loadCompanyFactsForListing(listing);
+  const sharesTradedToday = await loadSharesTradedToday(
+    listingId,
+    accountId,
+    gameDayUtc,
+  );
+  const sharesRemainingToday = stockDailyTradeRemaining(sharesTradedToday);
 
   const buyBlocks = tradeBlockReasons({
     listing,
@@ -112,6 +120,7 @@ export async function getStockListingDetail(
     holdings: mine,
     companyCash: company.freeCash,
     gameDayUtc,
+    sharesTradedToday,
   });
   const sellBlocks = tradeBlockReasons({
     listing,
@@ -121,6 +130,7 @@ export async function getStockListingDetail(
     holdings: mine,
     companyCash: company.freeCash,
     gameDayUtc,
+    sharesTradedToday,
   });
 
   const [priceHistory, dividendHistory] = await Promise.all([
@@ -131,8 +141,11 @@ export async function getStockListingDetail(
     company.freeCash,
     listing.price,
   );
+  const maxBuyQty = buyBlocks.canBuy
+    ? Math.min(listing.bankInventory, sharesRemainingToday)
+    : 0;
   const maxSellQty = sellBlocks.canSell
-    ? Math.min(mine, cashCoveredShares, STOCK_MAX_TRADE_QTY)
+    ? Math.min(mine, cashCoveredShares, sharesRemainingToday)
     : 0;
 
   const marketValue = mine * listing.price;
@@ -149,6 +162,9 @@ export async function getStockListingDetail(
     company,
     holdingsMine: mine,
     cashCoveredShares,
+    sharesTradedToday,
+    sharesRemainingToday,
+    maxBuyQty,
     maxSellQty,
     avgCost,
     positionPnl,

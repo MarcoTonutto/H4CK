@@ -10,6 +10,7 @@ import {
   STOCK_IPO_MIN_AGE_DAYS,
   STOCK_IPO_MIN_CASH,
   STOCK_IPO_TOTAL_SHARES,
+  STOCK_MAX_TRADE_QTY,
   STOCK_NPC_FAIR_VALUE_DIVISOR,
   STOCK_PLAYER_FAIR_VALUE_DIVISOR,
   STOCK_PRICE_FLOOR,
@@ -29,6 +30,8 @@ import {
   stockIpoFounderShares,
   stockIpoInitialPrice,
   stockCashCoveredShares,
+  stockDailyTradeLimitMessage,
+  stockDailyTradeRemaining,
   stockMidnightPriceStep,
   stockTradeImpactFraction,
   stockUpdateNetEma,
@@ -46,6 +49,7 @@ describe("stock-and-tonic constants", () => {
     assert.equal(stockIpoBankShares(), 300_000);
     assert.equal(stockIpoFounderShares(), 700_000);
     assert.equal(STOCK_FOUNDER_SELL_LOCK_DAYS, 30);
+    assert.equal(STOCK_MAX_TRADE_QTY, 50_000);
     assert.equal(stockDividendPeriodDays("weekly"), 7);
     assert.equal(STOCK_SPARKLINE_POINTS, 14);
     assert.equal(stockChartRangeDays("1D"), 1);
@@ -79,30 +83,46 @@ describe("stock-and-tonic price", () => {
     assert.equal(fair, 2);
   });
 
-  it("trade impact is non-linear and bounded", () => {
+  it("trade impact is non-linear tanh without the old 2 percent cap", () => {
     const small = stockTradeImpactFraction(100, "buy");
     const large = stockTradeImpactFraction(100_000, "buy");
     assert.ok(small > 0 && small < large);
-    assert.ok(large < 0.021);
+    assert.ok(large > 0.9 && large < 1);
     const sell = stockTradeImpactFraction(1000, "sell");
     assert.ok(sell < 0);
     const p = stockApplyTradeImpact(100, 10_000, "buy");
     assert.ok(p >= STOCK_PRICE_FLOOR);
     assert.ok(p > 100);
+    assert.equal(stockTradeImpactFraction(10_000, "buy"), Math.tanh(1));
   });
 
   it("trade impact rounds to the nearest whole price", () => {
     assert.equal(stockApplyTradeImpact(100, 1, "sell"), 100);
     assert.equal(stockApplyTradeImpact(50, 1, "buy"), 50);
-    // 10 000 shares move 100 by about 1.52.
-    assert.equal(stockApplyTradeImpact(100, 10_000, "buy"), 102);
-    assert.equal(stockApplyTradeImpact(100, 10_000, "sell"), 98);
-    // 3 000 shares move 100 by about 0.58, just over half a point.
-    assert.equal(stockApplyTradeImpact(100, 3_000, "buy"), 101);
-    assert.equal(stockApplyTradeImpact(100, 3_000, "sell"), 99);
+    // 10 000 shares move 100 by tanh(1) ≈ 76.16, not by the old 1.52.
+    assert.equal(stockApplyTradeImpact(100, 10_000, "buy"), 176);
+    assert.equal(stockApplyTradeImpact(100, 10_000, "sell"), 24);
+    // 3 000 shares move 100 by tanh(0.3) ≈ 29.13.
+    assert.equal(stockApplyTradeImpact(100, 3_000, "buy"), 129);
+    assert.equal(stockApplyTradeImpact(100, 3_000, "sell"), 71);
     assert.equal(
       stockApplyTradeImpact(STOCK_PRICE_FLOOR, 50_000, "sell"),
       STOCK_PRICE_FLOOR,
+    );
+  });
+
+  it("daily remaining shares count buys and sells together", () => {
+    assert.equal(stockDailyTradeRemaining(0), 50_000);
+    assert.equal(stockDailyTradeRemaining(100), 49_900);
+    assert.equal(stockDailyTradeRemaining(50_000), 0);
+    assert.equal(stockDailyTradeRemaining(60_000), 0);
+    assert.equal(
+      stockDailyTradeLimitMessage(49_900),
+      "You can trade 49,900 more shares of this title today.",
+    );
+    assert.equal(
+      stockDailyTradeLimitMessage(0),
+      "You have no shares left to trade on this title today.",
     );
   });
 

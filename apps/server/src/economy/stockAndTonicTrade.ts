@@ -1,5 +1,4 @@
 import {
-  STOCK_MAX_TRADE_QTY,
   stockAndTonicBuyerTotal,
   stockAndTonicFee,
   stockAndTonicSellerPayout,
@@ -21,6 +20,7 @@ import { isAppInstalled } from "./store.js";
 import {
   listingViewFromRow,
   loadHoldingShares,
+  loadSharesTradedToday,
   recordPricePoint,
   tradeBlockReasons,
 } from "./stockAndTonicViews.js";
@@ -158,7 +158,7 @@ export async function buyShares(
 ): Promise<StockTradeResponse> {
   await requireStockApp(accountId);
   const qty = Math.floor(qtyRaw);
-  if (!Number.isInteger(qty) || qty < 1 || qty > STOCK_MAX_TRADE_QTY) {
+  if (!Number.isInteger(qty) || qty < 1) {
     throw Object.assign(new Error("Invalid quantity"), { statusCode: 400 });
   }
 
@@ -186,6 +186,12 @@ export async function buyShares(
     }
 
     const holdings = await loadHoldingShares(listingId, accountId, client);
+    const sharesTradedToday = await loadSharesTradedToday(
+      listingId,
+      accountId,
+      gameDay,
+      client,
+    );
     const blocks = tradeBlockReasons({
       listing,
       accountId,
@@ -194,6 +200,7 @@ export async function buyShares(
       holdings,
       companyCash: Number(row.company_cash ?? 0),
       gameDayUtc: gameDay,
+      sharesTradedToday,
     });
     if (!blocks.canBuy) {
       throw Object.assign(new Error(blocks.buyReason ?? "Cannot buy"), {
@@ -347,7 +354,7 @@ export async function sellShares(
 ): Promise<StockTradeResponse> {
   await requireStockApp(accountId);
   const qty = Math.floor(qtyRaw);
-  if (!Number.isInteger(qty) || qty < 1 || qty > STOCK_MAX_TRADE_QTY) {
+  if (!Number.isInteger(qty) || qty < 1) {
     throw Object.assign(new Error("Invalid quantity"), { statusCode: 400 });
   }
 
@@ -370,6 +377,12 @@ export async function sellShares(
     }
 
     const holdings = await loadHoldingShares(listingId, accountId, client);
+    const sharesTradedToday = await loadSharesTradedToday(
+      listingId,
+      accountId,
+      gameDay,
+      client,
+    );
     const blocks = tradeBlockReasons({
       listing,
       accountId,
@@ -378,6 +391,7 @@ export async function sellShares(
       holdings,
       companyCash: Number(row.company_cash ?? 0),
       gameDayUtc: gameDay,
+      sharesTradedToday,
     });
     if (!blocks.canSell) {
       throw Object.assign(new Error(blocks.sellReason ?? "Cannot sell"), {

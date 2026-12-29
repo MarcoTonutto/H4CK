@@ -6,7 +6,11 @@ import type {
   StockListingView,
   StockPricePoint,
 } from "@h4ck/shared";
-import { STOCK_CHART_RANGES, stockChartRangeDays } from "@h4ck/shared";
+import {
+  STOCK_CHART_RANGES,
+  stockChartRangeDays,
+  stockDailyTradeLimitMessage,
+} from "@h4ck/shared";
 import {
   buyStockShares,
   fetchStockAndTonic,
@@ -37,6 +41,24 @@ function formatSignedMoney(value: number): string {
   return `${sign}${formatMoney(Math.abs(value))}`;
 }
 
+/** Why Buy is off for this quantity, from the limits the server sent. */
+function buyBlockHint(
+  detail: StockListingDetailResponse,
+  qty: number,
+): string | null {
+  if (!detail.canBuy) return detail.buyBlockedReason ?? "Cannot buy.";
+  if (!Number.isInteger(qty) || qty <= detail.maxBuyQty) return null;
+  if (qty > detail.sharesRemainingToday) {
+    return stockDailyTradeLimitMessage(detail.sharesRemainingToday);
+  }
+  if (qty > detail.listing.bankInventory) {
+    return detail.listing.bankInventory <= 0
+      ? "Bank inventory is empty. Sell shares to the bank to restock."
+      : `Bank only has ${formatMoney(detail.listing.bankInventory)} shares.`;
+  }
+  return stockDailyTradeLimitMessage(detail.sharesRemainingToday);
+}
+
 /** Why Sell is off for this quantity, from the limits the server sent. */
 function sellBlockHint(
   detail: StockListingDetailResponse,
@@ -44,13 +66,16 @@ function sellBlockHint(
 ): string | null {
   if (!detail.canSell) return detail.sellBlockedReason ?? "Cannot sell.";
   if (!Number.isInteger(qty) || qty <= detail.maxSellQty) return null;
+  if (qty > detail.sharesRemainingToday) {
+    return stockDailyTradeLimitMessage(detail.sharesRemainingToday);
+  }
   if (qty > detail.cashCoveredShares) {
     return `Company cash covers only ${formatMoney(detail.cashCoveredShares)} shares at this price.`;
   }
   if (qty > detail.holdingsMine) {
     return `You own only ${formatMoney(detail.holdingsMine)} shares.`;
   }
-  return `Max ${formatMoney(detail.maxSellQty)} shares per trade.`;
+  return stockDailyTradeLimitMessage(detail.sharesRemainingToday);
 }
 
 function changeTone(value: number): "up" | "down" | "flat" {
@@ -367,6 +392,7 @@ export function StockAndTonicApp({ onClose }: Props) {
     }
   }
 
+  const buyHint = detail ? buyBlockHint(detail, Number(qty)) : null;
   const sellHint = detail ? sellBlockHint(detail, Number(qty)) : null;
 
   const phase = resolveLoadPhase({
@@ -695,6 +721,12 @@ export function StockAndTonicApp({ onClose }: Props) {
                 </span>
               </div>
               <div className={styles.stat}>
+                <span className={styles.statLabel}>Shares left today</span>
+                <span className={styles.statValue}>
+                  {formatMoney(detail.sharesRemainingToday)}
+                </span>
+              </div>
+              <div className={styles.stat}>
                 <span className={styles.statLabel}>Daily net (EMA)</span>
                 <span className={styles.statValue}>
                   {formatSignedMoney(Math.round(detail.company.dailyNetEma))}
@@ -747,7 +779,7 @@ export function StockAndTonicApp({ onClose }: Props) {
                   <button
                     type="button"
                     className={styles.btnBuy}
-                    disabled={busy || !detail.canBuy}
+                    disabled={busy || buyHint != null}
                     onClick={() => void onBuy()}
                   >
                     <BusyLabel busy={busy} idle="Buy" pending="…" />
@@ -761,16 +793,27 @@ export function StockAndTonicApp({ onClose }: Props) {
                     Sell
                   </button>
                 </div>
+                <p className={styles.hint}>
+                  You can trade {formatMoney(detail.sharesRemainingToday)} more
+                  shares of this title today. Buys and sells count together.
+                  The count resets at midnight.
+                </p>
+                {detail.canBuy ? (
+                  <p className={styles.hint}>
+                    You can buy up to {formatMoney(detail.maxBuyQty)} shares
+                    now.
+                  </p>
+                ) : null}
                 {detail.canSell ? (
                   <p className={styles.hint}>
                     You can sell up to {formatMoney(detail.maxSellQty)} shares
                     now.
                   </p>
                 ) : null}
-                {detail.buyBlockedReason ? (
-                  <p className={styles.hint}>{detail.buyBlockedReason}</p>
+                {buyHint ? <p className={styles.hint}>{buyHint}</p> : null}
+                {sellHint && sellHint !== buyHint ? (
+                  <p className={styles.hint}>{sellHint}</p>
                 ) : null}
-                {sellHint ? <p className={styles.hint}>{sellHint}</p> : null}
               </section>
             ) : (
               <p className={styles.hint}>

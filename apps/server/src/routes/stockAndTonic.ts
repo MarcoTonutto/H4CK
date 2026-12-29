@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { STOCK_MAX_TRADE_QTY } from "@h4ck/shared";
+import { STOCK_IPO_TOTAL_SHARES } from "@h4ck/shared";
 import { requireUser } from "../auth/session.js";
 import {
   applyRateLimitReply,
@@ -15,7 +15,7 @@ import {
 
 const tradeSchema = z.object({
   listingId: z.string().uuid(),
-  qty: z.number().int().min(1).max(STOCK_MAX_TRADE_QTY),
+  qty: z.number().int().min(1).max(STOCK_IPO_TOTAL_SHARES),
 });
 
 function errorStatus(err: unknown): number {
