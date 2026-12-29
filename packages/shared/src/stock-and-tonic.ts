@@ -30,28 +30,18 @@ export const STOCK_IPO_MIN_AGE_DAYS = 14;
 export const STOCK_IPO_TOTAL_SHARES = 1_000_000;
 
 /**
- * Marco 2026-12-25: player-company IPO / fair divisor.
- * Share count stays STOCK_IPO_TOTAL_SHARES (1 000 000). Dividing valuation
- * cash by 1 000 makes the fair and IPO price 1 000 times the old
- * cash / 1 000 000 scale, so midnight does not pull the rebased market
- * price back down.
+ * Marco 2026-12-29: player-company IPO / fair divisor, same as the share
+ * count, so a company with 100 000 000 cash is worth about 100 per share.
  */
-export const STOCK_PLAYER_FAIR_VALUE_DIVISOR = 1_000;
+export const STOCK_PLAYER_FAIR_VALUE_DIVISOR = STOCK_IPO_TOTAL_SHARES;
 
 /**
- * Marco 2026-12-25: NPC IPO / fair divisor (was 1 000).
- * World-company cash is 5 000 000…100 000 000 → prices ≈ 500…10000 so a ±2%
- * trade impact can still move the integer price by at least 1 (at 50 the float
- * tanh max still floors away the +1).
+ * Marco 2026-12-29: world companies use the same scale as player companies
+ * (same cash, same price per share).
  */
-export const STOCK_NPC_FAIR_VALUE_DIVISOR = 10_000;
+export const STOCK_NPC_FAIR_VALUE_DIVISOR = STOCK_IPO_TOTAL_SHARES;
 
-/**
- * Fraction of IPO shares placed in the game bank inventory (30%).
- * The locked bank buyback reserve at IPO uses the same fraction of company
- * cash (Marco 2026-12-08): if the bank share ever becomes variable, the
- * reserve follows this ratio.
- */
+/** Fraction of IPO shares placed in the game bank inventory (30%). */
 export const STOCK_IPO_BANK_SHARE_NUM = 30;
 export const STOCK_IPO_BANK_SHARE_DEN = 100;
 
@@ -186,26 +176,6 @@ export function stockIpoFounderShares(
   return total - stockIpoBankShares(total);
 }
 
-/**
- * Locked buyback reserve carved from free cash at IPO.
- * Same ratio as bank share of total shares: floor(cash × NUM / DEN).
- * Example: 1_000_000 cash → 300_000 reserve.
- */
-export function stockIpoBuybackReserveFromCash(cash: number): number {
-  const c = Math.max(0, Math.floor(cash));
-  return Math.floor(
-    (c * STOCK_IPO_BANK_SHARE_NUM) / STOCK_IPO_BANK_SHARE_DEN,
-  );
-}
-
-/** Total capital for fair / IPO price: free cash + locked buyback reserve. */
-export function stockCompanyCapitalForValuation(
-  freeCash: number,
-  buybackReserve: number,
-): number {
-  return Math.floor(freeCash) + Math.max(0, Math.floor(buybackReserve));
-}
-
 /** Flat fee each side pays (floor of rate × notional). */
 export function stockAndTonicFee(notional: number): number {
   const n = Math.max(0, Math.floor(notional));
@@ -320,7 +290,7 @@ export function stockApplyTradeImpact(
 ): number {
   const p = Math.max(STOCK_PRICE_FLOOR, Math.floor(price));
   const impact = stockTradeImpactFraction(qty, side);
-  const next = Math.floor(p * (1 + impact));
+  const next = Math.round(p * (1 + impact));
   return Math.max(STOCK_PRICE_FLOOR, next);
 }
 
@@ -387,6 +357,16 @@ export function stockMidnightPriceStep(input: {
   return stockClampDailyMove(noisy, input.dayCloseReference);
 }
 
+/**
+ * Shares the bank can buy back at this price: the company cash pays every
+ * sale in full, and a sale never takes it below zero.
+ */
+export function stockCashCoveredShares(cash: number, price: number): number {
+  const c = Math.max(0, Math.floor(cash));
+  const p = Math.max(STOCK_PRICE_FLOOR, Math.floor(price));
+  return Math.floor(c / p);
+}
+
 /** Pro-rata residual cash refund on delist (floor; leftover stays burned with company). */
 export function stockDelistRefundPerShare(input: {
   residualCash: number;
@@ -413,8 +393,6 @@ export interface StockListingView {
   delistedGameDay: string | null;
   totalShares: number;
   bankInventory: number;
-  /** Locked company reserve for bank buybacks (0 when company gone / archive). */
-  buybackReserve: number;
   price: number;
   fairValue: number;
   netEma: number;
@@ -480,11 +458,8 @@ export interface StockCompanyFacts {
   nationName: string | null;
   founderNick: string | null;
   listingKind: StockListingKind;
-  /** Free company cash (player) or npc_free_cash (world). */
+  /** Company cash (player) or npc_free_cash (world). Pays every sale. */
   freeCash: number;
-  buybackReserve: number;
-  /** freeCash + buybackReserve. */
-  totalCapital: number;
   /** totalShares − bankInventory (shares outside the bank). */
   floatShares: number;
   /** Shares available to buy from the bank. */
@@ -527,6 +502,13 @@ export interface StockListingDetailResponse {
   listing: StockListingView;
   company: StockCompanyFacts;
   holdingsMine: number;
+  /** Shares the company cash can pay for at the current price. */
+  cashCoveredShares: number;
+  /**
+   * Shares the caller can sell in one trade right now: holdings, company cash,
+   * trade limit and founder lock. 0 when selling is blocked.
+   */
+  maxSellQty: number;
   /** Weighted average cost of the caller's position (0 if none). */
   avgCost: number;
   /** Mark-to-market P&L for the caller's position. */

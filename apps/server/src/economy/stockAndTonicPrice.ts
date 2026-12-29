@@ -1,7 +1,6 @@
 import {
   STOCK_NPC_FAIR_VALUE_DIVISOR,
   STOCK_PLAYER_FAIR_VALUE_DIVISOR,
-  stockCompanyCapitalForValuation,
   stockFairValuePerShare,
   stockMidnightPriceStep,
   stockUpdateNetEma,
@@ -18,7 +17,7 @@ const NPC_STOCK_MIDNIGHT_WATERMARK =
 /**
  * After a company finance day settles, update net EMA + fair value + price.
  * Hacks never touch price directly: they change income/cash first, then this runs.
- * Valuation capital = free cash + locked buyback reserve.
+ * Valuation capital = company cash only.
  */
 export async function applyStockMidnightForCompany(
   client: PoolClient,
@@ -45,13 +44,6 @@ export async function applyStockMidnightForCompany(
   const listing = rows[0];
   if (!listing) return;
 
-  const { rows: reserveRows } = await client.query<{ reserve: string }>(
-    `SELECT stock_buyback_reserve::text AS reserve
-     FROM player_companies WHERE id = $1`,
-    [companyId],
-  );
-  const reserve = Number(reserveRows[0]?.reserve ?? 0);
-
   await applyMidnightPriceStep(client, {
     id: listing.id,
     price: Number(listing.price),
@@ -59,8 +51,7 @@ export async function applyStockMidnightForCompany(
     dayCloseReference: Number(listing.day_close_reference),
     fairValueShares: STOCK_PLAYER_FAIR_VALUE_DIVISOR,
     dayNet,
-    freeCash: cashAfter,
-    reserve,
+    cash: cashAfter,
     gameDay,
   });
 }
@@ -94,10 +85,9 @@ export async function runMidnightNpcStockPrices(
       day_close_reference: string;
       total_shares: string;
       npc_free_cash: string;
-      npc_buyback_reserve: string;
     }>(
       `SELECT id, price::text, net_ema, day_close_reference::text,
-              total_shares::text, npc_free_cash::text, npc_buyback_reserve::text
+              total_shares::text, npc_free_cash::text
        FROM stock_listings
        WHERE listing_kind = 'npc' AND status = 'listed'
        FOR UPDATE`,
@@ -112,8 +102,7 @@ export async function runMidnightNpcStockPrices(
         dayCloseReference: Number(listing.day_close_reference),
         fairValueShares: STOCK_NPC_FAIR_VALUE_DIVISOR,
         dayNet: 0,
-        freeCash: Number(listing.npc_free_cash),
-        reserve: Number(listing.npc_buyback_reserve),
+        cash: Number(listing.npc_free_cash),
         gameDay: endedDay,
       });
       updated += 1;
@@ -143,17 +132,16 @@ async function applyMidnightPriceStep(
     price: number;
     netEma: number;
     dayCloseReference: number;
-    /** Divisor used only for fair-value (player: 1000; NPC: 10000). */
+    /** Divisor used only for fair-value. */
     fairValueShares: number;
     dayNet: number;
-    freeCash: number;
-    reserve: number;
+    cash: number;
     gameDay: string;
   },
 ): Promise<void> {
   const netEma = stockUpdateNetEma(input.netEma, input.dayNet);
   const fair = stockFairValuePerShare({
-    cash: stockCompanyCapitalForValuation(input.freeCash, input.reserve),
+    cash: input.cash,
     netEma,
     totalShares: input.fairValueShares,
   });

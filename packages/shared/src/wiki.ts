@@ -1905,6 +1905,9 @@ export function buildGameWiki(): WikiSection[] {
         "A player company can put shares on the market after it is old enough and has enough cash.",
         "World companies are already on the market.",
         "Buying and selling both cost a small fee.",
+        "The money you pay for shares goes into the company cash.",
+        "When you sell, the company cash pays you. If the cash does not cover every share you chose, the sale is refused. A founder who spends the cash leaves less for sales.",
+        `The fair price is the company cash plus recent profit, split over ${money(STOCK_IPO_TOTAL_SHARES)} shares.`,
         "The founder cannot sell right after the company goes on the market, and cannot buy the founder own shares.",
       ],
       entries: [

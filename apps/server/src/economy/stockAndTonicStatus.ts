@@ -2,6 +2,7 @@ import {
   STOCK_AND_TONIC_FEE_RATE,
   STOCK_MAX_TRADE_QTY,
   STOCK_SPARKLINE_POINTS,
+  stockCashCoveredShares,
   type StockAndTonicStatusResponse,
   type StockListingDetailResponse,
 } from "@h4ck/shared";
@@ -101,6 +102,7 @@ export async function getStockListingDetail(
   const gameDayUtc = getGlobalClock().gameDayUtc;
   const mine = await loadHoldingShares(listingId, accountId);
   const avgCost = await loadHoldingAvgCost(listingId, accountId);
+  const company = await loadCompanyFactsForListing(listing);
 
   const buyBlocks = tradeBlockReasons({
     listing,
@@ -108,6 +110,7 @@ export async function getStockListingDetail(
     side: "buy",
     qty: 1,
     holdings: mine,
+    companyCash: company.freeCash,
     gameDayUtc,
   });
   const sellBlocks = tradeBlockReasons({
@@ -116,14 +119,21 @@ export async function getStockListingDetail(
     side: "sell",
     qty: 1,
     holdings: mine,
+    companyCash: company.freeCash,
     gameDayUtc,
   });
 
-  const [priceHistory, dividendHistory, company] = await Promise.all([
+  const [priceHistory, dividendHistory] = await Promise.all([
     loadPriceHistory(listingId),
     loadDividendHistory(listingId),
-    loadCompanyFactsForListing(listing),
   ]);
+  const cashCoveredShares = stockCashCoveredShares(
+    company.freeCash,
+    listing.price,
+  );
+  const maxSellQty = sellBlocks.canSell
+    ? Math.min(mine, cashCoveredShares, STOCK_MAX_TRADE_QTY)
+    : 0;
 
   const marketValue = mine * listing.price;
   const costBasis = mine * avgCost;
@@ -138,13 +148,15 @@ export async function getStockListingDetail(
     },
     company,
     holdingsMine: mine,
+    cashCoveredShares,
+    maxSellQty,
     avgCost,
     positionPnl,
     positionPnlPct: costBasis > 0 ? (positionPnl / costBasis) * 100 : null,
     priceHistory,
     dividendHistory,
     canBuy: buyBlocks.canBuy && listing.bankInventory > 0,
-    canSell: sellBlocks.canSell && mine > 0,
+    canSell: maxSellQty > 0,
     buyBlockedReason: buyBlocks.buyReason,
     sellBlockedReason: sellBlocks.sellReason,
     gameDayUtc,

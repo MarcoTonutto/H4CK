@@ -1,6 +1,6 @@
 /**
- * Smoke: Stock&Tonic IPO, buy/sell, bank empty, founder lock, fee,
- * dividend insufficient cash, delist refund, price follows fundamentals
+ * Smoke: Stock&Tonic IPO, buy/sell paid by company cash, bank empty, founder
+ * lock, fee, dividend insufficient cash, delist refund, price follows fundamentals
  * (hack-indirect via cash/net, never direct price shock).
  */
 import "dotenv/config";
@@ -72,13 +72,51 @@ async function makeAccount(tag: string, money: number): Promise<string> {
   return id;
 }
 
+async function companyCash(companyId: string): Promise<number> {
+  const { rows } = await pool.query<{ cash: string }>(
+    `SELECT cash::text FROM player_companies WHERE id = $1`,
+    [companyId],
+  );
+  return Number(rows[0]!.cash);
+}
+
+async function setCompanyCash(companyId: string, cash: number): Promise<void> {
+  await pool.query(`UPDATE player_companies SET cash = $2 WHERE id = $1`, [
+    companyId,
+    cash,
+  ]);
+}
+
+/** Money, holdings, bank inventory and price that a refused sale must not move. */
+async function tradeSnapshot(accountId: string, listingId: string) {
+  const { rows } = await pool.query(
+    `SELECT ps.money::text, sh.shares::text, sl.bank_inventory::text,
+            sl.price::text, sl.npc_free_cash::text,
+            (SELECT COUNT(*) FROM stock_trades WHERE listing_id = sl.id)::text
+              AS trades
+     FROM stock_listings sl
+     JOIN stock_holdings sh ON sh.listing_id = sl.id AND sh.account_id = $1
+     JOIN player_state ps ON ps.account_id = $1
+     WHERE sl.id = $2`,
+    [accountId, listingId],
+  );
+  return JSON.stringify(rows[0]);
+}
+
+async function refusal(promise: Promise<unknown>): Promise<string> {
+  return promise.then(
+    () => "",
+    (err: unknown) => (err instanceof Error ? err.message : String(err)),
+  );
+}
+
 async function main() {
   assert(STOCK_AND_TONIC_PRICE === 25_000, "Store price 25k");
   assert(STOCK_AND_TONIC_FEE_RATE === 0.02, "fee 2%");
   assert(stockIpoBankShares() === 300_000, "bank 300k");
   assert(stockIpoFounderShares() === 700_000, "founder 700k");
 
-  const founder = await makeAccount("f", 50_000_000);
+  const founder = await makeAccount("f", 200_000_000);
   const buyer = await makeAccount("b", 200_000_000);
 
   await installStoreApp(founder, "entrepeniour");
@@ -98,7 +136,8 @@ async function main() {
      WHERE id = $1`,
     [company.id, String(STOCK_IPO_MIN_AGE_DAYS + 1)],
   );
-  await investInCompany(founder, STOCK_IPO_MIN_CASH);
+  const ipoCash = 100_000_000;
+  await investInCompany(founder, ipoCash);
 
   const before = await getEntrepeniourStatus(founder);
   assert(before.stockListing.canGoPublic, "should be eligible to go public");
@@ -110,23 +149,19 @@ async function main() {
   const ipo = await goPublic(founder);
   assert(ipo.listing.totalShares === STOCK_IPO_TOTAL_SHARES, "1M shares");
   assert(ipo.listing.bankInventory === 300_000, "bank inventory 300k");
-  assert(ipo.listing.price === 1_000, "player IPO price = cash / 1000");
-  assert(ipo.listing.fairValue === 1_000, "player IPO fair = cash / 1000");
+  assert(ipo.listing.price === 100, "player IPO price = cash / 1 000 000");
+  assert(ipo.listing.fairValue === 100, "player IPO fair = cash / 1 000 000");
   assert(
-    ipo.listing.buybackReserve === 300_000,
-    "IPO locks 30% of 1M cash as buyback reserve",
+    (await companyCash(company.id)) === ipoCash,
+    "company keeps all its cash at IPO",
   );
   {
-    const { rows } = await pool.query<{
-      cash: string;
-      reserve: string;
-    }>(
-      `SELECT cash::text, stock_buyback_reserve::text AS reserve
+    const { rows } = await pool.query<{ reserve: string }>(
+      `SELECT stock_buyback_reserve::text AS reserve
        FROM player_companies WHERE id = $1`,
       [company.id],
     );
-    assert(Number(rows[0]?.cash) === 700_000, "free cash after IPO lock");
-    assert(Number(rows[0]?.reserve) === 300_000, "reserve column set");
+    assert(Number(rows[0]?.reserve) === 0, "no buyback reserve at IPO");
   }
 
   const again = await goPublic(founder).then(
@@ -149,6 +184,10 @@ async function main() {
   assert(buy.fee === stockAndTonicFee(buy.notional), "buy fee 2%");
   assert(buy.bankInventory === 300_000 - qty, "bank decreased");
   assert(buy.listing.price >= ipo.listing.price, "buy lifts price");
+  assert(
+    (await companyCash(company.id)) === ipoCash + buy.notional,
+    "buy notional goes into company cash",
+  );
 
   const afterBuy = await getStockAndTonicStatus(buyer);
   assert(afterBuy.portfolio.positionCount === 1, "portfolio has position");
@@ -206,43 +245,97 @@ async function main() {
   }
   assert(emptyBuyFailed, "empty bank blocks buy");
 
-  // Restock via sell (buyer sells back); buyback reserve must cover (not free cash).
+  // Cash for 49 shares and a bit: selling 50 is refused in full.
   await pool.query(
-    `UPDATE stock_listings SET bank_inventory = 0, price = 1 WHERE id = $1`,
+    `UPDATE stock_listings SET bank_inventory = 0, price = 100 WHERE id = $1`,
     [ipo.listing.id],
   );
-  // Zero free cash — sell must still work from reserve alone.
-  await pool.query(`UPDATE player_companies SET cash = 0 WHERE id = $1`, [
-    company.id,
-  ]);
-  const sell = await sellShares(buyer, ipo.listing.id, 50);
-  assert(sell.ok && sell.side === "sell", "sell ok from reserve");
-  assert(sell.bankInventory === 50, "bank restocked");
-  assert(sell.fee === stockAndTonicFee(sell.notional), "sell fee");
+  await setCompanyCash(company.id, 4_999);
+  const shortDetail = await getStockListingDetail(buyer, ipo.listing.id);
+  assert(shortDetail.company.freeCash === 4_999, "detail shows company cash");
+  assert(shortDetail.cashCoveredShares === 49, "cash covers 49 shares");
+  assert(shortDetail.maxSellQty === 49, "max sellable follows cash");
+  const beforeRefused = await tradeSnapshot(buyer, ipo.listing.id);
   assert(
-    sell.listing.buybackReserve === 300_000 - sell.notional,
-    "reserve decreased by sell notional",
+    /covers only 49 shares/.test(
+      await refusal(sellShares(buyer, ipo.listing.id, 50)),
+    ),
+    "sell above cash is refused",
+  );
+  assert(
+    (await tradeSnapshot(buyer, ipo.listing.id)) === beforeRefused &&
+      (await companyCash(company.id)) === 4_999,
+    "refused sale changes nothing",
   );
 
-  // Empty reserve blocks sell even with free cash.
-  await pool.query(
-    `UPDATE player_companies
-     SET stock_buyback_reserve = 0, cash = 1_000_000
-     WHERE id = $1`,
-    [company.id],
+  const moneyBeforeSell = (await getStockAndTonicStatus(buyer)).money;
+  const sell = await sellShares(buyer, ipo.listing.id, 49);
+  assert(sell.ok && sell.side === "sell", "sell ok from company cash");
+  assert(sell.bankInventory === 49, "bank restocked");
+  assert(sell.fee === stockAndTonicFee(sell.notional), "sell fee");
+  assert(
+    sell.moneyAfter === moneyBeforeSell + sell.notional - sell.fee,
+    "seller receives notional minus fee",
   );
-  let reserveFail = false;
-  try {
-    await sellShares(buyer, ipo.listing.id, 1);
-  } catch (err: unknown) {
-    reserveFail =
-      err instanceof Error && /buyback reserve cannot cover/i.test(err.message);
+  assert(sell.listing.fairValue === 1, "fair value uses only the cash left");
+  assert(
+    (await companyCash(company.id)) === 4_999 - sell.notional,
+    "company cash pays the sale",
+  );
+  {
+    const { rows } = await pool.query<{
+      amount: string;
+      balance_after: string;
+    }>(
+      `SELECT amount::text, balance_after::text FROM company_cash_ledger
+       WHERE company_id = $1 AND kind = 'stock_buyback'`,
+      [company.id],
+    );
+    assert(
+      rows.length === 1 &&
+        Number(rows[0]!.amount) === -sell.notional &&
+        Number(rows[0]!.balance_after) === 4_999 - sell.notional,
+      "buyback ledger row",
+    );
   }
-  assert(reserveFail, "sell refused when buyback reserve empty");
-  // Restore reserve for later delist path.
-  await pool.query(
-    `UPDATE player_companies SET stock_buyback_reserve = 250_000 WHERE id = $1`,
-    [company.id],
+
+  // No cash, or a company already in red: nothing can be sold.
+  for (const cash of [0, -5_000]) {
+    await setCompanyCash(company.id, cash);
+    const brokeDetail = await getStockListingDetail(buyer, ipo.listing.id);
+    assert(!brokeDetail.canSell, "sell disabled without cash");
+    assert(brokeDetail.maxSellQty === 0, "nothing sellable without cash");
+    assert(
+      /cannot cover any share/.test(
+        await refusal(sellShares(buyer, ipo.listing.id, 1)),
+      ),
+      "sell refused without cash",
+    );
+    assert((await companyCash(company.id)) === cash, "cash untouched");
+  }
+
+  // The founder spends the cash while the sale is in flight: the debit itself
+  // re-checks, so the company cannot go below zero.
+  await setCompanyCash(company.id, 10_000);
+  const beforeRace = await tradeSnapshot(buyer, ipo.listing.id);
+  const spender = await pool.connect();
+  let raced: Promise<string>;
+  try {
+    await spender.query("BEGIN");
+    await spender.query(`UPDATE player_companies SET cash = 1 WHERE id = $1`, [
+      company.id,
+    ]);
+    raced = refusal(sellShares(buyer, ipo.listing.id, 10));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await spender.query("COMMIT");
+  } finally {
+    spender.release();
+  }
+  assert(/cannot cover this sale/.test(await raced), "racing sale refused");
+  assert(
+    (await tradeSnapshot(buyer, ipo.listing.id)) === beforeRace &&
+      (await companyCash(company.id)) === 1,
+    "racing sale changes nothing",
   );
 
   // Dividend: set auto, then manual with insufficient cash fails.
@@ -303,9 +396,8 @@ async function main() {
   await runMidnightCompanyFinance();
   const afterSettle = await getStockListingDetail(buyer, ipo.listing.id);
   assert(
-    afterSettle.listing.fairValue <= afterSettle.listing.price ||
-      afterSettle.listing.fairValue >= 1,
-    "fair value recomputed after settle",
+    afterSettle.listing.fairValue < 100,
+    "fair value recomputed from the cash left",
   );
   void priceBefore;
 
@@ -336,6 +428,12 @@ async function main() {
       afterSettle.gameDayUtc,
     );
     assert(result.holders >= 1, "delist touches holders");
+    const residual = Number(rows[0]!.cash);
+    const perShare = Math.floor(residual / STOCK_IPO_TOTAL_SHARES);
+    assert(
+      perShare >= 1 && result.refunded > 0 && result.refunded <= residual,
+      "delist refunds from company cash",
+    );
     await delistClient.query(`DELETE FROM player_companies WHERE id = $1`, [
       company.id,
     ]);
@@ -416,49 +514,66 @@ async function main() {
     "NPC bank float within IPO bank share",
   );
   assert(
-    npcListings.every((l) => l.price >= 100 && l.fairValue >= 100),
-    "NPC price/fair at least soft-band scale (100)",
+    npcListings.every((l) => l.price <= 200 && l.fairValue <= 200),
+    "NPC price/fair on the cash / 1 000 000 scale",
   );
-  assert(
-    npcListings.some((l) => l.price >= 500),
-    "at least one NPC title well above soft band",
-  );
+  {
+    const { rows } = await pool.query<{ n: string }>(
+      `SELECT COUNT(*)::text AS n FROM stock_listings
+       WHERE npc_buyback_reserve <> 0`,
+    );
+    assert(rows[0]?.n === "0", "no NPC buyback reserve");
+  }
 
-  // Prefer an untouched soft listing with full bank and room in buyback reserve.
-  const civic = [...npcListings]
-    .filter(
-      (l) =>
-        l.bankInventory >= 10_000 &&
-        l.buybackReserve >= l.price * 100 &&
-        l.price >= 100,
-    )
-    .sort((a, b) => a.price - b.price)[0];
-  assert(civic, "soft NPC listing available for trade smoke");
-  const npcPriceBefore = civic.price;
+  // A 10 000 share buy moves the integer price only from 33 up.
+  const elite = [...npcListings]
+    .filter((l) => l.bankInventory >= 10_000)
+    .sort((a, b) => b.price - a.price)[0];
+  assert(elite && elite.price >= 33, "elite NPC listing for trade smoke");
+  const npcCash = async () =>
+    (await getStockListingDetail(buyer, elite.id)).company.freeCash;
+  const npcCashBefore = await npcCash();
   const npcBuyQty = 10_000;
-  const npcBuy = await buyShares(buyer, civic.id, npcBuyQty);
+  const npcBuy = await buyShares(buyer, elite.id, npcBuyQty);
   assert(npcBuy.ok && npcBuy.side === "buy", "buy NPC shares");
   assert(npcBuy.holdingsMine === npcBuyQty, "NPC holdings after buy");
   assert(
-    npcBuy.listing.bankInventory === civic.bankInventory - npcBuyQty,
+    npcBuy.listing.bankInventory === elite.bankInventory - npcBuyQty,
     "NPC bank inventory drops on buy",
   );
+  assert(npcBuy.listing.price > elite.price, "NPC trade impact moves price");
   assert(
-    npcBuy.listing.price > npcPriceBefore,
-    "NPC trade impact moves integer price at CHOICE scale",
+    (await npcCash()) === npcCashBefore + npcBuy.notional,
+    "buy notional goes into world company cash",
   );
-  // Sell only what the buyback reserve can cover at the post-buy price.
-  const npcSellQty = Math.min(
-    npcBuy.holdingsMine,
-    Math.floor(npcBuy.listing.buybackReserve / npcBuy.listing.price),
-  );
-  assert(npcSellQty >= 1, "buyback reserve covers at least one share");
-  const npcSell = await sellShares(buyer, civic.id, npcSellQty);
+  const npcSell = await sellShares(buyer, elite.id, npcBuyQty / 2);
   assert(npcSell.ok && npcSell.side === "sell", "sell NPC shares back");
+  assert(npcSell.holdingsMine === npcBuyQty / 2, "NPC holdings reduced");
+  const npcCashAfterSell = npcCashBefore + npcBuy.notional - npcSell.notional;
   assert(
-    npcSell.holdingsMine === npcBuyQty - npcSellQty,
-    "NPC holdings reduced by sell",
+    (await npcCash()) === npcCashAfterSell,
+    "world company cash pays the sale",
   );
+
+  const npcPrice = npcSell.listing.price;
+  const setNpcCash = (cash: number) =>
+    pool.query(`UPDATE stock_listings SET npc_free_cash = $2 WHERE id = $1`, [
+      elite.id,
+      cash,
+    ]);
+  await setNpcCash(npcPrice * 5 - 1);
+  const npcBeforeRefused = await tradeSnapshot(buyer, elite.id);
+  assert(
+    /covers only 4 shares/.test(await refusal(sellShares(buyer, elite.id, 5))),
+    "world sale above cash is refused",
+  );
+  assert(
+    (await tradeSnapshot(buyer, elite.id)) === npcBeforeRefused,
+    "refused world sale changes nothing",
+  );
+  await sellShares(buyer, elite.id, 4);
+  assert((await npcCash()) === npcPrice - 1, "world cash never below zero");
+  await setNpcCash(npcCashAfterSell - npcPrice * 4);
 
   // Force NPC midnight watermark behind so the tick runs once.
   await pool.query(

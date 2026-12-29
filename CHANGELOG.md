@@ -19,6 +19,14 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Stock&Tonic: old price scale and company cash (2026-12-29)
+
+- Player and world companies price their 1 000 000 shares as company value divided by 1 000 000 again. A company with 100 000 000 cash is worth about 100 per share.
+- The buyback reserve is gone. Purchases add to company cash and sales are paid from it. A sale the cash does not cover is refused in full, and a sale never takes cash below zero. Founders can spend that cash.
+- The listing screen shows how many shares the cash covers and how many you can sell now.
+- The price change from a trade is rounded to the nearest whole number, with a minimum price of 1. A trade that would move the price by less than half a point leaves it unchanged.
+- Migration 106 moves every reserve back into company cash and rescales saved prices, price history, average cost and trade prices: player titles divided by 1 000, world titles by 100 (minimum 1). Wallets, past trade totals, fees and dividends do not change. Shares bought on the higher scale are not refunded.
+
 ### AIHelpers pause upgrades (2026-12-28)
 
 - The first AIHelpers pause upgrade costs 3 000 000. Each later pause upgrade costs three times the previous one, without rounding. Pause length, Data Yield prices, and helper purchase prices stay the same. Helpers that already shortened their pause keep that pause without a refund.

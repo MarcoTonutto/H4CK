@@ -21,6 +21,7 @@ import {
   STOCK_IPO_MIN_CASH,
   STOCK_FOUNDER_CAN_BUY_OWN,
   STOCK_FOUNDER_SELL_LOCK_DAYS,
+  stockCashCoveredShares,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
@@ -76,10 +77,9 @@ const LISTING_SELECT = `
   sl.delisted_at, sl.delisted_game_day::text,
   sl.dividend_per_share::text, sl.dividend_frequency,
   sl.dividend_value_locked_until::text, sl.last_auto_dividend_game_day::text,
-  sl.npc_free_cash::text, sl.npc_buyback_reserve::text,
+  sl.npc_free_cash::text,
   COALESCE(NULLIF(sl.company_name, ''), pc.name, 'Company') AS company_name,
-  COALESCE(NULLIF(sl.sector_id, ''), pc.sector_id, '') AS sector_id,
-  COALESCE(pc.stock_buyback_reserve, sl.npc_buyback_reserve, 0)::text AS buyback_reserve
+  COALESCE(NULLIF(sl.sector_id, ''), pc.sector_id, '') AS sector_id
 `;
 
 export function listingViewFromRow(
@@ -108,7 +108,6 @@ export function listingViewFromRow(
     delistedGameDay: row.delisted_game_day,
     totalShares: Number(row.total_shares),
     bankInventory: Number(row.bank_inventory),
-    buybackReserve: Number(row.buyback_reserve ?? 0),
     price,
     fairValue: Number(row.fair_value),
     netEma: row.net_ema,
@@ -357,7 +356,6 @@ export async function loadCompanyFactsForListing(
     }
   }
 
-  const buybackReserve = listing.buybackReserve;
   return {
     sectorId,
     sectorName,
@@ -366,8 +364,6 @@ export async function loadCompanyFactsForListing(
     founderNick,
     listingKind: listing.listingKind,
     freeCash,
-    buybackReserve,
-    totalCapital: freeCash + buybackReserve,
     floatShares: Math.max(0, listing.totalShares - listing.bankInventory),
     bankLiquidity: listing.bankInventory,
     dailyNetEma: listing.netEma,
@@ -576,6 +572,8 @@ export function tradeBlockReasons(input: {
   side: "buy" | "sell";
   qty: number;
   holdings: number;
+  /** Player company cash, or npc_free_cash on world listings. */
+  companyCash: number;
   gameDayUtc: string;
 }): { canBuy: boolean; canSell: boolean; buyReason: string | null; sellReason: string | null } {
   let buyReason: string | null = null;
@@ -617,6 +615,16 @@ export function tradeBlockReasons(input: {
         input.gameDayUtc < input.listing.founderSellUnlockedGameDay
       ) {
         sellReason = `Founder sell lock until ${input.listing.founderSellUnlockedGameDay} (${STOCK_FOUNDER_SELL_LOCK_DAYS} game days after listing).`;
+      } else {
+        const covered = stockCashCoveredShares(
+          input.companyCash,
+          input.listing.price,
+        );
+        if (covered < 1) {
+          sellReason = "Company cash cannot cover any share at this price.";
+        } else if (covered < input.qty) {
+          sellReason = `Company cash covers only ${covered.toLocaleString("en-US")} shares at this price.`;
+        }
       }
     }
   }

@@ -325,11 +325,6 @@ export interface CompanyCashLedgerEntry {
 
 export interface CompanyFinanceView {
   cash: number;
-  /**
-   * Locked Stock&Tonic bank buyback reserve (not usable for salaries/dividends).
-   * Released into residual cash at delisting.
-   */
-  stockBuybackReserve: number;
   /** Projected gross income for the next settlement (server-authoritative). */
   dailyIncome: number;
   /** Sum of employee daily salaries. */

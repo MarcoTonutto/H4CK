@@ -4,34 +4,17 @@ import {
   stockAndTonicFee,
   stockAndTonicSellerPayout,
   stockApplyTradeImpact,
-  stockCompanyCapitalForValuation,
   stockFairValuePerShare,
   stockNpcFairValuePerShare,
   type StockTradeResponse,
 } from "@h4ck/shared";
-
-function fairAfterTrade(input: {
-  isNpc: boolean;
-  freeCash: number;
-  reserve: number;
-  netEma: number;
-}): number {
-  const cash = stockCompanyCapitalForValuation(input.freeCash, input.reserve);
-  if (input.isNpc) {
-    return stockNpcFairValuePerShare({ cash, netEma: input.netEma });
-  }
-  return stockFairValuePerShare({
-    cash,
-    netEma: input.netEma,
-  });
-}
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
 import { applyMoneyDelta } from "./ledger.js";
 import {
   applyCompanyCashDelta,
-  spendBuybackReserve,
+  spendCompanyCashForBuyback,
 } from "./entrepeniourCash.js";
 import { moneyLessThan } from "./moneySafe.js";
 import { isAppInstalled } from "./store.js";
@@ -58,13 +41,22 @@ const TRADE_LISTING_SELECT = `
   sl.dividend_per_share::text, sl.dividend_frequency,
   sl.dividend_value_locked_until::text,
   sl.last_auto_dividend_game_day::text,
-  sl.npc_free_cash::text, sl.npc_buyback_reserve::text,
+  sl.npc_free_cash::text,
   COALESCE(NULLIF(sl.company_name, ''), pc.name, 'Company') AS company_name,
   COALESCE(NULLIF(sl.sector_id, ''), pc.sector_id, '') AS sector_id,
-  COALESCE(pc.cash, sl.npc_free_cash, 0)::text AS company_cash,
-  COALESCE(pc.stock_buyback_reserve, sl.npc_buyback_reserve, 0)::text
-    AS buyback_reserve
+  COALESCE(pc.cash, sl.npc_free_cash, 0)::text AS company_cash
 `;
+
+function fairAfterTrade(input: {
+  isNpc: boolean;
+  cash: number;
+  netEma: number;
+}): number {
+  const { cash, netEma } = input;
+  return input.isNpc
+    ? stockNpcFairValuePerShare({ cash, netEma })
+    : stockFairValuePerShare({ cash, netEma });
+}
 
 async function requireStockApp(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "stockandtonic");
@@ -200,6 +192,7 @@ export async function buyShares(
       side: "buy",
       qty,
       holdings,
+      companyCash: Number(row.company_cash ?? 0),
       gameDayUtc: gameDay,
     });
     if (!blocks.canBuy) {
@@ -243,8 +236,7 @@ export async function buyShares(
       );
     }
 
-    let freeCashAfter = Number(row.company_cash ?? 0) + notional;
-    const reserve = Number(row.buyback_reserve ?? 0);
+    let cashAfter: number;
     if (isNpc) {
       const { rows: cashRows } = await client.query<{ cash: string }>(
         `UPDATE stock_listings
@@ -253,9 +245,9 @@ export async function buyShares(
          RETURNING npc_free_cash::text AS cash`,
         [listingId, notional],
       );
-      freeCashAfter = Number(cashRows[0]?.cash ?? freeCashAfter);
+      cashAfter = Number(cashRows[0]!.cash);
     } else {
-      await applyCompanyCashDelta(
+      const credited = await applyCompanyCashDelta(
         client,
         companyId!,
         notional,
@@ -263,14 +255,14 @@ export async function buyShares(
         `Stock&Tonic sale of ${qty} shares`,
         gameDay,
       );
+      cashAfter = credited.balanceAfter;
     }
 
     const bankAfter = listing.bankInventory - qty;
     const newPrice = stockApplyTradeImpact(price, qty, "buy");
     const fair = fairAfterTrade({
       isNpc,
-      freeCash: freeCashAfter,
-      reserve,
+      cash: cashAfter,
       netEma: listing.netEma,
     });
 
@@ -320,8 +312,6 @@ export async function buyShares(
       bank_inventory: String(bankAfter),
       price: String(newPrice),
       fair_value: String(fair),
-      npc_free_cash: isNpc ? String(freeCashAfter) : row.npc_free_cash,
-      buyback_reserve: String(reserve),
     });
 
     return {
@@ -347,8 +337,8 @@ export async function buyShares(
 
 /**
  * Sell to the bank at the current price.
- * Bank buyback is paid only from the locked buyback reserve (all-or-nothing).
- * Fee is burned from the seller payout. Free company cash is never used.
+ * The company cash (npc_free_cash on world listings) pays the whole notional
+ * or the sale is refused. Fee is burned from the seller payout.
  */
 export async function sellShares(
   accountId: string,
@@ -386,6 +376,7 @@ export async function sellShares(
       side: "sell",
       qty,
       holdings,
+      companyCash: Number(row.company_cash ?? 0),
       gameDayUtc: gameDay,
     });
     if (!blocks.canSell) {
@@ -399,42 +390,35 @@ export async function sellShares(
     const fee = stockAndTonicFee(notional);
     const payout = stockAndTonicSellerPayout(notional);
 
-    let freeCash = Number(row.company_cash ?? 0);
-    let reserveAfter = Number(row.buyback_reserve ?? 0);
+    // The WHERE clause re-checks cash: the founder can spend it while this
+    // trade holds only the listing lock.
+    let spent: { balanceAfter: number } | null;
     if (isNpc) {
-      const { rows: spentRows } = await client.query<{
-        cash: string;
-        reserve: string;
-      }>(
+      const { rows: spentRows } = await client.query<{ cash: string }>(
         `UPDATE stock_listings
-         SET npc_buyback_reserve = npc_buyback_reserve - $2,
+         SET npc_free_cash = npc_free_cash - $2,
              updated_at = now()
-         WHERE id = $1 AND npc_buyback_reserve >= $2
-         RETURNING npc_free_cash::text AS cash,
-                   npc_buyback_reserve::text AS reserve`,
+         WHERE id = $1 AND npc_free_cash >= $2
+         RETURNING npc_free_cash::text AS cash`,
         [listingId, notional],
       );
-      const spent = spentRows[0];
-      if (!spent) {
-        throw Object.assign(
-          new Error(
-            "Bank buyback reserve cannot cover this sale right now. Try a smaller quantity later.",
-          ),
-          { statusCode: 400 },
-        );
-      }
-      freeCash = Number(spent.cash);
-      reserveAfter = Number(spent.reserve);
+      spent = spentRows[0]
+        ? { balanceAfter: Number(spentRows[0].cash) }
+        : null;
     } else {
-      const spent = await spendBuybackReserve(
+      spent = await spendCompanyCashForBuyback(
         client,
         companyId!,
         notional,
         `Stock&Tonic buyback of ${qty} shares`,
         gameDay,
       );
-      freeCash = spent.cash;
-      reserveAfter = spent.reserveAfter;
+    }
+    if (!spent) {
+      throw Object.assign(
+        new Error("Company cash cannot cover this sale right now."),
+        { statusCode: 400 },
+      );
     }
 
     await client.query(
@@ -453,8 +437,7 @@ export async function sellShares(
     const newPrice = stockApplyTradeImpact(price, qty, "sell");
     const fair = fairAfterTrade({
       isNpc,
-      freeCash,
-      reserve: reserveAfter,
+      cash: spent.balanceAfter,
       netEma: listing.netEma,
     });
 
@@ -514,11 +497,6 @@ export async function sellShares(
         bank_inventory: String(bankAfter),
         price: String(newPrice),
         fair_value: String(fair),
-        buyback_reserve: String(reserveAfter),
-        npc_buyback_reserve: isNpc
-          ? String(reserveAfter)
-          : row.npc_buyback_reserve,
-        npc_free_cash: isNpc ? String(freeCash) : row.npc_free_cash,
       }),
     };
   } catch (err) {
