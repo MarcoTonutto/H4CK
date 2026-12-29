@@ -314,7 +314,6 @@ describe("Game Wiki catalog", () => {
       "figa_submit_min_interval",
       "figa_timing_min_ratio",
       "figa_starts_per_account",
-      "stock_max_trade_qty",
       "password_hash",
     ]) {
       assert.equal(

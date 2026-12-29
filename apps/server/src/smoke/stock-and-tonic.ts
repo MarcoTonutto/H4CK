@@ -11,6 +11,7 @@ import {
   STOCK_IPO_MIN_AGE_DAYS,
   STOCK_IPO_MIN_CASH,
   STOCK_IPO_TOTAL_SHARES,
+  STOCK_MAX_TRADE_QTY,
   stockAndTonicFee,
   stockIpoBankShares,
   stockIpoFounderShares,
@@ -197,6 +198,30 @@ async function main() {
   assert(detailAfterBuy.company.floatShares > 0, "company float");
   assert(detailAfterBuy.avgCost === ipo.listing.price, "detail avg cost");
   assert(detailAfterBuy.priceHistory.length >= 1, "detail price history");
+  assert(
+    detailAfterBuy.sharesTradedToday === qty,
+    "buy counts toward today's shares",
+  );
+  assert(
+    detailAfterBuy.sharesRemainingToday === STOCK_MAX_TRADE_QTY - qty,
+    "remaining today after first buy",
+  );
+  assert(
+    detailAfterBuy.maxBuyQty ===
+      Math.min(detailAfterBuy.listing.bankInventory, detailAfterBuy.sharesRemainingToday),
+    "max buy follows bank and remaining today",
+  );
+  assert(
+    /49,900 more shares/.test(
+      await refusal(buyShares(buyer, ipo.listing.id, STOCK_MAX_TRADE_QTY - qty + 1)),
+    ),
+    "order above remaining today is refused with remaining",
+  );
+  const afterOverDaily = await getStockListingDetail(buyer, ipo.listing.id);
+  assert(
+    afterOverDaily.sharesTradedToday === qty,
+    "refused over-daily buy changes nothing",
+  );
 
   const ledger = await listLedger(buyer, 20);
   assert(
@@ -271,6 +296,15 @@ async function main() {
   const moneyBeforeSell = (await getStockAndTonicStatus(buyer)).money;
   const sell = await sellShares(buyer, ipo.listing.id, 49);
   assert(sell.ok && sell.side === "sell", "sell ok from company cash");
+  const afterSellDaily = await getStockListingDetail(buyer, ipo.listing.id);
+  assert(
+    afterSellDaily.sharesTradedToday === qty + 49,
+    "sells count with buys toward today's shares",
+  );
+  assert(
+    afterSellDaily.sharesRemainingToday === STOCK_MAX_TRADE_QTY - qty - 49,
+    "remaining today after a sell",
+  );
   assert(sell.bankInventory === 49, "bank restocked");
   assert(sell.fee === stockAndTonicFee(sell.notional), "sell fee");
   assert(
@@ -379,6 +413,26 @@ async function main() {
   }
   const paid = await payManualDividend(founder, 1);
   assert(paid.paid && paid.totalPaid > 0, "manual dividend paid");
+
+  // Midnight UTC resets the daily share count for this player and title.
+  await pool.query(
+    `UPDATE stock_trades
+     SET created_at = created_at - interval '1 day'
+     WHERE listing_id = $1 AND account_id = $2`,
+    [ipo.listing.id, buyer],
+  );
+  const afterMidnight = await getStockListingDetail(buyer, ipo.listing.id);
+  assert(afterMidnight.sharesTradedToday === 0, "midnight resets traded today");
+  assert(
+    afterMidnight.sharesRemainingToday === STOCK_MAX_TRADE_QTY,
+    "midnight restores the daily share cap",
+  );
+  await pool.query(
+    `UPDATE stock_trades
+     SET created_at = now()
+     WHERE listing_id = $1 AND account_id = $2`,
+    [ipo.listing.id, buyer],
+  );
 
   const detail = await getStockListingDetail(buyer, ipo.listing.id);
   assert(detail.priceHistory.length >= 1, "price history");
@@ -525,11 +579,10 @@ async function main() {
     assert(rows[0]?.n === "0", "no NPC buyback reserve");
   }
 
-  // A 10 000 share buy moves the integer price only from 33 up.
   const elite = [...npcListings]
     .filter((l) => l.bankInventory >= 10_000)
     .sort((a, b) => b.price - a.price)[0];
-  assert(elite && elite.price >= 33, "elite NPC listing for trade smoke");
+  assert(elite && elite.price >= 1, "elite NPC listing for trade smoke");
   const npcCash = async () =>
     (await getStockListingDetail(buyer, elite.id)).company.freeCash;
   const npcCashBefore = await npcCash();
@@ -537,6 +590,15 @@ async function main() {
   const npcBuy = await buyShares(buyer, elite.id, npcBuyQty);
   assert(npcBuy.ok && npcBuy.side === "buy", "buy NPC shares");
   assert(npcBuy.holdingsMine === npcBuyQty, "NPC holdings after buy");
+  const npcAfterBuy = await getStockListingDetail(buyer, elite.id);
+  assert(
+    npcAfterBuy.sharesTradedToday === npcBuyQty,
+    "world company buy counts toward today's shares",
+  );
+  assert(
+    npcAfterBuy.sharesRemainingToday === STOCK_MAX_TRADE_QTY - npcBuyQty,
+    "world company remaining today after buy",
+  );
   assert(
     npcBuy.listing.bankInventory === elite.bankInventory - npcBuyQty,
     "NPC bank inventory drops on buy",

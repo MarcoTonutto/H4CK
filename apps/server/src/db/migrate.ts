@@ -604,6 +604,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "106_stock_cash_old_scale",
     resolveSql: () => migrationFile("106_stock_cash_old_scale.sql"),
   },
+  {
+    id: "107_stock_daily_trade_idx",
+    resolveSql: () => migrationFile("107_stock_daily_trade_idx.sql"),
+  },
 ];
 
 async function migrate() {

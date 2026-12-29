@@ -1280,6 +1280,12 @@ CREATE TABLE IF NOT EXISTS stock_trades (
 CREATE INDEX IF NOT EXISTS stock_trades_listing_created_idx
   ON stock_trades (listing_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS stock_trades_account_created_idx
+  ON stock_trades (account_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS stock_trades_account_listing_created_idx
+  ON stock_trades (account_id, listing_id, created_at);
+
 -- Schema migrations bookkeeping
 CREATE TABLE IF NOT EXISTS schema_migrations (
   id              TEXT PRIMARY KEY,

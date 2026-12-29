@@ -103,12 +103,9 @@ export const STOCK_FAIR_BLEND_ALPHA = 0.08;
 
 /**
  * CHOICE: trade impact uses tanh(qty / scale). At scale shares the impact
- * approaches ~63% of the max impact fraction.
+ * is about 76% of the price. Marco 2026-12-29: no 2% multiplier on top.
  */
 export const STOCK_TRADE_IMPACT_SCALE = 10_000;
-
-/** CHOICE: max fractional price move from a single trade (before clamp). */
-export const STOCK_TRADE_IMPACT_MAX = 0.02;
 
 /** CHOICE: Gaussian-ish noise stdev applied at midnight (fraction). */
 export const STOCK_DAILY_NOISE_STDEV = 0.003;
@@ -119,7 +116,11 @@ export const STOCK_MAX_DAILY_MOVE = 0.12;
 /** CHOICE: absolute price floor (integer money per share). */
 export const STOCK_PRICE_FLOOR = 1;
 
-/** CHOICE: max shares in one trade (technical anti-abuse). */
+/**
+ * Marco 2026-12-29: each player may trade at most this many shares of one
+ * title in one UTC game day. Buys and sells count together. The count
+ * resets at midnight UTC. No longer a per-trade cap.
+ */
 export const STOCK_MAX_TRADE_QTY = 50_000;
 
 /** CHOICE: founder may never buy own shares (anti pump via bank). */
@@ -269,8 +270,9 @@ export function stockUpdateNetEma(
 }
 
 /**
- * Fractional trade impact in (−max, +max), buy = positive.
+ * Fractional trade impact in (−1, +1), buy = positive.
  * Non-linear tanh so large dumps/pumps yield diminishing returns.
+ * Marco 2026-12-29: the old 2% multiplier is gone; impact is tanh only.
  */
 export function stockTradeImpactFraction(
   qty: number,
@@ -279,8 +281,25 @@ export function stockTradeImpactFraction(
   const q = Math.max(0, Math.floor(qty));
   if (q <= 0) return 0;
   const signed = side === "buy" ? 1 : -1;
-  const raw = Math.tanh(q / STOCK_TRADE_IMPACT_SCALE);
-  return signed * STOCK_TRADE_IMPACT_MAX * raw;
+  return signed * Math.tanh(q / STOCK_TRADE_IMPACT_SCALE);
+}
+
+/** Shares still tradable today on one title (buys and sells together). */
+export function stockDailyTradeRemaining(tradedToday: number): number {
+  const used = Math.max(
+    0,
+    Math.floor(Number.isFinite(tradedToday) ? tradedToday : 0),
+  );
+  return Math.max(0, STOCK_MAX_TRADE_QTY - used);
+}
+
+/** English refusal when an order exceeds what remains today. */
+export function stockDailyTradeLimitMessage(remaining: number): string {
+  const left = Math.max(0, Math.floor(remaining));
+  if (left <= 0) {
+    return "You have no shares left to trade on this title today.";
+  }
+  return `You can trade ${left.toLocaleString("en-US")} more shares of this title today.`;
 }
 
 export function stockApplyTradeImpact(
@@ -488,6 +507,7 @@ export interface StockAndTonicStatusResponse {
   installed: boolean;
   money: number;
   feeRate: number;
+  /** Daily share cap per player per title (buys and sells together). */
   maxTradeQty: number;
   listings: StockListingView[];
   /** Delisted titles kept for price/dividend chart archive. */
@@ -504,9 +524,18 @@ export interface StockListingDetailResponse {
   holdingsMine: number;
   /** Shares the company cash can pay for at the current price. */
   cashCoveredShares: number;
+  /** Shares this player already traded on this title today (buy + sell). */
+  sharesTradedToday: number;
+  /** Shares this player can still trade on this title today. */
+  sharesRemainingToday: number;
   /**
-   * Shares the caller can sell in one trade right now: holdings, company cash,
-   * trade limit and founder lock. 0 when selling is blocked.
+   * Shares the caller can buy right now: bank inventory and remaining
+   * daily shares. 0 when buying is blocked.
+   */
+  maxBuyQty: number;
+  /**
+   * Shares the caller can sell right now: holdings, company cash, remaining
+   * daily shares and founder lock. 0 when selling is blocked.
    */
   maxSellQty: number;
   /** Weighted average cost of the caller's position (0 if none). */

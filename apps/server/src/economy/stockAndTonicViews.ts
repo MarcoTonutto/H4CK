@@ -1,6 +1,5 @@
 import {
   STOCK_AND_TONIC_FEE_RATE,
-  STOCK_MAX_TRADE_QTY,
   STOCK_SPARKLINE_POINTS,
   INDUSTRY_SECTORS,
   NPC_COMPANY_BY_NATION,
@@ -22,6 +21,8 @@ import {
   STOCK_FOUNDER_CAN_BUY_OWN,
   STOCK_FOUNDER_SELL_LOCK_DAYS,
   stockCashCoveredShares,
+  stockDailyTradeLimitMessage,
+  stockDailyTradeRemaining,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
@@ -383,6 +384,28 @@ export async function loadHoldingShares(
   return Number(rows[0]?.shares ?? 0);
 }
 
+/**
+ * Shares this player already bought or sold on this title in the UTC game day.
+ * Midnight UTC resets the count because the window is the current game day.
+ */
+export async function loadSharesTradedToday(
+  listingId: string,
+  accountId: string,
+  gameDayUtc: string,
+  client: PoolClient | typeof pool = pool,
+): Promise<number> {
+  const { rows } = await client.query<{ qty: string }>(
+    `SELECT COALESCE(SUM(qty), 0)::text AS qty
+     FROM stock_trades
+     WHERE listing_id = $1
+       AND account_id = $2
+       AND created_at >= ($3::date)::timestamp AT TIME ZONE 'UTC'
+       AND created_at < (($3::date + 1)::timestamp AT TIME ZONE 'UTC')`,
+    [listingId, accountId, gameDayUtc],
+  );
+  return Number(rows[0]?.qty ?? 0);
+}
+
 export async function recordPricePoint(
   client: PoolClient,
   listingId: string,
@@ -575,9 +598,12 @@ export function tradeBlockReasons(input: {
   /** Player company cash, or npc_free_cash on world listings. */
   companyCash: number;
   gameDayUtc: string;
+  /** Shares already bought or sold on this title in this UTC game day. */
+  sharesTradedToday: number;
 }): { canBuy: boolean; canSell: boolean; buyReason: string | null; sellReason: string | null } {
   let buyReason: string | null = null;
   let sellReason: string | null = null;
+  const remainingToday = stockDailyTradeRemaining(input.sharesTradedToday);
 
   if (input.listing.status !== "listed") {
     buyReason = "Listing is delisted.";
@@ -586,8 +612,8 @@ export function tradeBlockReasons(input: {
     if (input.qty < 1) {
       buyReason = "Quantity must be at least 1.";
       sellReason = "Quantity must be at least 1.";
-    } else if (input.qty > STOCK_MAX_TRADE_QTY) {
-      buyReason = `Max ${STOCK_MAX_TRADE_QTY.toLocaleString("en-US")} shares per trade.`;
+    } else if (input.qty > remainingToday) {
+      buyReason = stockDailyTradeLimitMessage(remainingToday);
       sellReason = buyReason;
     }
 
@@ -637,4 +663,4 @@ export function tradeBlockReasons(input: {
   };
 }
 
-export { STOCK_AND_TONIC_FEE_RATE, STOCK_MAX_TRADE_QTY };
+export { STOCK_AND_TONIC_FEE_RATE };
