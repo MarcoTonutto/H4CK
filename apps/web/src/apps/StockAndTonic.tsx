@@ -37,6 +37,22 @@ function formatSignedMoney(value: number): string {
   return `${sign}${formatMoney(Math.abs(value))}`;
 }
 
+/** Why Sell is off for this quantity, from the limits the server sent. */
+function sellBlockHint(
+  detail: StockListingDetailResponse,
+  qty: number,
+): string | null {
+  if (!detail.canSell) return detail.sellBlockedReason ?? "Cannot sell.";
+  if (!Number.isInteger(qty) || qty <= detail.maxSellQty) return null;
+  if (qty > detail.cashCoveredShares) {
+    return `Company cash covers only ${formatMoney(detail.cashCoveredShares)} shares at this price.`;
+  }
+  if (qty > detail.holdingsMine) {
+    return `You own only ${formatMoney(detail.holdingsMine)} shares.`;
+  }
+  return `Max ${formatMoney(detail.maxSellQty)} shares per trade.`;
+}
+
 function changeTone(value: number): "up" | "down" | "flat" {
   if (value > 0) return "up";
   if (value < 0) return "down";
@@ -342,10 +358,16 @@ export function StockAndTonicApp({ onClose }: Props) {
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sell failed");
+      // Company cash may have changed since the screen loaded.
+      await fetchStockListing(detail.listing.id)
+        .then(setDetail)
+        .catch(() => {});
     } finally {
       setBusy(false);
     }
   }
+
+  const sellHint = detail ? sellBlockHint(detail, Number(qty)) : null;
 
   const phase = resolveLoadPhase({
     loading,
@@ -667,9 +689,9 @@ export function StockAndTonicApp({ onClose }: Props) {
                 </span>
               </div>
               <div className={styles.stat}>
-                <span className={styles.statLabel}>Buyback reserve</span>
+                <span className={styles.statLabel}>Cash covers</span>
                 <span className={styles.statValue}>
-                  {formatMoney(detail.company.buybackReserve)}
+                  {formatMoney(detail.cashCoveredShares)} shares
                 </span>
               </div>
               <div className={styles.stat}>
@@ -733,18 +755,22 @@ export function StockAndTonicApp({ onClose }: Props) {
                   <button
                     type="button"
                     className={styles.btnSell}
-                    disabled={busy || !detail.canSell}
+                    disabled={busy || sellHint != null}
                     onClick={() => void onSell()}
                   >
                     Sell
                   </button>
                 </div>
+                {detail.canSell ? (
+                  <p className={styles.hint}>
+                    You can sell up to {formatMoney(detail.maxSellQty)} shares
+                    now.
+                  </p>
+                ) : null}
                 {detail.buyBlockedReason ? (
                   <p className={styles.hint}>{detail.buyBlockedReason}</p>
                 ) : null}
-                {detail.sellBlockedReason ? (
-                  <p className={styles.hint}>{detail.sellBlockedReason}</p>
-                ) : null}
+                {sellHint ? <p className={styles.hint}>{sellHint}</p> : null}
               </section>
             ) : (
               <p className={styles.hint}>

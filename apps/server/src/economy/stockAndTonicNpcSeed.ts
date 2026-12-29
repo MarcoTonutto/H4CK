@@ -3,8 +3,8 @@
  * Idempotent: skips ids that already have a listing row.
  *
  * Valuation cash = worldCompanyAvailableMoney(sec) — same Sec→money curve
- * used by scam/sync. Bank split / buyback reserve reuse player formulas;
- * IPO / fair price use STOCK_NPC_FAIR_VALUE_DIVISOR (CHOICE), not 1e6 shares.
+ * used by scam/sync. Bank split and IPO / fair price follow the player rules;
+ * all valuation cash starts in npc_free_cash.
  * The 70% non-bank float has no founder holder (illiquid until a later
  * design); bank float = stockIpoBankShares().
  */
@@ -12,7 +12,6 @@ import {
   STOCK_DIVIDEND_DEFAULT_FREQUENCY,
   STOCK_IPO_TOTAL_SHARES,
   stockIpoBankShares,
-  stockIpoBuybackReserveFromCash,
   stockNpcFairValuePerShare,
   stockNpcIpoInitialPrice,
   worldCompanyAvailableMoney,
@@ -63,8 +62,6 @@ export async function ensureNpcCompanyListings(): Promise<{
       const cash = worldCompanyAvailableMoney(company.sec_rating);
       const initialPrice = stockNpcIpoInitialPrice({ cash, netEma: 0 });
       const fair = stockNpcFairValuePerShare({ cash, netEma: 0 });
-      const reserve = stockIpoBuybackReserveFromCash(cash);
-      const freeCash = Math.max(0, cash - reserve);
 
       const { rows: listingRows } = await client.query<{ id: string }>(
         `INSERT INTO stock_listings (
@@ -74,7 +71,7 @@ export async function ensureNpcCompanyListings(): Promise<{
            total_shares, bank_inventory, price, fair_value, net_ema,
            day_close_reference, listed_game_day, founder_sell_unlock_game_day,
            dividend_per_share, dividend_frequency,
-           npc_free_cash, npc_buyback_reserve
+           npc_free_cash
          ) VALUES (
            NULL, NULL, 'listed',
            'npc', $1,
@@ -82,7 +79,7 @@ export async function ensureNpcCompanyListings(): Promise<{
            $3, $4, $5, $6, 0,
            $5, $7::date, $7::date,
            0, $8,
-           $9, $10
+           $9
          )
          ON CONFLICT (world_target_id) DO NOTHING
          RETURNING id`,
@@ -95,8 +92,7 @@ export async function ensureNpcCompanyListings(): Promise<{
           fair,
           gameDay,
           STOCK_DIVIDEND_DEFAULT_FREQUENCY,
-          freeCash,
-          reserve,
+          cash,
         ],
       );
       const listingId = listingRows[0]?.id;

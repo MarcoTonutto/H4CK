@@ -25,10 +25,7 @@ export interface StockListingRow {
   /** Snapshot columns (survive company delete). */
   company_name: string;
   sector_id: string;
-  /** From live company join or npc_buyback_reserve; 0 when archived. */
-  buyback_reserve?: string | null;
   npc_free_cash?: string | null;
-  npc_buyback_reserve?: string | null;
 }
 
 export interface StockHoldingRow {

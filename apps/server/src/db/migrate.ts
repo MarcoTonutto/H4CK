@@ -132,6 +132,8 @@ function migrationFile(name: string): string {
  *     No refund. An active run keeps the job already started, then continues
  *     as easy Steal until the prepaid time ends.
  * 103 splits infected card groups, keeping the virus on one card per group.
+ * 106 returns Stock&Tonic buyback reserves to company cash and rescales saved
+ *     prices to fair divisor 1 000 000 (player ÷ 1 000, world ÷ 100).
  * `schema.sql` is the cumulative human-readable shape.
  */
 const MIGRATIONS: Migration[] = [
@@ -597,6 +599,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   },  {
     id: "105_account_email",
     resolveSql: () => migrationFile("105_account_email.sql"),
+  },
+  {
+    id: "106_stock_cash_old_scale",
+    resolveSql: () => migrationFile("106_stock_cash_old_scale.sql"),
   },
 ];
 

@@ -26,10 +26,9 @@ import {
   stockDividendPeriodDays,
   stockFairValuePerShare,
   stockIpoBankShares,
-  stockIpoBuybackReserveFromCash,
   stockIpoFounderShares,
   stockIpoInitialPrice,
-  stockCompanyCapitalForValuation,
+  stockCashCoveredShares,
   stockMidnightPriceStep,
   stockTradeImpactFraction,
   stockUpdateNetEma,
@@ -43,12 +42,9 @@ describe("stock-and-tonic constants", () => {
     assert.equal(STOCK_IPO_MIN_CASH, 1_000_000);
     assert.equal(STOCK_IPO_MIN_AGE_DAYS, 14);
     assert.equal(STOCK_IPO_TOTAL_SHARES, 1_000_000);
-    assert.equal(STOCK_PLAYER_FAIR_VALUE_DIVISOR, 1_000);
+    assert.equal(STOCK_PLAYER_FAIR_VALUE_DIVISOR, 1_000_000);
     assert.equal(stockIpoBankShares(), 300_000);
     assert.equal(stockIpoFounderShares(), 700_000);
-    assert.equal(stockIpoBuybackReserveFromCash(1_000_000), 300_000);
-    assert.equal(stockIpoBuybackReserveFromCash(2_000_000), 600_000);
-    assert.equal(stockCompanyCapitalForValuation(700_000, 300_000), 1_000_000);
     assert.equal(STOCK_FOUNDER_SELL_LOCK_DAYS, 30);
     assert.equal(stockDividendPeriodDays("weekly"), 7);
     assert.equal(STOCK_SPARKLINE_POINTS, 14);
@@ -70,15 +66,17 @@ describe("stock-and-tonic fees", () => {
 
 describe("stock-and-tonic price", () => {
   it("IPO price floors at cash / player fair divisor", () => {
-    assert.equal(stockIpoInitialPrice({ cash: 1_000_000 }), 1_000);
-    assert.ok(
-      stockIpoInitialPrice({ cash: 5_000_000, netEma: 10_000 }) >= 5_000,
+    assert.equal(stockIpoInitialPrice({ cash: 100_000_000 }), 100);
+    assert.equal(stockIpoInitialPrice({ cash: 1_000_000 }), 1);
+    assert.equal(
+      stockIpoInitialPrice({ cash: 100_000_000, netEma: 100_000 }),
+      103,
     );
   });
 
   it("fair value ignores negative earnings premium", () => {
     const fair = stockFairValuePerShare({ cash: 2_000_000, netEma: -50_000 });
-    assert.equal(fair, 2_000);
+    assert.equal(fair, 2);
   });
 
   it("trade impact is non-linear and bounded", () => {
@@ -129,32 +127,30 @@ describe("stock-and-tonic price", () => {
     );
   });
 
-  it("world company IPO uses NPC fair divisor (CHOICE), not 1e6 shares", () => {
+  it("world companies use the player scale", () => {
     const softCash = worldCompanyAvailableMoney(100);
     const eliteCash = worldCompanyAvailableMoney(320);
     assert.equal(softCash, 5_000_000);
     assert.equal(eliteCash, 100_000_000);
-    assert.equal(STOCK_NPC_FAIR_VALUE_DIVISOR, 10_000);
-    // Player formula uses divisor 1000, not the 1e6 share count.
-    assert.equal(stockIpoInitialPrice({ cash: softCash }), 5_000);
-    assert.equal(stockIpoInitialPrice({ cash: eliteCash }), 100_000);
-    // NPC: cash / 10000 → soft 500, elite 10000.
-    assert.equal(stockNpcIpoInitialPrice({ cash: softCash }), 500);
-    assert.equal(stockNpcIpoInitialPrice({ cash: eliteCash }), 10_000);
+    assert.equal(STOCK_NPC_FAIR_VALUE_DIVISOR, STOCK_IPO_TOTAL_SHARES);
+    for (const cash of [softCash, eliteCash]) {
+      assert.equal(
+        stockNpcIpoInitialPrice({ cash }),
+        stockIpoInitialPrice({ cash }),
+      );
+    }
+    assert.equal(stockNpcIpoInitialPrice({ cash: softCash }), 5);
+    assert.equal(stockNpcIpoInitialPrice({ cash: eliteCash }), 100);
     assert.equal(
-      stockNpcFairValuePerShare({ cash: softCash, netEma: 0 }),
-      500,
+      stockNpcFairValuePerShare({ cash: eliteCash, netEma: 0 }),
+      100,
     );
-    assert.equal(stockIpoBuybackReserveFromCash(softCash), 1_500_000);
-    assert.equal(stockIpoBuybackReserveFromCash(eliteCash), 30_000_000);
-    assert.equal(
-      stockCompanyCapitalForValuation(
-        softCash - stockIpoBuybackReserveFromCash(softCash),
-        stockIpoBuybackReserveFromCash(softCash),
-      ),
-      softCash,
-    );
-    // ±2% impact is visible at soft NPC price.
-    assert.equal(stockApplyTradeImpact(100, 50_000, "buy"), 101);
+  });
+
+  it("cash covers whole shares only", () => {
+    assert.equal(stockCashCoveredShares(4_999, 100), 49);
+    assert.equal(stockCashCoveredShares(5_000, 100), 50);
+    assert.equal(stockCashCoveredShares(99, 100), 0);
+    assert.equal(stockCashCoveredShares(-5_000, 100), 0);
   });
 });

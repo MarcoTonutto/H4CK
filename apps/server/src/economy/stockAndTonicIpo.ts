@@ -4,14 +4,12 @@ import {
   STOCK_IPO_TOTAL_SHARES,
   stockFairValuePerShare,
   stockIpoBankShares,
-  stockIpoBuybackReserveFromCash,
   stockIpoFounderShares,
   stockIpoInitialPrice,
   type StockListingView,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
-import { lockBuybackReserveFromCash } from "./entrepeniourCash.js";
 import {
   addGameDays,
   evaluateIpoEligibility,
@@ -24,8 +22,8 @@ import type { StockListingRow } from "./stockAndTonicTypes.js";
 /**
  * Boss-only: list the player company on Stock&Tonic.
  * Creates total shares, assigns founder lockup shares, puts bank float
- * into limited inventory. Locks buyback reserve = bank-share % of IPO cash
- * (separate from free cash). Primary sales still credit free company cash.
+ * into limited inventory. The company keeps all its cash: it receives bank
+ * purchases and pays bank buybacks.
  */
 export async function goPublic(ownerAccountId: string): Promise<{
   ok: true;
@@ -70,23 +68,11 @@ export async function goPublic(ownerAccountId: string): Promise<{
     }
 
     const cash = Number(company.cash);
-    // Price from full cash before lock; then carve bank-share % into reserve.
     const initialPrice = stockIpoInitialPrice({ cash, netEma: 0 });
     const fair = stockFairValuePerShare({ cash, netEma: 0 });
     const bankShares = stockIpoBankShares(STOCK_IPO_TOTAL_SHARES);
     const founderShares = stockIpoFounderShares(STOCK_IPO_TOTAL_SHARES);
     const unlockDay = addGameDays(gameDay, STOCK_FOUNDER_SELL_LOCK_DAYS);
-    const reserveLock = stockIpoBuybackReserveFromCash(cash);
-    let reserveAfter = 0;
-    if (reserveLock > 0) {
-      const locked = await lockBuybackReserveFromCash(
-        client,
-        company.id,
-        reserveLock,
-        gameDay,
-      );
-      reserveAfter = locked.reserveAfter;
-    }
 
     const { rows: listingRows } = await client.query<StockListingRow>(
       `INSERT INTO stock_listings (
@@ -145,10 +131,7 @@ export async function goPublic(ownerAccountId: string): Promise<{
     await client.query("COMMIT");
     return {
       ok: true,
-      listing: listingViewFromRow({
-        ...listingRow,
-        buyback_reserve: String(reserveAfter),
-      }),
+      listing: listingViewFromRow(listingRow),
     };
   } catch (err) {
     await client.query("ROLLBACK");
