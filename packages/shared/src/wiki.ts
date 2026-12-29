@@ -314,7 +314,6 @@ import {
   STOCK_IPO_MIN_AGE_DAYS,
   STOCK_IPO_MIN_CASH,
   STOCK_IPO_TOTAL_SHARES,
-  STOCK_MAX_DAILY_MOVE,
   STOCK_NET_EMA_ALPHA,
   STOCK_MAX_TRADE_QTY,
   STOCK_PRICE_FLOOR,
@@ -2021,13 +2020,6 @@ export function buildGameWiki(): WikiSection[] {
           ["STOCK_MAX_TRADE_QTY"],
           [STOCK_MAX_TRADE_QTY],
           "Buys and sells count together. The count resets at midnight.",
-        ),
-        entry(
-          "stock-daily-move",
-          "Biggest daily price move from the last close",
-          `up to ${pct(STOCK_MAX_DAILY_MOVE)} either way`,
-          ["STOCK_MAX_DAILY_MOVE"],
-          [STOCK_MAX_DAILY_MOVE],
         ),
         entry(
           "stock-price-floor",

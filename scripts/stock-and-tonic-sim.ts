@@ -7,7 +7,6 @@
  */
 import {
   STOCK_AND_TONIC_FEE_RATE,
-  STOCK_MAX_DAILY_MOVE,
   STOCK_PRICE_FLOOR,
   stockAndTonicFee,
   stockApplyTradeImpact,
@@ -66,7 +65,6 @@ function simulate(seed = 42): {
     price = stockMidnightPriceStep({
       price,
       fair,
-      dayCloseReference: price,
       noiseU01: rng(),
     });
 
@@ -118,7 +116,6 @@ function simulate(seed = 42): {
   // Circulating wallet+company cash should not grow except from dayNet income.
   // Fees only shrink it. dayNet summed is endogenous; check no fee inversion.
   const moneyCreated = Math.max(0, endMoney - startMoney - 365 * 8_000);
-  void STOCK_MAX_DAILY_MOVE;
   void STOCK_PRICE_FLOOR;
   void STOCK_AND_TONIC_FEE_RATE;
 

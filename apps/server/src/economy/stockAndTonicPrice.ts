@@ -32,10 +32,8 @@ export async function applyStockMidnightForCompany(
     price: string;
     fair_value: string;
     net_ema: number;
-    day_close_reference: string;
   }>(
-    `SELECT id, status, price::text, fair_value::text, net_ema,
-            day_close_reference::text
+    `SELECT id, status, price::text, fair_value::text, net_ema
      FROM stock_listings
      WHERE company_id = $1 AND status = 'listed'
      FOR UPDATE`,
@@ -48,7 +46,6 @@ export async function applyStockMidnightForCompany(
     id: listing.id,
     price: Number(listing.price),
     netEma: listing.net_ema,
-    dayCloseReference: Number(listing.day_close_reference),
     fairValueShares: STOCK_PLAYER_FAIR_VALUE_DIVISOR,
     dayNet,
     cash: cashAfter,
@@ -58,7 +55,7 @@ export async function applyStockMidnightForCompany(
 
 /**
  * Midnight tick for seeded world (NPC) listings.
- * dayNet = 0 (no Entrepeniour income settle); same blend/noise/band as player.
+ * dayNet = 0 (no Entrepeniour income settle); same blend and noise as player.
  */
 export async function runMidnightNpcStockPrices(
   now: Date = new Date(),
@@ -82,11 +79,10 @@ export async function runMidnightNpcStockPrices(
       id: string;
       price: string;
       net_ema: number;
-      day_close_reference: string;
       total_shares: string;
       npc_free_cash: string;
     }>(
-      `SELECT id, price::text, net_ema, day_close_reference::text,
+      `SELECT id, price::text, net_ema,
               total_shares::text, npc_free_cash::text
        FROM stock_listings
        WHERE listing_kind = 'npc' AND status = 'listed'
@@ -99,7 +95,6 @@ export async function runMidnightNpcStockPrices(
         id: listing.id,
         price: Number(listing.price),
         netEma: listing.net_ema,
-        dayCloseReference: Number(listing.day_close_reference),
         fairValueShares: STOCK_NPC_FAIR_VALUE_DIVISOR,
         dayNet: 0,
         cash: Number(listing.npc_free_cash),
@@ -131,7 +126,6 @@ async function applyMidnightPriceStep(
     id: string;
     price: number;
     netEma: number;
-    dayCloseReference: number;
     /** Divisor used only for fair-value. */
     fairValueShares: number;
     dayNet: number;
@@ -151,7 +145,6 @@ async function applyMidnightPriceStep(
   const nextPrice = stockMidnightPriceStep({
     price: input.price,
     fair,
-    dayCloseReference: input.dayCloseReference,
     noiseU01,
   });
 

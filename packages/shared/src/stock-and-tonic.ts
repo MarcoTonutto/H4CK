@@ -110,9 +110,6 @@ export const STOCK_TRADE_IMPACT_SCALE = 10_000;
 /** CHOICE: Gaussian-ish noise stdev applied at midnight (fraction). */
 export const STOCK_DAILY_NOISE_STDEV = 0.003;
 
-/** CHOICE: hard daily band vs previous midnight close (±12%). */
-export const STOCK_MAX_DAILY_MOVE = 0.12;
-
 /** CHOICE: absolute price floor (integer money per share). */
 export const STOCK_PRICE_FLOOR = 1;
 
@@ -347,33 +344,17 @@ export function stockApplyNoise(price: number, u01: number): number {
   return Math.max(STOCK_PRICE_FLOOR, next);
 }
 
-/** Clamp price vs a reference close by ±STOCK_MAX_DAILY_MOVE. */
-export function stockClampDailyMove(
-  price: number,
-  referenceClose: number,
-): number {
-  const p = Math.max(STOCK_PRICE_FLOOR, Math.floor(price));
-  const ref = Math.max(STOCK_PRICE_FLOOR, Math.floor(referenceClose));
-  // Integer band: ±12% via floor(ref×12/100) to avoid float drift.
-  const band = Math.floor((ref * 12) / 100);
-  const lo = Math.max(STOCK_PRICE_FLOOR, ref - band);
-  const hi = Math.max(lo, ref + band);
-  return Math.min(hi, Math.max(lo, p));
-}
-
 /**
- * One midnight price step: fair blend + noise + daily clamp.
+ * One midnight price step: fair blend + noise.
  * Hacks never call this directly; they only change company net/cash first.
  */
 export function stockMidnightPriceStep(input: {
   price: number;
   fair: number;
-  dayCloseReference: number;
   noiseU01: number;
 }): number {
   const blended = stockBlendTowardFair(input.price, input.fair);
-  const noisy = stockApplyNoise(blended, input.noiseU01);
-  return stockClampDailyMove(noisy, input.dayCloseReference);
+  return stockApplyNoise(blended, input.noiseU01);
 }
 
 /**
@@ -416,7 +397,7 @@ export interface StockListingView {
   fairValue: number;
   netEma: number;
   /**
-   * Midnight reference used for the daily band; also the baseline for
+   * Previous midnight close; baseline for
    * intraday change (price − dayCloseReference) until the next midnight.
    */
   dayCloseReference: number;
