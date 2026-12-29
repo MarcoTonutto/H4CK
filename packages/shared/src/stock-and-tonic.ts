@@ -290,7 +290,7 @@ export function stockApplyTradeImpact(
 ): number {
   const p = Math.max(STOCK_PRICE_FLOOR, Math.floor(price));
   const impact = stockTradeImpactFraction(qty, side);
-  const next = Math.floor(p * (1 + impact));
+  const next = Math.round(p * (1 + impact));
   return Math.max(STOCK_PRICE_FLOOR, next);
 }
 

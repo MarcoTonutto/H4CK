@@ -525,11 +525,11 @@ async function main() {
     assert(rows[0]?.n === "0", "no NPC buyback reserve");
   }
 
-  // A 10 000 share buy moves the integer price only from about 66 up.
+  // A 10 000 share buy moves the integer price only from 33 up.
   const elite = [...npcListings]
     .filter((l) => l.bankInventory >= 10_000)
     .sort((a, b) => b.price - a.price)[0];
-  assert(elite && elite.price >= 66, "elite NPC listing for trade smoke");
+  assert(elite && elite.price >= 33, "elite NPC listing for trade smoke");
   const npcCash = async () =>
     (await getStockListingDetail(buyer, elite.id)).company.freeCash;
   const npcCashBefore = await npcCash();

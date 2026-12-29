@@ -91,6 +91,21 @@ describe("stock-and-tonic price", () => {
     assert.ok(p > 100);
   });
 
+  it("trade impact rounds to the nearest whole price", () => {
+    assert.equal(stockApplyTradeImpact(100, 1, "sell"), 100);
+    assert.equal(stockApplyTradeImpact(50, 1, "buy"), 50);
+    // 10 000 shares move 100 by about 1.52.
+    assert.equal(stockApplyTradeImpact(100, 10_000, "buy"), 102);
+    assert.equal(stockApplyTradeImpact(100, 10_000, "sell"), 98);
+    // 3 000 shares move 100 by about 0.58, just over half a point.
+    assert.equal(stockApplyTradeImpact(100, 3_000, "buy"), 101);
+    assert.equal(stockApplyTradeImpact(100, 3_000, "sell"), 99);
+    assert.equal(
+      stockApplyTradeImpact(STOCK_PRICE_FLOOR, 50_000, "sell"),
+      STOCK_PRICE_FLOOR,
+    );
+  });
+
   it("midnight step stays inside daily band and never explodes", () => {
     let price = 100;
     const fair = 120;
