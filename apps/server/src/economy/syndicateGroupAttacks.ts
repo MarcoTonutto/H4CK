@@ -3,19 +3,18 @@
  * Does not consume Parallel Threads. Failures never add heat / Interception.
  */
 import {
-  SABOTAGE_PACKETS_CONSUMED,
   actionSuccessChance,
   axisStat,
   bigBlackMarketFee,
   bigBlackMarketSellerPayout,
-  computeScamTake,
   hackDurationMinutes,
-  hackStartMoneyCost,
   isSyndicateGroupAttackHackType,
+  isSyndicateGroupAttackHackTypeAvailable,
   npcSalePrice,
   rollSyndicateGroupStealQty,
   scamPacketsConsumed,
   splitGroupAttackMoney,
+  SYNDICATE_GROUP_ATTACK_AVAILABLE_HACK_TYPES,
   SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS,
   syndicateGroupAttackHackTypesForTarget,
   syndicateGroupAttackSlotsForTarget,
@@ -29,10 +28,10 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
+import { debitCompanyOrNationScam } from "../h4ck/outcomes.js";
 import { assertTargetAttackable } from "../h4ck/targets.js";
 import { createNotification } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
-import { moneyLessThan } from "./moneySafe.js";
 import { syndicateInternal } from "./syndicate.js";
 
 const {
@@ -45,6 +44,16 @@ const {
 
 function fail(message: string, statusCode: number, code: string): never {
   throw Object.assign(new Error(message), { statusCode, code });
+}
+
+function assertHackTypeAvailable(hackType: string): void {
+  if (!isSyndicateGroupAttackHackTypeAvailable(hackType)) {
+    fail(
+      "This group attack type is not available",
+      400,
+      "GROUP_ATTACK_TYPE_UNAVAILABLE",
+    );
+  }
 }
 
 interface AttackRow {
@@ -415,6 +424,21 @@ async function cancelAttack(
   );
 }
 
+/** Attacks opened before their type was blocked stop before any charge. */
+async function cancelUnavailableAttack(
+  client: PoolClient,
+  attack: { id: string; syndicate_id: string; target_label: string },
+): Promise<void> {
+  await cancelAttack(client, attack.id, "hack_type_unavailable");
+  await notifyLeader(
+    client,
+    attack.syndicate_id,
+    "Group attack cancelled",
+    `This group attack type is no longer available. The attack on ${attack.target_label} was cancelled at no cost.`,
+    { attackId: attack.id, reason: "hack_type_unavailable" },
+  );
+}
+
 export async function listSyndicateGroupAttacks(
   accountId: string,
 ): Promise<SyndicateGroupAttackView[]> {
@@ -434,13 +458,14 @@ export async function listSyndicateGroupAttacks(
        FROM syndicate_group_attacks
        WHERE syndicate_id = $1
          AND status <> 'cancelled'
+         AND (hack_type = ANY($2::text[]) OR status = 'running')
          AND (
            status IN ('recruiting', 'preparing', 'running')
            OR settled_at > now() - interval '7 days'
          )
        ORDER BY created_at DESC
        LIMIT 40`,
-      [me.syndicate_id],
+      [me.syndicate_id, [...SYNDICATE_GROUP_ATTACK_AVAILABLE_HACK_TYPES]],
     );
     const views: SyndicateGroupAttackView[] = [];
     for (const row of rows) {
@@ -475,6 +500,7 @@ export async function createSyndicateGroupAttack(
   if (!isSyndicateGroupAttackHackType(input.hackType)) {
     fail("Hack type not allowed for group attacks", 400, "BAD_HACK_TYPE");
   }
+  assertHackTypeAvailable(input.hackType);
   const hackType: SyndicateGroupAttackHackType = input.hackType;
   const allowed = syndicateGroupAttackHackTypesForTarget(input.targetKind);
   if (!allowed.includes(hackType)) {
@@ -571,6 +597,7 @@ export async function joinSyndicateGroupAttack(
     if (attack.status !== "recruiting") {
       fail("Attack is not recruiting", 409, "NOT_RECRUITING");
     }
+    assertHackTypeAvailable(attack.hack_type);
 
     const slots = await loadSlots(client, attackId);
     if (slots.length >= attack.slot_capacity) {
@@ -691,44 +718,12 @@ async function startPreparedAttack(
   client: PoolClient,
   attack: AttackRow,
 ): Promise<void> {
-  const syn = await loadSyndicate(client, attack.syndicate_id);
-  const moneyCost = hackStartMoneyCost(
-    attack.hack_type as SyndicateGroupAttackHackType,
-  );
-  const needsSabotageData = attack.hack_type === "sabotage";
-  const needsScamData = attack.hack_type === "scam";
-
-  if (moneyCost > 0 && moneyLessThan(syn.vault_money, moneyCost)) {
-    await cancelAttack(client, attack.id, "insufficient_vault");
-    await notifyLeader(
-      client,
-      attack.syndicate_id,
-      "Group attack cancelled",
-      `Not enough vault money to start the attack on ${attack.target_label}.`,
-      { attackId: attack.id, reason: "insufficient_vault" },
-    );
+  if (!isSyndicateGroupAttackHackTypeAvailable(attack.hack_type)) {
+    await cancelUnavailableAttack(client, attack);
     return;
   }
-
-  if (needsSabotageData) {
-    const have = await inventoryQty(
-      client,
-      attack.syndicate_id,
-      "company",
-      attack.target_id,
-    );
-    if (have < SABOTAGE_PACKETS_CONSUMED) {
-      await cancelAttack(client, attack.id, "insufficient_data");
-      await notifyLeader(
-        client,
-        attack.syndicate_id,
-        "Group attack cancelled",
-        `Not enough shared company data to start sabotage on ${attack.target_label}.`,
-        { attackId: attack.id, reason: "insufficient_data" },
-      );
-      return;
-    }
-  }
+  await loadSyndicate(client, attack.syndicate_id);
+  const needsScamData = attack.hack_type === "scam";
 
   let scamReservedQty = 0;
   if (needsScamData) {
@@ -752,48 +747,6 @@ async function startPreparedAttack(
     }
   }
 
-  if (moneyCost > 0) {
-    await applyVaultDelta(
-      client,
-      attack.syndicate_id,
-      -moneyCost,
-      "group_attack_cost",
-      `Group attack start: ${attack.hack_type}`,
-      null,
-    );
-  }
-  if (needsSabotageData) {
-    const ok = await consumeInventory(
-      client,
-      attack.syndicate_id,
-      "company",
-      attack.target_id,
-      SABOTAGE_PACKETS_CONSUMED,
-    );
-    if (!ok) {
-      // Refund money if we already charged
-      if (moneyCost > 0) {
-        await applyVaultDelta(
-          client,
-          attack.syndicate_id,
-          moneyCost,
-          "group_attack_refund",
-          "Refund after data shortfall",
-          null,
-        );
-      }
-      await cancelAttack(client, attack.id, "insufficient_data");
-      await notifyLeader(
-        client,
-        attack.syndicate_id,
-        "Group attack cancelled",
-        `Not enough shared company data to start sabotage on ${attack.target_label}.`,
-        { attackId: attack.id, reason: "insufficient_data" },
-      );
-      return;
-    }
-  }
-
   if (needsScamData) {
     const ok = await consumeInventory(
       client,
@@ -803,16 +756,6 @@ async function startPreparedAttack(
       scamReservedQty,
     );
     if (!ok) {
-      if (moneyCost > 0) {
-        await applyVaultDelta(
-          client,
-          attack.syndicate_id,
-          moneyCost,
-          "group_attack_refund",
-          "Refund after data shortfall",
-          null,
-        );
-      }
       await cancelAttack(client, attack.id, "insufficient_data");
       await notifyLeader(
         client,
@@ -896,19 +839,14 @@ async function settleRunningAttack(
       dataQty,
     );
   } else if (attack.hack_type === "scam") {
-    const identity = await assertTargetAttackable(
-      attack.created_by_account_id,
-      attack.target_kind,
-      attack.target_id,
-      { hackType: attack.hack_type },
-    );
-    // Use every shared packet on this subject, capped at 1000.
+    // Use every shared packet on this subject, up to the Scam cap.
     // Reserved at start (data_qty). Fallback for attacks already running
     // before reservation: consume live inventory at settle.
-    let packetQty =
+    const reservedQty =
       attack.data_qty != null && attack.data_qty > 0
         ? scamPacketsConsumed(attack.data_qty)
         : 0;
+    let packetQty = reservedQty;
     if (packetQty < 1) {
       const have = await inventoryQty(
         client,
@@ -917,18 +855,49 @@ async function settleRunningAttack(
         attack.target_id,
       );
       packetQty = scamPacketsConsumed(have);
-      if (packetQty >= 1) {
-        await consumeInventory(
+    }
+
+    // Personal hacks lock the wallet before the target; keep that order.
+    if (slots.length > 0) {
+      await client.query(
+        `SELECT 1 FROM player_state
+         WHERE account_id = ANY($1::uuid[])
+         ORDER BY account_id
+         FOR UPDATE`,
+        [slots.map((s) => s.account_id)],
+      );
+    }
+    const debit = await debitCompanyOrNationScam(
+      client,
+      attack.target_kind,
+      attack.target_id,
+      packetQty,
+      `Scammed by group attack ${attack.id.slice(0, 8)}`,
+    );
+    if (!debit) {
+      // The target is gone, so the reserved data goes back to the vault.
+      if (reservedQty > 0) {
+        await addInventory(
           client,
           attack.syndicate_id,
           attack.target_kind,
           attack.target_id,
-          packetQty,
+          attack.target_label,
+          reservedQty,
         );
       }
+      packetQty = 0;
+    } else if (reservedQty < 1 && packetQty >= 1) {
+      await consumeInventory(
+        client,
+        attack.syndicate_id,
+        attack.target_kind,
+        attack.target_id,
+        packetQty,
+      );
     }
     dataQty = packetQty > 0 ? packetQty : null;
-    moneyTake = computeScamTake(identity.money, packetQty);
+    moneyTake = debit?.take ?? 0;
     if (moneyTake > 0) {
       const split = splitGroupAttackMoney(
         moneyTake,
@@ -959,7 +928,7 @@ async function settleRunningAttack(
       }
     }
   } else {
-    // Other success types: mark succeeded; lasting world effects can deepen later.
+    // Only attacks that were already running when their type was blocked.
     moneyTake = 0;
   }
 
@@ -990,6 +959,23 @@ export async function tickSyndicateGroupAttacks(): Promise<{
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const { rows: unavailable } = await client.query<{
+      id: string;
+      syndicate_id: string;
+      target_label: string;
+    }>(
+      `SELECT id, syndicate_id, target_label
+       FROM syndicate_group_attacks
+       WHERE status IN ('recruiting', 'preparing')
+         AND hack_type <> ALL($1::text[])
+       FOR UPDATE SKIP LOCKED`,
+      [[...SYNDICATE_GROUP_ATTACK_AVAILABLE_HACK_TYPES]],
+    );
+    for (const row of unavailable) {
+      await cancelUnavailableAttack(client, row);
+      cancelled += 1;
+    }
+
     const { rows: prep } = await client.query<AttackRow>(
       `SELECT id, syndicate_id, created_by_account_id, target_kind, target_id,
               target_label, hack_type, status, slot_capacity,

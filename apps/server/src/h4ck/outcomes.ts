@@ -441,6 +441,75 @@ export async function applyStealSuccess(
   };
 }
 
+/**
+ * Compute a Scam take on a company or nation and remove it from the target.
+ * Shared by personal and Syndicate Coordinator group Scams.
+ * Returns null when the target no longer exists.
+ */
+export async function debitCompanyOrNationScam(
+  client: PoolClient,
+  targetKind: "company" | "state",
+  targetId: string,
+  packetsHeld: number,
+  memo: string,
+): Promise<{
+  take: number;
+  victimBalanceBefore: number;
+  infiniteBalance: boolean;
+} | null> {
+  if (targetKind === "company") {
+    const { rows: worldRows } = await client.query<{
+      money: string;
+      sec_rating: number;
+    }>(
+      `SELECT money::text, sec_rating FROM world_targets
+       WHERE id = $1 FOR UPDATE`,
+      [targetId],
+    );
+    const world = worldRows[0];
+    if (world) {
+      // Seeded world company: available money from security; never depleted.
+      const victimBalanceBefore = worldCompanyAvailableMoney(world.sec_rating);
+      return {
+        take: computeScamTake(victimBalanceBefore, packetsHeld),
+        victimBalanceBefore,
+        infiniteBalance: true,
+      };
+    }
+    const { rows: coRows } = await client.query<{ cash: string }>(
+      `SELECT cash::text FROM player_companies
+       WHERE id = $1::uuid FOR UPDATE`,
+      [targetId],
+    );
+    const company = coRows[0];
+    if (!company) return null;
+    // Player company: available cash (still depletes).
+    const victimBalanceBefore = Number(company.cash);
+    const take = computeScamTake(victimBalanceBefore, packetsHeld);
+    if (take > 0) {
+      await applyCompanyCashDelta(client, targetId, -take, "scam_loss", memo);
+    }
+    return { take, victimBalanceBefore, infiniteBalance: false };
+  }
+
+  // Nation/state: available money depletes; daily recharge restores.
+  const { rows } = await client.query<{ money: string }>(
+    `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
+    [targetId],
+  );
+  const world = rows[0];
+  if (!world) return null;
+  const victimBalanceBefore = Number(world.money);
+  const take = computeScamTake(victimBalanceBefore, packetsHeld);
+  if (take > 0) {
+    await client.query(
+      `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
+      [targetId, take],
+    );
+  }
+  return { take, victimBalanceBefore, infiniteBalance: false };
+}
+
 export async function applyScamSuccess(
   client: PoolClient,
   job: HackJobRow,
@@ -487,43 +556,17 @@ export async function applyScamSuccess(
       );
     }
   } else if (job.target_kind === "company") {
-    const { rows: worldRows } = await client.query<{
-      money: string;
-      sec_rating: number;
-    }>(
-      `SELECT money::text, sec_rating FROM world_targets
-       WHERE id = $1 FOR UPDATE`,
-      [job.target_id],
+    const debit = await debitCompanyOrNationScam(
+      client,
+      "company",
+      job.target_id,
+      packetsHeld,
+      `Scammed by hack job ${job.id.slice(0, 8)}`,
     );
-    const world = worldRows[0];
-    if (world) {
-      // Seeded NPC company: available money from Sec; never depleted.
-      infiniteBalance = true;
-      victimBalanceBefore = worldCompanyAvailableMoney(world.sec_rating);
-      take = computeScamTake(victimBalanceBefore, packetsHeld);
-    } else {
-      const { rows: coRows } = await client.query<{ cash: string }>(
-        `SELECT cash::text FROM player_companies
-         WHERE id = $1::uuid FOR UPDATE`,
-        [job.target_id],
-      );
-      const company = coRows[0];
-      if (!company) {
-        return { ok: false, reason: "Target gone", amount: 0 };
-      }
-      // Player company: available cash (still depletes).
-      victimBalanceBefore = Number(company.cash);
-      take = computeScamTake(victimBalanceBefore, packetsHeld);
-      if (take > 0) {
-        await applyCompanyCashDelta(
-          client,
-          job.target_id,
-          -take,
-          "scam_loss",
-          `Scammed by hack job ${job.id.slice(0, 8)}`,
-        );
-      }
+    if (!debit) {
+      return { ok: false, reason: "Target gone", amount: 0 };
     }
+    ({ take, victimBalanceBefore, infiniteBalance } = debit);
   } else if (job.target_kind === "npc") {
     const { rows } = await client.query<{
       money: string;
@@ -544,23 +587,17 @@ export async function applyScamSuccess(
     );
     take = computeScamTake(victimBalanceBefore, packetsHeld);
   } else {
-    // Nation/state: available money depletes; daily recharge restores.
-    const { rows } = await client.query<{ money: string }>(
-      `SELECT money::text FROM world_targets WHERE id = $1 FOR UPDATE`,
-      [job.target_id],
+    const debit = await debitCompanyOrNationScam(
+      client,
+      "state",
+      job.target_id,
+      packetsHeld,
+      `Scammed by hack job ${job.id.slice(0, 8)}`,
     );
-    const world = rows[0];
-    if (!world) {
+    if (!debit) {
       return { ok: false, reason: "Target gone", amount: 0 };
     }
-    victimBalanceBefore = Number(world.money);
-    take = computeScamTake(victimBalanceBefore, packetsHeld);
-    if (take > 0) {
-      await client.query(
-        `UPDATE world_targets SET money = money - $2 WHERE id = $1`,
-        [job.target_id, take],
-      );
-    }
+    ({ take, victimBalanceBefore, infiniteBalance } = debit);
   }
 
   // Success always consumes the reserved qty (even when take=0 / victim broke).

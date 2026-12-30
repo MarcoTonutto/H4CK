@@ -140,7 +140,10 @@ export const SYNDICATE_GROUP_ATTACK_TARGET_KINDS = [
 export type SyndicateGroupAttackTargetKind =
   (typeof SYNDICATE_GROUP_ATTACK_TARGET_KINDS)[number];
 
-/** Hack types allowed in group attacks (everything except counter_hack). */
+/**
+ * Every hack type a stored group attack may carry. Only the types in
+ * {@link SYNDICATE_GROUP_ATTACK_AVAILABLE_HACK_TYPES} can be opened.
+ */
 export const SYNDICATE_GROUP_ATTACK_HACK_TYPES = [
   "steal_data",
   "scam",
@@ -154,6 +157,15 @@ export const SYNDICATE_GROUP_ATTACK_HACK_TYPES = [
 
 export type SyndicateGroupAttackHackType =
   (typeof SYNDICATE_GROUP_ATTACK_HACK_TYPES)[number];
+
+/**
+ * Group attacks players can open. The other types stay hidden and blocked
+ * because a group success applies no effect for them.
+ */
+export const SYNDICATE_GROUP_ATTACK_AVAILABLE_HACK_TYPES = [
+  "steal_data",
+  "scam",
+] as const satisfies readonly SyndicateGroupAttackHackType[];
 
 export const SYNDICATE_COMBAT_UPGRADE_IDS = [
   "combined_odds",
@@ -189,6 +201,23 @@ export type SyndicateCombatUpgradeId =
 export type SyndicateCosmeticUpgradeId =
   (typeof SYNDICATE_COSMETIC_UPGRADE_IDS)[number];
 export type SyndicateUpgradeId = (typeof SYNDICATE_UPGRADE_IDS)[number];
+
+/**
+ * Upgrade lines hidden and blocked because the game applies no effect for
+ * them. Levels bought earlier stay stored and are not refunded.
+ */
+export const SYNDICATE_DISABLED_UPGRADE_IDS = [
+  "run_fuel",
+  "market_bit",
+  "pack_subsidy",
+  "vault_interest",
+] as const satisfies readonly SyndicateUpgradeId[];
+
+export const SYNDICATE_AVAILABLE_UPGRADE_IDS: readonly SyndicateUpgradeId[] =
+  SYNDICATE_UPGRADE_IDS.filter(
+    (id) =>
+      !(SYNDICATE_DISABLED_UPGRADE_IDS as readonly string[]).includes(id),
+  );
 
 export const SYNDICATE_UPGRADE_NAMES: Record<SyndicateUpgradeId, string> = {
   combined_odds: "Combined Odds",
@@ -246,6 +275,20 @@ export function isSyndicateGroupAttackHackType(
   value: string,
 ): value is SyndicateGroupAttackHackType {
   return (SYNDICATE_GROUP_ATTACK_HACK_TYPES as readonly string[]).includes(
+    value,
+  );
+}
+
+export function isSyndicateGroupAttackHackTypeAvailable(
+  value: string,
+): boolean {
+  return (
+    SYNDICATE_GROUP_ATTACK_AVAILABLE_HACK_TYPES as readonly string[]
+  ).includes(value);
+}
+
+export function isSyndicateUpgradeAvailable(value: string): boolean {
+  return (SYNDICATE_AVAILABLE_UPGRADE_IDS as readonly string[]).includes(
     value,
   );
 }
@@ -643,24 +686,9 @@ export interface SyndicateChatReportRequest {
   note?: string;
 }
 
-/** Hack types allowed for a group-attack target kind (day-1). */
+/** Hack types a group attack may open against a target kind. */
 export function syndicateGroupAttackHackTypesForTarget(
-  kind: SyndicateGroupAttackTargetKind,
+  _kind: SyndicateGroupAttackTargetKind,
 ): SyndicateGroupAttackHackType[] {
-  if (kind === "company") {
-    return [
-      "steal_data",
-      "scam",
-      "hidden_port",
-      "sabotage",
-    ];
-  }
-  return [
-    "steal_data",
-    "scam",
-    "disinfo",
-    "hidden_port",
-    "block_services",
-    "electoral_interference",
-  ];
+  return [...SYNDICATE_GROUP_ATTACK_AVAILABLE_HACK_TYPES];
 }

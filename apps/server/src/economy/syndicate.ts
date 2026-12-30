@@ -19,7 +19,7 @@ import {
   SYNDICATE_MAX_PENDING_INVITES,
   SYNDICATE_MAX_PENDING_JOIN_REQUESTS,
   SYNDICATE_SUCCESSION_ACTIVE_MS,
-  SYNDICATE_UPGRADE_IDS,
+  SYNDICATE_AVAILABLE_UPGRADE_IDS,
   SYNDICATE_UPGRADE_BLURBS,
   SYNDICATE_UPGRADE_MAX_LEVEL,
   SYNDICATE_UPGRADE_NAMES,
@@ -219,7 +219,7 @@ async function loadUpgradeViews(
       levels[row.upgrade_id as keyof typeof levels] = row.level;
     }
   }
-  return SYNDICATE_UPGRADE_IDS.map((id) => ({
+  return SYNDICATE_AVAILABLE_UPGRADE_IDS.map((id) => ({
     id,
     name: SYNDICATE_UPGRADE_NAMES[id],
     blurb: SYNDICATE_UPGRADE_BLURBS[id],

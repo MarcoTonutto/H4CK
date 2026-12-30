@@ -4,6 +4,7 @@
 import {
   SYNDICATE_UPGRADE_MAX_LEVEL,
   emptySyndicateUpgradeLevels,
+  isSyndicateUpgradeAvailable,
   isSyndicateUpgradeId,
   syndicateDiscountFraction,
   syndicateDurationMult,
@@ -89,6 +90,9 @@ export async function buySyndicateUpgrade(
   await requireInstalled(accountId);
   if (!isSyndicateUpgradeId(upgradeIdRaw)) {
     localFail("Unknown upgrade", 400, "BAD_UPGRADE");
+  }
+  if (!isSyndicateUpgradeAvailable(upgradeIdRaw)) {
+    localFail("This upgrade is not available", 400, "UPGRADE_UNAVAILABLE");
   }
   const upgradeId = upgradeIdRaw;
 
