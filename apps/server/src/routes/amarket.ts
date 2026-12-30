@@ -87,6 +87,7 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
       .object({
         cardId: z.string().min(1),
         qty: z.number().int().positive(),
+        // The listing service enforces the minimum price and explains it.
         price: z.number().int().min(0),
         infectedCardId: z.string().uuid().optional(),
       })

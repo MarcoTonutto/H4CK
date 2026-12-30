@@ -3,6 +3,7 @@
  */
 import {
   AMARKET_CARDS_BY_ID,
+  MARKET_LISTING_MIN_PRICE,
   MARKET_LISTING_TTL_DAYS,
   VIRUS_CAMOUFLAGE_COST,
   VIRUS_CAMOUFLAGE_MS,
@@ -11,6 +12,7 @@ import {
   VIRUS_TYPE_BLURBS,
   VIRUS_TYPE_IDS,
   VIRUS_TYPE_NAMES,
+  isValidMarketListingPrice,
   isVirusTypeId,
   dataGroupLockKey,
   purchasePrice,
@@ -840,8 +842,11 @@ export async function listVirusOnMarket(
     );
   }
   await assertAccountNotPoliceLocked(accountId);
-  if (!Number.isInteger(price) || price < 0) {
-    throw httpError("Price must be a whole number", 400);
+  if (!isValidMarketListingPrice(price)) {
+    throw httpError(
+      `Price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`,
+      400,
+    );
   }
   await completeDueVirusWork();
   const { rows } = await pool.query<VirusRow>(
@@ -1032,16 +1037,13 @@ export async function buyVirusListing(
         throw httpError("Not enough free Disk space", 400);
       }
     }
-    // Listings may be priced at 0 and the ledger rejects empty moves.
-    if (buyerTotal > 0) {
-      await applyMoneyDelta(
-        client,
-        buyerId,
-        -buyerTotal,
-        "market_buy",
-        "Bought from player",
-      );
-    }
+    await applyMoneyDelta(
+      client,
+      buyerId,
+      -buyerTotal,
+      "market_buy",
+      "Bought from player",
+    );
     if (sellerPayout > 0) {
       await applyMoneyDelta(
         client,

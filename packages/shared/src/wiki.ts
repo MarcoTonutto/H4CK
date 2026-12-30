@@ -268,7 +268,10 @@ import {
   SALARY_ABSENCE_CAP_DAYS,
   SALARY_PARTIAL_RATE,
 } from "./jobs.js";
-import { MARKET_LISTING_TTL_DAYS } from "./market.js";
+import {
+  MARKET_LISTING_MIN_PRICE,
+  MARKET_LISTING_TTL_DAYS,
+} from "./market.js";
 import {
   PARALLEL_THREADS_BASE_COST,
   PARALLEL_THREADS_BASE_SLOTS,
@@ -491,6 +494,7 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "COMPANY_SECURITY_BANDS",
   "BIG_BLACK_MARKET_FEE_RATE",
   "MARKET_LISTING_TTL_DAYS",
+  "MARKET_LISTING_MIN_PRICE",
   "BITCH_CONTINUOUS_DELETE_HOURLY_FEE",
   "BITCH_DELETE_UPGRADE_BASE_COST",
   "AI_AGENT_MAX_OWNED",
@@ -1561,6 +1565,14 @@ export function buildGameWiki(): WikiSection[] {
           ["BIG_BLACK_MARKET_FEE_RATE"],
           [BIG_BLACK_MARKET_FEE_RATE],
           "This fee is for player sales of data, cards, and viruses, and for Bounty.",
+        ),
+        entry(
+          "bbm-min-price",
+          "Lowest price on a player list",
+          `${money(MARKET_LISTING_MIN_PRICE)} money`,
+          ["MARKET_LISTING_MIN_PRICE"],
+          [MARKET_LISTING_MIN_PRICE],
+          "This applies to data, cards, and viruses. For data, the app asks for this much or more for each data.",
         ),
         entry(
           "bbm-ttl",

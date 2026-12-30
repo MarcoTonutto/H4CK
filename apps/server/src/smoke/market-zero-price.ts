@@ -1,11 +1,14 @@
 /**
- * Smoke for BigBlackMarket listings and Bounties priced at 0:
- * data, cards and viruses change hands and no money moves.
+ * Smoke for the BigBlackMarket minimum listing price: 0 is refused for data,
+ * cards and viruses, older listings at 0 return to the seller, and Bounties
+ * still accept 0.
  */
 import "dotenv/config";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   AMARKET_SERIES,
+  MARKET_LISTING_MIN_PRICE,
   bigBlackMarketBuyerTotal,
   bigBlackMarketSellerPayout,
 } from "@h4ck/shared";
@@ -152,11 +155,11 @@ async function giveData(id: string, qty: number) {
   return rows[0]!.id;
 }
 
-async function giveVirus(id: string) {
+async function giveVirus(id: string, type = "data_siphon") {
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO viruses (creator_account_id, owner_account_id, virus_type, status)
-     VALUES ($1, $1, 'data_siphon', 'ready') RETURNING id`,
-    [id],
+     VALUES ($1, $1, $2, 'ready') RETURNING id`,
+    [id, type],
   );
   return rows[0]!.id;
 }
@@ -183,65 +186,122 @@ async function main() {
     )
   ).rows[0]!;
   const seller = await player(1000);
-  // An empty wallet is enough to buy at 0.
+  // An empty wallet is enough to post a Bounty at 0.
   const buyer = await player(0);
 
-  // Cards.
-  await giveCard(seller, 3);
-  await assert.rejects(createAmarketListing(seller, card, 1, -1));
-  const listing = await createAmarketListing(seller, card, 2, 0);
-  await assert.rejects(buyAmarketListing(seller, listing.id));
-  const afterCard = await buyAmarketListing(buyer, listing.id);
-  assert.equal(afterCard.money, 0);
-  assert.equal(await cards(buyer), 2);
-  assert.equal(await cards(seller), 1);
-  assert.equal(
-    await count(
+  const tooLow = { statusCode: 400, message: /whole number of 1 or more/ };
+  assert.equal(MARKET_LISTING_MIN_PRICE, 1);
+
+  await giveCard(seller, 4);
+  const group = await giveInfectedCard(seller);
+  const packet = await giveData(seller, 10);
+  const virusId = await giveVirus(seller, "slow_hack");
+  const listed = () =>
+    count(
       `SELECT listed_qty::text AS n FROM amarket_holdings
        WHERE account_id = $1 AND card_id = $2`,
       [seller, card],
-    ),
-    0,
-  );
-  await assert.rejects(buyAmarketListing(buyer, listing.id));
+    );
 
-  const bait = await createAmarketListing(
+  // New listings below the minimum are refused and reserve nothing.
+  for (const price of [0, -1, 0.5]) {
+    await assert.rejects(createAmarketListing(seller, card, 1, price), tooLow);
+    await assert.rejects(
+      createAmarketListing(seller, card, 1, price, group),
+      tooLow,
+    );
+    await assert.rejects(createMarketListing(seller, packet, price), tooLow);
+    await assert.rejects(
+      createMarketListing(seller, packet, price, 2),
+      tooLow,
+    );
+    await assert.rejects(
+      createMarketListingFromSubject(seller, "company", subject.id, 2, price),
+      tooLow,
+    );
+    await assert.rejects(listVirusOnMarket(seller, virusId, price), tooLow);
+  }
+  assert.equal(await listed(), 0);
+  assert.equal((await virus(virusId)).status, "ready");
+
+  // Listings opened at 0 before the minimum existed.
+  const oldCard = await createAmarketListing(seller, card, 1, 1);
+  const oldCards = await createAmarketListing(seller, card, 2, 1);
+  const oldBait = await createAmarketListing(seller, card, 1, 1, group);
+  const keptCard = await createAmarketListing(seller, card, 1, 1);
+  const oldData = await createMarketListing(seller, packet, 1);
+  const keptData = await createMarketListing(
     seller,
-    card,
+    await giveData(seller, 3),
     1,
-    0,
-    await giveInfectedCard(seller),
   );
-  await buyAmarketListing(buyer, bait.id);
-  assert.equal(await cards(buyer), 3);
-  assert.equal(await infections(buyer), 1, "infected card still infects");
-
-  // Data.
-  const whole = await createMarketListing(seller, await giveData(seller, 5), 0);
-  const boughtData = await attemptBuyData(buyer, { listingId: whole.id });
-  assert.equal(boughtData.paid, 0);
-  assert.equal(boughtData.balanceAfter, 0);
-  await giveData(seller, 10);
-  const part = await createMarketListingFromSubject(
-    seller,
-    "company",
-    subject.id,
-    4,
-    0,
+  const keptVirus = await giveVirus(seller);
+  await listVirusOnMarket(seller, virusId, 1);
+  await listVirusOnMarket(seller, keptVirus, 1);
+  const oldBounty = await createAmarketBounty(buyer, card, 1, 0);
+  const oldCardIds = [oldCard.id, oldCards.id, oldBait.id];
+  await pool.query(
+    `UPDATE amarket_card_listings SET price = 0 WHERE id = ANY($1::uuid[])`,
+    [oldCardIds],
   );
-  await attemptBuyData(buyer, { listingId: part.id });
-  assert.equal(await data(buyer), 9);
-  assert.equal(await data(seller), 6);
+  await pool.query(`UPDATE market_listings SET price = 0 WHERE id = $1`, [
+    oldData.id,
+  ]);
+  await pool.query(`UPDATE viruses SET listing_price = 0 WHERE id = $1`, [
+    virusId,
+  ]);
 
-  // Viruses.
-  const virusId = await giveVirus(seller);
-  await listVirusOnMarket(seller, virusId, 0);
-  const boughtVirus = await attemptBuyData(buyer, { listingId: virusId });
-  assert.equal(boughtVirus.balanceAfter, 0);
+  const withdraw = readFileSync(
+    new URL(
+      "../db/migrations/109_withdraw_zero_price_listings.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  // The second run proves that nothing is released twice.
+  for (let run = 0; run < 2; run++) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(withdraw);
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+  }
+  for (const id of oldCardIds) {
+    assert.equal(await bountyStatus("amarket_card_listings", id), "cancelled");
+    await assert.rejects(buyAmarketListing(buyer, id));
+  }
+  assert.equal(await cards(seller), 5);
+  assert.equal(await listed(), 1);
+  assert.equal(
+    await count(
+      `SELECT COUNT(*)::text AS n FROM infected_card_groups
+       WHERE id = $1 AND account_id = $2 AND listing_id IS NULL`,
+      [group, seller],
+    ),
+    1,
+    "infected card returns with its virus",
+  );
+  assert.equal(await bountyStatus("market_listings", oldData.id), "cancelled");
+  await assert.rejects(attemptBuyData(buyer, { listingId: oldData.id }));
+  assert.equal(await data(seller), 13);
   assert.deepEqual(await virus(virusId), {
-    owner_account_id: buyer,
+    owner_account_id: seller,
     status: "ready",
   });
+  assert.equal(
+    await bountyStatus("amarket_card_listings", keptCard.id),
+    "active",
+  );
+  assert.equal(await bountyStatus("market_listings", keptData.id), "active");
+  assert.equal((await virus(keptVirus)).status, "listed_market");
+  assert.equal(
+    await bountyStatus("amarket_card_bounties", oldBounty.id),
+    "active",
+  );
+  await cancelAmarketBounty(buyer, oldBounty.id);
 
   // Bounties: fill, cancel and expire.
   const flows = [
@@ -280,8 +340,8 @@ async function main() {
     await flow.expire();
     assert.equal(await bountyStatus(flow.table, expired.id), "expired");
   }
-  assert.equal(await cards(buyer), 4);
-  assert.equal(await data(buyer), 12);
+  assert.equal(await cards(buyer), 1);
+  assert.equal(await data(buyer), 3);
   assert.equal((await virus(bountyVirus)).owner_account_id, buyer);
 
   assert.equal(await money(buyer), 0);
@@ -293,27 +353,30 @@ async function main() {
       [accounts],
     ),
     0,
-    "no ledger rows at price 0",
+    "no ledger rows",
   );
 
-  // Paid purchases still move money.
+  // Returned items can be listed again at the minimum and sold.
   const payer = await player(1000);
-  await giveCard(seller);
-  const paidCard = await createAmarketListing(seller, card, 1, 100);
+  const paidCard = await createAmarketListing(seller, card, 1, 1, group);
   await assert.rejects(buyAmarketListing(buyer, paidCard.id));
   await buyAmarketListing(payer, paidCard.id);
-  const paidVirus = await giveVirus(seller);
-  await listVirusOnMarket(seller, paidVirus, 100);
-  await assert.rejects(attemptBuyData(buyer, { listingId: paidVirus }));
-  await attemptBuyData(payer, { listingId: paidVirus });
-  assert.equal(await money(payer), 1000 - 2 * bigBlackMarketBuyerTotal(100));
-  assert.equal(await money(seller), 1000 + 2 * bigBlackMarketSellerPayout(100));
+  assert.equal(await infections(payer), 1);
+  const paidData = await createMarketListing(seller, packet, 1);
+  await attemptBuyData(payer, { listingId: paidData.id });
+  assert.equal(await data(payer), 7);
+  await listVirusOnMarket(seller, virusId, 1);
+  await assert.rejects(attemptBuyData(buyer, { listingId: virusId }));
+  await attemptBuyData(payer, { listingId: virusId });
+  assert.equal((await virus(virusId)).owner_account_id, payer);
+  assert.equal(await money(payer), 1000 - 3 * bigBlackMarketBuyerTotal(1));
+  assert.equal(await money(seller), 1000 + 3 * bigBlackMarketSellerPayout(1));
 }
 
 let failed = false;
 try {
   await main();
-  console.log("SMOKE OK: BigBlackMarket purchases and Bounties at price 0");
+  console.log("SMOKE OK: BigBlackMarket minimum listing price and Bounties at price 0");
 } catch (err) {
   failed = true;
   console.error(err);

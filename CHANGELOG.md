@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### BigBlackMarket: lowest listing price is 1 (2026-12-30)
+
+- Data, card and virus listings now need a price of at least **1**. The server and the app refuse 0.
+- Migration **109** withdraws listings already open at 0 and returns each item to its seller. Listings hold no money, so nothing is refunded. Past sales stay in the history.
+- Bounties are unchanged and still accept 0.
+
 ### Casyno (2026-12-30)
 
 - New free Store app Casyno, available after the tutorial. It is a three reel slot machine. Each press is one spin, with any whole bet from 100 to 1 000 000
