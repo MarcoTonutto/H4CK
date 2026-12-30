@@ -130,13 +130,11 @@ import {
   helperPauseUpgradeCost,
 } from "./ai-helpers.js";
 import {
-  CASYNO_JACKPOT_BET_VOLUME,
+  CASYNO_JACKPOT_ONE_IN,
   CASYNO_JACKPOT_SHARE,
   CASYNO_MAX_BET,
   CASYNO_MIN_BET,
   CASYNO_WINS,
-  CASYNO_WIN_TABLE_SPINS,
-  casynoJackpotOneIn,
   casynoNormalReturn,
 } from "./casyno.js";
 import {
@@ -578,7 +576,7 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "CASYNO_PRICE",
   "CASYNO_MIN_BET",
   "CASYNO_MAX_BET",
-  "CASYNO_JACKPOT_BET_VOLUME",
+  "CASYNO_JACKPOT_ONE_IN",
   "CASYNO_JACKPOT_SHARE",
   "VIRUS_CREATE_DATA_COST",
   "VIRUS_CAMOUFLAGE_COST",
@@ -2443,12 +2441,12 @@ export function buildGameWiki(): WikiSection[] {
       title: "Casyno",
       chip: "Casyno",
       summary:
-        "Casyno is a slot machine with rare, large wins and one jackpot shared by all players.",
+        "Casyno is a slot machine with wins from small to large and one jackpot shared by all players.",
       guide: [
         "You can download Casyno for free from the Store after the tutorial. Type any whole bet and press Spin. Each press is one spin. There are no automatic spins.",
         `Three matching symbols win. The prize is the total you get back, bet included. On average normal wins pay back ${Math.round(casynoNormalReturn() * 100)} for every 100 bet, so over time you lose money.`,
         `Of what is left after normal wins, ${pct(CASYNO_JACKPOT_SHARE)} goes into the shared jackpot and ${pct(1 - CASYNO_JACKPOT_SHARE)} leaves the game. Every spin adds the same fixed part of its bet to the jackpot.`,
-        `Your jackpot chance grows with your bet. On average the jackpot comes out once for every ${money(CASYNO_JACKPOT_BET_VOLUME)} money bet in total. The winner takes the whole jackpot, and it starts again from zero.`,
+        `Every spin has the same chances, whatever you bet. On average the jackpot comes out once in ${money(CASYNO_JACKPOT_ONE_IN)} spins. The winner takes the whole jackpot, and it starts again from zero.`,
         "Everyone can see the name of the latest jackpot winner and the amount in Casyno. GlobalNews23 also prints an article about it.",
         "Every bet and every win shows in MoneyBank. Only a jackpot sends an alert. Discounts do not apply to bets.",
       ],
@@ -2465,9 +2463,9 @@ export function buildGameWiki(): WikiSection[] {
             `casyno-win-${win.symbol}`,
             `Three ${win.symbol === "cherry" ? "cherries" : `${win.symbol}s`}`,
             `${money(win.multiplier)} times the bet`,
-            ["CASYNO_WINS", "CASYNO_WIN_TABLE_SPINS"],
-            [win.multiplier, win.spins, CASYNO_WIN_TABLE_SPINS],
-            `On average ${money(win.spins)} ${win.spins === 1 ? "spin" : "spins"} in ${money(CASYNO_WIN_TABLE_SPINS)}.`,
+            ["CASYNO_WINS"],
+            [win.multiplier, win.oneIn],
+            `On average 1 spin in ${money(win.oneIn)}.`,
           ),
         ),
         entry(
@@ -2488,10 +2486,10 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "casyno-jackpot-chance",
           "Jackpot chance, three crowns",
-          `Once for every ${money(CASYNO_JACKPOT_BET_VOLUME)} money bet, on average`,
-          ["CASYNO_JACKPOT_BET_VOLUME"],
-          [CASYNO_JACKPOT_BET_VOLUME],
-          `A bet of ${money(CASYNO_MIN_BET)} has a 1 in ${money(casynoJackpotOneIn(CASYNO_MIN_BET, CASYNO_JACKPOT_BET_VOLUME))} chance. A bet of ${money(CASYNO_MAX_BET)} has a 1 in ${money(casynoJackpotOneIn(CASYNO_MAX_BET, CASYNO_JACKPOT_BET_VOLUME))} chance.`,
+          `1 in ${money(CASYNO_JACKPOT_ONE_IN)} spins`,
+          ["CASYNO_JACKPOT_ONE_IN"],
+          [CASYNO_JACKPOT_ONE_IN],
+          "The chance is the same for every bet.",
         ),
       ],
     },

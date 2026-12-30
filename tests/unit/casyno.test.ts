@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  CASYNO_JACKPOT_BET_VOLUME,
+  CASYNO_JACKPOT_ONE_IN,
+  CASYNO_JACKPOT_UNITS_PER_MONEY,
   CASYNO_LOSING_REEL_COUNT,
-  CASYNO_MAX_BET,
-  CASYNO_MIN_BET,
+  CASYNO_ROLL_RANGE,
   CASYNO_WINS,
-  CASYNO_WIN_TABLE_SPINS,
   STORE_CATALOG,
   casynoJackpotContributionUnits,
-  casynoJackpotOneIn,
   casynoNormalReturn,
   casynoOutcomeForRoll,
   casynoReelsFor,
@@ -26,50 +24,43 @@ describe("Casyno", () => {
     }
   });
 
-  it("pays back 90 of 100 and sends 7.5 to the jackpot", () => {
+  it("pays back 95 of 100 and sends 3.75 to the jackpot", () => {
     assert.deepEqual(
-      CASYNO_WINS.map((w) => [w.multiplier, w.spins]),
+      CASYNO_WINS.map((w) => [w.multiplier, w.oneIn]),
       [
-        [5, 300],
-        [20, 75],
-        [100, 10],
-        [500, 1],
+        [2, 8],
+        [5, 25],
+        [20, 160],
+        [100, 800],
+        [500, 2_000],
       ],
     );
-    assert.equal(CASYNO_WIN_TABLE_SPINS, 5_000);
-    assert.equal(casynoNormalReturn(), 0.9);
-    assert.equal(casynoJackpotContributionUnits(100), 7_500);
-    assert.equal(casynoJackpotContributionUnits(101), 7_575);
+    assert.equal(casynoNormalReturn(), 0.95);
+    assert.equal(CASYNO_JACKPOT_UNITS_PER_MONEY, 10_000);
+    assert.equal(casynoJackpotContributionUnits(100), 37_500);
+    assert.equal(casynoJackpotContributionUnits(101), 37_875);
+    assert.equal(casynoJackpotContributionUnits(1_000_000), 375_000_000);
   });
 
-  it("scales the jackpot chance with the bet", () => {
-    assert.equal(
-      casynoJackpotOneIn(10_000, CASYNO_JACKPOT_BET_VOLUME),
-      100_000,
-    );
-    assert.equal(
-      casynoJackpotOneIn(1_000_000, CASYNO_JACKPOT_BET_VOLUME),
-      1_000,
-    );
-    assert.equal(casynoOutcomeForRoll(10_000, 9_999).kind, "jackpot");
-    assert.equal(casynoOutcomeForRoll(10_000, 10_000).kind, "loss");
-  });
-
-  it("keeps normal win frequencies at every bet", () => {
-    const step = CASYNO_JACKPOT_BET_VOLUME / CASYNO_WIN_TABLE_SPINS;
-    for (const bet of [CASYNO_MIN_BET, CASYNO_MAX_BET]) {
-      const counts = new Map<number, number>();
-      for (let i = 0; i < CASYNO_WIN_TABLE_SPINS; i += 1) {
-        const outcome = casynoOutcomeForRoll(bet, i * step);
-        if (outcome.kind === "win") {
-          const m = outcome.win.multiplier;
-          counts.set(m, (counts.get(m) ?? 0) + 1);
-        }
-      }
-      for (const win of CASYNO_WINS) {
-        assert.equal(counts.get(win.multiplier), win.spins);
+  it("draws every win and the jackpot at the stated frequency", () => {
+    assert.equal(CASYNO_JACKPOT_ONE_IN, 100_000);
+    const counts = new Map<number, number>();
+    let jackpots = 0;
+    let paid = 0;
+    for (let roll = 0; roll < CASYNO_ROLL_RANGE; roll += 1) {
+      const outcome = casynoOutcomeForRoll(roll);
+      if (outcome.kind === "jackpot") jackpots += 1;
+      if (outcome.kind === "win") {
+        const m = outcome.win.multiplier;
+        counts.set(m, (counts.get(m) ?? 0) + 1);
+        paid += m;
       }
     }
+    assert.equal(jackpots * CASYNO_JACKPOT_ONE_IN, CASYNO_ROLL_RANGE);
+    for (const win of CASYNO_WINS) {
+      assert.equal(counts.get(win.multiplier)! * win.oneIn, CASYNO_ROLL_RANGE);
+    }
+    assert.equal(paid / CASYNO_ROLL_RANGE, 0.95);
   });
 
   it("never shows three matching symbols on a loss", () => {

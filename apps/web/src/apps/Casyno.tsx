@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CASYNO_SYMBOLS,
-  casynoJackpotOneIn,
   type CasynoReels,
   type CasynoSpinResponse,
   type CasynoStatusResponse,
@@ -367,9 +366,7 @@ export function CasynoApp({ onClose }: Props) {
                 >
                   {error ??
                     hint ??
-                    `Jackpot chance: 1 in ${formatMoney(
-                      casynoJackpotOneIn(bet, rules.jackpotBetVolume),
-                    )}`}
+                    `Jackpot chance: 1 in ${formatMoney(rules.jackpotOneIn)}`}
                 </p>
                 <button
                   type="button"
@@ -407,17 +404,15 @@ export function CasynoApp({ onClose }: Props) {
 
             <section className={styles.panel} aria-label="Prizes">
               <h2>Prizes for a bet of {formatMoney(shownBet)}</h2>
+              <p className={styles.prizesNote}>
+                Every bet has the same chances.
+              </p>
               <ul className={styles.prizes}>
                 <li data-jackpot="true">
                   <Triple symbol={rules.jackpotSymbol} />
                   <span className={styles.prizeText}>
                     <strong>Whole jackpot</strong>
-                    <span>
-                      1 in{" "}
-                      {formatMoney(
-                        casynoJackpotOneIn(shownBet, rules.jackpotBetVolume),
-                      )}
-                    </span>
+                    <span>1 in {formatMoney(rules.jackpotOneIn)} spins</span>
                   </span>
                 </li>
                 {[...rules.wins].reverse().map((win) => (
@@ -426,8 +421,8 @@ export function CasynoApp({ onClose }: Props) {
                     <span className={styles.prizeText}>
                       <strong>{formatMoney(shownBet * win.multiplier)}</strong>
                       <span>
-                        {win.multiplier} times the bet. {formatMoney(win.spins)}{" "}
-                        in {formatMoney(rules.winTableSpins)} spins
+                        {win.multiplier} times the bet. 1 in{" "}
+                        {formatMoney(win.oneIn)} spins
                       </span>
                     </span>
                   </li>
@@ -446,7 +441,7 @@ export function CasynoApp({ onClose }: Props) {
                 Of the rest, {Math.round(rules.jackpotShare * 100)} percent
                 feeds the jackpot shared by all players and{" "}
                 {Math.round((1 - rules.jackpotShare) * 100)} percent leaves the
-                game. A bigger bet gives a bigger chance at the jackpot.
+                game. The winner takes the whole jackpot.
               </p>
               <p>
                 The jackpot winner is shown here and in GlobalNews23. Every spin
