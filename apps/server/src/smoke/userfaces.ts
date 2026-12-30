@@ -319,9 +319,9 @@ async function main() {
     Boolean(shieldedSpy.spy.reason && /newbie/i.test(shieldedSpy.spy.reason)),
     "spy offer shows newbie shield reason",
   );
-  // Lift newbie shield so Spy can land (memory_used proxy ≥ threshold).
+  // Lift newbie shield so Spy can land.
   await pool.query(
-    `UPDATE player_state SET memory_used = 50 WHERE account_id = $1`,
+    `UPDATE player_state SET memory_used = 50, newbie_shield_ended = TRUE WHERE account_id = $1`,
     [bobId],
   );
   const heldBeforeSpy = await pool.query<{ n: string }>(

@@ -19,8 +19,11 @@ import {
 } from "@h4ck/shared";
 import { query } from "../db/pool.js";
 import {
+  NEWBIE_SHIELD_COLUMNS,
   isNewbieProtected,
   markNewbieShieldEndedMany,
+  newbieShieldInputFromRow,
+  type NewbieShieldRow,
 } from "../h4ck/newbie.js";
 import { newPlayerScamFits } from "../h4ck/newPlayerScamLimit.js";
 import { sumCleanScamQtyOnSubject } from "../h4ck/packets.js";
@@ -91,19 +94,12 @@ async function listPlayerCandidates(
   accountId: string,
   power: number,
 ): Promise<CandidateTarget[]> {
-  const { rows } = await query<{
+  const { rows } = await query<NewbieShieldRow & {
     account_id: string;
     nick: string;
-    memory_used: number;
-    created_at: Date;
     has_server: boolean;
-    security_level: number;
-    power_level: number;
-    newbie_shield_ended: boolean;
   }>(
-    `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at,
-            ps.has_server, ps.security_level, ps.power_level,
-            ps.newbie_shield_ended
+    `SELECT uf.account_id, uf.nick, ps.has_server, ${NEWBIE_SHIELD_COLUMNS}
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
@@ -118,12 +114,7 @@ async function listPlayerCandidates(
   const endIds: string[] = [];
   const out: CandidateTarget[] = [];
   for (const p of rows) {
-    const shield = isNewbieProtected({
-      totalData: p.memory_used,
-      accountCreatedAt: p.created_at,
-      powerLevel: p.power_level,
-      shieldEnded: p.newbie_shield_ended,
-    });
+    const shield = isNewbieProtected(newbieShieldInputFromRow(p));
     if (shield.shouldMarkEnded) endIds.push(p.account_id);
     if (shield.protected) continue;
     const sec = await resolveTargetSecurity({
@@ -325,16 +316,11 @@ export async function pickWeeklyTargets(
 export async function listSocialPlayers(
   accountId: string,
 ): Promise<{ id: string; label: string; shielded: boolean }[]> {
-  const { rows } = await query<{
+  const { rows } = await query<NewbieShieldRow & {
     account_id: string;
     nick: string;
-    memory_used: number;
-    created_at: Date;
-    power_level: number;
-    newbie_shield_ended: boolean;
   }>(
-    `SELECT uf.account_id, uf.nick, ps.memory_used, a.created_at,
-            ps.power_level, ps.newbie_shield_ended
+    `SELECT uf.account_id, uf.nick, ${NEWBIE_SHIELD_COLUMNS}
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
@@ -345,12 +331,7 @@ export async function listSocialPlayers(
     [accountId],
   );
   return rows.map((p) => {
-    const shield = isNewbieProtected({
-      totalData: p.memory_used,
-      accountCreatedAt: p.created_at,
-      powerLevel: p.power_level,
-      shieldEnded: p.newbie_shield_ended,
-    });
+    const shield = isNewbieProtected(newbieShieldInputFromRow(p));
     return { id: p.account_id, label: p.nick, shielded: shield.protected };
   });
 }
