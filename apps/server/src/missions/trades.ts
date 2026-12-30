@@ -142,8 +142,6 @@ async function canBuyCard(accountId: string, money: number): Promise<boolean> {
        LIMIT $2
      ) shown
      WHERE shown.seller_account_id <> $1
-       -- Buying a card listing priced at 0 fails in the ledger.
-       AND shown.price > 0
        AND NOT EXISTS (
          SELECT 1 FROM inventory_item_locks lk
          WHERE lk.account_id = shown.seller_account_id

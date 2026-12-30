@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### BigBlackMarket: purchases at price 0 (2026-12-30)
+
+- Card and virus listings priced at 0 can now be bought. Before, the purchase failed with a server error. No money moves, as for data listings. Missions now also counts these card listings when it offers a daily job.
+
 ### Syndicate Coordinator: Badge Rack hidden (2026-12-30)
 
 - Badge Rack is hidden and can no longer be bought, because it had no effect. Levels bought earlier stay stored and are not refunded.

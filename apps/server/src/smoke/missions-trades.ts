@@ -441,6 +441,16 @@ async function main() {
     (await createAmarketListing(seller.id, card, 1, 100, bait.card)).id,
   );
   assert.equal(await status(c), "completed");
+
+  // A card listed at 0 is open to a player with no money.
+  const broke = await player(0, ["bigblackmarket"]);
+  assert.equal(await can(broke, "buy_card"), false);
+  await giveCard(seller);
+  const free = await createAmarketListing(seller.id, card, 1, 0);
+  assert.equal(await can(broke, "buy_card"), true, "card listing priced at 0");
+  await withLastDraw(() => buyAmarketListing(broke.id, free.id));
+  assert.equal(await status(broke), "completed");
+  assert.equal(await money(broke), REWARD);
 }
 
 async function giveInfectedCardAndData(p: Player) {
