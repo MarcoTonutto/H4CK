@@ -1761,6 +1761,15 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
             gone for good. Nation Disinformation, Block Services, and Electoral
             Interference run from FakeNewser.
           </p>
+          {data?.constants.newPlayerScamLimitDays != null ? (
+            <p className={styles.note}>
+              For a player's first {data.constants.newPlayerScamLimitDays} days,
+              even after the shield ends, all Scams together can take at most{" "}
+              {Math.round(data.constants.newPlayerScamDailyLimitFraction * 100)}{" "}
+              percent of their midnight balance each day. The count starts over
+              at midnight.
+            </p>
+          ) : null}
         </details>
           </>
         ) : null}

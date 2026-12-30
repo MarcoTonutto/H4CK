@@ -5,6 +5,7 @@
 import {
   GAMBERO_ACCOUNT_ID,
   MISSIONS_STRONG_MIN_CHANCE,
+  SCAM_PACKETS_FOR_CAP,
   axisStat,
   isMissionsSlightlyAboveChance,
   isFakeNewserHackType,
@@ -21,6 +22,7 @@ import {
   isNewbieProtected,
   markNewbieShieldEndedMany,
 } from "../h4ck/newbie.js";
+import { newPlayerScamFits } from "../h4ck/newPlayerScamLimit.js";
 import { sumCleanScamQtyOnSubject } from "../h4ck/packets.js";
 import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
@@ -230,7 +232,15 @@ async function assignHackTypes(
   const fakeNewserInstalled = await isAppInstalled(accountId, "fakenewser");
   const out: MissionTargetRef[] = [];
   for (const row of rows) {
-    const held = await sumCleanScamQtyOnSubject(accountId, row.kind, row.id);
+    let held = await sumCleanScamQtyOnSubject(accountId, row.kind, row.id);
+    // H4CK proposes all held data, so skip Scam when that amount is refused.
+    if (
+      row.kind === "player" &&
+      held >= 1 &&
+      !(await newPlayerScamFits(row.id, Math.min(held, SCAM_PACKETS_FOR_CAP)))
+    ) {
+      held = 0;
+    }
     const hackType = pickHackType(
       missionsFeasibleHackTypes({
         targetKind: row.kind,
