@@ -45,6 +45,7 @@ import {
   listActiveTemporaryEffects,
   lockCounterHackSubject,
 } from "./temporaryEffects.js";
+import { newPlayerScamExceedsAtSettle } from "./newPlayerScamLimit.js";
 import type { HackJobRow } from "./types.js";
 
 /**
@@ -466,6 +467,16 @@ export async function applyScamSuccess(
     }
     victimBalanceBefore = Number(victim.money);
     take = computeScamTake(victimBalanceBefore, packetsHeld);
+    if (
+      take > 0 &&
+      (await newPlayerScamExceedsAtSettle(client, job.target_id, take))
+    ) {
+      return {
+        ok: false,
+        newPlayerScamLimit: true,
+        reason: "Over today's Scam limit for this new player. Data returned.",
+      };
+    }
     if (take > 0) {
       await applyMoneyDelta(
         client,

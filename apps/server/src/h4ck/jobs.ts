@@ -115,6 +115,7 @@ async function discountedHackStartCost(
   }
 }
 import { assertTargetAttackable } from "./targets.js";
+import { assertNewPlayerScamAllowed } from "./newPlayerScamLimit.js";
 import type { FinishJobOutcome, HackJobRow } from "./types.js";
 import { jobToView } from "./types.js";
 
@@ -323,6 +324,13 @@ export async function startHack(
           );
         }
         reservedPacketQty = want;
+      }
+      if (opts.targetKind === "player") {
+        await assertNewPlayerScamAllowed(
+          client,
+          target.resolvedId,
+          reservedPacketQty,
+        );
       }
     } else if (opts.hackType === "disinfo") {
       if (opts.targetKind !== "state") {
@@ -792,6 +800,18 @@ async function finishJob(
       result = await applyCounterHackSuccess(client, job);
     } else {
       result = await applyScamSuccess(client, job, player.has_server);
+      if (result.newPlayerScamLimit === true) {
+        // Soft fail: the data returns and Interception stays unchanged.
+        await releasePacketsForJob(client, job.id);
+        const { rows } = await client.query<HackJobRow>(
+          `UPDATE hack_jobs
+           SET status = 'failed', completed_at = now(), result_json = $2::jsonb
+           WHERE id = $1
+           RETURNING *`,
+          [job.id, JSON.stringify(result)],
+        );
+        return { view: jobToView(rows[0]!), policeRaid: null };
+      }
       if (job.agent_id && result.ok) {
         await client.query(
           `UPDATE ai_agents

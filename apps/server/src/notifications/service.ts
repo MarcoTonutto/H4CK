@@ -347,7 +347,10 @@ export async function notifyHackComplete(
     }
   } else if (opts.status === "failed") {
     title = `${verb} failed`;
-    body = `Failed on ${opts.targetLabel}. Police bar went up.`;
+    body =
+      opts.result?.newPlayerScamLimit === true
+        ? `Stopped on ${opts.targetLabel}: it would go over today's Scam limit for this new player. Your data is back and the police bar did not go up.`
+        : `Failed on ${opts.targetLabel}. Police bar went up.`;
   } else if (opts.status === "cancelled_by_police") {
     title = `${verb} cancelled`;
     body = `Police cancelled the job on ${opts.targetLabel}`;

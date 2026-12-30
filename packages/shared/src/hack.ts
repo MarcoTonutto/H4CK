@@ -317,6 +317,43 @@ export const NEWBIE_PROTECTION_DAYS = 14;
  */
 export const NEWBIE_POWER_LEVEL_EXIT = 2;
 
+/**
+ * Daily Scam limit on a new player's wallet. Applies for this many play days
+ * from registration, even after the newbie shield has ended.
+ */
+export const NEW_PLAYER_SCAM_LIMIT_DAYS = 14;
+/** Share of the victim's midnight balance that all Scams may take in one game day. */
+export const NEW_PLAYER_SCAM_DAILY_LIMIT_FRACTION = 0.25;
+
+export function isNewPlayerScamLimited(playDays: number): boolean {
+  return playDays < NEW_PLAYER_SCAM_LIMIT_DAYS;
+}
+
+/** Most money all Scams together may take from a new player in one game day. */
+export function newPlayerScamDailyLimit(midnightBalance: number): number {
+  if (!(midnightBalance > 0)) return 0;
+  return Math.floor(midnightBalance * NEW_PLAYER_SCAM_DAILY_LIMIT_FRACTION);
+}
+
+/** A Scam that takes nothing never goes over the limit. */
+export function exceedsNewPlayerScamLimit(input: {
+  limit: number;
+  taken: number;
+  take: number;
+}): boolean {
+  return input.take > 0 && input.taken + input.take > input.limit;
+}
+
+export const NEW_PLAYER_SCAM_LIMIT_CODE = "NEW_PLAYER_SCAM_LIMIT";
+
+export function newPlayerScamLimitMessage(smallerScamFits: boolean): string {
+  const percent = Math.round(NEW_PLAYER_SCAM_DAILY_LIMIT_FRACTION * 100);
+  const next = smallerScamFits
+    ? "Use less data or try again after midnight."
+    : "Try again after midnight.";
+  return `This Scam goes over today's limit for this new player. In their first ${NEW_PLAYER_SCAM_LIMIT_DAYS} days, Scams can take at most ${percent} percent of their midnight balance each day. ${next}`;
+}
+
 export interface HackTargetEstimate {
   successChance: number;
   /** Planned job length from attacker Speed / target Sec (ms) */
@@ -545,6 +582,8 @@ export interface H4ckStatusResponse {
     newbieProtectionDays: number;
     /** ServerHub CPU (`power_level`) that ends the newbie shield early. */
     newbiePowerLevelExit: number;
+    newPlayerScamLimitDays: number;
+    newPlayerScamDailyLimitFraction: number;
     /** Failed-hack Interception bump floor for people (players + NPCs) */
     interceptionFailPersonMin: number;
     /** Failed-hack Interception bump ceiling for people */

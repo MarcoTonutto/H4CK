@@ -19,6 +19,14 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### H4CK: daily Scam limit on new players (2026-12-30)
+
+- For the first 14 game days after registration, even after the newbie shield ends, all Scams on a player's wallet together can take at most 25 percent of that player's balance at midnight.
+- A Scam that would go over the limit is refused at start. The amount is never reduced. Scams still running on the same player count toward the limit. If a running Scam would go over the limit when it ends, it fails, returns the data and adds no Interception.
+- At midnight the count resets and the balance at that moment becomes the new reference. Both values come from the money ledger, so no migration is needed.
+- AIHelpers Scams follow the same limit and skip the strike. Missions does not offer a Scam that the limit refuses.
+- Steal, viruses, companies, world characters, nations and other attacks are unchanged.
+
 ### Stock&Tonic: old price scale and company cash (2026-12-29)
 
 - Player and world companies price their 1 000 000 shares as company value divided by 1 000 000 again. A company with 100 000 000 cash is worth about 100 per share.
