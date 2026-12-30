@@ -146,6 +146,18 @@ function catalogDetailAction(item: {
   return "Buy";
 }
 
+/**
+ * Centers a card by scrolling only the carousel. scrollIntoView would also
+ * scroll the Store vertically and pull the player back to the top.
+ */
+function centerCarouselCard(root: HTMLElement, card: HTMLElement) {
+  const rootBox = root.getBoundingClientRect();
+  const cardBox = card.getBoundingClientRect();
+  const offset =
+    cardBox.left + cardBox.width / 2 - (rootBox.left + rootBox.width / 2);
+  root.scrollTo({ left: root.scrollLeft + offset, behavior: "smooth" });
+}
+
 type StoreListScreen = "home" | "see-all-free" | "see-all-paid";
 type StoreScreen = StoreListScreen | "detail";
 
@@ -223,13 +235,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
       activeSlideRef.current = next;
       setActiveSlide(next);
       const card = root.children[next] as HTMLElement | undefined;
-      if (card) {
-        card.scrollIntoView({
-          behavior: "smooth",
-          inline: "center",
-          block: "nearest",
-        });
-      }
+      if (card) centerCarouselCard(root, card);
     }, 5200);
   }, [clearAutoAdvance]);
 
@@ -355,12 +361,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
     const card = root.children[target] as HTMLElement | undefined;
     if (!card) return;
 
-    // Prefer scrollIntoView so prev/next land reliably with scroll-snap.
-    card.scrollIntoView({
-      behavior: "smooth",
-      inline: "center",
-      block: "nearest",
-    });
+    centerCarouselCard(root, card);
   }
 
   function stepSlide(delta: number) {
