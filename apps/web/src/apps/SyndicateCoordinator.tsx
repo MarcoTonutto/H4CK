@@ -189,8 +189,7 @@ const RUN_STRIKE_LABELS: Record<SyndicateGroupAttackHackType, string> = {
 
 /**
  * CHOICE: total loot from persisted columns only.
- * steal_data → data_qty units; scam → money_take coins; other types have no
- * extractable loot stored today (money_take 0 / data_qty null).
+ * steal_data → data_qty units; scam → money_take coins.
  */
 function formatGroupLootSummary(a: SyndicateGroupAttackView): string | null {
   if (a.status !== "succeeded") return null;
@@ -202,7 +201,7 @@ function formatGroupLootSummary(a: SyndicateGroupAttackView): string | null {
     const take = a.moneyTake ?? 0;
     return `Total loot: ${formatMoney(take)} coins`;
   }
-  return "Total loot: none (effect only)";
+  return null;
 }
 
 const ACTIVE_OPS_STATUSES = new Set([
@@ -1437,6 +1436,13 @@ function OpsChamber({
               ))}
             </select>
           </div>
+          {attackHack === "scam" ? (
+            <p className={styles.lead}>
+              Group Scam uses the shared data on this target. The take follows
+              the same rules as a Scam in H4CK and comes out of the money of a
+              player company or a nation.
+            </p>
+          ) : null}
           <div className={styles.formLine}>
             <input
               className={styles.field}
@@ -1921,7 +1927,6 @@ const STRIKE_IDS = new Set([
   "shared_firewall",
   "heat_blanket",
   "rally_slot",
-  "run_fuel",
   "thread_pool",
 ]);
 

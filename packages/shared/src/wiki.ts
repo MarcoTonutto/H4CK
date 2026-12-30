@@ -2617,6 +2617,8 @@ export function buildGameWiki(): WikiSection[] {
         "Buy the app, then pay from your own money to start a crew. Or search and ask to join.",
         "The leader or the Vice can accept or refuse a join request.",
         "Group attacks need empty seats. Company attacks and nation attacks use different seat counts.",
+        "Group attacks can be a Steal or a Scam.",
+        "A group Scam uses all the shared data on that target, up to the Scam limit. It takes the same share of money as a Scam in H4CK. Player companies and nations lose that money. World companies keep theirs.",
         "More than one group attack can be open on the same target, up to the crew limit.",
         "Cipher chat opens from the top bar while you are in a crew. Company chat opens from the top bar while you work at a player company.",
       ],

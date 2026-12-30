@@ -1,12 +1,15 @@
 /**
  * Syndicate group attacks: company slots 3, snapshot on fill, cancel on
- * insufficient vault, steal qty into shared inventory, leader-only sell,
+ * missing data, blocked types, scam debit, steal qty into shared inventory, leader-only sell,
  * no Parallel Threads occupancy, reject counter_hack / person targets.
  */
 import "dotenv/config";
 import {
   computeScamTake,
   scamPacketsConsumed,
+  splitGroupAttackMoney,
+  syndicateGroupAttackHackTypesForTarget,
+  worldCompanyAvailableMoney,
   SYNDICATE_COORDINATOR_PRICE,
   SYNDICATE_CREATE_COST,
   SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY,
@@ -23,6 +26,7 @@ import {
   inviteToSyndicate,
   acceptSyndicateInvite,
   getSyndicateStatus,
+  setSyndicateVaultLootShare,
 } from "../economy/syndicate.js";
 import {
   cancelSyndicateGroupAttack,
@@ -186,7 +190,7 @@ async function main() {
   assert(secondOnSame.id !== filled.id, "distinct attack ids on same target");
   await cancelSyndicateGroupAttack(leader, secondOnSame.id);
 
-  // Free members, then sabotage cancel-for-costs on a second company
+  // Free members, then a scam without shared data on a second company
   await cancelSyndicateGroupAttack(leader, filled.id);
 
   const { rows: companies2 } = await pool.query<{ id: string }>(
@@ -197,15 +201,15 @@ async function main() {
   const sab2 = await createSyndicateGroupAttack(leader, {
     targetKind: "company",
     targetId: companies2[0]!.id,
-    hackType: "sabotage",
+    hackType: "scam",
   });
 
   await joinSyndicateGroupAttack(leader, sab2.id);
   await joinSyndicateGroupAttack(a, sab2.id);
   const sabFilled = await joinSyndicateGroupAttack(b, sab2.id);
-  assert(sabFilled.status === "preparing", "sabotage preparing");
+  assert(sabFilled.status === "preparing", "scam without data preparing");
 
-  // Jump prep end and tick → should cancel for insufficient vault/data
+  // Jump prep end and tick → should cancel for insufficient data
   await pool.query(
     `UPDATE syndicate_group_attacks
      SET prep_ends_at = now() - interval '1 second'
@@ -213,16 +217,15 @@ async function main() {
     [sab2.id],
   );
   const tick = await tickSyndicateGroupAttacks();
-  assert(tick.cancelled >= 1, "cancelled for costs");
+  assert(tick.cancelled >= 1, "cancelled for missing data");
   const { rows: sabStatus } = await pool.query<{ status: string; cancel_reason: string | null }>(
     `SELECT status, cancel_reason FROM syndicate_group_attacks WHERE id = $1`,
     [sab2.id],
   );
-  assert(sabStatus[0]!.status === "cancelled", "sabotage cancelled");
+  assert(sabStatus[0]!.status === "cancelled", "scam without data cancelled");
   assert(
-    sabStatus[0]!.cancel_reason === "insufficient_vault" ||
-      sabStatus[0]!.cancel_reason === "insufficient_data",
-    "cancel reason costs",
+    sabStatus[0]!.cancel_reason === "insufficient_data",
+    "cancel reason missing data",
   );
   const listedAfterCancel = await listSyndicateGroupAttacks(leader);
   assert(
@@ -231,7 +234,7 @@ async function main() {
   );
   assert(
     listedAfterCancel.every((row) => row.id !== sab2.id),
-    "cancelled sabotage id not listed",
+    "cancelled scam id not listed",
   );
 
   // Steal success path with forced settle: fill, skip prep, force running end
@@ -337,11 +340,13 @@ async function main() {
     [syndicateId, companyId, companies[0]!.label, seededQty],
   );
 
-  const { rows: companyMoney } = await pool.query<{ money: string }>(
-    `SELECT money::text FROM world_targets WHERE id = $1`,
-    [companyId],
-  );
-  const available = Number(companyMoney[0]!.money);
+  const { rows: companyMoney } = await pool.query<{
+    money: string;
+    sec_rating: number;
+  }>(`SELECT money::text, sec_rating FROM world_targets WHERE id = $1`, [
+    companyId,
+  ]);
+  const available = worldCompanyAvailableMoney(companyMoney[0]!.sec_rating);
   const expectedTake = computeScamTake(available, usedQty);
   assert(expectedTake > 0, "company available money yields a scam take");
 
@@ -416,6 +421,322 @@ async function main() {
     afterScamInv[0]!.qty === seededQty - usedQty,
     "successful scam burns reserved packets",
   );
+
+  const num = async (sql: string, params: unknown[]): Promise<number> => {
+    const { rows } = await pool.query<{ v: string | null }>(sql, params);
+    return Number(rows[0]?.v ?? 0);
+  };
+  const worldMoney = (id: string) =>
+    num(`SELECT money::text AS v FROM world_targets WHERE id = $1`, [id]);
+  const companyCash = (id: string) =>
+    num(`SELECT cash::text AS v FROM player_companies WHERE id = $1`, [id]);
+  const wallet = (id: string) =>
+    num(`SELECT money::text AS v FROM player_state WHERE account_id = $1`, [
+      id,
+    ]);
+  const vault = () =>
+    num(`SELECT vault_money::text AS v FROM syndicates WHERE id = $1`, [
+      syndicateId,
+    ]);
+  const held = (kind: string, id: string) =>
+    num(
+      `SELECT qty::text AS v FROM syndicate_data_inventory
+       WHERE syndicate_id = $1 AND subject_kind = $2 AND subject_id = $3`,
+      [syndicateId, kind, id],
+    );
+  const seed = (kind: string, id: string, qty: number) =>
+    pool.query(
+      `INSERT INTO syndicate_data_inventory
+         (syndicate_id, subject_kind, subject_id, subject_label, qty)
+       VALUES ($1, $2, $3, 'Seeded', $4)
+       ON CONFLICT (syndicate_id, subject_kind, subject_id)
+       DO UPDATE SET qty = EXCLUDED.qty`,
+      [syndicateId, kind, id, qty],
+    );
+  const codeOf = async (run: () => Promise<unknown>): Promise<string> => {
+    try {
+      await run();
+    } catch (err) {
+      return String((err as { code?: string }).code);
+    }
+    return "accepted";
+  };
+  const attackRow = async (id: string) =>
+    (
+      await pool.query<{
+        status: string;
+        cancel_reason: string | null;
+        money_take: string | null;
+      }>(
+        `SELECT status, cancel_reason, money_take::text AS money_take
+         FROM syndicate_group_attacks WHERE id = $1`,
+        [id],
+      )
+    ).rows[0]!;
+
+  assert(
+    (await worldMoney(companyId)) === Number(companyMoney[0]!.money),
+    "world company balance stays unchanged",
+  );
+
+  const { rows: nations } = await pool.query<{ id: string }>(
+    `SELECT id FROM world_targets WHERE kind = 'state' ORDER BY id LIMIT 1`,
+  );
+  const nationId = nations[0]!.id;
+  const nationBefore = await worldMoney(nationId);
+
+  // Blocked types: refused even with enough vault money and shared data.
+  await pool.query(
+    `UPDATE player_state SET money = money + 1000000 WHERE account_id = $1`,
+    [leader],
+  );
+  await depositToSyndicateVault(leader, 1_000_000);
+  await seed("state", nationId, 500);
+  const vaultBeforeBlocked = await vault();
+  const companyHeld = await held("company", companyId);
+  for (const [kind, id] of [
+    ["company", companyId],
+    ["state", nationId],
+  ] as const) {
+    assert(
+      syndicateGroupAttackHackTypesForTarget(kind).join() ===
+        "steal_data,scam",
+      `only steal and scam offered on ${kind}`,
+    );
+    for (const hackType of [
+      "hidden_port",
+      "sabotage",
+      "block_services",
+      "electoral_interference",
+      "disinfo",
+    ]) {
+      const code = await codeOf(() =>
+        createSyndicateGroupAttack(leader, {
+          targetKind: kind,
+          targetId: id,
+          hackType,
+        }),
+      );
+      assert(code === "GROUP_ATTACK_TYPE_UNAVAILABLE", `${hackType} refused`);
+    }
+  }
+
+  // Attacks opened before the block stop without any charge.
+  const legacy = async (status: string): Promise<string> =>
+    (
+      await pool.query<{ id: string }>(
+        `INSERT INTO syndicate_group_attacks (
+           syndicate_id, created_by_account_id, target_kind, target_id,
+           target_label, hack_type, status, slot_capacity, prep_ends_at,
+           settled_at
+         ) VALUES ($1, $2, 'company', $3, 'Legacy', 'sabotage', $4, 3,
+           now() - interval '1 second',
+           CASE WHEN $4 = 'succeeded' THEN now() END)
+         RETURNING id`,
+        [syndicateId, leader, companyId, status],
+      )
+    ).rows[0]!.id;
+  const legacyRecruiting = await legacy("recruiting");
+  const legacyPreparing = await legacy("preparing");
+  const legacyDone = await legacy("succeeded");
+  assert(
+    (await codeOf(() => joinSyndicateGroupAttack(a, legacyRecruiting))) ===
+      "GROUP_ATTACK_TYPE_UNAVAILABLE",
+    "cannot join a blocked attack",
+  );
+  await tickSyndicateGroupAttacks();
+  for (const id of [legacyRecruiting, legacyPreparing]) {
+    const row = await attackRow(id);
+    assert(
+      row.status === "cancelled" &&
+        row.cancel_reason === "hack_type_unavailable",
+      "blocked attack cancelled before start",
+    );
+  }
+  assert((await vault()) === vaultBeforeBlocked, "no vault charge");
+  assert((await held("company", companyId)) === companyHeld, "no data used");
+  assert(
+    (await listSyndicateGroupAttacks(leader)).every(
+      (row) => row.id !== legacyDone,
+    ),
+    "finished blocked attack hidden",
+  );
+
+  // Group scam debits player companies and nations.
+  const c = await makeAccount("C");
+  const d = await makeAccount("D");
+  for (const id of [c, d]) {
+    const nick = (
+      await pool.query<{ nick: string }>(
+        `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+        [id],
+      )
+    ).rows[0]!.nick;
+    await inviteToSyndicate(leader, nick);
+    await acceptSyndicateInvite(
+      id,
+      (await getSyndicateStatus(id)).pendingInvite!.id,
+    );
+  }
+  await setSyndicateVaultLootShare(leader, 25);
+
+  const startScam = async (
+    kind: "company" | "state",
+    id: string,
+    crew: string[],
+  ): Promise<string> => {
+    const opened = await createSyndicateGroupAttack(leader, {
+      targetKind: kind,
+      targetId: id,
+      hackType: "scam",
+    });
+    for (const member of crew) await joinSyndicateGroupAttack(member, opened.id);
+    await pool.query(
+      `UPDATE syndicate_group_attacks
+       SET prep_ends_at = now() - interval '1 second' WHERE id = $1`,
+      [opened.id],
+    );
+    await tickSyndicateGroupAttacks();
+    assert((await attackRow(opened.id)).status === "running", "scam started");
+    return opened.id;
+  };
+  const markDue = (id: string, chance: number) =>
+    pool.query(
+      `UPDATE syndicate_group_attacks
+       SET ends_at = now() - interval '1 second', snapshot_success_chance = $2
+       WHERE id = $1`,
+      [id, chance],
+    );
+  const runScam = async (
+    kind: "company" | "state",
+    id: string,
+    crew: string[],
+    chance: number,
+  ) => {
+    const attackId = await startScam(kind, id, crew);
+    await markDue(attackId, chance);
+    await tickSyndicateGroupAttacks();
+    return attackRow(attackId);
+  };
+
+  const owner = await makeAccount("O");
+  const makeCompany = async (ownerId: string, cash: number) =>
+    (
+      await pool.query<{ id: string }>(
+        `INSERT INTO player_companies (
+           owner_account_id, name, hq_nation_id, sector_id, cash
+         ) VALUES ($1, $2, 'golia', 'software', $3) RETURNING id`,
+        [ownerId, `SgaCo${stamp}${cash}`, cash],
+      )
+    ).rows[0]!.id;
+  const crew3 = [leader, a, b];
+  const crew5 = [leader, a, b, c, d];
+  const balance = 10_000_000;
+  const target = await makeCompany(owner, balance);
+  await seed("company", target, 1000);
+
+  const failed = await runScam("company", target, crew3, 0);
+  assert(failed.status === "failed", "failed scam");
+  assert((await companyCash(target)) === balance, "failure takes nothing");
+  assert((await held("company", target)) === 1000, "failure returns data");
+
+  const expectSplit = async (
+    kind: "company" | "state",
+    id: string,
+    crew: string[],
+    take: number,
+  ) => {
+    const vaultBefore = await vault();
+    const walletBefore = await wallet(a);
+    const row = await runScam(kind, id, crew, 1);
+    assert(Number(row.money_take) === take, `${kind} take matches formula`);
+    const split = splitGroupAttackMoney(take, 25, crew.length);
+    assert((await vault()) === vaultBefore + split.vault, "vault share");
+    assert((await wallet(a)) === walletBefore + split.each, "member share");
+    assert((await held(kind, id)) === 0, "data burned");
+  };
+
+  const take1000 = computeScamTake(balance, 1000);
+  assert(take1000 === 2_500_000, "1000 data take 25 percent");
+  await expectSplit("company", target, crew3, take1000);
+  assert(
+    (await companyCash(target)) === balance - take1000,
+    "player company cash reduced",
+  );
+  assert(
+    (await num(
+      `SELECT (-SUM(amount))::text AS v FROM company_cash_ledger
+       WHERE company_id = $1 AND kind = 'scam_loss'`,
+      [target],
+    )) === take1000,
+    "company ledger records the loss",
+  );
+
+  await pool.query(`UPDATE world_targets SET money = $2 WHERE id = $1`, [
+    nationId,
+    balance,
+  ]);
+  await seed("state", nationId, 1000);
+  await expectSplit("state", nationId, crew5, take1000);
+  assert(
+    (await worldMoney(nationId)) === balance - take1000,
+    "nation balance reduced",
+  );
+
+  // Two scams settling in one tick each read the reduced balance.
+  await pool.query(`UPDATE player_companies SET cash = $2 WHERE id = $1`, [
+    target,
+    balance,
+  ]);
+  await seed("company", target, 200_000);
+  const first = await startScam("company", target, [leader, a, b]);
+  const e = await makeAccount("E");
+  await inviteToSyndicate(
+    leader,
+    (
+      await pool.query<{ nick: string }>(
+        `SELECT nick FROM userfaces_profiles WHERE account_id = $1`,
+        [e],
+      )
+    ).rows[0]!.nick,
+  );
+  await acceptSyndicateInvite(
+    e,
+    (await getSyndicateStatus(e)).pendingInvite!.id,
+  );
+  const second = await startScam("company", target, [c, d, e]);
+  await markDue(first, 1);
+  await markDue(second, 1);
+  await tickSyndicateGroupAttacks();
+  assert(
+    (await companyCash(target)) === balance / 4,
+    "capped scams in one tick compound on the reduced cash",
+  );
+
+  await pool.query(`UPDATE player_companies SET cash = -500 WHERE id = $1`, [
+    target,
+  ]);
+  await seed("company", target, 100);
+  const broke = await runScam("company", target, crew3, 1);
+  assert(Number(broke.money_take) === 0, "no take from debt");
+  assert((await companyCash(target)) === -500, "debt unchanged");
+
+  await seed("company", target, 100);
+  const orphan = await startScam("company", target, crew3);
+  await pool.query(`DELETE FROM player_companies WHERE id = $1`, [target]);
+  await markDue(orphan, 1);
+  await tickSyndicateGroupAttacks();
+  const orphanRow = await attackRow(orphan);
+  assert(
+    orphanRow.status === "succeeded" && Number(orphanRow.money_take) === 0,
+    "vanished company does not block settlement",
+  );
+  assert((await held("company", target)) === 100, "data returned");
+
+  await pool.query(`UPDATE world_targets SET money = $2 WHERE id = $1`, [
+    nationId,
+    nationBefore,
+  ]);
 
   console.log("SMOKE OK: syndicate-group-attacks");
 }

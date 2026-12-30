@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Syndicate Coordinator: group attacks, upgrades and group Scam (2026-12-30)
+
+- Group attacks can only be Steal or Scam. Hidden port, sabotage, block services, electoral interference and disinformation are hidden and refused, because they applied no effect. Attacks of these types that have not started are cancelled at no cost. One that is already running finishes as before.
+- Run Fuel, Market Bit, Pack Subsidy and Vault Interest are hidden and can no longer be bought. Levels bought earlier stay stored and are not refunded.
+- A group Scam now uses the same calculation as a personal Scam and takes the money from a player company or a nation. World companies keep their balance. The loot split is unchanged.
+
 ### H4CK: new end of the newbie shield (2026-12-30)
 
 - The newbie shield ends when any ServerHub upgrade reaches level 5 or after 14 game days, whichever comes first. Before, it ended at 50 data, at processor level 2 or after 14 game days.
