@@ -1160,6 +1160,7 @@ export function BbmItemDetail({
   const [cardQty, setCardQty] = useState("1");
   const [cardPrice, setCardPrice] = useState("");
   const [virusPrice, setVirusPrice] = useState("");
+  const [priceError, setPriceError] = useState(false);
 
   const dataGroup =
     target.kind === "data"
@@ -1242,6 +1243,7 @@ export function BbmItemDetail({
     dataGroup != null && dataGroup.availableQty > 0 && !dataGroup.locked;
   const perUnitParsed = Number(pricePerUnit);
   const perUnitOk = isValidMarketListingPrice(perUnitParsed);
+  const totalPriceError = `Total price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`;
   const listTotal = perUnitOk ? perUnitParsed * qty : 0;
   const feePct = Math.round((feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100);
 
@@ -1252,6 +1254,7 @@ export function BbmItemDetail({
     setCardQty("1");
     setCardPrice("");
     setVirusPrice("");
+    setPriceError(false);
   }, [
     target.kind,
     target.kind === "data" ? target.subjectKind : "",
@@ -1453,11 +1456,16 @@ export function BbmItemDetail({
                     onChange={(e) => setPricePerUnit(e.target.value)}
                   />
                 </label>
-                <p className={styles.meta}>
-                  {perUnitOk
-                    ? `Listing total ${formatMoney(listTotal)}. Buyer and seller each pay a ${feePct} percent fee when it sells.`
-                    : `Price per data must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more.`}
-                </p>
+                {perUnitOk ? (
+                  <p className={styles.meta}>
+                    Listing total {formatMoney(listTotal)}. Buyer and seller
+                    each pay a {feePct} percent fee when it sells.
+                  </p>
+                ) : (
+                  <p className={styles.error} role="alert">
+                    {`Price per data must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more.`}
+                  </p>
+                )}
                 <button
                   type="button"
                   className={styles.primary}
@@ -1694,9 +1702,17 @@ export function BbmItemDetail({
                     step={1}
                     value={cardPrice}
                     disabled={busy !== null}
-                    onChange={(e) => setCardPrice(e.target.value)}
+                    onChange={(e) => {
+                      setCardPrice(e.target.value);
+                      setPriceError(false);
+                    }}
                   />
                 </label>
+                {priceError ? (
+                  <p className={styles.error} role="alert">
+                    {totalPriceError}
+                  </p>
+                ) : null}
                 <button
                   type="button"
                   className={styles.primary}
@@ -1717,9 +1733,7 @@ export function BbmItemDetail({
                       return;
                     }
                     if (!isValidMarketListingPrice(price)) {
-                      onError(
-                        `Total price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`,
-                      );
+                      setPriceError(true);
                       return;
                     }
                     void run("list-card", async () => {
@@ -1867,9 +1881,17 @@ export function BbmItemDetail({
               step={1}
               value={virusPrice}
               disabled={busy !== null}
-              onChange={(e) => setVirusPrice(e.target.value)}
+              onChange={(e) => {
+                setVirusPrice(e.target.value);
+                setPriceError(false);
+              }}
             />
           </label>
+          {priceError ? (
+            <p className={styles.error} role="alert">
+              {totalPriceError}
+            </p>
+          ) : null}
           <button
             type="button"
             className={styles.primary}
@@ -1877,7 +1899,7 @@ export function BbmItemDetail({
             onClick={() => {
               const price = Number(virusPrice);
               if (!isValidMarketListingPrice(price)) {
-                onError(`Total price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`);
+                setPriceError(true);
                 return;
               }
               void run("list-virus", async () => {
