@@ -6,6 +6,7 @@ import {
   BIG_BLACK_MARKET_FEE_RATE,
   BIG_BLACK_MARKET_PRICE,
   MARKET_LISTING_TTL_DAYS,
+  MISSIONS_TRADE_DATA_MIN,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   bigBlackMarketBuyerTotal,
   bigBlackMarketFee,
@@ -20,6 +21,7 @@ import {
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
+import { onMissionTrade, prepareMissionTrade } from "../missions/service.js";
 import {
   carveUsableQtyOnSubject,
   getPacketForOwner,
@@ -579,7 +581,17 @@ export async function buyMarketListing(
 }> {
   await requireMarketInstalled(buyerId);
   await assertAccountNotPoliceLocked(buyerId);
+  await prepareMissionTrade(buyerId, [
+    { kind: "buy_data", qty: MISSIONS_TRADE_DATA_MIN },
+  ]);
 
+  let bought: {
+    ok: true;
+    paid: number;
+    balanceAfter: number;
+    qty: number;
+    packetId: string;
+  };
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -772,7 +784,7 @@ export async function buyMarketListing(
     );
 
     await client.query("COMMIT");
-    return {
+    bought = {
       ok: true,
       paid: buyerTotal,
       balanceAfter,
@@ -785,6 +797,10 @@ export async function buyMarketListing(
   } finally {
     client.release();
   }
+  const reward = await onMissionTrade(buyerId, [
+    { kind: "buy_data", qty: bought.qty },
+  ]);
+  return { ...bought, balanceAfter: bought.balanceAfter + reward };
 }
 
 /** True when an active (non-expired) listing references this packet. */

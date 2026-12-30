@@ -8,9 +8,12 @@ import {
   MISSIONS_SECRET_WAIT_DAYS_MAX,
   MISSIONS_SECRET_WAIT_DAYS_MIN,
   MISSIONS_WEEKLY_MULTI_COUNT,
+  isMissionTradeKind,
   missionTargetHackType,
   missionsDailyRewardMoney,
   missionsHackTypeLabel,
+  missionsTradeBrief,
+  missionsTradeMinQty,
   missionsWeekStartUtc,
   missionsWeeklyRewardMoney,
   cheapestServerHubUpgradePrice,
@@ -20,6 +23,7 @@ import {
   type MissionKind,
   type MissionStatus,
   type MissionTargetRef,
+  type MissionTradeKind,
   type MissionView,
   type MissionsStatusResponse,
   type SecretMissionDifficulty,
@@ -37,12 +41,13 @@ import { applyMoneyDelta } from "../economy/ledger.js";
 import { insertMissionPacket } from "../h4ck/packets.js";
 import { isAppInstalled } from "../economy/store.js";
 import {
-  pickDailyTargets,
+  pickDailyMission,
   pickSecretDataSource,
   pickWeeklyTargets,
   listSocialPlayers,
   replaceFakeNewserJobsWithoutApp,
 } from "./targets.js";
+import { listFeasibleTradeMissions } from "./trades.js";
 
 interface MissionRow {
   id: string;
@@ -321,23 +326,34 @@ async function ensureDaily(accountId: string): Promise<MissionRow | null> {
   await expireStale(accountId, "daily", clock.gameDayUtc);
   const existing = await loadMission(accountId, "daily", clock.gameDayUtc);
   if (existing) return existing;
-  const targets = await pickDailyTargets(accountId);
-  if (targets.length === 0) return null;
+  const pick = await pickDailyMission(
+    accountId,
+    await listFeasibleTradeMissions(accountId),
+  );
+  if (!pick) return null;
   const price = cheapestServerHubUpgradePrice(await loadLevels(accountId));
   const reward = missionsDailyRewardMoney(price);
-  const target = targets[0]!;
+  const steps: SecretMissionStep[] = [];
+  let line: string;
+  if (pick.trade) {
+    const qty = missionsTradeMinQty(pick.trade);
+    steps.push({ kind: pick.trade, done: false, qty });
+    line = missionsTradeBrief(pick.trade, qty);
+  } else {
+    line = `${jobLine(pick.targets[0]!)}.`;
+  }
   return insertMission(accountId, {
     kind: "daily",
     periodKey: clock.gameDayUtc,
     title: "Daily mission",
-    brief: `${jobLine(target)}. If you skip it, tomorrow brings a new job.`,
+    brief: `${line} If you skip it, tomorrow brings a new job.`,
     rewardMoney: Math.max(0, reward),
     rewardPack: null,
     rewardDataQty: null,
     weeklyMode: null,
     secretDifficulty: null,
-    targets,
-    steps: [],
+    targets: pick.targets,
+    steps,
   });
 }
 
@@ -678,11 +694,102 @@ async function saveProgress(
   const { rows } = await pool.query<MissionRow>(
     `UPDATE player_missions
      SET targets = $2::jsonb, steps = $3::jsonb
-     WHERE id = $1
+     WHERE id = $1 AND status = 'offered'
      RETURNING *`,
     [row.id, JSON.stringify(targets), JSON.stringify(steps)],
   );
-  return rows[0]!;
+  if (rows[0]) return rows[0];
+  // A trade job may have completed meanwhile; keep its progress.
+  const { rows: current } = await pool.query<MissionRow>(
+    `SELECT * FROM player_missions WHERE id = $1`,
+    [row.id],
+  );
+  return current[0] ?? row;
+}
+
+export interface MissionTrade {
+  kind: MissionTradeKind;
+  qty: number;
+}
+
+function qualifyingTrades(trades: MissionTrade[]): MissionTrade[] {
+  return trades.filter((t) => t.qty >= missionsTradeMinQty(t.kind));
+}
+
+/**
+ * Offer today's job before a Mail or purchase moves items and money,
+ * so the offer is judged on what the player had when acting.
+ */
+export async function prepareMissionTrade(
+  accountId: string,
+  trades: MissionTrade[],
+): Promise<void> {
+  if (qualifyingTrades(trades).length === 0) return;
+  try {
+    const today = getGlobalClock().gameDayUtc;
+    if (await loadMission(accountId, "daily", today)) return;
+    if (!(await ensureMissionsUnlocked(accountId))) return;
+    await ensureDaily(accountId);
+  } catch (err) {
+    console.warn(`[missions] trade prepare failed for ${accountId}`, err);
+  }
+}
+
+/**
+ * Complete today's trade job after a committed Mail or purchase.
+ * Returns the reward paid. Never throws: the action itself already happened.
+ */
+export async function onMissionTrade(
+  accountId: string,
+  trades: MissionTrade[],
+): Promise<number> {
+  const done = qualifyingTrades(trades);
+  if (done.length === 0) return 0;
+  try {
+    const today = getGlobalClock().gameDayUtc;
+    const row = await loadMission(accountId, "daily", today);
+    if (!row || row.status !== "offered") return 0;
+    const fits = (step: SecretMissionStep) => {
+      if (step.done || !isMissionTradeKind(step.kind)) return false;
+      const need = step.qty ?? missionsTradeMinQty(step.kind);
+      return done.some((t) => t.kind === step.kind && t.qty >= need);
+    };
+    if (!asSteps(row.steps).some(fits)) return 0;
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rows } = await client.query<MissionRow>(
+        `SELECT * FROM player_missions WHERE id = $1 FOR UPDATE`,
+        [row.id],
+      );
+      const locked = rows[0];
+      if (!locked || locked.status !== "offered") {
+        await client.query("ROLLBACK");
+        return 0;
+      }
+      const steps = asSteps(locked.steps).map((step) =>
+        fits(step) ? { ...step, done: true } : step,
+      );
+      await payCompletion(client, accountId, locked);
+      await client.query(
+        `UPDATE player_missions
+         SET steps = $2::jsonb, status = 'completed', completed_at = now()
+         WHERE id = $1`,
+        [row.id, JSON.stringify(steps)],
+      );
+      await client.query("COMMIT");
+      return Math.max(0, Number(locked.reward_money));
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.warn(`[missions] trade failed for ${accountId}`, err);
+    return 0;
+  }
 }
 
 export async function onMissionHackFinished(

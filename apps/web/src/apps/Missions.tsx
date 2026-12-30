@@ -7,6 +7,11 @@ import {
   type MissionsStatusResponse,
   type MissionTargetRef,
   isFakeNewserHackType,
+  isMissionTradeKind,
+  missionsTradeApp,
+  missionsTradeLabel,
+  missionsTradeMinQty,
+  type MissionTradeApp,
 } from "@h4ck/shared";
 import { fetchMissions } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
@@ -21,6 +26,7 @@ interface Props {
     targetLabel: string;
     hackType?: HackType;
   }) => void;
+  onOpenTradeApp?: (app: MissionTradeApp) => void;
 }
 
 function formatMoney(value: number): string {
@@ -44,10 +50,12 @@ function MissionCard({
   mission,
   empty,
   onOpenH4ck,
+  onOpenTradeApp,
 }: {
   mission: MissionView | null;
   empty: string;
   onOpenH4ck?: Props["onOpenH4ck"];
+  onOpenTradeApp?: Props["onOpenTradeApp"];
 }) {
   if (!mission) {
     return <p className={styles.empty}>{empty}</p>;
@@ -95,18 +103,43 @@ function MissionCard({
       ) : null}
       {mission.steps.length > 0 ? (
         <ul className={styles.list}>
-          {mission.steps.map((step, idx) => (
-            <li key={`${step.kind}-${idx}`}>
-              {step.done ? "Done: " : "Next: "}
-              {step.kind === "write" && `Write to ${step.playerLabel}`}
-              {step.kind === "write_two" &&
-                `Write to ${step.playerLabel} and ${step.playerLabelB}`}
-              {step.kind === "friend" && `Add ${step.playerLabel} as a friend`}
-              {step.kind === "steal" && `Steal data from ${step.playerLabel}`}
-              {step.kind === "apologize" &&
-                `Write to ${step.playerLabel} and apologize`}
-            </li>
-          ))}
+          {mission.steps.map((step, idx) => {
+            if (isMissionTradeKind(step.kind)) {
+              const app = missionsTradeApp(step.kind);
+              return (
+                <li key={`${step.kind}-${idx}`}>
+                  <span>
+                    {step.done ? "Done: " : ""}
+                    {missionsTradeLabel(
+                      step.kind,
+                      step.qty ?? missionsTradeMinQty(step.kind),
+                    )}
+                  </span>
+                  {!step.done && onOpenTradeApp ? (
+                    <button
+                      type="button"
+                      className={styles.linkBtn}
+                      onClick={() => onOpenTradeApp(app)}
+                    >
+                      {app === "mail" ? "Open Mail" : "Open BigBlackMarket"}
+                    </button>
+                  ) : null}
+                </li>
+              );
+            }
+            return (
+              <li key={`${step.kind}-${idx}`}>
+                {step.done ? "Done: " : "Next: "}
+                {step.kind === "write" && `Write to ${step.playerLabel}`}
+                {step.kind === "write_two" &&
+                  `Write to ${step.playerLabel} and ${step.playerLabelB}`}
+                {step.kind === "friend" && `Add ${step.playerLabel} as a friend`}
+                {step.kind === "steal" && `Steal data from ${step.playerLabel}`}
+                {step.kind === "apologize" &&
+                  `Write to ${step.playerLabel} and apologize`}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       <p className={styles.reward}>Reward: {rewardLine(mission)}</p>
@@ -114,7 +147,7 @@ function MissionCard({
   );
 }
 
-export function MissionsApp({ onClose, onOpenH4ck }: Props) {
+export function MissionsApp({ onClose, onOpenH4ck, onOpenTradeApp }: Props) {
   const [status, setStatus] = useState<MissionsStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -176,6 +209,7 @@ export function MissionsApp({ onClose, onOpenH4ck }: Props) {
               mission={status.daily}
               empty="No daily mission right now."
               onOpenH4ck={onOpenH4ck}
+              onOpenTradeApp={onOpenTradeApp}
             />
             <MissionCard
               mission={status.weekly}

@@ -15,6 +15,7 @@ import {
   stealSuccessChance,
   type HackType,
   type MissionTargetRef,
+  type MissionTradeKind,
   type TargetKind,
 } from "@h4ck/shared";
 import { query } from "../db/pool.js";
@@ -215,6 +216,29 @@ function pickHackType(types: HackType[]): HackType {
   return types[Math.floor(Math.random() * types.length)]!;
 }
 
+async function feasibleHackTypesFor(
+  accountId: string,
+  row: CandidateTarget,
+  money: number,
+  fakeNewserInstalled: boolean,
+): Promise<HackType[]> {
+  let held = await sumCleanScamQtyOnSubject(accountId, row.kind, row.id);
+  // H4CK proposes all held data, so skip Scam when that amount is refused.
+  if (
+    row.kind === "player" &&
+    held >= 1 &&
+    !(await newPlayerScamFits(row.id, Math.min(held, SCAM_PACKETS_FOR_CAP)))
+  ) {
+    held = 0;
+  }
+  return missionsFeasibleHackTypes({
+    targetKind: row.kind,
+    money,
+    heldData: held,
+    fakeNewserInstalled,
+  });
+}
+
 async function assignHackTypes(
   accountId: string,
   rows: CandidateTarget[],
@@ -223,24 +247,13 @@ async function assignHackTypes(
   const fakeNewserInstalled = await isAppInstalled(accountId, "fakenewser");
   const out: MissionTargetRef[] = [];
   for (const row of rows) {
-    let held = await sumCleanScamQtyOnSubject(accountId, row.kind, row.id);
-    // H4CK proposes all held data, so skip Scam when that amount is refused.
-    if (
-      row.kind === "player" &&
-      held >= 1 &&
-      !(await newPlayerScamFits(row.id, Math.min(held, SCAM_PACKETS_FOR_CAP)))
-    ) {
-      held = 0;
-    }
-    const hackType = pickHackType(
-      missionsFeasibleHackTypes({
-        targetKind: row.kind,
-        money,
-        heldData: held,
-        fakeNewserInstalled,
-      }),
+    const types = await feasibleHackTypesFor(
+      accountId,
+      row,
+      money,
+      fakeNewserInstalled,
     );
-    out.push(toRef(row, hackType));
+    out.push(toRef(row, pickHackType(types)));
   }
   return out;
 }
@@ -285,15 +298,52 @@ export async function replaceFakeNewserJobsWithoutApp(
   return out;
 }
 
-export async function pickDailyTargets(
+async function pickDailyCandidate(
   accountId: string,
-): Promise<MissionTargetRef[]> {
+): Promise<CandidateTarget | null> {
   const { peerSec, rows } = await listAllCandidates(accountId);
   let pool = slightlyAbovePeer(rows, peerSec);
   if (pool.length === 0) pool = fallbackPool(rows);
-  if (pool.length === 0) return [];
+  if (pool.length === 0) return null;
   shuffleInPlace(pool);
-  return assignHackTypes(accountId, [pool[0]!]);
+  return pool[0]!;
+}
+
+export async function pickDailyTargets(
+  accountId: string,
+): Promise<MissionTargetRef[]> {
+  const row = await pickDailyCandidate(accountId);
+  return row ? assignHackTypes(accountId, [row]) : [];
+}
+
+export type DailyMissionPick =
+  | { targets: MissionTargetRef[]; trade: null }
+  | { targets: []; trade: MissionTradeKind };
+
+/**
+ * One uniform draw over every daily job type the player can do now:
+ * the hacks open on the chosen target plus the given trade jobs.
+ */
+export async function pickDailyMission(
+  accountId: string,
+  trades: readonly MissionTradeKind[],
+): Promise<DailyMissionPick | null> {
+  const row = await pickDailyCandidate(accountId);
+  const hacks = row
+    ? await feasibleHackTypesFor(
+        accountId,
+        row,
+        await loadMoney(accountId),
+        await isAppInstalled(accountId, "fakenewser"),
+      )
+    : [];
+  const total = hacks.length + trades.length;
+  if (total === 0) return null;
+  const index = Math.floor(Math.random() * total);
+  if (row && index < hacks.length) {
+    return { targets: [toRef(row, hacks[index]!)], trade: null };
+  }
+  return { targets: [], trade: trades[index - hacks.length]! };
 }
 
 export async function pickWeeklyTargets(

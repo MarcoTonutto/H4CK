@@ -88,12 +88,75 @@ export type WeeklyMissionMode = "strong" | "multiple";
 export type SecretMissionDifficulty = 1 | 2 | 3;
 export type SecretPackKind = "standard" | "premium";
 
+/** Daily jobs done in Mail or BigBlackMarket instead of H4CK. */
+export const MISSIONS_TRADE_KINDS = [
+  "mail_card",
+  "mail_data",
+  "buy_data",
+  "buy_card",
+] as const;
+
+export type MissionTradeKind = (typeof MISSIONS_TRADE_KINDS)[number];
+
+/** Data needed in one single Mail or one single purchase. */
+export const MISSIONS_TRADE_DATA_MIN = 10;
+
+/** Cards needed in one single Mail or one single purchase. */
+export const MISSIONS_TRADE_CARDS_MIN = 1;
+
+export type MissionTradeApp = "mail" | "bigblackmarket";
+
+export function isMissionTradeKind(kind: unknown): kind is MissionTradeKind {
+  return (MISSIONS_TRADE_KINDS as readonly unknown[]).includes(kind);
+}
+
+export function missionsTradeMinQty(kind: MissionTradeKind): number {
+  return kind === "mail_data" || kind === "buy_data"
+    ? MISSIONS_TRADE_DATA_MIN
+    : MISSIONS_TRADE_CARDS_MIN;
+}
+
+export function missionsTradeApp(kind: MissionTradeKind): MissionTradeApp {
+  return kind === "mail_card" || kind === "mail_data"
+    ? "mail"
+    : "bigblackmarket";
+}
+
+/** Short English line for one trade job. */
+export function missionsTradeLabel(
+  kind: MissionTradeKind,
+  qty: number,
+): string {
+  if (kind === "mail_card") return "Send a card with Mail";
+  if (kind === "mail_data") return `Send ${qty} data with Mail`;
+  if (kind === "buy_data") return `Buy ${qty} data on BigBlackMarket`;
+  return "Buy a card on BigBlackMarket";
+}
+
+/** English brief for one trade job. */
+export function missionsTradeBrief(
+  kind: MissionTradeKind,
+  qty: number,
+): string {
+  if (kind === "mail_card") {
+    return "Send any card to any player with Mail.";
+  }
+  if (kind === "mail_data") {
+    return `Send at least ${qty} data to any player in a single Mail.`;
+  }
+  if (kind === "buy_data") {
+    return `Buy at least ${qty} data in a single purchase on BigBlackMarket. Bounties do not count.`;
+  }
+  return "Buy any card on BigBlackMarket. Bounties do not count.";
+}
+
 export type SecretStepKind =
   | "write"
   | "steal"
   | "apologize"
   | "friend"
-  | "write_two";
+  | "write_two"
+  | MissionTradeKind;
 
 export interface MissionTargetRef {
   kind: TargetKind;
@@ -189,6 +252,8 @@ export interface SecretMissionStep {
   /** Second player for write_two. */
   playerIdB?: string;
   playerLabelB?: string;
+  /** Trade jobs: least data or cards in one single action. */
+  qty?: number;
 }
 
 export interface MissionView {
