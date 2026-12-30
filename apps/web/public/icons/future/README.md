@@ -1,7 +1,7 @@
 # Future app icons (not shipped)
 
 Assets from Marco’s official 4×4 sheet, kept ready for post-MVP apps.
-Do **not** invent gameplay for Casyno / Amarket / Lover here.
+Do **not** invent gameplay for Amarket / Lover here.
 
 | File | Display name | Notes |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Do **not** invent gameplay for Casyno / Amarket / Lover here.
 | `globalnews24.png` | GlobalNews23 | Source asset; shipped as `globalnews23.png` |
 | `note.png` | Note | Future |
 | `email.png` | Email | Future |
-| `casyno.png` | Casyno | Intentional spelling; no app yet |
+| `casyno.png` | Casyno | Source asset; shipped as `casyno.png` (intentional spelling) |
 | `amarket.png` | Amarket | Shipped to `/icons/apps/amarket.png` (collectible cards) |
 | `lover.png` | Lover | No app yet |
 

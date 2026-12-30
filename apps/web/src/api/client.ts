@@ -21,6 +21,8 @@ import type {
   AiAgentView,
   AiAgentsStatusResponse,
   AiHelpersStatusResponse,
+  CasynoSpinResponse,
+  CasynoStatusResponse,
   AiHelperView,
   ActivateAiHelperRequest,
   ConfigureAiHelperRequest,
@@ -689,6 +691,17 @@ export function setAiAgentNotifications(
   return request("/api/ai-agents/notifications", {
     method: "POST",
     body: JSON.stringify({ agentId, enabled }),
+  });
+}
+
+export function fetchCasyno(): Promise<CasynoStatusResponse> {
+  return request<CasynoStatusResponse>("/api/casyno");
+}
+
+export function spinCasyno(bet: number): Promise<CasynoSpinResponse> {
+  return request<CasynoSpinResponse>("/api/casyno/spin", {
+    method: "POST",
+    body: JSON.stringify({ bet }),
   });
 }
 

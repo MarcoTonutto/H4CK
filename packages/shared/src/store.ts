@@ -10,6 +10,7 @@ import { STOCK_AND_TONIC_PRICE } from "./stock-and-tonic.js";
 import { SYNDICATE_COORDINATOR_PRICE } from "./syndicate.js";
 import { FAKENEWSER_PRICE } from "./fakenewser.js";
 import { AI_HELPERS_PRICE } from "./ai-helpers.js";
+import { CASYNO_PRICE } from "./casyno.js";
 import {
   ANTIVIRUS_PRICE,
   MAIL_PRICE,
@@ -37,6 +38,7 @@ export const STORE_CATALOG_IDS = [
   "antivirus",
   "fakenewser",
   "aihelpers",
+  "casyno",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -239,6 +241,13 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
       "Helpers repeat one chosen hack on one chosen target while you do other work.",
     price: AI_HELPERS_PRICE,
     free: false,
+  },
+  casyno: {
+    id: "casyno",
+    name: "Casyno",
+    blurb: "Spin the slot machine and chase the shared jackpot.",
+    price: CASYNO_PRICE,
+    free: true,
   },
 };
 

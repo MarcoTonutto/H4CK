@@ -19,6 +19,14 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Casyno (2026-12-30)
+
+- New free Store app Casyno, available after the tutorial. It is a three reel slot machine. Each press is one spin, with any whole bet from 100 to 1 000 000
+- Normal wins pay 5 times the bet in 300 of 5 000 spins, 20 times in 75, 100 times in 10, and 500 times in 1. On average they return 90 of every 100 bet
+- Of the rest, 75 percent feeds one shared jackpot and 25 percent leaves the game. The jackpot chance grows with the bet: on average one jackpot for every 1 000 000 000 bet. The winner takes it all and the jackpot starts again from 0
+- The latest winner is shown in Casyno and in a GlobalNews23 article. Every spin is in MoneyBank. Only a jackpot sends an alert
+- Migration **108**
+
 ### BigBlackMarket: purchases at price 0 (2026-12-30)
 
 - Card and virus listings priced at 0 can now be bought. Before, the purchase failed with a server error. No money moves, as for data listings. Missions now also counts these card listings when it offers a daily job.

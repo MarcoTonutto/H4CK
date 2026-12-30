@@ -55,7 +55,7 @@ export interface GlobalNewsNationCard {
 
 export interface GlobalNewsHeadline {
   id: string;
-  kind: "bloc" | "affinity" | "friendship" | "rivalry";
+  kind: "bloc" | "affinity" | "friendship" | "rivalry" | "jackpot";
   title: string;
   body: string;
   nationIds: WorldNationId[];

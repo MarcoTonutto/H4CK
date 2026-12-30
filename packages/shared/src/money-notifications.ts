@@ -101,6 +101,12 @@ export function moneyMoveReason(kind: string, memo: string): string {
       return trimmed || "AIHelpers run cost";
     case "ai_helper_upgrade":
       return trimmed || "AIHelpers upgrade";
+    case "casyno_bet":
+      return trimmed || "Casyno spin";
+    case "casyno_win":
+      return trimmed || "Casyno win";
+    case "casyno_jackpot":
+      return trimmed || "Casyno jackpot won";
     case "bitch_continuous_delete":
       return trimmed || "B.I.T.C.H. continuous delete";
     case "bitch_continuous_delete_upgrade":

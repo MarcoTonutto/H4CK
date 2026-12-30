@@ -146,8 +146,12 @@ export function GlobalNews23App({ onClose }: Props) {
 
   const feedRows = useMemo(() => {
     if (!data?.installed) return [];
-    return interleaveBanners(data.headlines.slice(0, 40), BANNER_ADS);
+    return interleaveBanners(
+      data.headlines.filter((h) => h.kind !== "jackpot").slice(0, 40),
+      BANNER_ADS,
+    );
   }, [data]);
+  const jackpotNews = data?.headlines.find((h) => h.kind === "jackpot");
 
   const chainActive =
     Boolean(data?.installed) &&
@@ -241,6 +245,13 @@ export function GlobalNews23App({ onClose }: Props) {
                 aria-label="Headlines"
                 inert={headlinesBlocked ? true : undefined}
               >
+                {jackpotNews ? (
+                  <article className={styles.card} data-kind={jackpotNews.kind}>
+                    <p className={styles.kind}>{jackpotNews.kind}</p>
+                    <h2>{jackpotNews.title}</h2>
+                    <p>{jackpotNews.body}</p>
+                  </article>
+                ) : null}
                 {topBanner ? <FakeBanner ad={topBanner} /> : null}
                 {feedRows.map((row, i) =>
                   row.type === "ad" ? (

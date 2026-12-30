@@ -3,6 +3,7 @@
  * Prices stay on STORE_CATALOG. Copy here is player-facing English.
  */
 
+import { CASYNO_MAX_BET, CASYNO_MIN_BET } from "./casyno.js";
 import type { StoreCatalogId } from "./store.js";
 
 export interface StoreAppScreenshot {
@@ -245,6 +246,17 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     ],
     screenshots: [
       shot("aihelpers.webp", "AIHelpers idle helper with target, hack, pause, and upgrades"),
+    ],
+  },
+  casyno: {
+    id: "casyno",
+    subtitle: "Slot machine with a shared jackpot",
+    about: [
+      `Casyno is a three reel slot machine. Choose any whole bet from ${CASYNO_MIN_BET.toLocaleString("en-US")} to ${CASYNO_MAX_BET.toLocaleString("en-US")} and spin. Wins are rare and large. On average the machine pays back less than you bet.`,
+      "Part of every bet goes into one jackpot shared by all players. A bigger bet gives a bigger chance to win it. The winner takes the whole jackpot, and everyone can read the name in Casyno and in GlobalNews23. You can download Casyno after the tutorial.",
+    ],
+    screenshots: [
+      shot("casyno.webp", "Casyno slot machine with the jackpot, reels, and bet controls"),
     ],
   },
 };
