@@ -34,6 +34,11 @@
   flex-shrink: 0;
 }
 
+.header > div {
+  flex: 1;
+  min-width: 0;
+}
+
 .back,
 .refresh,
 .linkBtn {
@@ -41,8 +46,9 @@
   background: transparent;
   color: #e7f3ec;
   cursor: pointer;
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  font: inherit;
 }
 
 .brand {
@@ -121,7 +127,109 @@
   color: #ffb4a8;
 }
 
-.trade .linkBtn {
+.linkBtn {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.list li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin: 0 auto;
+  padding: 12px 14px 0;
+  box-sizing: border-box;
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid rgb(215 181 106 / 35%);
+  border-radius: 10px;
+  background: transparent;
+  color: #b7cfc3;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tabActive {
+  background: #d7b56a;
+  border-color: #d7b56a;
+  color: #10241c;
+}
+
+.tabCount {
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bonus {
+  background: rgb(215 181 106 / 10%);
+  border: 1px solid #d7b56a;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.bonusDone {
+  background: rgb(88 196 140 / 14%);
+  border-color: #58c48c;
+}
+
+.meter {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.meter span {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.meter .meterOn {
+  background: #d7b56a;
+}
+
+.bonusDone .meter .meterOn {
+  background: #58c48c;
+}
+
+.cardDone {
+  border-color: rgb(88 196 140 / 45%);
+}
+
+.cardDone .badge,
+.bonusDone .badge {
+  color: #7fdcab;
+}
+
+.badge {
+  white-space: nowrap;
+}
+
+.renewal {
+  margin: 0 0 8px;
+  color: #b7cfc3;
+  font-size: 0.85rem;
+  text-align: center;
 }

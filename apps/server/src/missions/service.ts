@@ -1,50 +1,42 @@
 /**
- * Missions lifecycle: unlock after Gambero tutorial, rotate daily/weekly,
- * spawn secret jobs, track progress, pay rewards.
+ * Missions lifecycle: unlock after Gambero tutorial, rotate daily and weekly
+ * jobs, track progress, pay rewards and the pack for finishing a period.
  */
 import {
-  MISSIONS_SECRET_DATA_QTY_MAX,
-  MISSIONS_SECRET_DATA_QTY_MIN,
-  MISSIONS_SECRET_WAIT_DAYS_MAX,
-  MISSIONS_SECRET_WAIT_DAYS_MIN,
   MISSIONS_WEEKLY_MULTI_COUNT,
   isMissionTradeKind,
   missionTargetHackType,
+  missionsBonusPack,
+  missionsCount,
   missionsDailyRewardMoney,
-  missionsHackTypeLabel,
+  missionsPackCards,
   missionsTradeBrief,
   missionsTradeMinQty,
   missionsWeekStartUtc,
   missionsWeeklyRewardMoney,
   cheapestServerHubUpgradePrice,
-  secretPackForDifficulty,
+  type AmarketPackKind,
   type HackJobView,
   type HackType,
+  type MissionBonusView,
   type MissionKind,
   type MissionStatus,
   type MissionTargetRef,
   type MissionTradeKind,
+  type MissionTradeStep,
   type MissionView,
   type MissionsStatusResponse,
-  type SecretMissionDifficulty,
-  type SecretMissionStep,
-  type SecretPackKind,
   type ServerAxesLevels,
   type WeeklyMissionMode,
 } from "@h4ck/shared";
-import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import { grantMissionPack } from "../economy/amarket.js";
 import { applyMoneyDelta } from "../economy/ledger.js";
-import { insertMissionPacket } from "../h4ck/packets.js";
-import { isAppInstalled } from "../economy/store.js";
 import {
-  pickDailyMission,
-  pickSecretDataSource,
-  pickWeeklyTargets,
-  listSocialPlayers,
+  pickDailyMissions,
+  pickWeeklyMissions,
   replaceFakeNewserJobsWithoutApp,
 } from "./targets.js";
 import { listFeasibleTradeMissions } from "./trades.js";
@@ -54,18 +46,26 @@ interface MissionRow {
   account_id: string;
   kind: MissionKind;
   period_key: string;
+  slot: number;
   status: MissionStatus;
   title: string;
   brief: string;
   reward_money: number;
-  reward_pack: SecretPackKind | null;
-  reward_data_qty: number | null;
   weekly_mode: WeeklyMissionMode | null;
-  secret_difficulty: number | null;
   targets: unknown;
   steps: unknown;
   offered_at: Date;
   completed_at: Date | null;
+}
+
+interface MissionProgress {
+  targets: MissionTargetRef[];
+  steps: MissionTradeStep[];
+}
+
+interface NewMission extends MissionProgress {
+  brief: string;
+  weeklyMode: WeeklyMissionMode | null;
 }
 
 function asHackType(raw: unknown): HackType | undefined {
@@ -104,40 +104,49 @@ function asTargets(raw: unknown): MissionTargetRef[] {
     }));
 }
 
-function jobLine(target: MissionTargetRef): string {
-  return `${missionsHackTypeLabel(missionTargetHackType(target))} on ${target.label}`;
+/** Only what the list of targets on the card does not already say. */
+function missionBrief(count: number): string {
+  return count > 1 ? `Finish all ${count} jobs.` : "";
 }
 
-function asSteps(raw: unknown): SecretMissionStep[] {
+function missionTitle(kind: MissionKind, slot: number): string {
+  return `${kind === "daily" ? "Daily" : "Weekly"} mission ${slot}`;
+}
+
+function asSteps(raw: unknown): MissionTradeStep[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(
-    (row): row is SecretMissionStep =>
+    (row): row is MissionTradeStep =>
       Boolean(row) &&
       typeof row === "object" &&
-      typeof (row as SecretMissionStep).kind === "string",
+      isMissionTradeKind((row as MissionTradeStep).kind),
   );
 }
 
+function progressOf(row: MissionRow): MissionProgress {
+  return { targets: asTargets(row.targets), steps: asSteps(row.steps) };
+}
+
 function toView(row: MissionRow): MissionView {
+  const progress = progressOf(row);
   return {
     id: row.id,
     kind: row.kind,
+    slot: row.slot,
     status: row.status,
-    title: row.title,
-    brief: row.brief,
+    // Rebuilt so jobs offered before several per period read the same way.
+    title: missionTitle(row.kind, row.slot),
+    brief:
+      progress.targets.length > 0
+        ? missionBrief(progress.targets.length)
+        : row.brief.replace(
+            / If you skip it, tomorrow brings a new job\.$/,
+            "",
+          ),
     periodKey: row.period_key,
     rewardMoney: Number(row.reward_money),
-    rewardPack: row.reward_pack,
-    rewardDataQty: row.reward_data_qty,
     weeklyMode: row.weekly_mode,
-    secretDifficulty:
-      row.secret_difficulty === 1 ||
-      row.secret_difficulty === 2 ||
-      row.secret_difficulty === 3
-        ? row.secret_difficulty
-        : null,
-    targets: asTargets(row.targets),
-    steps: asSteps(row.steps),
+    ...progress,
     offeredAt: row.offered_at.toISOString(),
     completedAt: row.completed_at ? row.completed_at.toISOString() : null,
   };
@@ -173,24 +182,21 @@ async function loadLevels(accountId: string): Promise<ServerAxesLevels> {
   };
 }
 
-function addUtcDays(gameDay: string, days: number): string {
-  const d = new Date(`${gameDay}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function randomWaitDays(): number {
-  return randomInt(
-    MISSIONS_SECRET_WAIT_DAYS_MIN,
-    MISSIONS_SECRET_WAIT_DAYS_MAX + 1,
-  );
-}
-
-function randomDataQty(): number {
-  return randomInt(
-    MISSIONS_SECRET_DATA_QTY_MIN,
-    MISSIONS_SECRET_DATA_QTY_MAX + 1,
-  );
+async function inTransaction<T>(
+  run: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await run(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function installMissionsApp(accountId: string): Promise<void> {
@@ -207,20 +213,20 @@ export async function ensureMissionsUnlocked(
 ): Promise<boolean> {
   if (!(await tutorialDone(accountId))) return false;
   await installMissionsApp(accountId);
-  const clock = getGlobalClock();
   await pool.query(
-    `INSERT INTO player_mission_state (account_id, unlocked_at, next_secret_on)
-     VALUES ($1, now(), $2::date)
+    `INSERT INTO player_mission_state (account_id, unlocked_at)
+     VALUES ($1, now())
      ON CONFLICT (account_id) DO UPDATE
        SET unlocked_at = COALESCE(player_mission_state.unlocked_at, now()),
-           next_secret_on = COALESCE(
-             player_mission_state.next_secret_on,
-             EXCLUDED.next_secret_on
-           ),
            updated_at = now()`,
-    [accountId, addUtcDays(clock.gameDayUtc, randomWaitDays())],
+    [accountId],
   );
   return true;
+}
+
+function currentPeriod(kind: MissionKind): string {
+  const today = getGlobalClock().gameDayUtc;
+  return kind === "daily" ? today : missionsWeekStartUtc(today);
 }
 
 async function expireStale(
@@ -239,472 +245,269 @@ async function expireStale(
   );
 }
 
-async function rewriteOfferedFakeNewserJobs(
-  accountId: string,
-  row: MissionRow | null,
-): Promise<MissionRow | null> {
-  if (!row || row.status !== "offered") return row;
-  const next = await replaceFakeNewserJobsWithoutApp(
-    accountId,
-    asTargets(row.targets),
-  );
-  if (!next) return row;
-  const brief =
-    row.kind === "weekly" && row.weekly_mode === "multiple"
-      ? `Finish these jobs: ${next.map((target) => jobLine(target)).join("; ")}. If you skip it, next week brings a new job.`
-      : row.kind === "weekly"
-        ? `${jobLine(next[0]!)}. This one sits well above your server. If you skip it, next week brings a new job.`
-        : `${jobLine(next[0]!)}. If you skip it, tomorrow brings a new job.`;
-  const { rows } = await pool.query<MissionRow>(
-    `UPDATE player_missions
-     SET targets = $2::jsonb, brief = $3
-     WHERE id = $1 AND status = 'offered'
-     RETURNING *`,
-    [row.id, JSON.stringify(next), brief],
-  );
-  return rows[0] ?? row;
-}
-
-async function loadMission(
+async function loadMissions(
   accountId: string,
   kind: MissionKind,
   periodKey: string,
-): Promise<MissionRow | null> {
+): Promise<MissionRow[]> {
   const { rows } = await pool.query<MissionRow>(
     `SELECT * FROM player_missions
-     WHERE account_id = $1 AND kind = $2 AND period_key = $3`,
+     WHERE account_id = $1 AND kind = $2 AND period_key = $3
+     ORDER BY slot`,
     [accountId, kind, periodKey],
   );
-  return rows[0] ?? null;
+  return rows;
 }
 
-async function insertMission(
-  accountId: string,
-  row: {
-    kind: MissionKind;
-    periodKey: string;
-    title: string;
-    brief: string;
-    rewardMoney: number;
-    rewardPack: SecretPackKind | null;
-    rewardDataQty: number | null;
-    weeklyMode: WeeklyMissionMode | null;
-    secretDifficulty: SecretMissionDifficulty | null;
-    targets: MissionTargetRef[];
-    steps: SecretMissionStep[];
-  },
-): Promise<MissionRow> {
-  const { rows } = await pool.query<MissionRow>(
-    `INSERT INTO player_missions (
-       account_id, kind, period_key, title, brief, reward_money,
-       reward_pack, reward_data_qty, weekly_mode, secret_difficulty,
-       targets, steps
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb)
-     ON CONFLICT (account_id, kind, period_key) DO UPDATE
-       SET title = player_missions.title
-     RETURNING *`,
-    [
-      accountId,
-      row.kind,
-      row.periodKey,
-      row.title,
-      row.brief,
-      row.rewardMoney,
-      row.rewardPack,
-      row.rewardDataQty,
-      row.weeklyMode,
-      row.secretDifficulty,
-      JSON.stringify(row.targets),
-      JSON.stringify(row.steps),
-    ],
-  );
-  return rows[0]!;
-}
-
-async function ensureDaily(accountId: string): Promise<MissionRow | null> {
-  const clock = getGlobalClock();
-  await expireStale(accountId, "daily", clock.gameDayUtc);
-  const existing = await loadMission(accountId, "daily", clock.gameDayUtc);
-  if (existing) return existing;
-  const pick = await pickDailyMission(
-    accountId,
-    await listFeasibleTradeMissions(accountId),
-  );
-  if (!pick) return null;
-  const price = cheapestServerHubUpgradePrice(await loadLevels(accountId));
-  const reward = missionsDailyRewardMoney(price);
-  const steps: SecretMissionStep[] = [];
-  let line: string;
-  if (pick.trade) {
-    const qty = missionsTradeMinQty(pick.trade);
-    steps.push({ kind: pick.trade, done: false, qty });
-    line = missionsTradeBrief(pick.trade, qty);
-  } else {
-    line = `${jobLine(pick.targets[0]!)}.`;
-  }
-  return insertMission(accountId, {
-    kind: "daily",
-    periodKey: clock.gameDayUtc,
-    title: "Daily mission",
-    brief: `${line} If you skip it, tomorrow brings a new job.`,
-    rewardMoney: Math.max(0, reward),
-    rewardPack: null,
-    rewardDataQty: null,
-    weeklyMode: null,
-    secretDifficulty: null,
-    targets: pick.targets,
-    steps,
-  });
-}
-
-async function ensureWeekly(accountId: string): Promise<MissionRow | null> {
-  const clock = getGlobalClock();
-  const week = missionsWeekStartUtc(clock.gameDayUtc);
-  await expireStale(accountId, "weekly", week);
-  const existing = await loadMission(accountId, "weekly", week);
-  if (existing) return existing;
-  const mode: WeeklyMissionMode = Math.random() < 0.5 ? "strong" : "multiple";
-  const targets = await pickWeeklyTargets(
-    accountId,
-    mode,
-    MISSIONS_WEEKLY_MULTI_COUNT,
-  );
-  if (targets.length === 0) return null;
-  const price = cheapestServerHubUpgradePrice(await loadLevels(accountId));
-  const reward = missionsWeeklyRewardMoney(price);
-  const brief =
-    mode === "strong"
-      ? `${jobLine(targets[0]!)}. This one sits well above your server.`
-      : `Finish these jobs: ${targets.map((t) => jobLine(t)).join("; ")}.`;
-  return insertMission(accountId, {
-    kind: "weekly",
-    periodKey: week,
-    title: "Weekly mission",
-    brief: `${brief} If you skip it, next week brings a new job.`,
-    rewardMoney: Math.max(0, reward),
-    rewardPack: null,
-    rewardDataQty: null,
-    weeklyMode: mode,
-    secretDifficulty: null,
-    targets,
-    steps: [],
-  });
-}
-
-function pickOne<T>(rows: T[]): T | null {
-  if (rows.length === 0) return null;
-  return rows[Math.floor(Math.random() * rows.length)]!;
-}
-
-async function buildSecret(
-  accountId: string,
-): Promise<{
-  title: string;
-  brief: string;
-  difficulty: SecretMissionDifficulty;
-  steps: SecretMissionStep[];
-} | null> {
-  const people = await listSocialPlayers(accountId);
-  if (people.length === 0) return null;
-  const attackable = people.filter((p) => !p.shielded);
-  const roll = randomInt(0, 5);
-  if (roll === 0) {
-    const a = pickOne(people)!;
-    return {
-      title: "Secret: say hello",
-      brief: `Write a message to ${a.label} on UserFaces.`,
-      difficulty: 1,
-      steps: [
-        {
-          kind: "write",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-        },
-      ],
-    };
-  }
-  if (roll === 1 && people.length >= 2) {
-    const shuffled = [...people].sort(() => Math.random() - 0.5);
-    const a = shuffled[0]!;
-    const b = shuffled[1]!;
-    return {
-      title: "Secret: two hellos",
-      brief: `Write to ${a.label} and to ${b.label}.`,
-      difficulty: 1,
-      steps: [
-        {
-          kind: "write_two",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-          playerIdB: b.id,
-          playerLabelB: b.label,
-        },
-      ],
-    };
-  }
-  if (roll === 2) {
-    const a = pickOne(people)!;
-    return {
-      title: "Secret: add a friend",
-      brief: `Add ${a.label} as a friend on UserFaces.`,
-      difficulty: 1,
-      steps: [
-        {
-          kind: "friend",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-        },
-      ],
-    };
-  }
-  if (roll === 3 && attackable.length > 0) {
-    const a = pickOne(attackable)!;
-    return {
-      title: "Secret: write, then steal",
-      brief: `Write to ${a.label}, then Steal data from them in H4CK.`,
-      difficulty: 2,
-      steps: [
-        {
-          kind: "write",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-        },
-        {
-          kind: "steal",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-        },
-      ],
-    };
-  }
-  if (attackable.length > 0) {
-    const a = pickOne(attackable)!;
-    return {
-      title: "Secret: write, steal, apologize",
-      brief: `Write to ${a.label}, Steal data from them, then write again to apologize.`,
-      difficulty: 3,
-      steps: [
-        {
-          kind: "write",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-        },
-        {
-          kind: "steal",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-        },
-        {
-          kind: "apologize",
-          done: false,
-          playerId: a.id,
-          playerLabel: a.label,
-        },
-      ],
-    };
-  }
-  const a = pickOne(people)!;
-  return {
-    title: "Secret: say hello",
-    brief: `Write a message to ${a.label} on UserFaces.`,
-    difficulty: 1,
-    steps: [
-      {
-        kind: "write",
-        done: false,
-        playerId: a.id,
-        playerLabel: a.label,
-      },
-    ],
-  };
-}
-
-async function ensureSecret(accountId: string): Promise<MissionRow | null> {
-  const clock = getGlobalClock();
-  const { rows: open } = await pool.query<MissionRow>(
-    `SELECT * FROM player_missions
-     WHERE account_id = $1 AND kind = 'secret' AND status = 'offered'
-     ORDER BY offered_at DESC LIMIT 1`,
-    [accountId],
-  );
-  if (open[0]) return open[0];
-
-  const { rows: stateRows } = await pool.query<{
-    next_secret_on: string | Date | null;
-    secret_seq: number;
-  }>(
-    `SELECT next_secret_on::text, secret_seq
-     FROM player_mission_state WHERE account_id = $1`,
-    [accountId],
-  );
-  const nextOn = stateRows[0]?.next_secret_on
-    ? String(stateRows[0].next_secret_on).slice(0, 10)
-    : null;
-  if (nextOn && clock.gameDayUtc < nextOn) return null;
-
-  const built = await buildSecret(accountId);
-  if (!built) {
-    await pool.query(
-      `UPDATE player_mission_state
-       SET next_secret_on = $2::date, updated_at = now()
-       WHERE account_id = $1`,
-      [accountId, addUtcDays(clock.gameDayUtc, 1)],
-    );
-    return null;
-  }
-  const seq = Number(stateRows[0]?.secret_seq ?? 0) + 1;
-  const pack = secretPackForDifficulty(built.difficulty);
-  const qty = randomDataQty();
-  const inserted = await insertMission(accountId, {
-    kind: "secret",
-    periodKey: `secret-${seq}`,
-    title: built.title,
-    brief: built.brief,
-    rewardMoney: 0,
-    rewardPack: pack,
-    rewardDataQty: qty,
-    weeklyMode: null,
-    secretDifficulty: built.difficulty,
-    targets: [],
-    steps: built.steps,
-  });
-  await pool.query(
-    `UPDATE player_mission_state
-     SET secret_seq = $2, next_secret_on = NULL, updated_at = now()
-     WHERE account_id = $1`,
-    [accountId, seq],
-  );
-  return inserted;
-}
-
-async function payCompletion(
+/**
+ * Every change to a period locks all its jobs in the same order, so two jobs
+ * finishing together cannot both miss the pack for finishing the period.
+ */
+async function lockPeriod(
   client: PoolClient,
   accountId: string,
-  row: MissionRow,
-): Promise<void> {
-  if (row.reward_money > 0) {
-    await applyMoneyDelta(
-      client,
+  kind: MissionKind,
+  periodKey: string,
+): Promise<MissionRow[]> {
+  const { rows } = await client.query<MissionRow>(
+    `SELECT * FROM player_missions
+     WHERE account_id = $1 AND kind = $2 AND period_key = $3
+     ORDER BY slot
+     FOR UPDATE`,
+    [accountId, kind, periodKey],
+  );
+  return rows;
+}
+
+async function rewriteOfferedFakeNewserJobs(
+  accountId: string,
+  rows: MissionRow[],
+): Promise<MissionRow[]> {
+  const out: MissionRow[] = [];
+  for (const [index, row] of rows.entries()) {
+    if (row.status !== "offered") {
+      out.push(row);
+      continue;
+    }
+    const before = asTargets(row.targets);
+    const avoid =
+      row.kind === "daily"
+        ? [...out, ...rows.slice(index + 1)].flatMap((other) =>
+            asTargets(other.targets).map(missionTargetHackType),
+          )
+        : [];
+    const next = await replaceFakeNewserJobsWithoutApp(
       accountId,
-      row.reward_money,
-      "mission_reward",
-      `Missions ${row.kind} reward`,
+      before,
+      avoid,
     );
-  }
-  if (row.reward_pack) {
-    await grantMissionPack(client, accountId, row.reward_pack);
-  }
-  if (row.reward_data_qty && row.reward_data_qty > 0) {
-    const source = await pickSecretDataSource(
-      (row.secret_difficulty as SecretMissionDifficulty) || 1,
-    );
-    if (source) {
-      const { rows: mem } = await client.query<{
-        memory_cap: number;
-        memory_used: number;
-      }>(
-        `SELECT memory_cap, memory_used FROM player_state
-         WHERE account_id = $1 FOR UPDATE`,
-        [accountId],
-      );
-      const free = Math.max(
-        0,
-        Number(mem[0]?.memory_cap ?? 0) - Number(mem[0]?.memory_used ?? 0),
-      );
-      const qty = Math.min(row.reward_data_qty, free);
-      if (qty > 0) {
-        await insertMissionPacket(client, {
-          ownerAccountId: accountId,
-          subjectKind: source.kind,
-          subjectId: source.id,
-          subjectLabel: source.label,
-          qty,
-          missionId: row.id,
-        });
-        await client.query(
-          `UPDATE player_state
-           SET memory_used = memory_used + $2, updated_at = now()
-           WHERE account_id = $1`,
-          [accountId, qty],
-        );
-      }
+    if (!next) {
+      out.push(row);
+      continue;
     }
+    const saved = await inTransaction(async (client) => {
+      const locked = (
+        await lockPeriod(client, accountId, row.kind, row.period_key)
+      ).find((r) => r.id === row.id);
+      if (!locked || locked.status !== "offered") return locked ?? row;
+      // Keep any progress saved while the replacement was chosen.
+      const targets = asTargets(locked.targets).map((target, i) =>
+        target.done ? target : { ...target, hackType: next[i]?.hackType },
+      );
+      const { rows: updated } = await client.query<MissionRow>(
+        `UPDATE player_missions
+         SET targets = $2::jsonb, brief = $3
+         WHERE id = $1
+         RETURNING *`,
+        [row.id, JSON.stringify(targets), missionBrief(targets.length)],
+      );
+      return updated[0] ?? locked;
+    });
+    out.push(saved);
   }
+  return out;
 }
 
-async function completeIfReady(accountId: string, row: MissionRow): Promise<void> {
-  if (row.status !== "offered") return;
-  const targets = asTargets(row.targets);
-  const steps = asSteps(row.steps);
-  const targetsDone =
-    targets.length === 0 || targets.every((t) => t.done);
-  const stepsDone = steps.length === 0 || steps.every((s) => s.done);
-  if (!targetsDone || !stepsDone) return;
-  if (targets.length === 0 && steps.length === 0) return;
-
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const { rows } = await client.query<MissionRow>(
-      `SELECT * FROM player_missions WHERE id = $1 FOR UPDATE`,
-      [row.id],
+async function buildMissions(
+  accountId: string,
+  kind: MissionKind,
+  existing: MissionRow[],
+): Promise<NewMission[]> {
+  const missing = missionsCount(kind) - existing.length;
+  const targets = existing.flatMap((row) => asTargets(row.targets));
+  if (kind === "weekly") {
+    const picks = await pickWeeklyMissions(
+      accountId,
+      missing,
+      MISSIONS_WEEKLY_MULTI_COUNT,
+      targets,
     );
-    const locked = rows[0];
-    if (!locked || locked.status !== "offered") {
-      await client.query("ROLLBACK");
-      return;
+    return picks.map((pick) => ({
+      brief: missionBrief(pick.targets.length),
+      weeklyMode: pick.mode,
+      targets: pick.targets,
+      steps: [],
+    }));
+  }
+  const picks = await pickDailyMissions(
+    accountId,
+    await listFeasibleTradeMissions(accountId),
+    missing,
+    {
+      targets,
+      trades: existing.flatMap((row) => asSteps(row.steps).map((s) => s.kind)),
+    },
+  );
+  return picks.map((pick): NewMission => {
+    if (pick.trade) {
+      const qty = missionsTradeMinQty(pick.trade);
+      return {
+        brief: missionsTradeBrief(pick.trade, qty),
+        weeklyMode: null,
+        targets: [],
+        steps: [{ kind: pick.trade, done: false, qty }],
+      };
     }
-    await payCompletion(client, accountId, locked);
+    return {
+      brief: missionBrief(pick.targets.length),
+      weeklyMode: null,
+      targets: pick.targets,
+      steps: [],
+    };
+  });
+}
+
+/** Fill the current period up to its number of jobs. */
+async function ensureMissions(
+  accountId: string,
+  kind: MissionKind,
+): Promise<void> {
+  const periodKey = currentPeriod(kind);
+  await expireStale(accountId, kind, periodKey);
+  const existing = await loadMissions(accountId, kind, periodKey);
+  if (existing.length >= missionsCount(kind)) return;
+  const built = await buildMissions(accountId, kind, existing);
+  if (built.length === 0) return;
+  const price = cheapestServerHubUpgradePrice(await loadLevels(accountId));
+  const reward = Math.max(
+    0,
+    kind === "daily"
+      ? missionsDailyRewardMoney(price)
+      : missionsWeeklyRewardMoney(price),
+  );
+
+  await inTransaction(async (client) => {
     await client.query(
-      `UPDATE player_missions
-       SET status = 'completed', completed_at = now()
-       WHERE id = $1`,
-      [row.id],
+      `SELECT pg_advisory_xact_lock(hashtext('missions_offer'), hashtext($1))`,
+      [`${accountId}:${kind}:${periodKey}`],
     );
-    if (locked.kind === "secret") {
-      const clock = getGlobalClock();
+    const { rows } = await client.query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM player_missions
+       WHERE account_id = $1 AND kind = $2 AND period_key = $3`,
+      [accountId, kind, periodKey],
+    );
+    // A concurrent request already filled this period.
+    if (rows[0]!.n !== existing.length) return;
+    const used = new Set(existing.map((row) => row.slot));
+    let slot = 1;
+    for (const mission of built) {
+      while (used.has(slot)) slot += 1;
+      used.add(slot);
       await client.query(
-        `UPDATE player_mission_state
-         SET next_secret_on = $2::date, updated_at = now()
-         WHERE account_id = $1`,
-        [accountId, addUtcDays(clock.gameDayUtc, randomWaitDays())],
+        `INSERT INTO player_missions (
+           account_id, kind, period_key, slot, title, brief, reward_money,
+           weekly_mode, targets, steps
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb)`,
+        [
+          accountId,
+          kind,
+          periodKey,
+          slot,
+          missionTitle(kind, slot),
+          mission.brief,
+          reward,
+          mission.weeklyMode,
+          JSON.stringify(mission.targets),
+          JSON.stringify(mission.steps),
+        ],
       );
     }
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
-async function saveProgress(
-  row: MissionRow,
-  targets: MissionTargetRef[],
-  steps: SecretMissionStep[],
-): Promise<MissionRow> {
-  const { rows } = await pool.query<MissionRow>(
-    `UPDATE player_missions
-     SET targets = $2::jsonb, steps = $3::jsonb
-     WHERE id = $1 AND status = 'offered'
-     RETURNING *`,
-    [row.id, JSON.stringify(targets), JSON.stringify(steps)],
+async function grantBonusIfEarned(
+  client: PoolClient,
+  accountId: string,
+  kind: MissionKind,
+  periodKey: string,
+  completed: number,
+): Promise<void> {
+  if (completed < missionsCount(kind)) return;
+  const pack = missionsBonusPack(kind);
+  const { rowCount } = await client.query(
+    `INSERT INTO player_mission_bonuses (account_id, kind, period_key, pack)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT DO NOTHING`,
+    [accountId, kind, periodKey, pack],
   );
-  if (rows[0]) return rows[0];
-  // A trade job may have completed meanwhile; keep its progress.
-  const { rows: current } = await pool.query<MissionRow>(
-    `SELECT * FROM player_missions WHERE id = $1`,
-    [row.id],
-  );
-  return current[0] ?? row;
+  if (rowCount) await grantMissionPack(client, accountId, pack);
+}
+
+/**
+ * Apply one action to the open jobs of a period, pay the jobs it finishes
+ * and grant the pack when the whole period is done. Returns the money paid.
+ */
+async function advancePeriod(
+  accountId: string,
+  kind: MissionKind,
+  periodKey: string,
+  advance: (progress: MissionProgress) => MissionProgress | null,
+): Promise<number> {
+  return inTransaction(async (client) => {
+    const rows = await lockPeriod(client, accountId, kind, periodKey);
+    let completed = rows.filter((row) => row.status === "completed").length;
+    let finishedNow = false;
+    let paid = 0;
+    for (const row of rows) {
+      if (row.status !== "offered") continue;
+      const next = advance(progressOf(row));
+      if (!next) continue;
+      const all = [...next.targets, ...next.steps];
+      const done = all.length > 0 && all.every((item) => item.done);
+      if (done) {
+        const reward = Math.max(0, Number(row.reward_money));
+        if (reward > 0) {
+          await applyMoneyDelta(
+            client,
+            accountId,
+            reward,
+            "mission_reward",
+            `Missions ${row.kind} reward`,
+          );
+          paid += reward;
+        }
+        completed += 1;
+        finishedNow = true;
+      }
+      await client.query(
+        `UPDATE player_missions
+         SET targets = $2::jsonb, steps = $3::jsonb,
+             status = CASE WHEN $4 THEN 'completed' ELSE status END,
+             completed_at = CASE WHEN $4 THEN now() ELSE completed_at END
+         WHERE id = $1`,
+        [
+          row.id,
+          JSON.stringify(next.targets),
+          JSON.stringify(next.steps),
+          done,
+        ],
+      );
+    }
+    if (finishedNow) {
+      await grantBonusIfEarned(client, accountId, kind, periodKey, completed);
+    }
+    return paid;
+  });
 }
 
 export interface MissionTrade {
@@ -717,7 +520,7 @@ function qualifyingTrades(trades: MissionTrade[]): MissionTrade[] {
 }
 
 /**
- * Offer today's job before a Mail or purchase moves items and money,
+ * Offer today's jobs before a Mail or purchase moves items and money,
  * so the offer is judged on what the player had when acting.
  */
 export async function prepareMissionTrade(
@@ -726,17 +529,18 @@ export async function prepareMissionTrade(
 ): Promise<void> {
   if (qualifyingTrades(trades).length === 0) return;
   try {
-    const today = getGlobalClock().gameDayUtc;
-    if (await loadMission(accountId, "daily", today)) return;
+    const today = currentPeriod("daily");
+    const rows = await loadMissions(accountId, "daily", today);
+    if (rows.length >= missionsCount("daily")) return;
     if (!(await ensureMissionsUnlocked(accountId))) return;
-    await ensureDaily(accountId);
+    await ensureMissions(accountId, "daily");
   } catch (err) {
     console.warn(`[missions] trade prepare failed for ${accountId}`, err);
   }
 }
 
 /**
- * Complete today's trade job after a committed Mail or purchase.
+ * Complete today's trade jobs after a committed Mail or purchase.
  * Returns the reward paid. Never throws: the action itself already happened.
  */
 export async function onMissionTrade(
@@ -745,47 +549,27 @@ export async function onMissionTrade(
 ): Promise<number> {
   const done = qualifyingTrades(trades);
   if (done.length === 0) return 0;
-  try {
-    const today = getGlobalClock().gameDayUtc;
-    const row = await loadMission(accountId, "daily", today);
-    if (!row || row.status !== "offered") return 0;
-    const fits = (step: SecretMissionStep) => {
-      if (step.done || !isMissionTradeKind(step.kind)) return false;
+  const advance = (progress: MissionProgress): MissionProgress | null => {
+    const fits = (step: MissionTradeStep) => {
+      if (step.done) return false;
       const need = step.qty ?? missionsTradeMinQty(step.kind);
       return done.some((t) => t.kind === step.kind && t.qty >= need);
     };
-    if (!asSteps(row.steps).some(fits)) return 0;
-
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const { rows } = await client.query<MissionRow>(
-        `SELECT * FROM player_missions WHERE id = $1 FOR UPDATE`,
-        [row.id],
-      );
-      const locked = rows[0];
-      if (!locked || locked.status !== "offered") {
-        await client.query("ROLLBACK");
-        return 0;
-      }
-      const steps = asSteps(locked.steps).map((step) =>
+    if (!progress.steps.some(fits)) return null;
+    return {
+      ...progress,
+      steps: progress.steps.map((step) =>
         fits(step) ? { ...step, done: true } : step,
-      );
-      await payCompletion(client, accountId, locked);
-      await client.query(
-        `UPDATE player_missions
-         SET steps = $2::jsonb, status = 'completed', completed_at = now()
-         WHERE id = $1`,
-        [row.id, JSON.stringify(steps)],
-      );
-      await client.query("COMMIT");
-      return Math.max(0, Number(locked.reward_money));
-    } catch (err) {
-      await client.query("ROLLBACK");
-      throw err;
-    } finally {
-      client.release();
+      ),
+    };
+  };
+  try {
+    const today = currentPeriod("daily");
+    const rows = await loadMissions(accountId, "daily", today);
+    if (!rows.some((r) => r.status === "offered" && advance(progressOf(r)))) {
+      return 0;
     }
+    return await advancePeriod(accountId, "daily", today, advance);
   } catch (err) {
     console.warn(`[missions] trade failed for ${accountId}`, err);
     return 0;
@@ -801,109 +585,61 @@ export async function onMissionHackFinished(
   if (!(await ensureMissionsUnlocked(accountId))) return;
   await refreshMissions(accountId);
 
-  const { rows } = await pool.query<MissionRow>(
-    `SELECT * FROM player_missions
-     WHERE account_id = $1 AND status = 'offered'`,
-    [accountId],
-  );
-  for (const row of rows) {
-    const targets = asTargets(row.targets).map((t) =>
+  const advance = (progress: MissionProgress): MissionProgress | null => {
+    const fits = (t: MissionTargetRef) =>
+      !t.done &&
       t.id === job.targetId &&
       t.kind === job.targetKind &&
-      missionTargetHackType(t) === job.hackType
-        ? { ...t, done: true }
-        : t,
-    );
-    const steps = asSteps(row.steps).map((step) => {
-      if (job.hackType !== "steal_data") return step;
-      if (step.kind !== "steal" || step.done) return step;
-      const priorWrite = asSteps(row.steps).find((s) => s.kind === "write");
-      if (priorWrite && !priorWrite.done) return step;
-      if (step.playerId && step.playerId === job.targetId) {
-        return { ...step, done: true };
-      }
-      return step;
-    });
-    const saved = await saveProgress(row, targets, steps);
-    await completeIfReady(accountId, saved);
+      missionTargetHackType(t) === job.hackType;
+    if (!progress.targets.some(fits)) return null;
+    return {
+      ...progress,
+      targets: progress.targets.map((t) =>
+        fits(t) ? { ...t, done: true } : t,
+      ),
+    };
+  };
+
+  for (const kind of ["daily", "weekly"] as const) {
+    const periodKey = currentPeriod(kind);
+    const rows = await loadMissions(accountId, kind, periodKey);
+    if (rows.some((r) => r.status === "offered" && advance(progressOf(r)))) {
+      await advancePeriod(accountId, kind, periodKey, advance);
+    }
   }
-}
-
-export async function onMissionChat(
-  accountId: string,
-  peerId: string,
-): Promise<void> {
-  if (!(await ensureMissionsUnlocked(accountId))) return;
-  await refreshMissions(accountId);
-  const { rows } = await pool.query<MissionRow>(
-    `SELECT * FROM player_missions
-     WHERE account_id = $1 AND kind = 'secret' AND status = 'offered'`,
-    [accountId],
-  );
-  const row = rows[0];
-  if (!row) return;
-  const steps = asSteps(row.steps);
-  let wrote = false;
-  const next = steps.map((step) => {
-    if (step.done) return step;
-    if (step.kind === "write" && step.playerId === peerId) {
-      wrote = true;
-      return { ...step, done: true };
-    }
-    if (step.kind === "write_two") {
-      const hitA = step.playerId === peerId;
-      const hitB = step.playerIdB === peerId;
-      if (!hitA && !hitB) return step;
-      const doneA = hitA || Boolean((step as SecretMissionStep & { doneA?: boolean }).doneA);
-      const doneB = hitB || Boolean((step as SecretMissionStep & { doneB?: boolean }).doneB);
-      wrote = true;
-      return {
-        ...step,
-        done: doneA && doneB,
-        doneA,
-        doneB,
-      } as SecretMissionStep;
-    }
-    if (step.kind === "apologize" && step.playerId === peerId) {
-      const steal = steps.find((s) => s.kind === "steal");
-      if (steal && !steal.done) return step;
-      wrote = true;
-      return { ...step, done: true };
-    }
-    return step;
-  });
-  if (!wrote) return;
-  const saved = await saveProgress(row, asTargets(row.targets), next);
-  await completeIfReady(accountId, saved);
-}
-
-export async function onMissionFriend(
-  accountId: string,
-  friendAccountId: string,
-): Promise<void> {
-  if (!(await ensureMissionsUnlocked(accountId))) return;
-  await refreshMissions(accountId);
-  const { rows } = await pool.query<MissionRow>(
-    `SELECT * FROM player_missions
-     WHERE account_id = $1 AND kind = 'secret' AND status = 'offered'`,
-    [accountId],
-  );
-  const row = rows[0];
-  if (!row) return;
-  const steps = asSteps(row.steps).map((step) =>
-    step.kind === "friend" && step.playerId === friendAccountId
-      ? { ...step, done: true }
-      : step,
-  );
-  const saved = await saveProgress(row, asTargets(row.targets), steps);
-  await completeIfReady(accountId, saved);
 }
 
 export async function refreshMissions(accountId: string): Promise<void> {
   if (!(await ensureMissionsUnlocked(accountId))) return;
-  await ensureDaily(accountId);
-  await ensureWeekly(accountId);
-  await ensureSecret(accountId);
+  await ensureMissions(accountId, "daily");
+  await ensureMissions(accountId, "weekly");
+}
+
+async function loadPeriod(
+  accountId: string,
+  kind: MissionKind,
+): Promise<{ missions: MissionView[]; bonus: MissionBonusView }> {
+  const periodKey = currentPeriod(kind);
+  const rows = await rewriteOfferedFakeNewserJobs(
+    accountId,
+    await loadMissions(accountId, kind, periodKey),
+  );
+  const { rows: granted } = await pool.query<{ pack: AmarketPackKind }>(
+    `SELECT pack FROM player_mission_bonuses
+     WHERE account_id = $1 AND kind = $2 AND period_key = $3`,
+    [accountId, kind, periodKey],
+  );
+  const pack = granted[0]?.pack ?? missionsBonusPack(kind);
+  return {
+    missions: rows.map(toView),
+    bonus: {
+      pack,
+      cards: missionsPackCards(pack),
+      completed: rows.filter((row) => row.status === "completed").length,
+      required: missionsCount(kind),
+      granted: granted.length > 0,
+    },
+  };
 }
 
 export async function getMissionsStatus(
@@ -914,45 +650,22 @@ export async function getMissionsStatus(
   if (!unlocked) {
     return {
       unlocked: false,
-      daily: null,
-      weekly: null,
-      secret: null,
-      nextSecretOn: null,
+      dailyMissions: [],
+      weeklyMissions: [],
+      dailyBonus: null,
+      weeklyBonus: null,
       cheapestUpgradePrice: price,
     };
   }
   await refreshMissions(accountId);
-  const clock = getGlobalClock();
-  const week = missionsWeekStartUtc(clock.gameDayUtc);
-  let daily = await loadMission(accountId, "daily", clock.gameDayUtc);
-  let weekly = await loadMission(accountId, "weekly", week);
-  daily = await rewriteOfferedFakeNewserJobs(accountId, daily);
-  weekly = await rewriteOfferedFakeNewserJobs(accountId, weekly);
-  const { rows: secretRows } = await pool.query<MissionRow>(
-    `SELECT * FROM player_missions
-     WHERE account_id = $1 AND kind = 'secret' AND status IN ('offered', 'completed')
-     ORDER BY offered_at DESC LIMIT 1`,
-    [accountId],
-  );
-  const secret = secretRows[0] ?? null;
-  const { rows: stateRows } = await pool.query<{ next_secret_on: string | null }>(
-    `SELECT next_secret_on::text FROM player_mission_state WHERE account_id = $1`,
-    [accountId],
-  );
-  const installed = await isAppInstalled(accountId, "missions");
+  const daily = await loadPeriod(accountId, "daily");
+  const weekly = await loadPeriod(accountId, "weekly");
   return {
-    unlocked: installed || unlocked,
-    daily: daily ? toView(daily) : null,
-    weekly: weekly ? toView(weekly) : null,
-    secret:
-      secret && secret.status === "offered"
-        ? toView(secret)
-        : secret && secret.status === "completed"
-          ? toView(secret)
-          : null,
-    nextSecretOn: stateRows[0]?.next_secret_on
-      ? String(stateRows[0].next_secret_on).slice(0, 10)
-      : null,
+    unlocked: true,
+    dailyMissions: daily.missions,
+    weeklyMissions: weekly.missions,
+    dailyBonus: daily.bonus,
+    weeklyBonus: weekly.bonus,
     cheapestUpgradePrice: price,
   };
 }

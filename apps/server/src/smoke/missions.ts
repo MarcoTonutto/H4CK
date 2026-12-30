@@ -1,6 +1,6 @@
 /**
  * Smoke for Missions: locked during tutorial, unlocked after Gambero done,
- * daily/weekly offers, steal completion pays money.
+ * three daily and weekly offers, rewards and the pack for a full period.
  */
 import "dotenv/config";
 import {
@@ -11,9 +11,17 @@ import {
   isFakeNewserHackType,
   missionTargetHackType,
   missionsDailyRewardMoney,
+  missionsWeeklyRewardMoney,
+  type HackJobView,
+  type MissionView,
   type MissionTargetRef,
 } from "@h4ck/shared";
-import { pickDailyTargets, pickWeeklyTargets } from "../missions/targets.js";
+import {
+  pickDailyMissions,
+  pickDailyTargets,
+  pickWeeklyTargets,
+} from "../missions/targets.js";
+import { getGlobalClock } from "../clock.js";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
 import { getStoreStatus, installStoreApp } from "../economy/store.js";
@@ -104,6 +112,44 @@ async function createAccount(email: string): Promise<string> {
   return accountId;
 }
 
+async function packs(accountId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ kind: string }>(
+    `SELECT detail->>'kind' AS kind FROM amarket_audit_log
+     WHERE account_id = $1 AND kind = 'pack_grant' ORDER BY kind DESC`,
+    [accountId],
+  );
+  return rows.map((r) => r.kind);
+}
+
+async function paidTotal(accountId: string): Promise<number> {
+  const { rows } = await pool.query<{ paid: string }>(
+    `SELECT COALESCE(SUM(amount), 0)::text AS paid
+     FROM money_ledger
+     WHERE account_id = $1 AND kind = 'mission_reward'`,
+    [accountId],
+  );
+  return Number(rows[0]!.paid);
+}
+
+function finish(accountId: string, job: HackJobView, mission: MissionView) {
+  return Promise.all(
+    mission.targets.map((t) =>
+      onMissionHackFinished(accountId, {
+        ...job,
+        targetId: t.id,
+        targetKind: t.kind,
+        hackType: missionTargetHackType(t),
+      }),
+    ),
+  );
+}
+
+function assertDistinct(missions: MissionView[], label: string) {
+  assert(missions.length === 3, `${label}: three jobs, got ${missions.length}`);
+  const keys = missions.flatMap((m) => m.targets.map((t) => `${t.kind}:${t.id}`));
+  assert(new Set(keys).size === keys.length, `${label}: distinct targets`);
+}
+
 async function main() {
   const stamp = Date.now();
   const lockedId = await createAccount(`smoke-missions-lock-${stamp}@example.com`);
@@ -137,31 +183,63 @@ async function main() {
     [accountId],
   );
 
-  const status = await getMissionsStatus(accountId);
+  const [status, twin] = await Promise.all([
+    getMissionsStatus(accountId),
+    getMissionsStatus(accountId),
+  ]);
   assert(status.unlocked === true, "unlocked after tutorial");
-  assert(status.daily, "daily offered");
-  assert(status.weekly, "weekly offered");
+  assertDistinct(status.dailyMissions, "daily");
+  assertDistinct(status.weeklyMissions, "weekly");
+  assert(
+    twin.dailyMissions.map((m) => m.id).join() ===
+      status.dailyMissions.map((m) => m.id).join(),
+    "concurrent loads share one set of jobs",
+  );
+  assert(
+    status.dailyBonus?.pack === "standard" &&
+      status.dailyBonus.cards === 3 &&
+      !status.dailyBonus.granted,
+    "daily bonus announced",
+  );
+  assert(
+    status.weeklyBonus?.pack === "premium" && status.weeklyBonus.cards === 5,
+    "weekly bonus announced",
+  );
   const { rows: apps } = await pool.query(
     `SELECT 1 FROM installed_apps WHERE account_id = $1 AND app_id = 'missions'`,
     [accountId],
   );
   assert(apps.length === 1, "Gambero path installs Missions");
 
-  const daily = status.daily!;
+  const daily = status.dailyMissions[0]!;
   const target = daily.targets[0];
   assert(target, "daily has a target");
-  const expected = missionsDailyRewardMoney(
-    cheapestServerHubUpgradePrice({
-      memoryLevel: 1,
-      powerLevel: 0,
-      speedLevel: 0,
-      securityLevel: 0,
-      lootLevel: 0,
-    }),
+  const price = cheapestServerHubUpgradePrice({
+    memoryLevel: 1,
+    powerLevel: 0,
+    speedLevel: 0,
+    securityLevel: 0,
+    lootLevel: 0,
+  });
+  const expected = missionsDailyRewardMoney(price);
+  const expectedWeekly = missionsWeeklyRewardMoney(price);
+  assert(
+    status.dailyMissions.every((m) => m.rewardMoney === expected),
+    `every daily job pays ${expected}`,
   );
   assert(
-    daily.rewardMoney === expected,
-    `daily reward ${daily.rewardMoney} vs ${expected}`,
+    status.weeklyMissions.every((m) => m.rewardMoney === expectedWeekly),
+    `every weekly job pays ${expectedWeekly}`,
+  );
+
+  // Keep the two periods apart so each reward can be counted alone.
+  await pool.query(
+    `UPDATE player_missions SET targets = jsonb_build_array(jsonb_build_object(
+       'kind', 'npc', 'id', 'smoke-' || slot, 'label', 'Smoke',
+       'done', false, 'hackType', 'spy')),
+       weekly_mode = 'strong'
+     WHERE account_id = $1 AND kind = 'weekly'`,
+    [accountId],
   );
 
   await startAssignedHack(accountId, target);
@@ -169,18 +247,33 @@ async function main() {
   await onMissionHackFinished(accountId, job);
   const after = await getMissionsStatus(accountId);
   assert(
-    after.daily?.status === "completed",
+    after.dailyMissions[0]?.status === "completed",
     `daily completes on ${missionTargetHackType(target)}`,
   );
-  const paid = await pool.query<{ paid: string }>(
-    `SELECT COALESCE(SUM(amount), 0)::text AS paid
-     FROM money_ledger
-     WHERE account_id = $1 AND kind = 'mission_reward'`,
-    [accountId],
+  assert((await paidTotal(accountId)) === expected, "daily reward paid once");
+  assert(after.dailyBonus?.completed === 1, "daily progress counted");
+
+  await finish(accountId, job, status.dailyMissions[1]!);
+  assert((await packs(accountId)).length === 0, "no pack before the third job");
+  await Promise.all([
+    finish(accountId, job, status.dailyMissions[2]!),
+    finish(accountId, job, status.dailyMissions[2]!),
+  ]);
+  assert((await paidTotal(accountId)) === expected * 3, "three daily rewards");
+  assert((await packs(accountId)).join() === "standard", "one Standard pack");
+  assert(
+    (await getMissionsStatus(accountId)).dailyBonus?.granted === true,
+    "daily bonus shown as granted",
+  );
+
+  await Promise.all(after.weeklyMissions.map((m) => finish(accountId, job, m)));
+  assert(
+    (await paidTotal(accountId)) === (expected + expectedWeekly) * 3,
+    "three weekly rewards",
   );
   assert(
-    Number(paid.rows[0]!.paid) === daily.rewardMoney,
-    "daily reward paid once",
+    (await packs(accountId)).join() === "standard,premium",
+    "one Premium pack after concurrent weekly jobs",
   );
 
   const noAppId = await createAccount(
@@ -210,9 +303,34 @@ async function main() {
       );
     }
   }
+  // With money for Hidden Port, three different actions are available.
+  for (let i = 0; i < 20; i += 1) {
+    const picks = await pickDailyMissions(noAppId, [], 3);
+    const types = picks.map((m) => missionTargetHackType(m.targets[0]!));
+    assert(new Set(types).size === 3, `distinct daily actions: ${types}`);
+  }
+
+  // A job offered before the change stays first and keeps its reward.
+  const today = getGlobalClock().gameDayUtc;
+  const [legacyTarget] = await pickDailyTargets(noAppId);
+  await pool.query(
+    `INSERT INTO player_missions (
+       account_id, kind, period_key, title, brief, reward_money, targets
+     ) VALUES ($1, 'daily', $2, 'Daily mission',
+       'Old job. If you skip it, tomorrow brings a new job.', 777, $3::jsonb),
+       ($1, 'secret', 'secret-1', 'Secret', 'Old secret', 0, '[]'::jsonb)`,
+    [noAppId, today, JSON.stringify([legacyTarget])],
+  );
   const noAppStatus = await getMissionsStatus(noAppId);
-  for (const mission of [noAppStatus.daily, noAppStatus.weekly]) {
-    for (const target of mission?.targets ?? []) {
+  assertDistinct(noAppStatus.dailyMissions, "filled day");
+  assert(noAppStatus.dailyMissions[0]!.rewardMoney === 777, "old reward kept");
+  assert(noAppStatus.dailyMissions[0]!.title === "Daily mission 1", "old job is first");
+  assert(noAppStatus.dailyMissions[1]!.rewardMoney === expected, "new reward");
+  for (const mission of [
+    ...noAppStatus.dailyMissions,
+    ...noAppStatus.weeklyMissions,
+  ]) {
+    for (const target of mission.targets) {
       assert(
         !isFakeNewserHackType(missionTargetHackType(target)),
         `Offered mission assigned ${missionTargetHackType(target)} without FakeNewser`,
@@ -220,12 +338,27 @@ async function main() {
     }
   }
 
+  // Narrow bands at other levels still fill every job.
+  for (const level of [1, 5, 12, 20]) {
+    await pool.query(
+      `UPDATE player_state SET power_level = $2, security_level = $2
+       WHERE account_id = $1`,
+      [noAppId, level],
+    );
+    await pool.query(`DELETE FROM player_missions WHERE account_id = $1`, [
+      noAppId,
+    ]);
+    const levelStatus = await getMissionsStatus(noAppId);
+    assertDistinct(levelStatus.dailyMissions, `daily at level ${level}`);
+    assertDistinct(levelStatus.weeklyMissions, `weekly at level ${level}`);
+  }
+
   // Unused import guard for tutorial target constants in case pools change.
   void GAMBERO_STEAL_TARGET_ID;
   void GAMBERO_STEAL_TARGET_KIND;
 
   await new Promise((r) => setTimeout(r, 200));
-  console.log("SMOKE OK: missions unlock, daily offer, assigned job reward");
+  console.log("SMOKE OK: missions unlock, three jobs per period, rewards and packs");
   await pool.end();
 }
 

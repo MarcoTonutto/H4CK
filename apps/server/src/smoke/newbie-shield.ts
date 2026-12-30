@@ -30,9 +30,12 @@ import {
   startHack,
 } from "../h4ck/service.js";
 import { assertTargetAttackable } from "../h4ck/targets.js";
-import { listAllCandidates, listSocialPlayers } from "../missions/targets.js";
+import { listAllCandidates } from "../missions/targets.js";
 import { getPublicProfileForViewer } from "../social/profileView.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 const AXES: ServerAxisId[] = ["memory", "power", "speed", "security", "loot"];
 const accounts: string[] = [];
@@ -70,6 +73,7 @@ async function makeAccount(daysOld = 0): Promise<Account> {
     [id, nick],
   );
   await markGamberoTutorialDone(id);
+  await closeDailyMissions(id);
   return { id, nick };
 }
 
@@ -174,12 +178,6 @@ async function assertEveryReader(who: Account, shielded: boolean) {
     missions.rows.some((t) => t.id === who.id),
     !shielded,
     "Missions",
-  );
-  const social = await listSocialPlayers(attacker.id);
-  assert.equal(
-    social.find((t) => t.id === who.id)?.shielded,
-    shielded,
-    "secret missions",
   );
 
   if (shielded) {

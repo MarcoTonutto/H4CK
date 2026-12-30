@@ -5,6 +5,7 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import {
   AMARKET_SERIES,
+  MISSIONS_DAILY_COUNT,
   MISSIONS_TRADE_DATA_MIN,
   MISSIONS_TRADE_KINDS,
   amarketStoreCycleIndex,
@@ -32,7 +33,7 @@ import { setInventoryLock } from "../economy/itemLock.js";
 import { sendMail } from "../economy/mail.js";
 import { createMarketListing } from "../economy/market.js";
 import { getMissionsStatus, onMissionTrade } from "../missions/service.js";
-import { pickDailyMission } from "../missions/targets.js";
+import { pickDailyMission, pickDailyMissions } from "../missions/targets.js";
 import { listFeasibleTradeMissions } from "../missions/trades.js";
 import { upsertMyProfile } from "../social/profile.js";
 import { markGamberoTutorialDone } from "./gamberoUnlock.js";
@@ -146,12 +147,29 @@ async function offer(p: Player, kind: MissionTradeKind) {
       JSON.stringify([{ kind, done: false, qty }]),
     ],
   );
+  // Fill the rest of the day with jobs no trade can finish.
+  await pool.query(
+    `INSERT INTO player_missions (
+       account_id, kind, period_key, slot, title, brief, reward_money, targets
+     ) SELECT $1, 'daily', $2, slot, 'Daily mission', 'Other', $3, $4::jsonb
+       FROM generate_series(2, $5::int) AS slot`,
+    [
+      p.id,
+      today,
+      REWARD,
+      JSON.stringify([
+        { kind: "npc", id: "none", label: "None", done: false, hackType: "spy" },
+      ]),
+      MISSIONS_DAILY_COUNT,
+    ],
+  );
 }
 
 async function status(p: Player) {
   const { rows } = await pool.query<{ status: string }>(
     `SELECT status FROM player_missions
-     WHERE account_id = $1 AND kind = 'daily' AND period_key = $2`,
+     WHERE account_id = $1 AND kind = 'daily' AND period_key = $2
+     ORDER BY slot`,
     [p.id, today],
   );
   return rows[0]?.status;
@@ -326,11 +344,23 @@ async function main() {
   assert.ok(counts[0]! > 0 && Math.max(...counts) - Math.min(...counts) <= 1);
 
   // The real offer carries the usual daily reward.
-  const offered = (await withLastDraw(() => getMissionsStatus(a.id))).daily!;
+  const offered = (await withLastDraw(() => getMissionsStatus(a.id))).dailyMissions[0]!;
   assert.equal(offered.targets.length, 0);
   assert.equal(offered.steps[0]!.kind, "buy_card");
   assert.equal(offered.rewardMoney, REWARD);
-  assert.equal((await getMissionsStatus(a.id)).weekly!.steps.length, 0);
+  const full = await getMissionsStatus(a.id);
+  assert.equal(full.dailyMissions.length, MISSIONS_DAILY_COUNT);
+  assert.ok(full.weeklyMissions.every((m) => m.steps.length === 0));
+  assert.deepEqual(
+    full.dailyMissions.map((m) => m.steps[0]?.kind),
+    ["buy_card", "buy_data", "mail_data"],
+    "trade jobs do not repeat in one day",
+  );
+  for (let i = 0; i < 20; i += 1) {
+    const picks = await pickDailyMissions(bare.id, MISSIONS_TRADE_KINDS, 3);
+    const types = picks.map((m) => m.trade ?? m.targets[0]!.hackType);
+    assert.equal(new Set(types).size, 3, `distinct types: ${types}`);
+  }
 
   // An action before any offer draws the job first, then completes it.
   const early = await player(0, ["mail"]);
@@ -362,7 +392,7 @@ async function main() {
     await onMissionTrade(a.id, [{ kind: "mail_data", qty: MIN }]),
     0,
   );
-  assert.equal((await getMissionsStatus(a.id)).daily!.steps[0]!.done, true);
+  assert.equal((await getMissionsStatus(a.id)).dailyMissions[0]!.steps[0]!.done, true);
 
   await offer(a, "mail_card");
   await giveCard(a);
@@ -453,6 +483,39 @@ async function main() {
   await withLastDraw(() => buyAmarketListing(cheap.id, lowest.id));
   assert.equal(await status(cheap), "completed");
   assert.equal(await money(cheap), REWARD);
+
+  // One Mail with a card and data finishes both jobs and earns the pack.
+  const both = await player(0, ["mail"]);
+  await giveCard(both);
+  await giveData(both, MIN);
+  await offer(both, "mail_data");
+  await pool.query(
+    `UPDATE player_missions SET targets = '[]'::jsonb, steps = $2::jsonb
+     WHERE account_id = $1 AND slot = 2`,
+    [both.id, JSON.stringify([{ kind: "mail_card", done: false, qty: 1 }])],
+  );
+  await pool.query(
+    `UPDATE player_missions SET status = 'completed', completed_at = now()
+     WHERE account_id = $1 AND slot = 3`,
+    [both.id],
+  );
+  await sendMail(both.id, {
+    toNick: seller.nick,
+    title: "Both",
+    cardId: card,
+    dataSubjectKind: subjects[0]!.kind,
+    dataSubjectId: subjects[0]!.id,
+    dataQty: MIN,
+  });
+  assert.equal(await money(both), REWARD * 2);
+  const earned = (await getMissionsStatus(both.id)).dailyBonus!;
+  assert.equal(earned.granted, true);
+  assert.equal(earned.pack, "standard");
+  const held = await pool.query<{ n: number }>(
+    `SELECT COALESCE(SUM(qty), 0)::int AS n FROM amarket_holdings WHERE account_id = $1`,
+    [both.id],
+  );
+  assert.equal(held.rows[0]!.n, 3);
 }
 
 async function giveInfectedCardAndData(p: Player) {

@@ -3,6 +3,8 @@
  * (WorkWorkWork / ServerHub / H4CK / BigBlackMarket) can be Get for free
  * via installStoreApp without walking the full tutorial.
  */
+import { MISSIONS_DAILY_COUNT } from "@h4ck/shared";
+import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 
 export async function markGamberoTutorialDone(
@@ -20,5 +22,17 @@ export async function markGamberoTutorialDone(
              ELSE gambero_onboarding.messages_sent || '["onb.final.02"]'::jsonb
            END`,
     [accountId],
+  );
+}
+
+/** Finished daily jobs keep random mission rewards out of the balances. */
+export async function closeDailyMissions(accountId: string): Promise<void> {
+  await pool.query(
+    `INSERT INTO player_missions (
+       account_id, kind, period_key, slot, status, title, brief, completed_at
+     ) SELECT $1, 'daily', $2, slot, 'completed', 'Daily mission', 'Done', now()
+       FROM generate_series(1, $3::int) AS slot
+     ON CONFLICT DO NOTHING`,
+    [accountId, getGlobalClock().gameDayUtc, MISSIONS_DAILY_COUNT],
   );
 }

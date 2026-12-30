@@ -4,6 +4,9 @@
  */
 import {
   GAMBERO_ACCOUNT_ID,
+  MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE,
+  MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
+  MISSIONS_STRONG_MAX_CHANCE,
   MISSIONS_STRONG_MIN_CHANCE,
   SCAM_PACKETS_FOR_CAP,
   axisStat,
@@ -12,11 +15,13 @@ import {
   isMissionsStrongChance,
   missionTargetHackType,
   missionsFeasibleHackTypes,
+  missionsStealSuccessPercent,
   stealSuccessChance,
   type HackType,
   type MissionTargetRef,
   type MissionTradeKind,
   type TargetKind,
+  type WeeklyMissionMode,
 } from "@h4ck/shared";
 import { query } from "../db/pool.js";
 import {
@@ -27,7 +32,10 @@ import {
   type NewbieShieldRow,
 } from "../h4ck/newbie.js";
 import { newPlayerScamFits } from "../h4ck/newPlayerScamLimit.js";
-import { sumCleanScamQtyOnSubject } from "../h4ck/packets.js";
+import {
+  listCleanScamPackets,
+  sumCleanScamQtyOnSubject,
+} from "../h4ck/packets.js";
 import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 import { isAppInstalled } from "../economy/store.js";
@@ -239,25 +247,6 @@ async function feasibleHackTypesFor(
   });
 }
 
-async function assignHackTypes(
-  accountId: string,
-  rows: CandidateTarget[],
-): Promise<MissionTargetRef[]> {
-  const money = await loadMoney(accountId);
-  const fakeNewserInstalled = await isAppInstalled(accountId, "fakenewser");
-  const out: MissionTargetRef[] = [];
-  for (const row of rows) {
-    const types = await feasibleHackTypesFor(
-      accountId,
-      row,
-      money,
-      fakeNewserInstalled,
-    );
-    out.push(toRef(row, pickHackType(types)));
-  }
-  return out;
-}
-
 /**
  * An offered job that needs FakeNewser is rewritten when the app is missing,
  * so the player is not left with a hack they cannot start.
@@ -265,6 +254,7 @@ async function assignHackTypes(
 export async function replaceFakeNewserJobsWithoutApp(
   accountId: string,
   targets: MissionTargetRef[],
+  avoid: readonly HackType[] = [],
 ): Promise<MissionTargetRef[] | null> {
   const fakeNewserInstalled = await isAppInstalled(accountId, "fakenewser");
   if (fakeNewserInstalled) return null;
@@ -285,135 +275,243 @@ export async function replaceFakeNewserJobsWithoutApp(
       target.kind,
       target.id,
     );
-    const hackType = pickHackType(
-      missionsFeasibleHackTypes({
-        targetKind: target.kind,
-        money,
-        heldData: held,
-        fakeNewserInstalled: false,
-      }),
-    );
+    const types = missionsFeasibleHackTypes({
+      targetKind: target.kind,
+      money,
+      heldData: held,
+      fakeNewserInstalled: false,
+    });
+    const fresh = types.filter((type) => !avoid.includes(type));
+    const hackType = pickHackType(fresh.length > 0 ? fresh : types);
     out.push({ ...target, hackType });
   }
   return out;
 }
 
-async function pickDailyCandidate(
-  accountId: string,
-): Promise<CandidateTarget | null> {
-  const { peerSec, rows } = await listAllCandidates(accountId);
-  let pool = slightlyAbovePeer(rows, peerSec);
-  if (pool.length === 0) pool = fallbackPool(rows);
-  if (pool.length === 0) return null;
-  shuffleInPlace(pool);
-  return pool[0]!;
+type TargetKey = Pick<MissionTargetRef, "kind" | "id">;
+
+function keyOf(target: TargetKey): string {
+  return `${target.kind}:${target.id}`;
 }
 
-export async function pickDailyTargets(
-  accountId: string,
-): Promise<MissionTargetRef[]> {
-  const row = await pickDailyCandidate(accountId);
-  return row ? assignHackTypes(accountId, [row]) : [];
+/**
+ * Unused candidates in the order they should be taken. The usual band comes
+ * first, shuffled. When that band runs out, the nearest targets with at least
+ * the strong floor follow, so every job of a period gets its own target.
+ */
+function rankCandidates(
+  rows: CandidateTarget[],
+  peerSec: number,
+  mode: WeeklyMissionMode,
+  used: ReadonlySet<string>,
+): { band: CandidateTarget[]; nearby: CandidateTarget[] } {
+  let band = mode === "strong" ? strongPool(rows, peerSec) : slightlyAbovePeer(rows, peerSec);
+  if (band.length === 0) band = fallbackPool(rows);
+  const inBand = new Set(band.map(keyOf));
+  const low =
+    (mode === "strong"
+      ? MISSIONS_STRONG_MIN_CHANCE
+      : MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE) * 100;
+  const high =
+    (mode === "strong"
+      ? MISSIONS_STRONG_MAX_CHANCE
+      : MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE) * 100;
+  const distance = (row: CandidateTarget) => {
+    const pct = missionsStealSuccessPercent(row.chance);
+    return pct < low ? low - pct : pct > high ? pct - high : 0;
+  };
+  const nearby = shuffleInPlace(
+    fallbackPool(rows).filter(
+      (row) => !inBand.has(keyOf(row)) && !used.has(keyOf(row)),
+    ),
+  ).sort((a, b) => distance(a) - distance(b));
+  return {
+    band: shuffleInPlace(band.filter((row) => !used.has(keyOf(row)))),
+    nearby,
+  };
+}
+
+interface AttackerContext {
+  accountId: string;
+  money: number;
+  fakeNewserInstalled: boolean;
+}
+
+async function loadAttackerContext(accountId: string): Promise<AttackerContext> {
+  return {
+    accountId,
+    money: await loadMoney(accountId),
+    fakeNewserInstalled: await isAppInstalled(accountId, "fakenewser"),
+  };
 }
 
 export type DailyMissionPick =
   | { targets: MissionTargetRef[]; trade: null }
   | { targets: []; trade: MissionTradeKind };
 
+/** What the jobs already given for the same day ask for. */
+export interface DailyMissionTaken {
+  targets: MissionTargetRef[];
+  trades: MissionTradeKind[];
+}
+
 /**
- * One uniform draw over every daily job type the player can do now:
- * the hacks open on the chosen target plus the given trade jobs.
+ * Draw `count` daily jobs on distinct targets. Each draw is uniform over the
+ * job types the player can do now: the hacks open on the chosen target plus
+ * the given trade jobs. Types already given that day are left out. A hack
+ * type repeats, on another target, only when no new type is left.
  */
+export async function pickDailyMissions(
+  accountId: string,
+  trades: readonly MissionTradeKind[],
+  count: number,
+  taken: DailyMissionTaken = { targets: [], trades: [] },
+): Promise<DailyMissionPick[]> {
+  if (count <= 0) return [];
+  const { peerSec, rows } = await listAllCandidates(accountId);
+  const ctx = await loadAttackerContext(accountId);
+  const usedTargets = new Set(taken.targets.map(keyOf));
+  const usedHacks = new Set(taken.targets.map(missionTargetHackType));
+  const usedTrades = new Set(taken.trades);
+  const { band, nearby } = rankCandidates(rows, peerSec, "multiple", usedTargets);
+
+  const known = new Map<string, HackType[]>();
+  let heldKeys: Set<string> | null = null;
+  const hacksOn = async (row: CandidateTarget): Promise<HackType[]> => {
+    const key = keyOf(row);
+    const cached = known.get(key);
+    if (cached) return cached;
+    heldKeys ??= new Set(
+      (await listCleanScamPackets(accountId)).map((packet) =>
+        keyOf({ kind: packet.subjectKind, id: packet.subjectId }),
+      ),
+    );
+    const types = heldKeys.has(key)
+      ? await feasibleHackTypesFor(
+          accountId,
+          row,
+          ctx.money,
+          ctx.fakeNewserInstalled,
+        )
+      : missionsFeasibleHackTypes({
+          targetKind: row.kind,
+          money: ctx.money,
+          heldData: 0,
+          fakeNewserInstalled: ctx.fakeNewserInstalled,
+        });
+    known.set(key, types);
+    return types;
+  };
+  const freshOn = async (row: CandidateTarget) =>
+    (await hacksOn(row)).filter((type) => !usedHacks.has(type));
+
+  const picks: DailyMissionPick[] = [];
+  const take = (row: CandidateTarget, hackType: HackType) => {
+    usedTargets.add(keyOf(row));
+    usedHacks.add(hackType);
+    picks.push({ targets: [toRef(row, hackType)], trade: null });
+  };
+
+  while (picks.length < count) {
+    const open = (list: CandidateTarget[]) =>
+      list.filter((row) => !usedTargets.has(keyOf(row)));
+    let tier = open(band);
+    if (tier.length === 0) tier = open(nearby).slice(0, 1);
+    const openTrades = trades.filter((kind) => !usedTrades.has(kind));
+
+    let row: CandidateTarget | undefined = tier[0];
+    let hacks = row ? await freshOn(row) : [];
+    if (row && hacks.length === 0 && openTrades.length === 0) {
+      for (const other of tier.slice(1)) {
+        const fresh = await freshOn(other);
+        if (fresh.length > 0) {
+          row = other;
+          hacks = fresh;
+          break;
+        }
+      }
+      if (hacks.length === 0) {
+        take(row, pickHackType(await hacksOn(row)));
+        continue;
+      }
+    }
+
+    const total = hacks.length + openTrades.length;
+    if (total === 0) break;
+    const index = Math.floor(Math.random() * total);
+    if (row && index < hacks.length) {
+      take(row, hacks[index]!);
+    } else {
+      const trade = openTrades[index - hacks.length]!;
+      usedTrades.add(trade);
+      picks.push({ targets: [], trade });
+    }
+  }
+  return picks;
+}
+
+/** One daily job. */
 export async function pickDailyMission(
   accountId: string,
   trades: readonly MissionTradeKind[],
 ): Promise<DailyMissionPick | null> {
-  const row = await pickDailyCandidate(accountId);
-  const hacks = row
-    ? await feasibleHackTypesFor(
+  return (await pickDailyMissions(accountId, trades, 1))[0] ?? null;
+}
+
+export async function pickDailyTargets(
+  accountId: string,
+): Promise<MissionTargetRef[]> {
+  return (await pickDailyMission(accountId, []))?.targets ?? [];
+}
+
+export interface WeeklyMissionPick {
+  mode: WeeklyMissionMode;
+  targets: MissionTargetRef[];
+}
+
+/** Draw `count` weekly jobs, each with its own mode and distinct targets. */
+export async function pickWeeklyMissions(
+  accountId: string,
+  count: number,
+  targetsPerJob: number,
+  taken: readonly TargetKey[] = [],
+  fixedMode?: WeeklyMissionMode,
+): Promise<WeeklyMissionPick[]> {
+  if (count <= 0) return [];
+  const { peerSec, rows } = await listAllCandidates(accountId);
+  const ctx = await loadAttackerContext(accountId);
+  const used = new Set(taken.map(keyOf));
+  const picks: WeeklyMissionPick[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const mode: WeeklyMissionMode =
+      fixedMode ?? (Math.random() < 0.5 ? "strong" : "multiple");
+    const { band, nearby } = rankCandidates(rows, peerSec, mode, used);
+    const chosen = [...band, ...nearby].slice(
+      0,
+      mode === "strong" ? 1 : targetsPerJob,
+    );
+    if (chosen.length === 0) break;
+    const targets: MissionTargetRef[] = [];
+    for (const row of chosen) {
+      used.add(keyOf(row));
+      const types = await feasibleHackTypesFor(
         accountId,
         row,
-        await loadMoney(accountId),
-        await isAppInstalled(accountId, "fakenewser"),
-      )
-    : [];
-  const total = hacks.length + trades.length;
-  if (total === 0) return null;
-  const index = Math.floor(Math.random() * total);
-  if (row && index < hacks.length) {
-    return { targets: [toRef(row, hacks[index]!)], trade: null };
+        ctx.money,
+        ctx.fakeNewserInstalled,
+      );
+      targets.push(toRef(row, pickHackType(types)));
+    }
+    picks.push({ mode, targets });
   }
-  return { targets: [], trade: trades[index - hacks.length]! };
+  return picks;
 }
 
 export async function pickWeeklyTargets(
   accountId: string,
-  mode: "strong" | "multiple",
+  mode: WeeklyMissionMode,
   count: number,
 ): Promise<MissionTargetRef[]> {
-  const { peerSec, rows } = await listAllCandidates(accountId);
-  let pool =
-    mode === "strong"
-      ? strongPool(rows, peerSec)
-      : slightlyAbovePeer(rows, peerSec);
-  if (pool.length === 0) pool = fallbackPool(rows);
-  if (pool.length === 0) return [];
-  shuffleInPlace(pool);
-  const take = mode === "strong" ? 1 : Math.min(count, pool.length);
-  return assignHackTypes(accountId, pool.slice(0, take));
-}
-
-export async function listSocialPlayers(
-  accountId: string,
-): Promise<{ id: string; label: string; shielded: boolean }[]> {
-  const { rows } = await query<NewbieShieldRow & {
-    account_id: string;
-    nick: string;
-  }>(
-    `SELECT uf.account_id, uf.nick, ${NEWBIE_SHIELD_COLUMNS}
-     FROM userfaces_profiles uf
-     JOIN player_state ps ON ps.account_id = uf.account_id
-     JOIN accounts a ON a.id = uf.account_id
-     WHERE uf.account_id <> $1
-       AND a.is_npc = FALSE
-       AND a.anonymized_at IS NULL
-       AND a.blocked_at IS NULL`,
-    [accountId],
-  );
-  return rows.map((p) => {
-    const shield = isNewbieProtected(newbieShieldInputFromRow(p));
-    return { id: p.account_id, label: p.nick, shielded: shield.protected };
-  });
-}
-
-export async function pickSecretDataSource(
-  difficulty: 1 | 2 | 3,
-): Promise<{ kind: TargetKind; id: string; label: string } | null> {
-  const { rows } = await query<{
-    id: string;
-    kind: TargetKind;
-    label: string;
-    sec_rating: number;
-  }>(
-    `SELECT id, kind, label, sec_rating
-     FROM world_targets
-     WHERE kind IN ('company', 'state')
-     ORDER BY sec_rating ASC, id ASC`,
-  );
-  if (rows.length === 0) {
-    const any = await query<{
-      id: string;
-      kind: TargetKind;
-      label: string;
-    }>(`SELECT id, kind, label FROM world_targets ORDER BY id LIMIT 1`);
-    const row = any.rows[0];
-    return row ? { kind: row.kind, id: row.id, label: row.label } : null;
-  }
-  const third = Math.max(1, Math.ceil(rows.length / 3));
-  let slice = rows.slice(0, third);
-  if (difficulty === 2) slice = rows.slice(third, third * 2);
-  if (difficulty >= 3) slice = rows.slice(Math.max(0, rows.length - third));
-  if (slice.length === 0) slice = rows;
-  const pick = slice[Math.floor(Math.random() * slice.length)]!;
-  return { kind: pick.kind, id: pick.id, label: pick.label };
+  const picks = await pickWeeklyMissions(accountId, 1, count, [], mode);
+  return picks[0]?.targets ?? [];
 }

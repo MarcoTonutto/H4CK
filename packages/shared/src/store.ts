@@ -201,7 +201,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   missions: {
     id: "missions",
     name: "Missions",
-    blurb: "Daily, weekly, and secret jobs. Gambero opens this after the tutorial.",
+    blurb: "Daily and weekly jobs. Gambero opens this after the tutorial.",
     price: MISSIONS_STORE_PRICE,
     free: true,
   },

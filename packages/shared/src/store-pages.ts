@@ -4,6 +4,13 @@
  */
 
 import { CASYNO_MAX_BET, CASYNO_MIN_BET } from "./casyno.js";
+import {
+  MISSIONS_DAILY_BONUS_PACK,
+  MISSIONS_DAILY_COUNT,
+  MISSIONS_WEEKLY_BONUS_PACK,
+  MISSIONS_WEEKLY_COUNT,
+  missionsPackLabel,
+} from "./missions.js";
 import type { StoreCatalogId } from "./store.js";
 
 export interface StoreAppScreenshot {
@@ -182,13 +189,14 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
   },
   missions: {
     id: "missions",
-    subtitle: "Daily, weekly, and secret jobs",
+    subtitle: "Daily and weekly jobs",
     about: [
       "Missions gives you jobs after Gambero finishes the tutorial. Until then the Store keeps this app closed.",
-      "When it is open you get one daily job and one weekly job. Secret jobs can appear every few days. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Nation Disinformation, Block Services, and Electoral Interference are assigned only if FakeNewser is already installed, and those cards open FakeNewser. Pay arrives when the job is done.",
+      `When it is open you get ${MISSIONS_DAILY_COUNT} daily jobs and ${MISSIONS_WEEKLY_COUNT} weekly jobs, on two pages. A job tells you the target and the hack to run. Open H4CK from the card when you are ready. Nation Disinformation, Block Services, and Electoral Interference are assigned only if FakeNewser is already installed, and those cards open FakeNewser. Pay arrives when the job is done.`,
+      `Finish all ${MISSIONS_DAILY_COUNT} daily jobs to earn a ${missionsPackLabel(MISSIONS_DAILY_BONUS_PACK)} of cards. Finish all ${MISSIONS_WEEKLY_COUNT} weekly jobs to earn a ${missionsPackLabel(MISSIONS_WEEKLY_BONUS_PACK)}.`,
     ],
     screenshots: [
-      shot("missions.webp", "Missions daily and weekly job cards"),
+      shot("missions.webp", "Missions daily page with three jobs"),
     ],
   },
   mail: {
