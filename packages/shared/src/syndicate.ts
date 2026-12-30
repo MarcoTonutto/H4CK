@@ -211,6 +211,7 @@ export const SYNDICATE_DISABLED_UPGRADE_IDS = [
   "market_bit",
   "pack_subsidy",
   "vault_interest",
+  "badge_rack",
 ] as const satisfies readonly SyndicateUpgradeId[];
 
 export const SYNDICATE_AVAILABLE_UPGRADE_IDS: readonly SyndicateUpgradeId[] =
