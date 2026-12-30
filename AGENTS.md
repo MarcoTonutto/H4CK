@@ -38,7 +38,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., DataCrawlers, B
 | **Syndicate Coordinator** (gruppi di hacker) | `syndicate.ts` | `economy/syndicate.ts`, `routes/syndicate.ts` | `syndicates`, `syndicate_*` |
 | **Syndicate Coordinator** (roster / cassa / attacchi di gruppo / chat) | `syndicate.ts` | `economy/syndicate*.ts`, `routes/syndicate.ts`, Admin syndicate | `syndicates`, `syndicate_*`, migrazioni `065`/`066`/`069`/`074` |
 | **Admin** (solo admin; command line grant/revoke/invite) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log`, `invite_codes` |
-| **Missions** (giornaliera / settimanale / segreta dopo il tutorial) | `missions.ts` | `missions/`, `routes/missions.ts` | `player_missions`, `player_mission_state` |
+| **Missions** (tre giornaliere e tre settimanali dopo il tutorial) | `missions.ts` | `missions/`, `routes/missions.ts` | `player_missions`, `player_mission_state`, `player_mission_bonuses` |
 | **Mail / Virus / Antivirus** | `virus.ts` | `economy/mail.ts`, `economy/virus.ts`, `economy/virusEffects.ts`, `economy/antivirus.ts`, `routes/mail.ts`, `routes/virus.ts`, `routes/antivirus.ts` | `mail_messages`, `viruses`, `virus_infections`, `antivirus_scans` |
 
 Il client **non** ricalcola bilanciamento: mostra ciò che restituisce il server. Non reimplementare curve in `apps/web`.

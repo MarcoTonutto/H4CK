@@ -34,7 +34,10 @@ import {
 } from "../economy/amarket.js";
 import { markAttendanceAndPay } from "../economy/salary.js";
 import { installStoreApp } from "../economy/store.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 async function makeAccount(tag: string, money: number): Promise<string> {
   const email = `ami-${tag}-${Date.now()}-${Math.random().toString(16).slice(2)}@test.local`;
@@ -60,6 +63,7 @@ async function makeAccount(tag: string, money: number): Promise<string> {
     [id.id, nick],
   );
   await markGamberoTutorialDone(id.id);
+  await closeDailyMissions(id.id);
   return id.id;
 }
 

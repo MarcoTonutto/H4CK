@@ -49,7 +49,7 @@ const EN: Record<GamberoMessageKey, string> = {
   "onb.final.01": `Backup done. One last job before I let go.\n\nFail enough and **Interception** fills: a raid can yoink unprotected data and lock your OS (chat still works).\n\nOpen **H4CK**. **Steal data** on **${GAMBERO_STEAL_TARGET_LABEL}** again. Do it and I send **${GAMBERO_FINAL_MISSION_REWARD}** money.`,
   "onb.final.02": `Clean enough. **${GAMBERO_FINAL_MISSION_REWARD}** money landed.\n\nMap so far: work, hack, sell in **BigBlackMarket**, Backup before the cops bite. Don't ghost the shrimp.`,
   "onb.missions.01":
-    "From now on, missions arrive in the **Missions** app. I put it on your home. Open it for today's job, this week's job, and the odd secret one.",
+    "From now on, missions arrive in the **Missions** app. I put it on your home. Open it for today's jobs and this week's jobs. Finish a whole set and a pack of cards is yours.",
 };
 
 export function gamberoMessage(

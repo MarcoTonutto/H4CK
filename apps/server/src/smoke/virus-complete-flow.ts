@@ -41,7 +41,10 @@ import {
 import { amarketRoutes } from "../routes/amarket.js";
 import { marketRoutes } from "../routes/market.js";
 import { virusRoutes } from "../routes/virus.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 interface Account {
   id: string;
@@ -79,6 +82,7 @@ async function makeAccount(newbie = false): Promise<Account> {
     [id, nick],
   );
   await markGamberoTutorialDone(id);
+  await closeDailyMissions(id);
   const token = createSessionToken();
   await pool.query(
     `INSERT INTO sessions (account_id, token_hash, expires_at)

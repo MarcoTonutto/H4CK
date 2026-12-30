@@ -28,7 +28,10 @@ import {
   sellPacketToNpc,
   sellSubjectQtyToNpc,
 } from "../h4ck/service.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -67,6 +70,7 @@ async function makeAccount(tag: string): Promise<string> {
     [accountId, nick, nick.toLowerCase()],
   );
   await markGamberoTutorialDone(accountId);
+  await closeDailyMissions(accountId);
   return accountId;
 }
 

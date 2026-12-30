@@ -19,6 +19,15 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Missions: three jobs a day and three a week (2026-12-30)
+
+- Missions has two pages, Daily and Weekly, with **3** jobs each. Secret jobs are removed. Open secret jobs expire and rewards already earned stay.
+- Each job pays the full reward: one quarter of the cheapest ServerHub upgrade for a daily job, two thirds for a weekly job.
+- Finishing all 3 daily jobs grants a Standard pack. Finishing all 3 weekly jobs grants a Premium pack.
+- Daily jobs ask for different actions on different targets. An action repeats only when fewer than 3 are possible. Targets do not repeat within the same week.
+- A job already offered for the current day or week stays as the first one, with its reward.
+- Migration **110**
+
 ### BigBlackMarket: lowest listing price is 1 (2026-12-30)
 
 - Data, card and virus listings now need a price of at least **1**. The server and the app refuse 0.

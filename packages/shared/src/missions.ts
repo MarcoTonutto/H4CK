@@ -1,5 +1,5 @@
 /**
- * Missions app: daily, weekly, and secret jobs after Gambero tutorial.
+ * Missions app: daily and weekly jobs after Gambero tutorial.
  * Reward math uses live ServerHub next-upgrade list prices.
  */
 
@@ -10,6 +10,11 @@ import {
   type ServerAxesLevels,
 } from "./serverhub.js";
 import { stealLootUpgradeCost } from "./steal-loot.js";
+import {
+  AMARKET_PREMIUM_PACK_CARDS,
+  AMARKET_STANDARD_PACK_CARDS,
+  type AmarketPackKind,
+} from "./amarket.js";
 import type { HackType, TargetKind } from "./hack-types.js";
 import {
   BLOCK_SERVICES_COST,
@@ -26,22 +31,22 @@ export const MISSIONS_PRICE = 0;
 export const MISSIONS_APP_ID = "missions" as const;
 
 /**
- * Daily reward: one quarter of the cheapest next ServerHub upgrade
+ * Reward of each daily job: one quarter of the cheapest next ServerHub upgrade
  * the player can buy now (Disk, CPU, Bandwidth, Firewall, Data Yield).
  */
 export const MISSIONS_DAILY_REWARD_DIVISOR = 4;
 
-/** Weekly reward: two thirds of that same cheapest next upgrade, rounded. */
+/** Reward of each weekly job: two thirds of that same cheapest next upgrade, rounded. */
 export const MISSIONS_WEEKLY_REWARD_NUMERATOR = 2;
 export const MISSIONS_WEEKLY_REWARD_DENOMINATOR = 3;
 
-/** Secret missions appear after a random wait in this inclusive day range. */
-export const MISSIONS_SECRET_WAIT_DAYS_MIN = 2;
-export const MISSIONS_SECRET_WAIT_DAYS_MAX = 10;
+/** Jobs offered in one day and in one week. */
+export const MISSIONS_DAILY_COUNT = 3;
+export const MISSIONS_WEEKLY_COUNT = 3;
 
-/** Secret data reward quantity, inclusive. */
-export const MISSIONS_SECRET_DATA_QTY_MIN = 10;
-export const MISSIONS_SECRET_DATA_QTY_MAX = 100;
+/** Card pack granted once every job of the day, or of the week, is done. */
+export const MISSIONS_DAILY_BONUS_PACK: AmarketPackKind = "standard";
+export const MISSIONS_WEEKLY_BONUS_PACK: AmarketPackKind = "premium";
 
 /**
  * Steal success floor for "slightly above peer" daily / weekly-multi targets.
@@ -82,11 +87,9 @@ export const MISSIONS_ASSIGNABLE_HACK_TYPES: readonly HackType[] = [
   "electoral_interference",
 ] as const;
 
-export type MissionKind = "daily" | "weekly" | "secret";
+export type MissionKind = "daily" | "weekly";
 export type MissionStatus = "offered" | "completed" | "expired";
 export type WeeklyMissionMode = "strong" | "multiple";
-export type SecretMissionDifficulty = 1 | 2 | 3;
-export type SecretPackKind = "standard" | "premium";
 
 /** Daily jobs done in Mail or BigBlackMarket instead of H4CK. */
 export const MISSIONS_TRADE_KINDS = [
@@ -150,14 +153,6 @@ export function missionsTradeBrief(
   return "Buy any card on BigBlackMarket. Bounties do not count.";
 }
 
-export type SecretStepKind =
-  | "write"
-  | "steal"
-  | "apologize"
-  | "friend"
-  | "write_two"
-  | MissionTradeKind;
-
 export interface MissionTargetRef {
   kind: TargetKind;
   id: string;
@@ -204,7 +199,7 @@ export function missionsHackTypeLabel(hackType: HackType): string {
   if (hackType === "block_services") return "Block Services";
   if (hackType === "electoral_interference") return "Electoral Interference";
   if (hackType === "counter_hack") return "Counter-hack";
-  return "Disinfo";
+  return "Disinformation";
 }
 
 /**
@@ -243,44 +238,67 @@ export function missionsFeasibleHackTypes(opts: {
   return out;
 }
 
-export interface SecretMissionStep {
-  kind: SecretStepKind;
+/** The single action of a daily trade job. */
+export interface MissionTradeStep {
+  kind: MissionTradeKind;
   done: boolean;
-  /** Player account id when the step names a person. */
-  playerId?: string;
-  playerLabel?: string;
-  /** Second player for write_two. */
-  playerIdB?: string;
-  playerLabelB?: string;
-  /** Trade jobs: least data or cards in one single action. */
+  /** Least data or cards in one single action. */
   qty?: number;
 }
 
 export interface MissionView {
   id: string;
   kind: MissionKind;
+  /** Position inside the day or week, starting at 1. */
+  slot: number;
   status: MissionStatus;
   title: string;
   brief: string;
   periodKey: string;
   rewardMoney: number;
-  rewardPack: SecretPackKind | null;
-  rewardDataQty: number | null;
   weeklyMode: WeeklyMissionMode | null;
-  secretDifficulty: SecretMissionDifficulty | null;
   targets: MissionTargetRef[];
-  steps: SecretMissionStep[];
+  steps: MissionTradeStep[];
   offeredAt: string;
   completedAt: string | null;
 }
 
+/** Card pack for finishing every job of one day or one week. */
+export interface MissionBonusView {
+  pack: AmarketPackKind;
+  cards: number;
+  completed: number;
+  required: number;
+  granted: boolean;
+}
+
 export interface MissionsStatusResponse {
   unlocked: boolean;
-  daily: MissionView | null;
-  weekly: MissionView | null;
-  secret: MissionView | null;
-  nextSecretOn: string | null;
+  dailyMissions: MissionView[];
+  weeklyMissions: MissionView[];
+  dailyBonus: MissionBonusView | null;
+  weeklyBonus: MissionBonusView | null;
   cheapestUpgradePrice: number;
+}
+
+export function missionsCount(kind: MissionKind): number {
+  return kind === "daily" ? MISSIONS_DAILY_COUNT : MISSIONS_WEEKLY_COUNT;
+}
+
+export function missionsBonusPack(kind: MissionKind): AmarketPackKind {
+  return kind === "daily"
+    ? MISSIONS_DAILY_BONUS_PACK
+    : MISSIONS_WEEKLY_BONUS_PACK;
+}
+
+export function missionsPackCards(pack: AmarketPackKind): number {
+  return pack === "premium"
+    ? AMARKET_PREMIUM_PACK_CARDS
+    : AMARKET_STANDARD_PACK_CARDS;
+}
+
+export function missionsPackLabel(pack: AmarketPackKind): string {
+  return pack === "premium" ? "Premium pack" : "Standard pack";
 }
 
 /**
@@ -338,10 +356,4 @@ export function missionsWeekStartUtc(gameDayUtc: string): string {
   const back = weekday === 0 ? 6 : weekday - 1;
   d.setUTCDate(d.getUTCDate() - back);
   return d.toISOString().slice(0, 10);
-}
-
-export function secretPackForDifficulty(
-  difficulty: SecretMissionDifficulty,
-): SecretPackKind {
-  return difficulty >= 3 ? "premium" : "standard";
 }

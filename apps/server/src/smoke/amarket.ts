@@ -16,7 +16,10 @@ import {
   openAmarketPack,
 } from "../economy/amarket.js";
 import { installStoreApp } from "../economy/store.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 async function makeAccount(tag: string, money: number): Promise<string> {
   const email = `amarket-${tag}-${Date.now()}-${Math.random().toString(16).slice(2)}@test.local`;
@@ -42,6 +45,7 @@ async function makeAccount(tag: string, money: number): Promise<string> {
     [id, `Am${tag}${Date.now().toString(36).slice(-4)}`],
   );
   await markGamberoTutorialDone(id);
+  await closeDailyMissions(id);
   return id;
 }
 

@@ -17,7 +17,10 @@ import { listVirusOnMarket, startVirusCamouflage } from "../economy/virus.js";
 import { sellSubjectQtyToNpc } from "../h4ck/sell.js";
 import { startHack } from "../h4ck/service.js";
 import { sumUsableScamQtyOnSubject } from "../h4ck/packets.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -62,6 +65,7 @@ async function makeAccount(tag: string): Promise<{ id: string; nick: string }> {
     [id, nick],
   );
   await markGamberoTutorialDone(id);
+  await closeDailyMissions(id);
   return { id, nick };
 }
 

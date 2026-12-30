@@ -13,7 +13,6 @@ import {
   bigBlackMarketSellerPayout,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
-import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import {
   buyAmarketListing,
@@ -42,7 +41,10 @@ import {
   fillMarketVirusBounty,
 } from "../economy/virusBounty.js";
 import { upsertMyProfile } from "../social/profile.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 const accounts: string[] = [];
 const stamp = Date.now().toString(36).slice(-6);
@@ -69,13 +71,7 @@ async function player(money: number) {
   );
   await upsertMyProfile(id, nick, "zero");
   await markGamberoTutorialDone(id);
-  // A finished daily job keeps random mission rewards out of the balances.
-  await pool.query(
-    `INSERT INTO player_missions (
-       account_id, kind, period_key, status, title, brief, completed_at
-     ) VALUES ($1, 'daily', $2, 'completed', 'Daily mission', 'Done', now())`,
-    [id, getGlobalClock().gameDayUtc],
-  );
+  await closeDailyMissions(id);
   return id;
 }
 

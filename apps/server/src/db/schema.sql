@@ -783,7 +783,8 @@ CREATE INDEX IF NOT EXISTS gambero_daily_jobs_offered_idx
   ON gambero_daily_jobs (account_id)
   WHERE status = 'offered';
 
--- Missions app (090): daily / weekly / secret jobs after Gambero tutorial
+-- Missions app (090, 110): daily and weekly jobs after Gambero tutorial.
+-- Secret jobs are retired; their rows and columns stay as history.
 CREATE TABLE IF NOT EXISTS player_mission_state (
   account_id       UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   unlocked_at      TIMESTAMPTZ,
@@ -810,7 +811,9 @@ CREATE TABLE IF NOT EXISTS player_missions (
   steps              JSONB NOT NULL DEFAULT '[]'::jsonb,
   offered_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   completed_at       TIMESTAMPTZ,
-  UNIQUE (account_id, kind, period_key)
+  slot               INT NOT NULL DEFAULT 1 CHECK (slot >= 1),
+  CONSTRAINT player_missions_period_slot_key
+    UNIQUE (account_id, kind, period_key, slot)
 );
 
 CREATE INDEX IF NOT EXISTS player_missions_account_status_idx
@@ -819,6 +822,16 @@ CREATE INDEX IF NOT EXISTS player_missions_account_status_idx
 CREATE INDEX IF NOT EXISTS player_missions_offered_idx
   ON player_missions (account_id, kind)
   WHERE status = 'offered';
+
+-- Card pack granted when every job of a day or week is done (110).
+CREATE TABLE IF NOT EXISTS player_mission_bonuses (
+  account_id   UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL CHECK (kind IN ('daily', 'weekly')),
+  period_key   TEXT NOT NULL,
+  pack         TEXT NOT NULL CHECK (pack IN ('standard', 'premium')),
+  granted_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, kind, period_key)
+);
 
 -- BigBlackMarket P2P listings (packet stays with seller until sold)
 CREATE TABLE IF NOT EXISTS market_listings (

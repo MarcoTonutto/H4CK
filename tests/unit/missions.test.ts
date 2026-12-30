@@ -8,7 +8,9 @@ import {
   missionsWeekStartUtc,
   missionsWeeklyRewardMoney,
   cheapestServerHubUpgradePrice,
-  secretPackForDifficulty,
+  missionsBonusPack,
+  missionsCount,
+  missionsPackCards,
 } from "@h4ck/shared";
 
 describe("Missions rewards", () => {
@@ -50,10 +52,13 @@ describe("Missions rewards", () => {
     assert.equal(missionsWeekStartUtc("2026-12-20"), "2026-12-14");
   });
 
-  it("maps harder secret jobs to a Premium pack", () => {
-    assert.equal(secretPackForDifficulty(1), "standard");
-    assert.equal(secretPackForDifficulty(2), "standard");
-    assert.equal(secretPackForDifficulty(3), "premium");
+  it("offers three jobs per period and a pack for finishing them all", () => {
+    assert.equal(missionsCount("daily"), 3);
+    assert.equal(missionsCount("weekly"), 3);
+    assert.equal(missionsBonusPack("daily"), "standard");
+    assert.equal(missionsBonusPack("weekly"), "premium");
+    assert.equal(missionsPackCards("standard"), 3);
+    assert.equal(missionsPackCards("premium"), 5);
   });
 });
 

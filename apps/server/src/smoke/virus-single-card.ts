@@ -19,7 +19,10 @@ import {
 import { amarketRoutes } from "../routes/amarket.js";
 import { marketRoutes } from "../routes/market.js";
 import { virusRoutes } from "../routes/virus.js";
-import { markGamberoTutorialDone } from "./gamberoUnlock.js";
+import {
+  closeDailyMissions,
+  markGamberoTutorialDone,
+} from "./gamberoUnlock.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -52,6 +55,7 @@ async function makeAccount(tag: string): Promise<string> {
     [id, nick],
   );
   await markGamberoTutorialDone(id);
+  await closeDailyMissions(id);
   await installStoreApp(id, "bigblackmarket");
   return id;
 }
