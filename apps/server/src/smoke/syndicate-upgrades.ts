@@ -98,12 +98,12 @@ async function main() {
   const syndicateId = (await getSyndicateStatus(leader)).syndicate!.id;
   await pool.query(
     `INSERT INTO syndicate_upgrades (syndicate_id, upgrade_id, level)
-     VALUES ($1, 'vault_interest', 1)`,
+     VALUES ($1, 'vault_interest', 1), ($1, 'badge_rack', 2)`,
     [syndicateId],
   );
   const listed = (await getSyndicateStatus(leader)).syndicate!.upgrades;
   assert(
-    listed.some((u) => u.id === "badge_rack") &&
+    listed.some((u) => u.id === "quiet_channel") &&
       listed.some((u) => u.id === "combined_odds"),
     "available upgrades listed",
   );
@@ -112,6 +112,7 @@ async function main() {
     "market_bit",
     "pack_subsidy",
     "vault_interest",
+    "badge_rack",
   ]) {
     assert(!listed.some((u) => u.id === id), `${id} hidden`);
     let code = "accepted";
@@ -127,11 +128,22 @@ async function main() {
       SYNDICATE_UPGRADE_COMBAT_BASE_COST,
     "refused upgrades leave the vault unchanged",
   );
-  const { rows: kept } = await pool.query<{ level: number }>(
-    `SELECT level FROM syndicate_upgrades WHERE syndicate_id = $1`,
+  const { rows: kept } = await pool.query<{
+    upgrade_id: string;
+    level: number;
+  }>(
+    `SELECT upgrade_id, level FROM syndicate_upgrades
+     WHERE syndicate_id = $1 ORDER BY upgrade_id`,
     [syndicateId],
   );
-  assert(kept.length === 1 && kept[0]!.level === 1, "stored level kept");
+  assert(
+    kept.length === 2 &&
+      kept[0]!.upgrade_id === "badge_rack" &&
+      kept[0]!.level === 2 &&
+      kept[1]!.upgrade_id === "vault_interest" &&
+      kept[1]!.level === 1,
+    "stored levels kept",
+  );
 
   let memberBlocked = false;
   try {

@@ -2712,7 +2712,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "syn-upgrade-cosmetic",
-          "First look upgrade from the vault",
+          "First Quiet Channel upgrade from the vault",
           `${money(SYNDICATE_UPGRADE_COSMETIC_BASE_COST)} money, then ${SYNDICATE_UPGRADE_COST_MULT} times more, up to level ${SYNDICATE_UPGRADE_MAX_LEVEL}`,
           [
             "SYNDICATE_UPGRADE_COSMETIC_BASE_COST",

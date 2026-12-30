@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Syndicate Coordinator: Badge Rack hidden (2026-12-30)
+
+- Badge Rack is hidden and can no longer be bought, because it had no effect. Levels bought earlier stay stored and are not refunded.
+
 ### Syndicate Coordinator: group attacks, upgrades and group Scam (2026-12-30)
 
 - Group attacks can only be Steal or Scam. Hidden port, sabotage, block services, electoral interference and disinformation are hidden and refused, because they applied no effect. Attacks of these types that have not started are cancelled at no cost. One that is already running finishes as before.
