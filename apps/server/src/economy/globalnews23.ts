@@ -16,6 +16,7 @@ import {
   listNationProductPrefs,
   topLiveSectorsForNation,
 } from "./nationPrefs.js";
+import { getCasynoNewsHeadline } from "./casyno.js";
 import { isAppInstalled } from "./store.js";
 
 async function nationCard(
@@ -172,6 +173,8 @@ export async function getGlobalNews23Status(
     WORLD_NATION_LIST.map((n) => nationCard(n.id, friendsMap)),
   );
   const headlines = await buildHeadlines(nations);
+  const jackpotNews = await getCasynoNewsHeadline();
+  if (jackpotNews) headlines.unshift(jackpotNews);
 
   return {
     installed: true,

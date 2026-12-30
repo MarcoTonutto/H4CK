@@ -1,5 +1,6 @@
 import {
   DEFAULT_HOME_APP_ORDER,
+  CASYNO_APP_ID,
   OS_APPS,
   STORE_CATALOG,
   STORE_CATALOG_IDS,
@@ -197,7 +198,7 @@ export async function getStoreStatus(
       const installed = installedSet.has(listing.id);
       const unlocked = gamberoTutorialAppUnlocked(gamberoStep, listing.id);
       const missionsLocked =
-        listing.id === MISSIONS_APP_ID &&
+        (listing.id === MISSIONS_APP_ID || listing.id === CASYNO_APP_ID) &&
         !installed &&
         gamberoStep !== "done";
       const locked =
@@ -293,6 +294,12 @@ export async function installStoreApp(
     if (appId === MISSIONS_APP_ID && gamberoStep !== "done") {
       throw Object.assign(
         new Error("Locked until Gambero unlocks this app"),
+        { statusCode: 403, code: "GAMBERO_APP_LOCKED" },
+      );
+    }
+    if (appId === CASYNO_APP_ID && gamberoStep !== "done") {
+      throw Object.assign(
+        new Error("Finish the Gambero tutorial to get Casyno"),
         { statusCode: 403, code: "GAMBERO_APP_LOCKED" },
       );
     }

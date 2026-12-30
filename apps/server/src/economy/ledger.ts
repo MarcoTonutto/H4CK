@@ -59,6 +59,7 @@ export async function applyMoneyDelta(
 
   // SAVEPOINT: a notify failure must not poison the money txn.
   // Virus daily theft stays silent for the infected player.
+  // Casyno bets and normal wins stay silent; only the jackpot alerts.
   if (!opts?.silent) {
     await client.query("SAVEPOINT money_ledger_notify");
     try {

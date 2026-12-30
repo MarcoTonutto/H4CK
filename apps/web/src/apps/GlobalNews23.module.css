@@ -187,6 +187,15 @@
   border-left-color: #8a6a20;
 }
 
+.card[data-kind="jackpot"] {
+  border-left-color: #c8961e;
+  background: #fff6dc;
+}
+
+.card[data-kind="jackpot"] .kind {
+  color: #8a1c1c;
+}
+
 .kind {
   margin: 0 0 4px;
   font-size: 0.68rem;

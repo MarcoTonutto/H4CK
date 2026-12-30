@@ -2,7 +2,7 @@
 
 Monorepo TypeScript dell’MMO “OS” alpha (server authoritative).  
 Copy interfaccia: **inglese**. Chat di progetto con Marco: **italiano**.  
-Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., DataCrawlers, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Dead Drop Donut, Syndicate Coordinator, Missions, Mail, Virus, Antivirus, FakeNewser, AIHelpers, Admin.
+Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., DataCrawlers, BigBlackMarket, Entrepeniour, F.I.G.A., Stock&Tonic, Dead Drop Donut, Syndicate Coordinator, Missions, Mail, Virus, Antivirus, FakeNewser, AIHelpers, Casyno, Admin.
 
 ## Mappa del monorepo
 
@@ -26,6 +26,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., DataCrawlers, B
 | **FakeNewser** (disinformazione, blocco servizi, interferenza elettorale sulle nazioni) | `fakenewser.ts` (sblocco Store **5 000 000**), costi e tempi restano in `hack.ts` / `disinfo.ts` | `h4ck/fakenewser.ts`, `routes/fakenewser.ts`; avvio interno ancora `startHack` | `hack_jobs` (stessi tipi), `installed_apps` |
 | **DataCrawlers** | `ai-agents.ts`, `ai-risk.ts` | barrel `economy/aiAgents.ts` + moduli, `routes/aiAgents.ts` | `ai_agents` (+ `hack_jobs.agent_id`) |
 | **AIHelpers** | `ai-helpers.ts` (sblocco Store **1 000 000**) | `economy/aiHelpers.ts`, `routes/aiHelpers.ts` | `ai_helpers` (+ `hack_jobs.helper_id`) |
+| **Casyno** (slot machine e montepremi comune) | `casyno.ts` | `economy/casyno.ts`, `routes/casyno.ts` | `casyno_jackpot`, `casyno_jackpot_wins` |
 | **B.I.T.C.H.** | prezzi in `store.ts`, tipi in `bitch.ts` | `economy/bitch.ts`, `routes/bitch.ts` | `bitch_settings`, `bitch_holder_snapshots` |
 | **Aziende giocatore** (Entrepeniour + WorkWorkWork) | `entrepeniour.ts`, `sectors.ts` | barrel `economy/entrepeniour.ts` + moduli, `routes/entrepeniour.ts`, `routes/work.ts` | `player_companies`, `company_*` |
 | **Mercato dati** (BigBlackMarket) | `market.ts` (+ prezzo sblocco in `store.ts`) | `economy/market.ts`, `economy/bounty.ts`, `routes/market.ts` | `market_listings`, `market_bounties` |
@@ -72,6 +73,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `virus.ts` | Mail, Virus, Antivirus: prezzi Store, creazione, camuffamento, scansione, tipi API |
 | `fakenewser.ts` | FakeNewser: prezzo Store, tipi di hack solo nazione, tipi API |
 | `ai-helpers.ts` | AIHelpers: prezzo Store, pausa, Data Yield, tipi API |
+| `casyno.ts` | Casyno: puntate, tabella vincite, montepremi, tipi API |
 | `auth.ts` / `os-apps.ts` / `home-layout.ts` / `os-status.ts` / `userfaces.ts` / `notifications.ts` / `money-notifications.ts` / `ws.ts` / `clock.ts` | Auth, catalogo app OS, ordine home + widget, stato OS, UserFaces, notifiche (canali alert/messaggi + copy soldi), WebSocket, orologio |
 
 Server `apps/server/src/h4ck/` (API pubblica stabile via barrel `service.ts`):

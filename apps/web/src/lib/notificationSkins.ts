@@ -103,6 +103,8 @@ export function notificationSkinLabel(skin: NotificationSkinId): string {
       return "FakeNewser";
     case "aihelpers":
       return "AIHelpers";
+    case "casyno":
+      return "Casyno";
     case "userfaces":
       return "UserFaces";
     case "admin":

@@ -57,6 +57,7 @@ import { VirusApp } from "./apps/Virus";
 import { AntivirusApp } from "./apps/Antivirus";
 import { FakeNewserApp } from "./apps/FakeNewser";
 import { AiHelpersApp } from "./apps/AiHelpers";
+import { CasynoApp } from "./apps/Casyno";
 import { SyndicateCoordinatorApp } from "./apps/SyndicateCoordinator";
 import { AdminApp } from "./apps/Admin";
 import { MissionsApp } from "./apps/Missions";
@@ -517,6 +518,9 @@ export function App() {
     }
     if (openApp === "aihelpers") {
       return <AiHelpersApp onClose={() => setOpenApp(null)} />;
+    }
+    if (openApp === "casyno") {
+      return <CasynoApp onClose={() => setOpenApp(null)} />;
     }
     if (openApp === "fakenewser") {
       return (

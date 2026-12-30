@@ -56,6 +56,9 @@ function kindLabel(kind: string): string {
   if (kind === "ai_helper_buy") return "AIHelpers purchase";
   if (kind === "ai_helper_run") return "AIHelpers run";
   if (kind === "ai_helper_upgrade") return "AIHelpers upgrade";
+  if (kind === "casyno_bet") return "Casyno bet";
+  if (kind === "casyno_win") return "Casyno win";
+  if (kind === "casyno_jackpot") return "Casyno jackpot";
   if (kind === "gambero_daily") return "Gambero daily reward (legacy)";
   if (kind === "gambero_onboarding") return "Gambero reward";
   if (kind === "mission_reward") return "Missions reward";
