@@ -1032,13 +1032,16 @@ export async function buyVirusListing(
         throw httpError("Not enough free Disk space", 400);
       }
     }
-    await applyMoneyDelta(
-      client,
-      buyerId,
-      -buyerTotal,
-      "market_buy",
-      "Bought from player",
-    );
+    // Listings may be priced at 0 and the ledger rejects empty moves.
+    if (buyerTotal > 0) {
+      await applyMoneyDelta(
+        client,
+        buyerId,
+        -buyerTotal,
+        "market_buy",
+        "Bought from player",
+      );
+    }
     if (sellerPayout > 0) {
       await applyMoneyDelta(
         client,

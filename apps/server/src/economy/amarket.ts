@@ -1351,13 +1351,16 @@ export async function buyAmarketListing(
       });
     }
 
-    await applyMoneyDelta(
-      client,
-      accountId,
-      -buyerTotal,
-      "amarket_buy",
-      `BigBlackMarket buy · ${row.card_id} ×${row.qty}`,
-    );
+    // Listings may be priced at 0 and the ledger rejects empty moves.
+    if (buyerTotal > 0) {
+      await applyMoneyDelta(
+        client,
+        accountId,
+        -buyerTotal,
+        "amarket_buy",
+        `BigBlackMarket buy · ${row.card_id} ×${row.qty}`,
+      );
+    }
     if (sellerPayout > 0) {
       await applyMoneyDelta(
         client,
