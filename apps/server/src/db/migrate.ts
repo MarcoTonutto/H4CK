@@ -612,6 +612,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "108_casyno",
     resolveSql: () => migrationFile("108_casyno.sql"),
   },
+  {
+    id: "109_withdraw_zero_price_listings",
+    resolveSql: () => migrationFile("109_withdraw_zero_price_listings.sql"),
+  },
 ];
 
 async function migrate() {

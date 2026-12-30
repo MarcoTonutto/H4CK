@@ -64,6 +64,7 @@ const targetKindSchema = z.enum(["npc", "player", "company", "state"]);
 const createSchema = z.union([
   z.object({
     packetId: z.string().uuid(),
+    // The listing service enforces the minimum price and explains it.
     price: z.number().int().min(0),
     qty: z.number().int().positive().optional(),
   }),
@@ -71,6 +72,7 @@ const createSchema = z.union([
     subjectKind: targetKindSchema,
     subjectId: z.string().min(1),
     qty: z.number().int().positive(),
+    // The listing service enforces the minimum price and explains it.
     price: z.number().int().min(0),
   }),
 ]);

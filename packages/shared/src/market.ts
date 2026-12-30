@@ -28,6 +28,16 @@ export function bigBlackMarketSellerPayout(price: number): number {
 /** BigBlackMarket listing lifetime (clock-global) */
 export const MARKET_LISTING_TTL_DAYS = 7;
 
+/**
+ * Lowest total price of a player listing for data, cards or viruses.
+ * Bounties keep their own check and still accept 0.
+ */
+export const MARKET_LISTING_MIN_PRICE = 1;
+
+export function isValidMarketListingPrice(price: number): boolean {
+  return Number.isInteger(price) && price >= MARKET_LISTING_MIN_PRICE;
+}
+
 export type MarketListingStatus = "active" | "sold" | "expired" | "cancelled";
 
 export interface MarketListing {
@@ -93,7 +103,7 @@ export interface MarketStatusResponse {
 /** Legacy whole-packet list, or partial qty on that packet. */
 export interface CreateMarketListingByPacketRequest {
   packetId: string;
-  /** Total listing price in in-game money (integer ≥ 0) */
+  /** Total listing price in in-game money (integer ≥ MARKET_LISTING_MIN_PRICE) */
   price: number;
   /** When set, list only this many units (split remainder stays unsold) */
   qty?: number;
@@ -104,7 +114,7 @@ export interface CreateMarketListingBySubjectRequest {
   subjectKind: TargetKind;
   subjectId: string;
   qty: number;
-  /** Total listing price in in-game money (integer ≥ 0) */
+  /** Total listing price in in-game money (integer ≥ MARKET_LISTING_MIN_PRICE) */
   price: number;
 }
 

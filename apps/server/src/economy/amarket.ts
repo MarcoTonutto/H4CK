@@ -11,6 +11,7 @@ import {
   AMARKET_STANDARD_PACK_CARDS,
   AMARKET_SUGGESTED_MIN_SALES,
   AMARKET_SUGGESTED_SALES_WINDOW,
+  MARKET_LISTING_MIN_PRICE,
   amarketCardBuyerTotal,
   amarketCardFee,
   amarketCardSellerPayout,
@@ -20,6 +21,7 @@ import {
   amarketStoreCycleIndex,
   amarketStoreOffersForCycle,
   amarketSuggestedFloor,
+  isValidMarketListingPrice,
   type AmarketAuditKind,
   type AmarketBountyView,
   type AmarketInfectedCardView,
@@ -1103,10 +1105,13 @@ export async function createAmarketListing(
       statusCode: 400,
     });
   }
-  if (!Number.isInteger(price) || price < 0) {
-    throw Object.assign(new Error("Price must be a non-negative integer"), {
-      statusCode: 400,
-    });
+  if (!isValidMarketListingPrice(price)) {
+    throw Object.assign(
+      new Error(
+        `Price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`,
+      ),
+      { statusCode: 400 },
+    );
   }
 
   await expireDueAmarketListings();
@@ -1351,16 +1356,13 @@ export async function buyAmarketListing(
       });
     }
 
-    // Listings may be priced at 0 and the ledger rejects empty moves.
-    if (buyerTotal > 0) {
-      await applyMoneyDelta(
-        client,
-        accountId,
-        -buyerTotal,
-        "amarket_buy",
-        `BigBlackMarket buy · ${row.card_id} ×${row.qty}`,
-      );
-    }
+    await applyMoneyDelta(
+      client,
+      accountId,
+      -buyerTotal,
+      "amarket_buy",
+      `BigBlackMarket buy · ${row.card_id} ×${row.qty}`,
+    );
     if (sellerPayout > 0) {
       await applyMoneyDelta(
         client,

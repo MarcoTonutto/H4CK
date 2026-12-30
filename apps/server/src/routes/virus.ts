@@ -44,6 +44,7 @@ const camouflageSchema = z.object({
 
 const listSchema = z.object({
   virusId: z.string().uuid(),
+  // The listing service enforces the minimum price and explains it.
   price: z.number().int().min(0),
 });
 

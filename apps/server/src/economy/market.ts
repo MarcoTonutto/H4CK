@@ -1,16 +1,18 @@
 /**
  * BigBlackMarket — P2P data listings (paid app unlock via Store).
- * Listings: free seller price, 7-day TTL, packet stays in seller memory until sold.
+ * Listings: seller price from MARKET_LISTING_MIN_PRICE, 7-day TTL, packet stays in seller memory until sold.
  */
 import {
   BIG_BLACK_MARKET_FEE_RATE,
   BIG_BLACK_MARKET_PRICE,
+  MARKET_LISTING_MIN_PRICE,
   MARKET_LISTING_TTL_DAYS,
   MISSIONS_TRADE_DATA_MIN,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   bigBlackMarketBuyerTotal,
   bigBlackMarketFee,
   bigBlackMarketSellerPayout,
+  isValidMarketListingPrice,
   npcSalePrice,
   dataGroupLockKey,
   type MarketListing,
@@ -347,10 +349,13 @@ export async function createMarketListing(
   await requireMarketInstalled(accountId);
   await assertAccountNotPoliceLocked(accountId);
 
-  if (!Number.isInteger(price) || price < 0) {
-    throw Object.assign(new Error("Price must be a non-negative integer"), {
-      statusCode: 400,
-    });
+  if (!isValidMarketListingPrice(price)) {
+    throw Object.assign(
+      new Error(
+        `Price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`,
+      ),
+      { statusCode: 400 },
+    );
   }
 
   const client = await pool.connect();
@@ -463,10 +468,13 @@ export async function createMarketListingFromSubject(
   await requireMarketInstalled(accountId);
   await assertAccountNotPoliceLocked(accountId);
 
-  if (!Number.isInteger(price) || price < 0) {
-    throw Object.assign(new Error("Price must be a non-negative integer"), {
-      statusCode: 400,
-    });
+  if (!isValidMarketListingPrice(price)) {
+    throw Object.assign(
+      new Error(
+        `Price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`,
+      ),
+      { statusCode: 400 },
+    );
   }
 
   const listQty = Math.max(0, Math.floor(qty));
