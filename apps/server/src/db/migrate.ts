@@ -620,6 +620,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "110_missions_three_per_period",
     resolveSql: () => migrationFile("110_missions_three_per_period.sql"),
   },
+  {
+    id: "111_casyno_jackpot_precision",
+    resolveSql: () => migrationFile("111_casyno_jackpot_precision.sql"),
+  },
 ];
 
 async function migrate() {

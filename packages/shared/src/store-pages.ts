@@ -260,8 +260,8 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "casyno",
     subtitle: "Slot machine with a shared jackpot",
     about: [
-      `Casyno is a three reel slot machine. Choose any whole bet from ${CASYNO_MIN_BET.toLocaleString("en-US")} to ${CASYNO_MAX_BET.toLocaleString("en-US")} and spin. Wins are rare and large. On average the machine pays back less than you bet.`,
-      "Part of every bet goes into one jackpot shared by all players. A bigger bet gives a bigger chance to win it. The winner takes the whole jackpot, and everyone can read the name in Casyno and in GlobalNews23. You can download Casyno after the tutorial.",
+      `Casyno is a three reel slot machine. Choose any whole bet from ${CASYNO_MIN_BET.toLocaleString("en-US")} to ${CASYNO_MAX_BET.toLocaleString("en-US")} and spin. Wins go from small and frequent to large and rare. On average the machine pays back less than you bet.`,
+      "Part of every bet goes into one jackpot shared by all players. Every spin has the same chance to win it, whatever the bet. The winner takes the whole jackpot, and everyone can read the name in Casyno and in GlobalNews23. You can download Casyno after the tutorial.",
     ],
     screenshots: [
       shot("casyno.webp", "Casyno slot machine with the jackpot, reels, and bet controls"),

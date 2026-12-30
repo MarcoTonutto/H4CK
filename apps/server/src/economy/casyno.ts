@@ -2,15 +2,15 @@ import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import {
   CASYNO_APP_ID,
-  CASYNO_JACKPOT_BET_VOLUME,
+  CASYNO_JACKPOT_ONE_IN,
   CASYNO_JACKPOT_SHARE,
   CASYNO_JACKPOT_SYMBOL,
   CASYNO_JACKPOT_UNITS_PER_MONEY,
   CASYNO_LOSING_REEL_COUNT,
   CASYNO_MAX_BET,
   CASYNO_MIN_BET,
+  CASYNO_ROLL_RANGE,
   CASYNO_WINS,
-  CASYNO_WIN_TABLE_SPINS,
   casynoJackpotContributionUnits,
   casynoNewsArticle,
   casynoNormalReturn,
@@ -131,10 +131,9 @@ export async function getCasynoStatus(
     rules: {
       minBet: CASYNO_MIN_BET,
       maxBet: CASYNO_MAX_BET,
-      winTableSpins: CASYNO_WIN_TABLE_SPINS,
       wins: [...CASYNO_WINS],
       jackpotSymbol: CASYNO_JACKPOT_SYMBOL,
-      jackpotBetVolume: CASYNO_JACKPOT_BET_VOLUME,
+      jackpotOneIn: CASYNO_JACKPOT_ONE_IN,
       normalReturn: casynoNormalReturn(),
       jackpotShare: CASYNO_JACKPOT_SHARE,
     },
@@ -174,10 +173,7 @@ export async function spinCasyno(
       throw casynoError("Not enough money for this bet", 400, "NO_FUNDS");
     }
 
-    const outcome = casynoOutcomeForRoll(
-      bet,
-      roll ?? randomInt(CASYNO_JACKPOT_BET_VOLUME),
-    );
+    const outcome = casynoOutcomeForRoll(roll ?? randomInt(CASYNO_ROLL_RANGE));
 
     let { balanceAfter } = await applyMoneyDelta(
       client,

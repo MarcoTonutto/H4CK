@@ -19,6 +19,13 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Casyno: new wins and fixed jackpot chance (2026-12-30)
+
+- Normal wins, the same at every bet: 2 times the bet in 1 of 8 spins, 5 times in 1 of 25, 20 times in 1 of 160, 100 times in 1 of 800, and 500 times in 1 of 2 000. On average they return 95 of every 100 bet
+- The jackpot comes out once in 100 000 spins on average, whatever the bet. It still gets 75 percent of what is left after normal wins, and the winner takes it all
+- The prize list in Casyno, the guide, and the Store page show the new chances. Three lemons pay the new 2 times win
+- Migration **111** stores the jackpot in ten-thousandths and keeps its value
+
 ### Missions: three jobs a day and three a week (2026-12-30)
 
 - Missions has two pages, Daily and Weekly, with **3** jobs each. Secret jobs are removed. Open secret jobs expire and rewards already earned stay.

@@ -224,7 +224,7 @@
 
 @keyframes roll {
   from {
-    transform: translateY(calc(var(--cell) * -5));
+    transform: translateY(-50%);
   }
   to {
     transform: translateY(0);
@@ -423,6 +423,10 @@
   display: block;
   width: 44px;
   height: 44px;
+}
+
+.panel .prizesNote {
+  margin-bottom: 8px;
 }
 
 .prizes {

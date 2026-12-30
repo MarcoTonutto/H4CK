@@ -1833,7 +1833,7 @@ CREATE INDEX IF NOT EXISTS inventory_item_locks_account_idx
   ON inventory_item_locks (account_id, item_kind);
 
 -- Casyno: one shared jackpot and the history of its winners.
--- jackpot_units counts thousandths of one money.
+-- jackpot_units counts ten-thousandths of one money.
 CREATE TABLE IF NOT EXISTS casyno_jackpot (
   id             SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   jackpot_units  BIGINT NOT NULL DEFAULT 0 CHECK (jackpot_units >= 0),

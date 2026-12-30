@@ -1,7 +1,7 @@
 /** Casyno smoke: tutorial gate, bets, silent ledger, shared jackpot, news. */
 import "dotenv/config";
 import assert from "node:assert/strict";
-import { CASYNO_JACKPOT_BET_VOLUME } from "@h4ck/shared";
+import { CASYNO_ROLL_RANGE } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
 import { getCasynoStatus, spinCasyno } from "../economy/casyno.js";
 import { getGlobalNews23Status } from "../economy/globalnews23.js";
@@ -9,10 +9,9 @@ import { listLedger } from "../economy/ledger.js";
 import { getStoreStatus, installStoreApp } from "../economy/store.js";
 import { markGamberoTutorialDone } from "./gamberoUnlock.js";
 
-const LOSS = 500_000_000;
-const WIN_500 =
-  CASYNO_JACKPOT_BET_VOLUME - 300 * 200_000 - 75 * 200_000 - 10 * 200_000 - 1;
-const WIN_5 = CASYNO_JACKPOT_BET_VOLUME - 1;
+const LOSS = 50_000;
+const WIN_500 = CASYNO_ROLL_RANGE - 12_500 - 4_000 - 625 - 125 - 1;
+const WIN_2 = CASYNO_ROLL_RANGE - 1;
 const JACKPOT = 0;
 
 const created: string[] = [];
@@ -88,24 +87,29 @@ async function main() {
     await assert.rejects(spinCasyno(a.id, 100_001), /Not enough money/);
     assert.equal(await units(), 0);
 
+    const { rules } = await getCasynoStatus(a.id);
+    assert.equal(rules.normalReturn, 0.95);
+    assert.equal(rules.jackpotOneIn, 100_000);
+    assert.equal(rules.wins.length, 5);
+
     const loss = await spinCasyno(a.id, 1_000, LOSS);
     assert.equal(loss.outcome, "loss");
     assert.equal(loss.money, 99_000, "no Accountant discount on bets");
-    assert.equal(loss.jackpot, 75);
+    assert.equal(loss.jackpot, 37);
 
-    const win = await spinCasyno(a.id, 1_000, WIN_5);
-    assert.equal(win.payout, 5_000);
-    assert.equal(win.money, 103_000);
-    assert.equal((await getCasynoStatus(b.id)).jackpot, 150, "shared jackpot");
+    const win = await spinCasyno(a.id, 1_000, WIN_2);
+    assert.equal(win.payout, 2_000);
+    assert.equal(win.money, 100_000);
+    assert.equal((await getCasynoStatus(b.id)).jackpot, 75, "shared jackpot");
 
     const big = await spinCasyno(b.id, 101, WIN_500);
     assert.equal(big.payout, 50_500);
-    assert.equal(await units(), 150_000 + 7_575);
+    assert.equal(await units(), 750_000 + 37_875);
 
     assert.deepEqual(
       (await listLedger(a.id)).map((r) => [r.kind, Number(r.amount)]),
       [
-        ["casyno_win", 5_000],
+        ["casyno_win", 2_000],
         ["casyno_bet", -1_000],
         ["casyno_bet", -1_000],
       ],
@@ -116,19 +120,19 @@ async function main() {
 
     const jackpot = await spinCasyno(a.id, 200, JACKPOT);
     assert.equal(jackpot.outcome, "jackpot");
-    assert.equal(jackpot.payout, 172);
-    assert.equal(jackpot.money, 102_972);
+    assert.equal(jackpot.payout, 86);
+    assert.equal(jackpot.money, 99_886);
     assert.equal(await units(), 0);
     const seen = await getCasynoStatus(b.id);
     assert.equal(seen.lastWinner?.name, a.nick);
-    assert.equal(seen.lastWinner?.amount, 172);
+    assert.equal(seen.lastWinner?.amount, 86);
     const sent = await alerts(a.id);
     assert.equal(sent.length, 1);
     assert.match(sent[0]!, /Casyno jackpot/);
 
     const news = (await getGlobalNews23Status(b.id)).headlines[0]!;
     assert.equal(news.kind, "jackpot");
-    assert.ok(news.title.includes(a.nick) && news.body.includes("172"));
+    assert.ok(news.title.includes(a.nick) && news.body.includes("86"));
 
     await pool.query(
       `UPDATE player_state SET money = 1000 WHERE account_id = $1`,

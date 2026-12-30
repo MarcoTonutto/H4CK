@@ -1,6 +1,7 @@
 import type { CasynoSymbol } from "@h4ck/shared";
 
 export const CASYNO_SYMBOL_NAMES: Record<CasynoSymbol, string> = {
+  lemon: "Lemon",
   cherry: "Cherry",
   bell: "Bell",
   diamond: "Diamond",
@@ -11,6 +12,28 @@ export const CASYNO_SYMBOL_NAMES: Record<CasynoSymbol, string> = {
 export function CasynoSymbolArt({ symbol }: { symbol: CasynoSymbol }) {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      {symbol === "lemon" && (
+        <>
+          <path
+            d="M8 50c4-2 2-6 4-12 4-13 16-22 30-22 6 0 8-3 12-3 3 1 2 5 2 10 0 14-10 26-24 30-8 2-14 0-18 1-4 1-8-1-6-4z"
+            fill="#f7dc2a"
+            stroke="#a8840a"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M20 37c3-8 10-13 18-15"
+            fill="none"
+            stroke="#fff8c4"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <path d="M40 15c-2-7 3-12 10-12 1 7-3 12-10 12z" fill="#4f9a32" />
+          <circle cx="36" cy="38" r="1.8" fill="#c9a20e" />
+          <circle cx="42" cy="32" r="1.8" fill="#c9a20e" />
+          <circle cx="30" cy="44" r="1.8" fill="#c9a20e" />
+        </>
+      )}
       {symbol === "cherry" && (
         <>
           <path
