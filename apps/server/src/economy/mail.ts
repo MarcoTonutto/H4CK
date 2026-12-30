@@ -19,6 +19,11 @@ import {
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
+import {
+  onMissionTrade,
+  prepareMissionTrade,
+  type MissionTrade,
+} from "../missions/service.js";
 import { createNotification } from "../notifications/service.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
@@ -667,6 +672,11 @@ export async function sendMail(
   if (!title) {
     throw httpError("Write a title", 400);
   }
+  const trades: MissionTrade[] = [];
+  if (dataQty > 0) trades.push({ kind: "mail_data", qty: dataQty });
+  if (input.cardId) trades.push({ kind: "mail_card", qty: 1 });
+  await prepareMissionTrade(accountId, trades);
+  let sentDataQty = 0;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -705,6 +715,7 @@ export async function sendMail(
         dataSubjectKind: input.dataSubjectKind ?? null,
         dataSubjectId: input.dataSubjectId ?? null,
       });
+      sentDataQty = dataQty;
       dataLabel = taken.subjectLabel;
       dataKind = taken.subjectKind;
       dataSubjectId = taken.subjectId;
@@ -852,6 +863,10 @@ export async function sendMail(
   } finally {
     client.release();
   }
+  await onMissionTrade(accountId, [
+    { kind: "mail_data", qty: sentDataQty },
+    { kind: "mail_card", qty: input.cardId ? 1 : 0 },
+  ]);
   await maybeCompleteMailMission(accountId);
   return getMailStatus(accountId);
 }

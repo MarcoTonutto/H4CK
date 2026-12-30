@@ -36,6 +36,7 @@ import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
+import { onMissionTrade, prepareMissionTrade } from "../missions/service.js";
 import { createNotification } from "../notifications/service.js";
 import { drawPackCards, drawPlayCard } from "./amarketDraw.js";
 import {
@@ -911,6 +912,7 @@ export async function buyAmarketStoreOffer(
     throw Object.assign(new Error("Unknown card"), { statusCode: 400 });
   }
 
+  await prepareMissionTrade(accountId, [{ kind: "buy_card", qty: 1 }]);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -963,6 +965,7 @@ export async function buyAmarketStoreOffer(
   } finally {
     client.release();
   }
+  await onMissionTrade(accountId, [{ kind: "buy_card", qty: 1 }]);
   return getAmarketStatus(accountId);
 }
 
@@ -1285,6 +1288,7 @@ export async function buyAmarketListing(
   await requireAmarket(accountId);
   await assertAccountNotPoliceLocked(accountId);
   await expireDueAmarketListings();
+  await prepareMissionTrade(accountId, [{ kind: "buy_card", qty: 1 }]);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -1412,6 +1416,7 @@ export async function buyAmarketListing(
   } finally {
     client.release();
   }
+  await onMissionTrade(accountId, [{ kind: "buy_card", qty: 1 }]);
   return getAmarketStatus(accountId);
 }
 

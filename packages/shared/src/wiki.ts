@@ -345,6 +345,7 @@ import {
 } from "./store.js";
 import {
   MISSIONS_DAILY_REWARD_DIVISOR,
+  MISSIONS_TRADE_DATA_MIN,
   MISSIONS_SLIGHTLY_ABOVE_MAX_CHANCE,
   MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE,
   MISSIONS_STRONG_MAX_CHANCE,
@@ -541,6 +542,7 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "GAMBERO_FINAL_MISSION_REWARD",
   "MISSIONS_STORE_PRICE",
   "MISSIONS_DAILY_REWARD_DIVISOR",
+  "MISSIONS_TRADE_DATA_MIN",
   "MISSIONS_WEEKLY_REWARD_NUMERATOR",
   "MISSIONS_WEEKLY_REWARD_DENOMINATOR",
   "MISSIONS_SLIGHTLY_ABOVE_MIN_CHANCE",
@@ -2767,6 +2769,7 @@ export function buildGameWiki(): WikiSection[] {
         "If Interception gets high enough, police can lock you and take data that is not backed up.",
         "Dead Drop Donut upgrades stay even if you remove the app. You need the app to buy more.",
         "After the tutorial, Gambero opens Missions. There is one daily job, one weekly job, and secret jobs.",
+        "A daily job can also ask you to send a card or data to any player with Mail, or to buy a card or data on BigBlackMarket. You only get these jobs when you can do them. Bounties do not count.",
       ],
       entries: [
         entry(
@@ -2893,6 +2896,14 @@ export function buildGameWiki(): WikiSection[] {
           `1/${MISSIONS_DAILY_REWARD_DIVISOR} of the cheapest ServerHub upgrade you can buy now`,
           ["MISSIONS_DAILY_REWARD_DIVISOR"],
           [MISSIONS_DAILY_REWARD_DIVISOR],
+        ),
+        entry(
+          "prog-missions-trade-data",
+          "Data for a daily Mail or purchase job",
+          `At least ${MISSIONS_TRADE_DATA_MIN} data`,
+          ["MISSIONS_TRADE_DATA_MIN"],
+          [MISSIONS_TRADE_DATA_MIN],
+          "All of it must go in a single Mail or come from a single purchase. Data on any target counts.",
         ),
         entry(
           "prog-missions-weekly-share",

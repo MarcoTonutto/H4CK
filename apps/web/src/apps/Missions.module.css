@@ -120,3 +120,8 @@
 .error {
   color: #ffb4a8;
 }
+
+.trade .linkBtn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

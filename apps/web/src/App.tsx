@@ -537,6 +537,7 @@ export function App() {
       return (
         <MissionsApp
           onClose={() => setOpenApp(null)}
+          onOpenTradeApp={(app) => setOpenApp(app)}
           onOpenH4ck={(target) => {
             if (
               target.hackType &&
