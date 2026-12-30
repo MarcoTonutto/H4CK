@@ -21,6 +21,7 @@ import {
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { getGlobalClock } from "../clock.js";
+import { endNewbieShieldForServerLevels } from "../h4ck/newbie.js";
 import { addGameDays } from "./salary.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { moneyBigInt, moneyLessThan } from "./moneySafe.js";
@@ -374,6 +375,19 @@ export async function upgradeServerAxis(
         [accountId, levelAfter],
       );
     }
+
+    await endNewbieShieldForServerLevels(
+      accountId,
+      {
+        memoryLevel: row.memory_level,
+        powerLevel: row.power_level,
+        speedLevel: row.speed_level,
+        securityLevel: row.security_level,
+        lootLevel: row.loot_level,
+        [`${axis}Level`]: levelAfter,
+      },
+      client,
+    );
 
     await client.query("COMMIT");
     return {

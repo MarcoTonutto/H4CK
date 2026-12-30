@@ -8,7 +8,6 @@ import { randomUUID } from "node:crypto";
 import { mock } from "node:test";
 import {
   AMARKET_SERIES,
-  NEWBIE_DATA_THRESHOLD,
   VIRUS_CAMOUFLAGE_COST,
   VIRUS_CREATE_DATA_COST,
   bigBlackMarketBuyerTotal,
@@ -25,7 +24,11 @@ import { pool } from "../db/pool.js";
 import { downloadMailAttachments, markMailRead } from "../economy/mail.js";
 import { mailRoutes } from "../routes/mail.js";
 import { readFile } from "node:fs/promises";
-import { isNewbieProtected } from "../h4ck/newbie.js";
+import {
+  NEWBIE_SHIELD_COLUMNS,
+  isNewbieProtected,
+  newbieShieldInputFromRow,
+} from "../h4ck/newbie.js";
 import { claimAmarketCompletedSeries } from "../economy/amarket.js";
 import { startHack } from "../h4ck/jobs.js";
 import { listTargetsFor } from "../h4ck/targets.js";
@@ -540,19 +543,14 @@ async function shield(
   who: Account,
 ): Promise<{ ended: boolean; protected: boolean }> {
   const row = await one(
-    `SELECT ps.memory_used, ps.power_level, ps.newbie_shield_ended, a.created_at
+    `SELECT ${NEWBIE_SHIELD_COLUMNS}
      FROM player_state ps JOIN accounts a ON a.id = ps.account_id
      WHERE ps.account_id = $1`,
     [who.id],
   );
   return {
     ended: Boolean(row.newbie_shield_ended),
-    protected: isNewbieProtected({
-      totalData: row.memory_used,
-      accountCreatedAt: row.created_at,
-      powerLevel: row.power_level,
-      shieldEnded: row.newbie_shield_ended,
-    }).protected,
+    protected: isNewbieProtected(newbieShieldInputFromRow(row)).protected,
   };
 }
 
@@ -1406,10 +1404,10 @@ async function main() {
     });
 
     if (channel.startsWith("data")) {
-      await test(`14. Newbie crossing the data threshold receives the virus: ${channel}`, async () => {
+      await test(`14. Newbie reaching 50 data receives the virus and keeps the shield: ${channel}`, async () => {
         const sender = await makeAccount();
         const newbie = await makeAccount(true);
-        await addData(newbie, NEWBIE_DATA_THRESHOLD - 1);
+        await addData(newbie, 49);
         assert.equal((await shield(newbie)).protected, true);
         const started = Date.now();
         const id = await deliver(channel, sender, newbie);
@@ -1419,14 +1417,14 @@ async function main() {
           [id],
         );
         assert.deepEqual(await shield(newbie), {
-          ended: true,
-          protected: false,
+          ended: false,
+          protected: true,
         });
       });
     }
   }
 
-  await test("14. Infected card mailed with data crossing the threshold infects the newbie", async () => {
+  await test("14. Infected card mailed with 60 data infects the newbie, who keeps the shield", async () => {
     const sender = await makeAccount();
     const newbie = await makeAccount(true);
     await addCard(sender, deliveryCard, 1);
@@ -1444,7 +1442,7 @@ async function main() {
       (await infections(newbie)).map((item) => item.virus_id),
       [id],
     );
-    assert.equal((await shield(newbie)).ended, true);
+    assert.deepEqual(await shield(newbie), { ended: false, protected: true });
   });
 
   await test("15. Migration closes duplicate infections before creating the unique index", async () => {
@@ -2055,7 +2053,7 @@ async function main() {
           };
         }
         if (
-          (text.includes("SELECT uf.account_id, uf.nick, ps.memory_used") &&
+          (text.includes("SELECT uf.account_id, uf.nick, ps.has_server") &&
             text.includes("uf.account_id <> $2")) ||
           (text.includes("FROM player_companies c") &&
             text.includes("ORDER BY lower(c.name)"))

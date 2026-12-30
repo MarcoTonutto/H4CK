@@ -1,7 +1,8 @@
 import {
-  NEWBIE_DATA_THRESHOLD,
-  NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
+  NEWBIE_SERVER_LEVEL_EXIT,
+  newbieServerLevelExitReached,
+  type ServerAxesLevels,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
@@ -29,16 +30,51 @@ export function playDaysSince(
 }
 
 export interface NewbieShieldInput {
-  totalData: number;
   accountCreatedAt: Date;
-  /** ServerHub CPU level (`player_state.power_level`). */
-  powerLevel: number;
+  /** ServerHub upgrade levels stored on `player_state`. */
+  serverLevels: ServerAxesLevels;
   /**
    * Permanent end flag (`player_state.newbie_shield_ended`).
-   * Once true, the shield never returns even if data drops again.
+   * Once true, the shield never returns.
    */
   shieldEnded?: boolean;
   now?: Date;
+}
+
+/**
+ * Columns every shield reader selects. Expects `player_state` aliased as
+ * `ps` and `accounts` aliased as `a`.
+ */
+export const NEWBIE_SHIELD_COLUMNS = `ps.memory_level, ps.power_level,
+  ps.speed_level, ps.security_level, ps.loot_level,
+  ps.newbie_shield_ended, a.created_at`;
+
+export interface NewbieShieldRow {
+  memory_level: number;
+  power_level: number;
+  speed_level: number;
+  security_level: number;
+  loot_level: number;
+  newbie_shield_ended: boolean;
+  created_at: Date;
+}
+
+export function newbieShieldInputFromRow(
+  row: NewbieShieldRow,
+  now?: Date,
+): NewbieShieldInput {
+  return {
+    accountCreatedAt: row.created_at,
+    serverLevels: {
+      memoryLevel: row.memory_level,
+      powerLevel: row.power_level,
+      speedLevel: row.speed_level,
+      securityLevel: row.security_level,
+      lootLevel: row.loot_level,
+    },
+    shieldEnded: row.newbie_shield_ended,
+    now,
+  };
 }
 
 export interface NewbieShieldResult {
@@ -52,29 +88,15 @@ export interface NewbieShieldResult {
   shouldMarkEnded: boolean;
 }
 
-function exitConditionsMet(input: {
-  totalData: number;
-  powerLevel: number;
-  playDays: number;
-}): boolean {
-  if (input.playDays >= NEWBIE_PROTECTION_DAYS) return true;
-  if (input.powerLevel >= NEWBIE_POWER_LEVEL_EXIT) return true;
-  if (input.totalData >= NEWBIE_DATA_THRESHOLD) return true;
-  return false;
-}
-
 /**
  * Newbie shield.
- * Qualified while total data &lt; {@link NEWBIE_DATA_THRESHOLD}, within
- * {@link NEWBIE_PROTECTION_DAYS} play days, and CPU below
- * {@link NEWBIE_POWER_LEVEL_EXIT}. Once any exit condition fires, the
- * permanent flag must be stored: dropping data below the threshold must
- * not restore protection.
+ * Lasts until the first of {@link NEWBIE_PROTECTION_DAYS} play days or any
+ * ServerHub upgrade at {@link NEWBIE_SERVER_LEVEL_EXIT}. Once an exit
+ * condition fires, the permanent flag must be stored.
  */
 export function isNewbieProtected(input: NewbieShieldInput): NewbieShieldResult {
   const now = input.now ?? new Date();
   const playDays = playDaysSince(input.accountCreatedAt, now);
-  const powerLevel = Math.max(0, Math.floor(input.powerLevel));
   const shieldEnded = Boolean(input.shieldEnded);
 
   if (shieldEnded) {
@@ -87,11 +109,8 @@ export function isNewbieProtected(input: NewbieShieldInput): NewbieShieldResult 
   }
 
   if (
-    exitConditionsMet({
-      totalData: input.totalData,
-      powerLevel,
-      playDays,
-    })
+    playDays >= NEWBIE_PROTECTION_DAYS ||
+    newbieServerLevelExitReached(input.serverLevels)
   ) {
     return {
       protected: false,
@@ -103,7 +122,7 @@ export function isNewbieProtected(input: NewbieShieldInput): NewbieShieldResult 
 
   return {
     protected: true,
-    reason: `Newbie shield: under ${NEWBIE_DATA_THRESHOLD} data, first ${NEWBIE_PROTECTION_DAYS} days (day ${playDays + 1}), or until CPU level ${NEWBIE_POWER_LEVEL_EXIT}. Once lost, gone for good.`,
+    reason: `Newbie shield: lasts ${NEWBIE_PROTECTION_DAYS} days (day ${playDays + 1}) or until any ServerHub upgrade reaches level ${NEWBIE_SERVER_LEVEL_EXIT}. Once lost, gone for good.`,
     playDays,
     shouldMarkEnded: false,
   };
@@ -150,6 +169,20 @@ export async function resolveNewbieShield(
     await markNewbieShieldEnded(accountId);
   }
   return result;
+}
+
+/**
+ * Store the end of the shield in the same transaction that changes server
+ * levels, so lowering a level later cannot bring the shield back.
+ */
+export async function endNewbieShieldForServerLevels(
+  accountId: string,
+  levels: ServerAxesLevels,
+  client: PoolClient,
+): Promise<void> {
+  if (newbieServerLevelExitReached(levels)) {
+    await markNewbieShieldEnded(accountId, client);
+  }
 }
 
 export function currentPlayDays(accountCreatedAt: Date): number {

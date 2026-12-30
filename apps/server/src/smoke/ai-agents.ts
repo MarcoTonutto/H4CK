@@ -594,10 +594,10 @@ async function main() {
      VALUES ($1, $2, lower($2), '')`,
     [softVictim, `AiSoft${stamp}`],
   );
-  // Exit newbie via CPU level (same as manual shield exit).
+  // Exit newbie via a ServerHub level (same as manual shield exit).
   await pool.query(
     `UPDATE player_state
-     SET has_server = FALSE, power_level = 2, security_level = 0, memory_used = 0
+     SET has_server = FALSE, power_level = 5, security_level = 0, memory_used = 0
      WHERE account_id = $1`,
     [softVictim],
   );

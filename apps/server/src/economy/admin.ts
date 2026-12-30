@@ -25,6 +25,7 @@ import {
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
+import { endNewbieShieldForServerLevels } from "../h4ck/newbie.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { isStoreCatalogId } from "./store.js";
 import { syndicateInternal } from "./syndicate.js";
@@ -1095,6 +1096,9 @@ export async function adminSetServerLevels(
         next.lootLevel,
       ],
     );
+    // A level reached before this edit may not have been recorded yet.
+    await endNewbieShieldForServerLevels(targetAccountId, previous, client);
+    await endNewbieShieldForServerLevels(targetAccountId, next, client);
     await writeAudit(client, {
       actorAccountId,
       actorLabel: "admin",

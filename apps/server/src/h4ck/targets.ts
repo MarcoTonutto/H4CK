@@ -17,8 +17,12 @@ import { getGlobalClock } from "../clock.js";
 import { query } from "../db/pool.js";
 import { getOnboardingStepForStore } from "../gambero/service.js";
 import {
+  NEWBIE_SHIELD_COLUMNS,
   isNewbieProtected,
   markNewbieShieldEndedMany,
+  newbieShieldInputFromRow,
+  type NewbieShieldInput,
+  type NewbieShieldRow,
   resolveNewbieShield,
 } from "./newbie.js";
 import { listCleanScamPackets } from "./packets.js";
@@ -70,30 +74,22 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
   memoryUsed: number;
   hasServer: boolean;
   securityLevel: number;
-  /** ServerHub CPU upgrade level (`power_level`). */
-  powerLevel: number;
-  /** Permanent newbie-shield end flag. */
-  newbieShieldEnded: boolean;
+  newbieShield: NewbieShieldInput;
   security: number;
   createdAt: Date;
 } | null> {
   // Accept account UUID or UserFaces nick
-  const { rows } = await query<{
+  const { rows } = await query<NewbieShieldRow & {
     account_id: string;
     nick: string | null;
     money: string;
     memory_used: number;
     has_server: boolean;
-    security_level: number;
-    power_level: number;
-    newbie_shield_ended: boolean;
-    created_at: Date;
     is_npc: boolean;
     anonymized_at: Date | null;
   }>(
     `SELECT ps.account_id, uf.nick, ps.money::text, ps.memory_used,
-            ps.has_server, ps.security_level, ps.power_level,
-            ps.newbie_shield_ended, a.created_at,
+            ps.has_server, ${NEWBIE_SHIELD_COLUMNS},
             a.is_npc, a.anonymized_at
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
@@ -114,8 +110,7 @@ export async function resolvePlayerTarget(targetId: string): Promise<{
     memoryUsed: row.memory_used,
     hasServer: row.has_server,
     securityLevel: row.security_level,
-    powerLevel: row.power_level,
-    newbieShieldEnded: row.newbie_shield_ended,
+    newbieShield: newbieShieldInputFromRow(row),
     security: axisStat(row.has_server, row.security_level),
     createdAt: row.created_at,
   };
@@ -223,20 +218,14 @@ export async function listTargetsFor(
     targets.push(base);
   }
 
-  const { rows: players } = await query<{
+  const { rows: players } = await query<NewbieShieldRow & {
     account_id: string;
     nick: string;
-    memory_used: number;
     money: string;
-    created_at: Date;
     has_server: boolean;
-    security_level: number;
-    power_level: number;
-    newbie_shield_ended: boolean;
   }>(
-    `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
-            ps.has_server, ps.security_level, ps.power_level,
-            ps.newbie_shield_ended
+    `SELECT uf.account_id, uf.nick, ps.money::text,
+            ps.has_server, ${NEWBIE_SHIELD_COLUMNS}
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
@@ -250,13 +239,7 @@ export async function listTargetsFor(
 
   const endShieldIds: string[] = [];
   for (const p of players) {
-    const shield = isNewbieProtected({
-      totalData: p.memory_used,
-      accountCreatedAt: p.created_at,
-      powerLevel: p.power_level,
-      shieldEnded: p.newbie_shield_ended,
-      now,
-    });
+    const shield = isNewbieProtected(newbieShieldInputFromRow(p, now));
     if (shield.shouldMarkEnded) endShieldIds.push(p.account_id);
     const base: HackTarget = {
       id: p.account_id,
@@ -385,10 +368,7 @@ async function buildHeldDataTargets(opts: {
       const player = await resolvePlayerTarget(id);
       if (!player || player.accountId === opts.accountId) continue;
       const shield = await resolveNewbieShield(player.accountId, {
-        totalData: player.memoryUsed,
-        accountCreatedAt: player.createdAt,
-        powerLevel: player.powerLevel,
-        shieldEnded: player.newbieShieldEnded,
+        ...player.newbieShield,
         now: opts.now,
       });
       const secTarget = await resolveTargetSecurity({
@@ -592,20 +572,14 @@ export async function searchTargetsFor(
 
     const remaining = Math.max(0, limit - results.length);
     if (remaining > 0) {
-      const { rows: players } = await query<{
+      const { rows: players } = await query<NewbieShieldRow & {
         account_id: string;
         nick: string;
-        memory_used: number;
         money: string;
-        created_at: Date;
         has_server: boolean;
-        security_level: number;
-        power_level: number;
-        newbie_shield_ended: boolean;
       }>(
-        `SELECT uf.account_id, uf.nick, ps.memory_used, ps.money::text, a.created_at,
-                ps.has_server, ps.security_level, ps.power_level,
-                ps.newbie_shield_ended
+        `SELECT uf.account_id, uf.nick, ps.money::text,
+                ps.has_server, ${NEWBIE_SHIELD_COLUMNS}
          FROM userfaces_profiles uf
          JOIN player_state ps ON ps.account_id = uf.account_id
          JOIN accounts a ON a.id = uf.account_id
@@ -619,13 +593,7 @@ export async function searchTargetsFor(
       );
       const endShieldIds: string[] = [];
       for (const p of players) {
-        const shield = isNewbieProtected({
-          totalData: p.memory_used,
-          accountCreatedAt: p.created_at,
-          powerLevel: p.power_level,
-          shieldEnded: p.newbie_shield_ended,
-          now,
-        });
+        const shield = isNewbieProtected(newbieShieldInputFromRow(p, now));
         if (shield.shouldMarkEnded) endShieldIds.push(p.account_id);
         const base: HackTarget = {
           id: p.account_id,
@@ -839,10 +807,7 @@ export async function assertTargetAttackable(
       });
     }
     const shield = await resolveNewbieShield(player.accountId, {
-      totalData: player.memoryUsed,
-      accountCreatedAt: player.createdAt,
-      powerLevel: player.powerLevel,
-      shieldEnded: player.newbieShieldEnded,
+      ...player.newbieShield,
       now: new Date(getGlobalClock().nowUtc),
     });
     // Counter-hack may shield a newbie; other attacks stay blocked.

@@ -19,7 +19,7 @@ describe("typeAvailability newbie shield", () => {
       label: "FreshMeat",
       protected: true,
       protectionReason:
-        "Newbie shield: under 50 data, first 14 days (day 1), or until CPU level 2.",
+        "Newbie shield: lasts 14 days (day 1) or until any ServerHub upgrade reaches level 5.",
       hasUsableIntel: false,
     };
     for (const hackType of [

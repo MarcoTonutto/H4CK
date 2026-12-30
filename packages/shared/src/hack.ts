@@ -302,20 +302,26 @@ export const NATION_DAILY_FROM_COMPANY_PROD_FRAC = 0.23;
 export const NETWORK_TECH_SUCCESS_BONUS = 0.02;
 export const SOFTWARE_ENGINEER_TIME_FACTOR = 0.97;
 /**
- * Newbie PvP shield: qualified while total data &lt; {@link NEWBIE_DATA_THRESHOLD}.
- * Ends at the first of: data at/above the threshold,
- * {@link NEWBIE_PROTECTION_DAYS} play days from registration,
- * or ServerHub CPU ({@link NEWBIE_POWER_LEVEL_EXIT}+ on `power_level`).
+ * Newbie shield: ends at the first of {@link NEWBIE_PROTECTION_DAYS} play
+ * days from registration or any ServerHub upgrade reaching
+ * {@link NEWBIE_SERVER_LEVEL_EXIT}. Held data does not matter.
  * Once ended, stays ended forever (server stores `newbie_shield_ended`).
  */
-export const NEWBIE_DATA_THRESHOLD = 50;
-/** Two weeks of UTC play days from account creation. */
 export const NEWBIE_PROTECTION_DAYS = 14;
-/**
- * ServerHub CPU upgrade level that ends the newbie shield early
- * (API/DB axis `power` / EN label CPU).
- */
-export const NEWBIE_POWER_LEVEL_EXIT = 2;
+/** Level of any single ServerHub upgrade that ends the newbie shield. */
+export const NEWBIE_SERVER_LEVEL_EXIT = 5;
+
+export function newbieServerLevelExitReached(
+  levels: ServerAxesLevels,
+): boolean {
+  return [
+    levels.memoryLevel,
+    levels.powerLevel,
+    levels.speedLevel,
+    levels.securityLevel,
+    levels.lootLevel,
+  ].some((level) => Math.floor(level) >= NEWBIE_SERVER_LEVEL_EXIT);
+}
 
 /**
  * Daily Scam limit on a new player's wallet. Applies for this many play days
@@ -578,10 +584,9 @@ export interface H4ckStatusResponse {
     scamPctMin: number;
     scamPctCap: number;
     scamPacketsForCap: number;
-    newbieDataThreshold: number;
     newbieProtectionDays: number;
-    /** ServerHub CPU (`power_level`) that ends the newbie shield early. */
-    newbiePowerLevelExit: number;
+    /** Level of any ServerHub upgrade that ends the newbie shield. */
+    newbieServerLevelExit: number;
     newPlayerScamLimitDays: number;
     newPlayerScamDailyLimitFraction: number;
     /** Failed-hack Interception bump floor for people (players + NPCs) */

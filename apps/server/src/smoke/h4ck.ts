@@ -7,9 +7,8 @@ import {
   GAMBERO_ACCOUNT_ID,
   GAMBERO_NICK,
   MEMORY_CAP_NO_SERVER,
-  NEWBIE_DATA_THRESHOLD,
-  NEWBIE_POWER_LEVEL_EXIT,
   NEWBIE_PROTECTION_DAYS,
+  NEWBIE_SERVER_LEVEL_EXIT,
   NPC_DATA_SALE_PRICE_PER_UNIT,
   PARALLEL_THREADS_BASE_COST,
   PARALLEL_THREADS_COST_MULTIPLIER,
@@ -109,7 +108,10 @@ import {
   resolvePlayerTarget,
 } from "../h4ck/targets.js";
 import {
+  NEWBIE_SHIELD_COLUMNS,
   isNewbieProtected,
+  newbieShieldInputFromRow,
+  type NewbieShieldRow,
   playDaysSince,
   resolveNewbieShield,
 } from "../h4ck/newbie.js";
@@ -306,39 +308,28 @@ async function main() {
     );
   }
 
-  // --- Newbie shield ---
+  // --- Newbie shield (full coverage in smoke/newbie-shield.ts) ---
+  const noUpgrades = {
+    memoryLevel: 0,
+    powerLevel: 0,
+    speedLevel: 0,
+    securityLevel: 0,
+    lootLevel: 0,
+  };
   {
     const now = new Date();
     const young = isNewbieProtected({
-      totalData: 10,
       accountCreatedAt: now,
-      powerLevel: 0,
+      serverLevels: noUpgrades,
       now,
     });
-    assert(young.protected === true, "newbie <50 data protected");
+    assert(young.protected === true, "new player protected");
     assert(young.playDays === 0, "play day 0");
-
-    const richNewbie = isNewbieProtected({
-      totalData: NEWBIE_DATA_THRESHOLD,
-      accountCreatedAt: now,
-      powerLevel: 0,
-      now,
-    });
-    assert(richNewbie.protected === false, ">=50 data not protected");
-
-    const cpuExit = isNewbieProtected({
-      totalData: 10,
-      accountCreatedAt: now,
-      powerLevel: NEWBIE_POWER_LEVEL_EXIT,
-      now,
-    });
-    assert(cpuExit.protected === false, "CPU level 2 ends newbie shield");
 
     const old = new Date(now.getTime() - NEWBIE_PROTECTION_DAYS * 86_400_000);
     const aged = isNewbieProtected({
-      totalData: 5,
       accountCreatedAt: old,
-      powerLevel: 0,
+      serverLevels: noUpgrades,
       now,
     });
     assert(aged.protected === false, "after 14 play days always vulnerable");
@@ -347,19 +338,9 @@ async function main() {
       playDaysSince(old, now) >= NEWBIE_PROTECTION_DAYS,
       "play days count UTC boundaries",
     );
-
-    const endedFlag = isNewbieProtected({
-      totalData: 5,
-      accountCreatedAt: now,
-      powerLevel: 0,
-      shieldEnded: true,
-      now,
-    });
-    assert(endedFlag.protected === false, "permanent flag blocks shield");
-    assert(endedFlag.shouldMarkEnded === false, "already ended needs no write");
   }
 
-  // Fresh victim has 0 data → protected
+  // Fresh victim is protected
   {
     let blocked = false;
     try {
@@ -374,71 +355,40 @@ async function main() {
         "code" in err &&
         (err as { code: string }).code === "NEWBIE_PROTECTED";
     }
-    assert(blocked, "cannot steal from newbie <50 data");
+    assert(blocked, "cannot steal from a new player");
   }
 
-  // Once data hits the threshold, selling back under it must not restore the shield.
+  // Once an upgrade reaches the exit level, the shield stays lost.
   {
-    await pool.query(
-      `UPDATE player_state
-       SET memory_used = $2, newbie_shield_ended = FALSE
-       WHERE account_id = $1`,
-      [victimId, NEWBIE_DATA_THRESHOLD],
-    );
-    const afterThreshold = await resolveNewbieShield(victimId, {
-      totalData: NEWBIE_DATA_THRESHOLD,
+    const afterExit = await resolveNewbieShield(victimId, {
       accountCreatedAt: new Date(),
-      powerLevel: 0,
+      serverLevels: { ...noUpgrades, powerLevel: NEWBIE_SERVER_LEVEL_EXIT },
       shieldEnded: false,
       now: new Date(),
     });
-    assert(afterThreshold.protected === false, "threshold ends shield");
+    assert(afterExit.protected === false, "upgrade level 5 ends shield");
 
-    const { rows: flagRows } = await pool.query<{
-      newbie_shield_ended: boolean;
-    }>(`SELECT newbie_shield_ended FROM player_state WHERE account_id = $1`, [
-      victimId,
-    ]);
-    assert(
-      flagRows[0]?.newbie_shield_ended === true,
-      "permanent end flag stored after threshold",
-    );
-
-    await pool.query(
-      `UPDATE player_state SET memory_used = 5 WHERE account_id = $1`,
-      [victimId],
-    );
-    const { rows: afterSell } = await pool.query<{
-      memory_used: number;
-      newbie_shield_ended: boolean;
-      power_level: number;
-      created_at: Date;
-    }>(
-      `SELECT ps.memory_used, ps.newbie_shield_ended, ps.power_level, a.created_at
+    const { rows: flagRows } = await pool.query<NewbieShieldRow>(
+      `SELECT ${NEWBIE_SHIELD_COLUMNS}
        FROM player_state ps
        JOIN accounts a ON a.id = ps.account_id
        WHERE ps.account_id = $1`,
       [victimId],
     );
-    const row = afterSell[0]!;
-    const restored = isNewbieProtected({
-      totalData: row.memory_used,
-      accountCreatedAt: row.created_at,
-      powerLevel: row.power_level,
-      shieldEnded: row.newbie_shield_ended,
-      now: new Date(),
-    });
+    const row = flagRows[0]!;
+    assert(row.newbie_shield_ended === true, "permanent end flag stored");
+    const restored = isNewbieProtected(newbieShieldInputFromRow(row));
     assert(
       restored.protected === false,
-      "selling data under threshold must not restore newbie shield",
+      "lower upgrade levels must not restore newbie shield",
     );
 
     // Leave victim unprotected for later smoke steps that attack them.
     await pool.query(
       `UPDATE player_state
-       SET memory_used = $2, newbie_shield_ended = TRUE
+       SET memory_used = 50, newbie_shield_ended = TRUE
        WHERE account_id = $1`,
-      [victimId, NEWBIE_DATA_THRESHOLD],
+      [victimId],
     );
   }
 
@@ -2624,9 +2574,8 @@ async function main() {
       {
         npcSalePerUnit: NPC_DATA_SALE_PRICE_PER_UNIT,
         scamMin: 0,
-        newbieData: NEWBIE_DATA_THRESHOLD,
         newbieDays: NEWBIE_PROTECTION_DAYS,
-        newbiePowerExit: NEWBIE_POWER_LEVEL_EXIT,
+        newbieServerLevelExit: NEWBIE_SERVER_LEVEL_EXIT,
       },
       null,
       2,

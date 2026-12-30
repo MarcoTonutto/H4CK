@@ -1753,13 +1753,19 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         <p className={styles.note}>Sell data in BigBlackMarket for money.</p>
         <details className={styles.footerDetails}>
           <summary>Details</summary>
+          {data?.constants.newbieServerLevelExit != null ? (
+            <p className={styles.note}>
+              Play day {data.playDays} of {data.constants.newbieProtectionDays}.
+              The new player shield ends when any ServerHub upgrade reaches
+              level {data.constants.newbieServerLevelExit} or after{" "}
+              {data.constants.newbieProtectionDays} days, whichever comes first.
+              Holding, buying, or receiving data does not end it. Once lost,
+              gone for good.
+            </p>
+          ) : null}
           <p className={styles.note}>
-            Play day {data?.playDays ?? "-"} of{" "}
-            {data?.constants.newbieProtectionDays ?? 14}. Early shield: under{" "}
-            {data?.constants.newbieDataThreshold ?? 50} data until then, or until
-            CPU level {data?.constants.newbiePowerLevelExit ?? 2}. Once lost,
-            gone for good. Nation Disinformation, Block Services, and Electoral
-            Interference run from FakeNewser.
+            Nation Disinformation, Block Services, and Electoral Interference
+            run from FakeNewser.
           </p>
           {data?.constants.newPlayerScamLimitDays != null ? (
             <p className={styles.note}>

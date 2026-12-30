@@ -23,8 +23,11 @@ import { getGlobalClock } from "../clock.js";
 import { query } from "../db/pool.js";
 import { listUsableScamQtyBySubject } from "../h4ck/packets.js";
 import {
+  NEWBIE_SHIELD_COLUMNS,
   isNewbieProtected,
   markNewbieShieldEndedMany,
+  newbieShieldInputFromRow,
+  type NewbieShieldRow,
 } from "../h4ck/newbie.js";
 import { listPlayerCompanyTargets } from "../h4ck/playerCompanyTarget.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
@@ -125,19 +128,13 @@ export async function collectAiAgentTargetPool(
 
   // Real players: exclude owner + Gambero; skip active newbie shield.
   const now = new Date(getGlobalClock().nowUtc);
-  const { rows: players } = await query<{
+  const { rows: players } = await query<NewbieShieldRow & {
     account_id: string;
     nick: string;
-    memory_used: number;
-    created_at: Date;
     has_server: boolean;
-    security_level: number;
-    power_level: number;
-    newbie_shield_ended: boolean;
   }>(
-    `SELECT uf.account_id::text AS account_id, uf.nick, ps.memory_used,
-            a.created_at, ps.has_server, ps.security_level, ps.power_level,
-            ps.newbie_shield_ended
+    `SELECT uf.account_id::text AS account_id, uf.nick, ps.has_server,
+            ${NEWBIE_SHIELD_COLUMNS}
      FROM userfaces_profiles uf
      JOIN player_state ps ON ps.account_id = uf.account_id
      JOIN accounts a ON a.id = uf.account_id
@@ -148,13 +145,7 @@ export async function collectAiAgentTargetPool(
   );
   const endShieldIds: string[] = [];
   for (const p of players) {
-    const shield = isNewbieProtected({
-      totalData: p.memory_used,
-      accountCreatedAt: p.created_at,
-      powerLevel: p.power_level,
-      shieldEnded: p.newbie_shield_ended,
-      now,
-    });
+    const shield = isNewbieProtected(newbieShieldInputFromRow(p, now));
     if (shield.shouldMarkEnded) endShieldIds.push(p.account_id);
     if (shield.protected) continue;
     const sec = await resolveTargetSecurity({

@@ -38,7 +38,12 @@ import {
   onServerPurchased,
 } from "../gambero/service.js";
 import { completeDueJobsForAttacker, startHack } from "../h4ck/jobs.js";
-import { isNewbieProtected } from "../h4ck/newbie.js";
+import {
+  NEWBIE_SHIELD_COLUMNS,
+  isNewbieProtected,
+  newbieShieldInputFromRow,
+  type NewbieShieldRow,
+} from "../h4ck/newbie.js";
 import { listPackets } from "../h4ck/packets.js";
 import { sellPacketToNpc } from "../h4ck/sell.js";
 import {
@@ -297,20 +302,13 @@ async function advanceTutorial(accountId: string): Promise<boolean> {
   return true;
 }
 
-async function pickStealTarget(
+export async function pickStealTarget(
   accountId: string,
 ): Promise<{ targetId: string; targetKind: "npc" | "player" } | null> {
   const wantPlayer = Math.random() < 0.5;
   if (wantPlayer) {
-    const { rows } = await pool.query<{
-      id: string;
-      memory_used: number;
-      created_at: Date;
-      power_level: number;
-      newbie_shield_ended: boolean;
-    }>(
-      `SELECT a.id, ps.memory_used, a.created_at, ps.power_level,
-              ps.newbie_shield_ended
+    const { rows } = await pool.query<NewbieShieldRow & { id: string }>(
+      `SELECT a.id, ${NEWBIE_SHIELD_COLUMNS}
        FROM accounts a
        JOIN userfaces_profiles p ON p.account_id = a.id
        JOIN player_state ps ON ps.account_id = a.id
@@ -324,12 +322,7 @@ async function pickStealTarget(
       [accountId],
     );
     const open = rows.filter((row) => {
-      const shield = isNewbieProtected({
-        totalData: row.memory_used,
-        accountCreatedAt: row.created_at,
-        powerLevel: row.power_level,
-        shieldEnded: row.newbie_shield_ended,
-      });
+      const shield = isNewbieProtected(newbieShieldInputFromRow(row));
       return !shield.protected;
     });
     const player = pickOne(open);

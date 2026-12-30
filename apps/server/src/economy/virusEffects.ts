@@ -14,28 +14,21 @@ import {
 import type { PoolClient } from "pg";
 import { pool, query } from "../db/pool.js";
 import {
+  NEWBIE_SHIELD_COLUMNS,
   isNewbieProtected,
   markNewbieShieldEnded,
+  newbieShieldInputFromRow,
+  type NewbieShieldRow,
 } from "../h4ck/newbie.js";
 import { applyMoneyDelta } from "./ledger.js";
 
 export async function loadPlayerShieldRow(
   accountId: string,
   client?: PoolClient,
-): Promise<{
-  memory_used: number;
-  power_level: number;
-  newbie_shield_ended: boolean;
-  created_at: Date;
-} | null> {
+): Promise<NewbieShieldRow | null> {
   const runner = client ?? pool;
-  const { rows } = await runner.query<{
-    memory_used: number;
-    power_level: number;
-    newbie_shield_ended: boolean;
-    created_at: Date;
-  }>(
-    `SELECT ps.memory_used, ps.power_level, ps.newbie_shield_ended, a.created_at
+  const { rows } = await runner.query<NewbieShieldRow>(
+    `SELECT ${NEWBIE_SHIELD_COLUMNS}
      FROM player_state ps
      JOIN accounts a ON a.id = ps.account_id
      WHERE ps.account_id = $1`,
@@ -51,12 +44,7 @@ async function recordNewbieShieldEnd(
 ): Promise<void> {
   const row = await loadPlayerShieldRow(accountId, client);
   if (!row) return;
-  const shield = isNewbieProtected({
-    totalData: row.memory_used,
-    accountCreatedAt: row.created_at,
-    powerLevel: row.power_level,
-    shieldEnded: row.newbie_shield_ended,
-  });
+  const shield = isNewbieProtected(newbieShieldInputFromRow(row));
   if (shield.shouldMarkEnded) {
     await markNewbieShieldEnded(accountId, client);
   }

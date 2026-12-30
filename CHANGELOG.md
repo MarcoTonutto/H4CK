@@ -19,6 +19,13 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### H4CK: new end of the newbie shield (2026-12-30)
+
+- The newbie shield ends when any ServerHub upgrade reaches level 5 or after 14 game days, whichever comes first. Before, it ended at 50 data, at processor level 2 or after 14 game days.
+- Held data no longer ends the shield, including data received as a gift or bought.
+- Once lost, the shield stays lost. Players who already lost it under the previous rule do not get it back. The end is stored as soon as an upgrade reaches level 5.
+- Direct attacks stay blocked, counter-hack stays allowed, and DataCrawlers, AIHelpers, player bots and Missions still skip protected players. The daily Scam limit on new players is unchanged.
+
 ### H4CK: daily Scam limit on new players (2026-12-30)
 
 - For the first 14 game days after registration, even after the newbie shield ends, all Scams on a player's wallet together can take at most 25 percent of that player's balance at midnight.
