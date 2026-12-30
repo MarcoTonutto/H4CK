@@ -127,10 +127,10 @@ export function missionsTradeLabel(
   kind: MissionTradeKind,
   qty: number,
 ): string {
-  if (kind === "mail_card") return "Send a card with Mail";
-  if (kind === "mail_data") return `Send ${qty} data with Mail`;
-  if (kind === "buy_data") return `Buy ${qty} data on BigBlackMarket`;
-  return "Buy a card on BigBlackMarket";
+  if (kind === "mail_card") return "Send any card";
+  if (kind === "mail_data") return `Send ${qty} data or more`;
+  if (kind === "buy_data") return `Buy ${qty} data or more`;
+  return "Buy any card";
 }
 
 /** English brief for one trade job. */

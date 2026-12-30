@@ -107,7 +107,7 @@ function MissionCard({
             if (isMissionTradeKind(step.kind)) {
               const app = missionsTradeApp(step.kind);
               return (
-                <li key={`${step.kind}-${idx}`}>
+                <li key={`${step.kind}-${idx}`} className={styles.trade}>
                   <span>
                     {step.done ? "Done: " : ""}
                     {missionsTradeLabel(
