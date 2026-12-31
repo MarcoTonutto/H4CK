@@ -10,6 +10,9 @@ import {
   AMARKET_PREMIUM_PACK_RARITY_WEIGHTS,
   AMARKET_SERIES,
   AMARKET_SERIES_PRIZE_COMMON,
+  AMARKET_SHOP_WEEK_CARD_COUNT,
+  AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+  AMARKET_SHOP_WEEK_VIRUS_COUNT,
   AMARKET_STANDARD_PACK_CARDS,
   AMARKET_STANDARD_PACK_RARITY_WEIGHTS,
   amarketCardBuyerTotal,
@@ -306,16 +309,18 @@ async function main() {
   );
   const shop = await getAmarketShopStatus(buyer);
   assert.equal(
-    shop.offers.filter((offer) => offer.category === "card").length,
-    8,
+    shop.offers.filter(
+      (offer) => offer.category === "card" && offer.rarity !== "ultra",
+    ).length,
+    AMARKET_SHOP_WEEK_CARD_COUNT,
   );
   assert.equal(
     shop.offers.filter((offer) => offer.category === "component").length,
-    6,
+    AMARKET_SHOP_WEEK_COMPONENT_COUNT,
   );
   assert.equal(
     shop.offers.filter((offer) => offer.category === "virus").length,
-    2,
+    AMARKET_SHOP_WEEK_VIRUS_COUNT,
   );
   for (const virusOffer of shop.offers.filter(
     (offer) => offer.category === "virus",

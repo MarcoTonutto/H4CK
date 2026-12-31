@@ -19,6 +19,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Amarket shop and BigBlackMarket phone filters (2026-12-31)
+
+- Each game day the shop puts 4 cards on sale. Parts stay at 6 and virus types stay at 2. Stock, prices, and band weights stay as already decided. Restock stays daily.
+- The shop shelf mixes cards, parts, viruses, and special items. The mixed order stays the same until the next restock.
+- BigBlackMarket Store and Inventory filters on a phone stay readable, with buttons about 44 pixels tall, full phone width, and English labels. The app stays at most 720 pixels wide on desktop.
+
 ### BigBlackMarket: 3D card view in the owned card detail (2026-12-31)
 
 - The owned card detail shows the card in 3D for series cards and ultra rare cards. View card opens the same view above the phone status bar. The strong effect stays on ultra rare cards and does not cover the name or the card data.

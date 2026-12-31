@@ -302,8 +302,8 @@ export const AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY = 200_000;
 export const AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE = 3;
 export const AMARKET_SHOP_STOCK_MIN = 1;
 export const AMARKET_SHOP_CONNECTED_DAYS = 7;
-/** Daily shop assortment decided by Marco on 31 December 2026. Counts stay the same. */
-export const AMARKET_SHOP_WEEK_CARD_COUNT = 8;
+/** Daily shop assortment decided by Marco on 31 December 2026. Cards reduced to 4 the same day. */
+export const AMARKET_SHOP_WEEK_CARD_COUNT = 4;
 export const AMARKET_SHOP_WEEK_COMPONENT_COUNT = 6;
 export const AMARKET_SHOP_WEEK_VIRUS_COUNT = 2;
 
@@ -522,7 +522,7 @@ const AMARKET_SHOP_COMPONENT_LEVEL_WEIGHT_KEYS = {
   "5": AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[5],
 } as const;
 
-/** Daily shop SKUs: 8 cards, 6 parts, and 2 virus types. */
+/** Daily shop SKUs: 4 cards, 6 parts, and 2 virus types. */
 export function pickAmarketShopWeekSkus(rng: () => number): string[] {
   return [
     ...amarketPickShopBandSkus(
@@ -550,6 +550,38 @@ export function pickAmarketShopWeekSkus(rng: () => number): string[] {
       rng,
     ),
   ];
+}
+
+function amarketShopMixSeed(gameDayUtc: string): number {
+  let hash = 2166136261;
+  const text = `amarket-shop-mix:${gameDayUtc}`;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Mix shop offers for the vetrina. The same game day always gives the same
+ * order, so reopening Amarket does not reshuffle until the next restock.
+ */
+export function amarketMixShopDayOffers<T extends { sku: string }>(
+  offers: readonly T[],
+  gameDayUtc: string,
+): T[] {
+  const copy = [...offers].sort((a, b) =>
+    a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0,
+  );
+  const rng = amarketMulberry32(amarketShopMixSeed(gameDayUtc));
+  for (let i = copy.length - 1; i > 0; i--) {
+    const roll = rng();
+    const j = Math.min(i, Math.max(0, Math.floor(roll * (i + 1))));
+    const tmp = copy[i]!;
+    copy[i] = copy[j]!;
+    copy[j] = tmp;
+  }
+  return copy;
 }
 
 export const AMARKET_STORE_RARITY_WEIGHTS = {

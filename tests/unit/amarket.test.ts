@@ -228,7 +228,7 @@ describe("amarket shared", () => {
     assert.equal(serverComponentLevelForUpgrade(8), null);
   });
 
-  it("picks 8 cards, 6 parts, and 2 virus types for the daily shop", async () => {
+  it("picks 4 cards, 6 parts, and 2 virus types for the daily shop", async () => {
     const {
       AMARKET_CARDS_BY_ID,
       AMARKET_SERIES_BY_ID,
@@ -239,13 +239,14 @@ describe("amarket shared", () => {
       AMARKET_SHOP_WEEK_COMPONENT_COUNT,
       AMARKET_SHOP_WEEK_VIRUS_COUNT,
       amarketKeepShopWeekSkus,
+      amarketMixShopDayOffers,
       amarketMulberry32,
       amarketShopCardSkus,
       amarketShopComponentSkus,
       amarketShopVirusSkus,
       pickAmarketShopWeekSkus,
     } = await import("../../packages/shared/src/amarket.ts");
-    assert.equal(AMARKET_SHOP_WEEK_CARD_COUNT, 8);
+    assert.equal(AMARKET_SHOP_WEEK_CARD_COUNT, 4);
     assert.equal(AMARKET_SHOP_WEEK_COMPONENT_COUNT, 6);
     assert.equal(AMARKET_SHOP_WEEK_VIRUS_COUNT, 2);
     assert.deepEqual(AMARKET_SHOP_CARD_BAND_WEIGHTS, {
@@ -276,7 +277,7 @@ describe("amarket shared", () => {
     const other = pickAmarketShopWeekSkus(amarketMulberry32(8));
     assert.deepEqual(first, again);
     assert.notDeepEqual(first, other);
-    assert.equal(first.filter((sku) => sku.startsWith("card:")).length, 8);
+    assert.equal(first.filter((sku) => sku.startsWith("card:")).length, 4);
     assert.equal(first.filter((sku) => sku.startsWith("component:")).length, 6);
     assert.equal(first.filter((sku) => sku.startsWith("virus:")).length, 2);
     assert.equal(new Set(first).size, first.length);
@@ -322,6 +323,40 @@ describe("amarket shared", () => {
         () => 0,
       ),
       alreadyOpen,
+    );
+    const extraCards = amarketShopCardSkus().slice(0, 8);
+    assert.equal(
+      amarketKeepShopWeekSkus(
+        extraCards,
+        amarketShopCardSkus(),
+        AMARKET_SHOP_WEEK_CARD_COUNT,
+        () => 0,
+      ).length,
+      4,
+    );
+
+    const shelf = pickAmarketShopWeekSkus(amarketMulberry32(11)).map((sku) => ({
+      sku,
+    }));
+    const mixed = amarketMixShopDayOffers(shelf, "2026-12-31");
+    const mixedAgain = amarketMixShopDayOffers(shelf, "2026-12-31");
+    const mixedNextDay = amarketMixShopDayOffers(shelf, "2027-01-01");
+    assert.deepEqual(
+      mixed.map((row) => row.sku),
+      mixedAgain.map((row) => row.sku),
+    );
+    assert.notDeepEqual(
+      mixed.map((row) => row.sku),
+      mixedNextDay.map((row) => row.sku),
+    );
+    const grouped = [
+      ...shelf.filter((row) => row.sku.startsWith("card:")),
+      ...shelf.filter((row) => row.sku.startsWith("component:")),
+      ...shelf.filter((row) => row.sku.startsWith("virus:")),
+    ];
+    assert.notDeepEqual(
+      mixed.map((row) => row.sku),
+      grouped.map((row) => row.sku),
     );
   });
 });

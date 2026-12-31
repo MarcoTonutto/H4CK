@@ -19,6 +19,7 @@ import {
   amarketShopComponentSkus,
   amarketShopCardPrice,
   amarketShopVirusSkus,
+  amarketMixShopDayOffers,
   amarketWeeklyStock,
   amarketWeeklyVirusStock,
   pickAmarketShopWeekSkus,
@@ -404,9 +405,12 @@ export async function getAmarketShopStatus(
         )
       : { rows: [] };
     await client.query("COMMIT");
-    const offers = [...stockRows, ...specialRows]
-      .map((row) => offerFromSku(row.sku, row.remaining, row.stock))
-      .filter((row): row is AmarketShopOfferView => row != null);
+    const offers = amarketMixShopDayOffers(
+      [...stockRows, ...specialRows]
+        .map((row) => offerFromSku(row.sku, row.remaining, row.stock))
+        .filter((row): row is AmarketShopOfferView => row != null),
+      shopDay,
+    );
     const nextMs = Date.parse(`${next}T00:00:00.000Z`) - Date.now();
     return {
       installed,
