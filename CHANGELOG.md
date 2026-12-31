@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Amarket: virus prices from creation days (2026-12-31)
+
+- Each virus on the weekly Amarket shop now costs 200 000 money for every creation day of that type. Data Siphon is 600 000, Thin Loot 1 200 000, Slow Hack 1 800 000, Dull Hack 2 400 000, and Cash Siphon 3 000 000. Creation cost, camouflage, Store unlock, stock, and card and part prices stay as they were.
+
 ### Virus: longer creation times (2026-12-31)
 
 - Creating a virus now takes 3 days for Data Siphon, 6 days for Thin Loot, 9 days for Slow Hack, 12 days for Dull Hack, and 15 days for Cash Siphon. Cost, effects, and camouflage stay as they were.

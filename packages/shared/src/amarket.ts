@@ -8,7 +8,7 @@ import {
   SERVER_COMPONENT_KINDS,
   serverComponentMaxLevel,
 } from "./server-components.js";
-import { VIRUS_TYPE_IDS } from "./virus.js";
+import { VIRUS_TYPE_IDS, virusCreateDays, type VirusTypeId } from "./virus.js";
 
 export const AMARKET_APP_ID = "amarket" as const;
 
@@ -253,7 +253,8 @@ export const AMARKET_SHOP_CARD_STOCK_PER_PLAYER = {
   uncommon: 2,
   rare: 1,
 } as const;
-export const AMARKET_SHOP_VIRUS_PRICE = 420_000;
+/** Amarket virus price: this much money for each creation day of that type. */
+export const AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY = 200_000;
 export const AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE = 3;
 export const AMARKET_SHOP_STOCK_MIN = 1;
 export const AMARKET_SHOP_CONNECTED_DAYS = 7;
@@ -266,6 +267,11 @@ export function amarketShopCardPrice(rarity: AmarketSeriesRarity): number {
   if (rarity === "common") return AMARKET_SHOP_PRICE_COMMON;
   if (rarity === "uncommon") return AMARKET_SHOP_PRICE_UNCOMMON;
   return AMARKET_SHOP_PRICE_RARE;
+}
+
+/** Weekly shop virus price from that type's creation days. */
+export function amarketShopVirusPrice(virusType: VirusTypeId): number {
+  return virusCreateDays(virusType) * AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY;
 }
 
 /** Weekly stock: floor(players × rate), at least 1. */

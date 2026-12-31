@@ -153,10 +153,14 @@ describe("amarket shared", () => {
     const {
       AMARKET_SHOP_CARD_STOCK_PER_PLAYER,
       AMARKET_SHOP_PRICE_RARE,
-      AMARKET_SHOP_VIRUS_PRICE,
+      AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY,
+      amarketShopVirusPrice,
       amarketWeeklyStock,
       amarketWeeklyVirusStock,
     } = await import("../../packages/shared/src/amarket.ts");
+    const { VIRUS_CREATE_MS, virusCreateDays } = await import(
+      "../../packages/shared/src/virus.ts"
+    );
     const { SERVER_COMPONENT_STOCK_PER_PLAYER, serverComponentLevelForUpgrade } =
       await import("../../packages/shared/src/server-components.ts");
     assert.deepEqual(AMARKET_SHOP_CARD_STOCK_PER_PLAYER, {
@@ -165,7 +169,35 @@ describe("amarket shared", () => {
       rare: 1,
     });
     assert.equal(AMARKET_SHOP_PRICE_RARE, 100_000);
-    assert.equal(AMARKET_SHOP_VIRUS_PRICE, 420_000);
+    assert.equal(AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY, 200_000);
+    assert.equal(
+      amarketShopVirusPrice("data_siphon"),
+      virusCreateDays("data_siphon") *
+        AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY,
+    );
+    assert.equal(
+      amarketShopVirusPrice("thin_loot"),
+      virusCreateDays("thin_loot") * AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY,
+    );
+    assert.equal(
+      amarketShopVirusPrice("slow_hack"),
+      virusCreateDays("slow_hack") * AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY,
+    );
+    assert.equal(
+      amarketShopVirusPrice("dull_hack"),
+      virusCreateDays("dull_hack") * AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY,
+    );
+    assert.equal(
+      amarketShopVirusPrice("cash_siphon"),
+      virusCreateDays("cash_siphon") *
+        AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY,
+    );
+    assert.equal(VIRUS_CREATE_MS.data_siphon, 3 * 86_400_000);
+    assert.equal(amarketShopVirusPrice("data_siphon"), 600_000);
+    assert.equal(amarketShopVirusPrice("thin_loot"), 1_200_000);
+    assert.equal(amarketShopVirusPrice("slow_hack"), 1_800_000);
+    assert.equal(amarketShopVirusPrice("dull_hack"), 2_400_000);
+    assert.equal(amarketShopVirusPrice("cash_siphon"), 3_000_000);
     assert.equal(amarketWeeklyStock(0, 4), 1);
     assert.equal(amarketWeeklyStock(3, 4), 12);
     assert.equal(amarketWeeklyStock(3, 0.5), 1);
