@@ -259,9 +259,30 @@ export const AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE = 3;
 export const AMARKET_SHOP_STOCK_MIN = 1;
 export const AMARKET_SHOP_CONNECTED_DAYS = 7;
 /** Weekly shop assortment decided by Marco on 31 December 2026. */
-export const AMARKET_SHOP_WEEK_CARD_COUNT = 4;
+export const AMARKET_SHOP_WEEK_CARD_COUNT = 8;
 export const AMARKET_SHOP_WEEK_COMPONENT_COUNT = 6;
 export const AMARKET_SHOP_WEEK_VIRUS_COUNT = 2;
+
+/** Shop slot band weights. Each slot picks a band, then one unused item in it. */
+export const AMARKET_SHOP_CARD_BAND_WEIGHTS = {
+  common: 75,
+  uncommon: 20,
+  rare: 5,
+} as const;
+export const AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS = {
+  1: 39,
+  2: 29,
+  3: 19,
+  4: 10,
+  5: 3,
+} as const;
+export const AMARKET_SHOP_VIRUS_TYPE_WEIGHTS: Record<VirusTypeId, number> = {
+  data_siphon: 30,
+  thin_loot: 25,
+  slow_hack: 20,
+  dull_hack: 15,
+  cash_siphon: 10,
+};
 
 export function amarketShopCardPrice(rarity: AmarketSeriesRarity): number {
   if (rarity === "common") return AMARKET_SHOP_PRICE_COMMON;
@@ -347,22 +368,141 @@ export function amarketKeepShopWeekSkus(
   return amarketPickRandom(valid, count, rng);
 }
 
-/** Weekly shop SKUs: 4 cards, 6 parts, and 2 virus types. */
+function pickWeightedBand<K extends string>(
+  rng: () => number,
+  bands: readonly K[],
+  weights: Readonly<Record<K, number>>,
+): K {
+  const total = bands.reduce((sum, band) => sum + weights[band], 0);
+  let roll = Math.floor(rng() * total);
+  for (const band of bands) {
+    if (roll < weights[band]) return band;
+    roll -= weights[band];
+  }
+  return bands[bands.length - 1]!;
+}
+
+/**
+ * Pick `count` distinct items: each slot draws a band, then one unused item
+ * in that band. If the band is empty, the next band in `bands` that still
+ * has a free item is used, same as featured Store offers.
+ */
+export function amarketPickShopBandSkus<K extends string>(
+  items: readonly string[],
+  count: number,
+  bandOf: (sku: string) => K | null,
+  bands: readonly K[],
+  weights: Readonly<Record<K, number>>,
+  rng: () => number,
+): string[] {
+  const remaining = new Map<K, string[]>();
+  for (const band of bands) remaining.set(band, []);
+  for (const sku of items) {
+    const band = bandOf(sku);
+    if (band == null) continue;
+    remaining.get(band)?.push(sku);
+  }
+  const n = Math.max(0, Math.min(Math.floor(count), items.length));
+  const out: string[] = [];
+  for (let i = 0; i < n; i++) {
+    let band = pickWeightedBand(rng, bands, weights);
+    let pool = remaining.get(band) ?? [];
+    if (pool.length === 0) {
+      for (const fallback of bands) {
+        pool = remaining.get(fallback) ?? [];
+        if (pool.length > 0) {
+          band = fallback;
+          break;
+        }
+      }
+    }
+    if (pool.length === 0) break;
+    const index = Math.min(
+      pool.length - 1,
+      Math.max(0, Math.floor(rng() * pool.length)),
+    );
+    const picked = pool[index]!;
+    pool.splice(index, 1);
+    remaining.set(band, pool);
+    out.push(picked);
+  }
+  return out;
+}
+
+function shopCardSkuRarity(sku: string): AmarketSeriesRarity | null {
+  if (!sku.startsWith("card:")) return null;
+  const card = AMARKET_CARDS_BY_ID.get(sku.slice(5));
+  if (!card) return null;
+  return AMARKET_SERIES_BY_ID.get(card.seriesId)?.rarity ?? null;
+}
+
+function shopComponentSkuLevel(sku: string): "1" | "2" | "3" | "4" | "5" | null {
+  if (!sku.startsWith("component:")) return null;
+  const level = sku.split(":")[2];
+  if (
+    level === "1" ||
+    level === "2" ||
+    level === "3" ||
+    level === "4" ||
+    level === "5"
+  ) {
+    return level;
+  }
+  return null;
+}
+
+function shopVirusSkuType(sku: string): VirusTypeId | null {
+  if (!sku.startsWith("virus:")) return null;
+  const virusType = sku.slice(6);
+  if ((VIRUS_TYPE_IDS as readonly string[]).includes(virusType)) {
+    return virusType as VirusTypeId;
+  }
+  return null;
+}
+
+const AMARKET_SHOP_CARD_BANDS = ["common", "uncommon", "rare"] as const;
+const AMARKET_SHOP_COMPONENT_BANDS = ["1", "2", "3", "4", "5"] as const;
+const AMARKET_SHOP_VIRUS_BANDS = [
+  "data_siphon",
+  "thin_loot",
+  "slow_hack",
+  "dull_hack",
+  "cash_siphon",
+] as const;
+
+const AMARKET_SHOP_COMPONENT_LEVEL_WEIGHT_KEYS = {
+  "1": AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[1],
+  "2": AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[2],
+  "3": AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[3],
+  "4": AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[4],
+  "5": AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[5],
+} as const;
+
+/** Weekly shop SKUs: 8 cards, 6 parts, and 2 virus types. */
 export function pickAmarketShopWeekSkus(rng: () => number): string[] {
   return [
-    ...amarketPickRandom(
+    ...amarketPickShopBandSkus(
       amarketShopCardSkus(),
       AMARKET_SHOP_WEEK_CARD_COUNT,
+      shopCardSkuRarity,
+      AMARKET_SHOP_CARD_BANDS,
+      AMARKET_SHOP_CARD_BAND_WEIGHTS,
       rng,
     ),
-    ...amarketPickRandom(
+    ...amarketPickShopBandSkus(
       amarketShopComponentSkus(),
       AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+      shopComponentSkuLevel,
+      AMARKET_SHOP_COMPONENT_BANDS,
+      AMARKET_SHOP_COMPONENT_LEVEL_WEIGHT_KEYS,
       rng,
     ),
-    ...amarketPickRandom(
+    ...amarketPickShopBandSkus(
       amarketShopVirusSkus(),
       AMARKET_SHOP_WEEK_VIRUS_COUNT,
+      shopVirusSkuType,
+      AMARKET_SHOP_VIRUS_BANDS,
+      AMARKET_SHOP_VIRUS_TYPE_WEIGHTS,
       rng,
     ),
   ];

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AMARKET_SHOP_WEEK_CARD_COUNT,
-  AMARKET_SHOP_WEEK_COMPONENT_COUNT,
-  AMARKET_SHOP_WEEK_VIRUS_COUNT,
   type AmarketShopOfferView,
   type AmarketShopStatusResponse,
 } from "@h4ck/shared";
@@ -71,6 +68,15 @@ export function AmarketApp({ onClose }: Props) {
     if (tab === "viruses") return all.filter((row) => row.category === "virus");
     return all;
   }, [status, tab]);
+
+  const weekCounts = useMemo(() => {
+    const all = status?.offers ?? [];
+    return {
+      cards: all.filter((row) => row.category === "card").length,
+      parts: all.filter((row) => row.category === "component").length,
+      viruses: all.filter((row) => row.category === "virus").length,
+    };
+  }, [status]);
 
   const phase = resolveLoadPhase({
     loading: status === null && !loadError,
@@ -153,9 +159,8 @@ export function AmarketApp({ onClose }: Props) {
             <section className={`${styles.panel} ${styles.dealBanner}`}>
               <strong>Weekly deals</strong>
               <p className={styles.meta}>
-                This week: {AMARKET_SHOP_WEEK_CARD_COUNT} cards,{" "}
-                {AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and{" "}
-                {AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types. Shared stock from
+                This week: {weekCounts.cards} cards, {weekCounts.parts} parts,
+                and {weekCounts.viruses} virus types. Shared stock from
                 players connected in the last 7 days. First buyer takes the
                 piece. Restock in {formatCountdown(restockMs)}.
               </p>

@@ -39,11 +39,11 @@ export const SERVER_COMPONENT_MAX_LEVEL = 5;
 export const SERVER_COMPONENT_DECODER_MAX_LEVEL = 3;
 
 export const SERVER_COMPONENT_PRICES: Record<number, number> = {
-  1: 230_000,
-  2: 2_300_000,
-  3: 23_000_000,
-  4: 230_000_000,
-  5: 2_300_000_000,
+  1: 100_000,
+  2: 500_000,
+  3: 2_200_000,
+  4: 10_600_000,
+  5: 50_000_000,
 };
 
 /** Weekly Amarket pieces per connected player, before the minimum of 1. */

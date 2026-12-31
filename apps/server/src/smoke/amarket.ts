@@ -17,6 +17,7 @@ import {
   amarketWeeklyStock,
   amarketWeeklyVirusStock,
   isVirusTypeId,
+  serverComponentPrice,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
@@ -151,6 +152,11 @@ async function main() {
   assert.equal(card.price, amarketShopCardPrice(card.rarity ?? "common"));
   const part = partOffers.find((offer) => offer.remaining > 0);
   assert.ok(part, "a shop component still has weekly stock");
+  assert.equal(
+    part.price,
+    serverComponentPrice(part.componentLevel ?? 1),
+    "shop part price follows the weekly list",
+  );
   const partRate =
     part.componentLevel === 1
       ? 4
