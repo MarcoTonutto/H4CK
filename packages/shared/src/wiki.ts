@@ -38,6 +38,9 @@ import {
   AMARKET_SHOP_PRICE_UNCOMMON,
   AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE,
   AMARKET_SHOP_VIRUS_PRICE,
+  AMARKET_SHOP_WEEK_CARD_COUNT,
+  AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+  AMARKET_SHOP_WEEK_VIRUS_COUNT,
   AMARKET_SUGGESTED_FLOOR_COMMON,
   AMARKET_SUGGESTED_FLOOR_RARE,
   AMARKET_SUGGESTED_FLOOR_UNCOMMON,
@@ -530,6 +533,9 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "AMARKET_SHOP_CARD_STOCK_PER_PLAYER",
   "AMARKET_SHOP_VIRUS_PRICE",
   "AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE",
+  "AMARKET_SHOP_WEEK_CARD_COUNT",
+  "AMARKET_SHOP_WEEK_COMPONENT_COUNT",
+  "AMARKET_SHOP_WEEK_VIRUS_COUNT",
   "SERVER_COMPONENT_STOCK_PER_PLAYER",
   "SERVER_COMPONENT_PRICES",
   "SERVER_COMPONENT_UPGRADE_FROM_LEVEL",
@@ -675,7 +681,7 @@ export function buildGameWiki(): WikiSection[] {
     bigblackmarket:
       "The market for data, collectible cards, packs, server parts, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
     amarket:
-      "A free weekly shop for cards, server parts, and viruses. Stock is shared. First buyer takes the piece. If you paid the old price, that money is not given back.",
+      `A free weekly shop for cards, server parts, and viruses. Each week it sells ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types. Stock is shared. First buyer takes the piece. If you paid the old price, that money is not given back.`,
     entrepeniour: "Start your own company and look after your team.",
     globalnews23:
       "Read about the nations, what people like, and which nations are friends. Download it from the Store.",
@@ -2519,7 +2525,7 @@ export function buildGameWiki(): WikiSection[] {
       title: "Collectible cards",
       chip: "Cards",
       summary:
-        "Amarket is a free weekly shop. Cards, album, and packs live in BigBlackMarket.",
+        "Amarket is a free weekly shop. Each week it sells a few cards, parts, and virus types. Cards, album, and packs live in BigBlackMarket.",
       guide: [
         "You need BigBlackMarket installed to get cards from play, to open the album, to keep shop buys, and to claim set prizes.",
         "While you play, some actions can drop a card. The album sits in Inventory.",
@@ -2573,7 +2579,23 @@ export function buildGameWiki(): WikiSection[] {
           `Every Monday, from players connected in the last ${AMARKET_SHOP_CONNECTED_DAYS} days`,
           ["AMARKET_SHOP_CONNECTED_DAYS"],
           [AMARKET_SHOP_CONNECTED_DAYS],
-          "Stock is at least 1 for each card, each part, and each virus type.",
+          "Stock is at least 1 for each card, each part, and each virus type on sale that week.",
+        ),
+        entry(
+          "amarket-shop-week-assortment",
+          "Amarket puts on sale each week",
+          `${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types, chosen at random`,
+          [
+            "AMARKET_SHOP_WEEK_CARD_COUNT",
+            "AMARKET_SHOP_WEEK_COMPONENT_COUNT",
+            "AMARKET_SHOP_WEEK_VIRUS_COUNT",
+          ],
+          [
+            AMARKET_SHOP_WEEK_CARD_COUNT,
+            AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+            AMARKET_SHOP_WEEK_VIRUS_COUNT,
+          ],
+          "The other cards, parts, and virus types stay off the shelf until a later week.",
         ),
         entry(
           "amarket-store-prices",
@@ -2592,7 +2614,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-shop-card-stock",
-          "Weekly card stock for each card",
+          "Weekly card stock for each card on sale",
           `common ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.common} for each connected player, uncommon ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.uncommon}, rare ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.rare}`,
           ["AMARKET_SHOP_CARD_STOCK_PER_PLAYER"],
           [
@@ -2603,7 +2625,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-shop-part-stock",
-          "Weekly part stock for each part",
+          "Weekly part stock for each part on sale",
           `level 1 ${SERVER_COMPONENT_STOCK_PER_PLAYER[1]}, level 2 ${SERVER_COMPONENT_STOCK_PER_PLAYER[2]}, level 3 ${SERVER_COMPONENT_STOCK_PER_PLAYER[3]}, level 4 half, level 5 one quarter, for each connected player`,
           ["SERVER_COMPONENT_STOCK_PER_PLAYER"],
           [
@@ -2629,7 +2651,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-shop-virus",
-          "Amarket virus price and stock",
+          "Amarket virus price and stock for each virus type on sale",
           `${money(AMARKET_SHOP_VIRUS_PRICE)} money, 1 for every ${AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE} connected players`,
           ["AMARKET_SHOP_VIRUS_PRICE", "AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE"],
           [AMARKET_SHOP_VIRUS_PRICE, AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE],

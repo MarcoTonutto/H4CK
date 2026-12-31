@@ -3,6 +3,11 @@
  * Prices stay on STORE_CATALOG. Copy here is player-facing English.
  */
 
+import {
+  AMARKET_SHOP_WEEK_CARD_COUNT,
+  AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+  AMARKET_SHOP_WEEK_VIRUS_COUNT,
+} from "./amarket.js";
 import { CASYNO_MAX_BET, CASYNO_MIN_BET } from "./casyno.js";
 import {
   MISSIONS_DAILY_BONUS_PACK,
@@ -271,7 +276,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "amarket",
     subtitle: "Weekly shop for cards, parts, and viruses",
     about: [
-      "Amarket is a free weekly shop. It sells collectible cards, ServerHub parts, and ready viruses. Stock is shared by every player and restocks on Monday. The first buyer takes the piece.",
+      `Amarket is a free weekly shop. Each Monday it puts ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} ServerHub parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types on sale, chosen at random. Stock is shared by every player and restocks on Monday. The first buyer takes the piece.`,
       "Cards, parts, and viruses you buy land in BigBlackMarket. You need that app installed to keep them. Packs from Missions stay in Inventory until you open them.",
     ],
     screenshots: [

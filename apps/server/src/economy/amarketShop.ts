@@ -8,22 +8,28 @@ import {
   AMARKET_SHOP_CARD_STOCK_PER_PLAYER,
   AMARKET_SHOP_CONNECTED_DAYS,
   AMARKET_SHOP_VIRUS_PRICE,
-  SERVER_COMPONENT_KINDS,
+  AMARKET_SHOP_WEEK_CARD_COUNT,
+  AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+  AMARKET_SHOP_WEEK_VIRUS_COUNT,
   SERVER_COMPONENT_STOCK_PER_PLAYER,
-  VIRUS_TYPE_IDS,
   VIRUS_TYPE_NAMES,
+  amarketKeepShopWeekSkus,
+  amarketShopCardSkus,
+  amarketShopComponentSkus,
   amarketShopCardPrice,
+  amarketShopVirusSkus,
   amarketWeeklyStock,
   amarketWeeklyVirusStock,
   missionsWeekStartUtc,
+  pickAmarketShopWeekSkus,
   serverComponentLabel,
-  serverComponentMaxLevel,
   serverComponentPrice,
   type AmarketShopOfferView,
   type AmarketShopStatusResponse,
   type ServerComponentKind,
   type VirusTypeId,
 } from "@h4ck/shared";
+import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
@@ -67,32 +73,93 @@ async function countConnectedPlayers(
   return Number(rows[0]?.n ?? 0);
 }
 
-function catalogSkus(): Array<{
-  sku: string;
-  perPlayer?: number;
-  virus?: boolean;
-}> {
-  const out: Array<{ sku: string; perPlayer?: number; virus?: boolean }> = [];
+function catalogBySku(): Map<
+  string,
+  { perPlayer?: number; virus?: boolean }
+> {
+  const out = new Map<string, { perPlayer?: number; virus?: boolean }>();
   for (const card of AMARKET_CARDS_BY_ID.values()) {
     const series = AMARKET_SERIES_BY_ID.get(card.seriesId)!;
-    out.push({
-      sku: `card:${card.id}`,
+    out.set(`card:${card.id}`, {
       perPlayer: AMARKET_SHOP_CARD_STOCK_PER_PLAYER[series.rarity],
     });
   }
-  for (const kind of SERVER_COMPONENT_KINDS) {
-    const max = serverComponentMaxLevel(kind);
-    for (let level = 1; level <= max; level++) {
-      out.push({
-        sku: `component:${kind}:${level}`,
-        perPlayer: SERVER_COMPONENT_STOCK_PER_PLAYER[level],
-      });
-    }
+  for (const sku of amarketShopComponentSkus()) {
+    const level = Number(sku.split(":")[2]);
+    out.set(sku, { perPlayer: SERVER_COMPONENT_STOCK_PER_PLAYER[level] });
   }
-  for (const virusType of VIRUS_TYPE_IDS) {
-    out.push({ sku: `virus:${virusType}`, virus: true });
+  for (const sku of amarketShopVirusSkus()) {
+    out.set(sku, { virus: true });
   }
   return out;
+}
+
+function shopRng(): number {
+  return randomInt(1_000_000_000) / 1_000_000_000;
+}
+
+async function insertWeekStock(
+  client: PoolClient,
+  weekStart: string,
+  connected: number,
+  skus: readonly string[],
+): Promise<void> {
+  const catalog = catalogBySku();
+  for (const sku of skus) {
+    const item = catalog.get(sku);
+    if (!item) continue;
+    const stock = item.virus
+      ? amarketWeeklyVirusStock(connected)
+      : amarketWeeklyStock(connected, item.perPlayer ?? 1);
+    await client.query(
+      `INSERT INTO amarket_shop_stock (week_start, sku, stock, remaining)
+       VALUES ($1, $2, $3, $3)
+       ON CONFLICT DO NOTHING`,
+      [weekStart, sku, stock],
+    );
+  }
+}
+
+/**
+ * A week opened before the weekly assortment still lists every catalog row.
+ * Keep the already decided stock of the chosen pieces and drop the rest.
+ */
+async function trimShopWeekAssortment(
+  client: PoolClient,
+  weekStart: string,
+): Promise<void> {
+  const { rows } = await client.query<{ sku: string }>(
+    `SELECT sku FROM amarket_shop_stock WHERE week_start = $1`,
+    [weekStart],
+  );
+  const present = rows.map((row) => row.sku);
+  const keep = new Set([
+    ...amarketKeepShopWeekSkus(
+      present.filter((sku) => sku.startsWith("card:")),
+      amarketShopCardSkus(),
+      AMARKET_SHOP_WEEK_CARD_COUNT,
+      shopRng,
+    ),
+    ...amarketKeepShopWeekSkus(
+      present.filter((sku) => sku.startsWith("component:")),
+      amarketShopComponentSkus(),
+      AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+      shopRng,
+    ),
+    ...amarketKeepShopWeekSkus(
+      present.filter((sku) => sku.startsWith("virus:")),
+      amarketShopVirusSkus(),
+      AMARKET_SHOP_WEEK_VIRUS_COUNT,
+      shopRng,
+    ),
+  ]);
+  const drop = present.filter((sku) => !keep.has(sku));
+  if (drop.length === 0) return;
+  await client.query(
+    `DELETE FROM amarket_shop_stock
+     WHERE week_start = $1 AND sku = ANY($2::text[])`,
+    [weekStart, drop],
+  );
 }
 
 export async function ensureShopWeek(
@@ -101,10 +168,15 @@ export async function ensureShopWeek(
   gameDayUtc: string,
 ): Promise<number> {
   const existing = await client.query<{ connected_players: number }>(
-    `SELECT connected_players FROM amarket_shop_weeks WHERE week_start = $1`,
+    `SELECT connected_players FROM amarket_shop_weeks
+     WHERE week_start = $1
+     FOR UPDATE`,
     [weekStart],
   );
-  if (existing.rows[0]) return existing.rows[0].connected_players;
+  if (existing.rows[0]) {
+    await trimShopWeekAssortment(client, weekStart);
+    return existing.rows[0].connected_players;
+  }
 
   const connected = await countConnectedPlayers(client, gameDayUtc);
   const inserted = await client.query(
@@ -116,22 +188,20 @@ export async function ensureShopWeek(
   );
   if (inserted.rowCount === 0) {
     const again = await client.query<{ connected_players: number }>(
-      `SELECT connected_players FROM amarket_shop_weeks WHERE week_start = $1`,
+      `SELECT connected_players FROM amarket_shop_weeks
+       WHERE week_start = $1
+       FOR UPDATE`,
       [weekStart],
     );
+    await trimShopWeekAssortment(client, weekStart);
     return again.rows[0]?.connected_players ?? connected;
   }
-  for (const item of catalogSkus()) {
-    const stock = item.virus
-      ? amarketWeeklyVirusStock(connected)
-      : amarketWeeklyStock(connected, item.perPlayer ?? 1);
-    await client.query(
-      `INSERT INTO amarket_shop_stock (week_start, sku, stock, remaining)
-       VALUES ($1, $2, $3, $3)
-       ON CONFLICT DO NOTHING`,
-      [weekStart, item.sku, stock],
-    );
-  }
+  await insertWeekStock(
+    client,
+    weekStart,
+    connected,
+    pickAmarketShopWeekSkus(shopRng),
+  );
   return connected;
 }
 

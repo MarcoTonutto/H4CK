@@ -5,8 +5,16 @@ import "dotenv/config";
 import assert from "node:assert/strict";
 import {
   AMARKET_SERIES,
+  AMARKET_SHOP_WEEK_CARD_COUNT,
+  AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+  AMARKET_SHOP_WEEK_VIRUS_COUNT,
   BIG_BLACK_MARKET_PRICE,
+  amarketShopCardPrice,
+  amarketShopCardSkus,
+  amarketShopComponentSkus,
+  amarketShopVirusSkus,
   amarketWeeklyStock,
+  amarketWeeklyVirusStock,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
@@ -60,7 +68,7 @@ async function makeAccount(tag: string, money: number): Promise<string> {
 }
 
 async function main() {
-  const a = await makeAccount("a", 500_000);
+  const a = await makeAccount("a", 3_000_000_000);
   const b = await makeAccount("b", 500_000);
 
   const install = await installStoreApp(a, "bigblackmarket");
@@ -92,42 +100,107 @@ async function main() {
 
   const shop = await getAmarketShopStatus(a);
   assert.equal(shop.installed, true);
-  const commonSample = shop.offers.find(
-    (offer) => offer.category === "card" && offer.rarity === "common",
-  );
-  assert.ok(commonSample);
   assert.equal(
-    commonSample.stock,
-    amarketWeeklyStock(shop.connectedPlayers, 4),
+    shop.offers.filter((offer) => offer.category === "card").length,
+    AMARKET_SHOP_WEEK_CARD_COUNT,
   );
-  const common = shop.offers.find(
-    (offer) =>
-      offer.category === "card" &&
-      offer.rarity === "common" &&
-      offer.remaining > 0,
+  assert.equal(
+    shop.offers.filter((offer) => offer.category === "component").length,
+    AMARKET_SHOP_WEEK_COMPONENT_COUNT,
   );
-  assert.ok(common, "a common shop card still has weekly stock");
-  const partSample = shop.offers.find(
-    (offer) => offer.sku === "component:hard_disk:1",
+  assert.equal(
+    shop.offers.filter((offer) => offer.category === "virus").length,
+    AMARKET_SHOP_WEEK_VIRUS_COUNT,
   );
-  assert.ok(partSample);
-  assert.equal(partSample.stock, amarketWeeklyStock(shop.connectedPlayers, 4));
-  const part = shop.offers.find(
-    (offer) =>
-      offer.category === "component" &&
-      offer.componentLevel === 1 &&
-      offer.remaining > 0,
-  );
-  assert.ok(part, "a level 1 component still has weekly stock");
-  const virus = shop.offers.find((offer) => offer.category === "virus");
-  assert.ok(virus);
 
-  const afterBuy = await buyAmarketShopSku(a, common.sku);
-  const bought = afterBuy.offers.find((offer) => offer.sku === common.sku);
-  assert.equal(bought?.remaining, common.remaining - 1);
+  const shopAgain = await getAmarketShopStatus(a);
+  assert.deepEqual(
+    shopAgain.offers.map((offer) => offer.sku).sort(),
+    shop.offers.map((offer) => offer.sku).sort(),
+    "the weekly assortment stays the same until restock",
+  );
+
+  for (const sku of [
+    ...amarketShopCardSkus(),
+    ...amarketShopComponentSkus(),
+    ...amarketShopVirusSkus(),
+  ]) {
+    await pool.query(
+      `INSERT INTO amarket_shop_stock (week_start, sku, stock, remaining)
+       VALUES ($1, $2, 3, 3)
+       ON CONFLICT DO NOTHING`,
+      [shop.weekStartUtc, sku],
+    );
+  }
+  const trimmed = await getAmarketShopStatus(a);
+  const cardOffers = trimmed.offers.filter((offer) => offer.category === "card");
+  const partOffers = trimmed.offers.filter(
+    (offer) => offer.category === "component",
+  );
+  const virusOffers = trimmed.offers.filter(
+    (offer) => offer.category === "virus",
+  );
+  assert.equal(cardOffers.length, AMARKET_SHOP_WEEK_CARD_COUNT);
+  assert.equal(partOffers.length, AMARKET_SHOP_WEEK_COMPONENT_COUNT);
+  assert.equal(virusOffers.length, AMARKET_SHOP_WEEK_VIRUS_COUNT);
+
+  const card = cardOffers.find((offer) => offer.remaining > 0);
+  assert.ok(card, "a shop card still has weekly stock");
+  assert.equal(card.price, amarketShopCardPrice(card.rarity ?? "common"));
+  const part = partOffers.find((offer) => offer.remaining > 0);
+  assert.ok(part, "a shop component still has weekly stock");
+  const partRate =
+    part.componentLevel === 1
+      ? 4
+      : part.componentLevel === 2
+        ? 2
+        : part.componentLevel === 3
+          ? 1
+          : part.componentLevel === 4
+            ? 0.5
+            : 0.25;
+  if (part.stock !== 3) {
+    assert.equal(
+      part.stock,
+      amarketWeeklyStock(trimmed.connectedPlayers, partRate),
+    );
+  }
+  const virus = virusOffers[0];
+  assert.ok(virus);
+  assert.equal(virus.price, 420_000);
+  if (virus.stock !== 3) {
+    assert.equal(
+      virus.stock,
+      amarketWeeklyVirusStock(trimmed.connectedPlayers),
+    );
+  }
+
+  const hiddenCard = amarketShopCardSkus().find(
+    (sku) => !cardOffers.some((offer) => offer.sku === sku),
+  );
+  assert.ok(hiddenCard, "some cards stay off the weekly shelf");
+  let hiddenRejected = false;
+  try {
+    await buyAmarketShopSku(a, hiddenCard);
+  } catch (err) {
+    hiddenRejected =
+      err instanceof Error &&
+      ((err as { code?: string }).code === "SHOP_SOLD_OUT" ||
+        /sold out/i.test(err.message));
+  }
+  assert.ok(hiddenRejected, "a card not on sale this week cannot be bought");
+
+  const afterBuy = await buyAmarketShopSku(a, card.sku);
+  const bought = afterBuy.offers.find((offer) => offer.sku === card.sku);
+  assert.equal(bought?.remaining, card.remaining - 1);
   await buyAmarketShopSku(a, part.sku);
   const statusAfterPart = await getAmarketStatus(a);
-  assert.ok((statusAfterPart.components ?? []).some((row) => row.level === 1));
+  assert.ok(
+    (statusAfterPart.components ?? []).some(
+      (row) =>
+        row.kind === part.componentKind && row.level === part.componentLevel,
+    ),
+  );
 
   const granted = await grantAmarketPack(a, "standard");
   assert.ok(granted.packId);

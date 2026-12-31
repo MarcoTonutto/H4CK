@@ -185,4 +185,39 @@ describe("amarket shared", () => {
     assert.equal(serverComponentLevelForUpgrade(34), 5);
     assert.equal(serverComponentLevelForUpgrade(8), null);
   });
+
+  it("picks 4 cards, 6 parts, and 2 virus types for the weekly shop", async () => {
+    const {
+      AMARKET_SHOP_WEEK_CARD_COUNT,
+      AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+      AMARKET_SHOP_WEEK_VIRUS_COUNT,
+      amarketMulberry32,
+      amarketShopCardSkus,
+      amarketShopComponentSkus,
+      amarketShopVirusSkus,
+      pickAmarketShopWeekSkus,
+    } = await import("../../packages/shared/src/amarket.ts");
+    assert.equal(AMARKET_SHOP_WEEK_CARD_COUNT, 4);
+    assert.equal(AMARKET_SHOP_WEEK_COMPONENT_COUNT, 6);
+    assert.equal(AMARKET_SHOP_WEEK_VIRUS_COUNT, 2);
+    assert.equal(amarketShopCardSkus().length, 50);
+    assert.equal(amarketShopComponentSkus().length, 23);
+    assert.equal(amarketShopVirusSkus().length, 5);
+
+    const first = pickAmarketShopWeekSkus(amarketMulberry32(7));
+    const again = pickAmarketShopWeekSkus(amarketMulberry32(7));
+    const other = pickAmarketShopWeekSkus(amarketMulberry32(8));
+    assert.deepEqual(first, again);
+    assert.notDeepEqual(first, other);
+    assert.equal(first.filter((sku) => sku.startsWith("card:")).length, 4);
+    assert.equal(first.filter((sku) => sku.startsWith("component:")).length, 6);
+    assert.equal(first.filter((sku) => sku.startsWith("virus:")).length, 2);
+    assert.equal(new Set(first).size, first.length);
+    const cards = new Set(amarketShopCardSkus());
+    const parts = new Set(amarketShopComponentSkus());
+    const viruses = new Set(amarketShopVirusSkus());
+    for (const sku of first) {
+      assert.ok(cards.has(sku) || parts.has(sku) || viruses.has(sku));
+    }
+  });
 });

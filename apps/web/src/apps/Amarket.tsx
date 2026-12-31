@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type {
-  AmarketShopOfferView,
-  AmarketShopStatusResponse,
+import {
+  AMARKET_SHOP_WEEK_CARD_COUNT,
+  AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+  AMARKET_SHOP_WEEK_VIRUS_COUNT,
+  type AmarketShopOfferView,
+  type AmarketShopStatusResponse,
 } from "@h4ck/shared";
 import { buyAmarketShopSku, fetchAmarketShop } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
@@ -151,8 +154,11 @@ export function AmarketApp({ onClose }: Props) {
             <section className={`${styles.panel} ${styles.dealBanner}`}>
               <strong>Weekly deals</strong>
               <p className={styles.meta}>
-                Shared stock from players connected in the last 7 days. First
-                buyer takes the piece. Restock in {formatCountdown(restockMs)}.
+                This week: {AMARKET_SHOP_WEEK_CARD_COUNT} cards,{" "}
+                {AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and{" "}
+                {AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types. Shared stock from
+                players connected in the last 7 days. First buyer takes the
+                piece. Restock in {formatCountdown(restockMs)}.
               </p>
               <p className={styles.meta}>
                 Keep items in BigBlackMarket. Cards, parts, and viruses land

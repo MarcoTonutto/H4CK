@@ -4,6 +4,11 @@
  */
 
 import { MARKET_LISTING_TTL_DAYS, bigBlackMarketFee } from "./market.js";
+import {
+  SERVER_COMPONENT_KINDS,
+  serverComponentMaxLevel,
+} from "./server-components.js";
+import { VIRUS_TYPE_IDS } from "./virus.js";
 
 export const AMARKET_APP_ID = "amarket" as const;
 
@@ -252,6 +257,10 @@ export const AMARKET_SHOP_VIRUS_PRICE = 420_000;
 export const AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE = 3;
 export const AMARKET_SHOP_STOCK_MIN = 1;
 export const AMARKET_SHOP_CONNECTED_DAYS = 7;
+/** Weekly shop assortment decided by Marco on 31 December 2026. */
+export const AMARKET_SHOP_WEEK_CARD_COUNT = 4;
+export const AMARKET_SHOP_WEEK_COMPONENT_COUNT = 6;
+export const AMARKET_SHOP_WEEK_VIRUS_COUNT = 2;
 
 export function amarketShopCardPrice(rarity: AmarketSeriesRarity): number {
   if (rarity === "common") return AMARKET_SHOP_PRICE_COMMON;
@@ -278,6 +287,81 @@ export function amarketWeeklyVirusStock(connectedPlayers: number): number {
     Math.floor(players / AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE),
   );
 }
+
+export function amarketShopCardSkus(): string[] {
+  return [...AMARKET_CARDS_BY_ID.keys()].map((cardId) => `card:${cardId}`);
+}
+
+export function amarketShopComponentSkus(): string[] {
+  const out: string[] = [];
+  for (const kind of SERVER_COMPONENT_KINDS) {
+    const max = serverComponentMaxLevel(kind);
+    for (let level = 1; level <= max; level++) {
+      out.push(`component:${kind}:${level}`);
+    }
+  }
+  return out;
+}
+
+export function amarketShopVirusSkus(): string[] {
+  return VIRUS_TYPE_IDS.map((virusType) => `virus:${virusType}`);
+}
+
+/** Pick `count` distinct items. Same rng sequence gives the same pick. */
+export function amarketPickRandom<T>(
+  items: readonly T[],
+  count: number,
+  rng: () => number,
+): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const roll = rng();
+    const j = Math.min(i, Math.max(0, Math.floor(roll * (i + 1))));
+    const tmp = copy[i]!;
+    copy[i] = copy[j]!;
+    copy[j] = tmp;
+  }
+  const n = Math.max(0, Math.min(Math.floor(count), copy.length));
+  return copy.slice(0, n);
+}
+
+/**
+ * Keep at most `count` SKUs from those already on the shelf this week.
+ * Extra catalog rows from the old full listing are dropped.
+ */
+export function amarketKeepShopWeekSkus(
+  present: readonly string[],
+  catalog: readonly string[],
+  count: number,
+  rng: () => number,
+): string[] {
+  const allowed = new Set(catalog);
+  const valid = present.filter((sku) => allowed.has(sku));
+  if (valid.length <= count) return valid;
+  return amarketPickRandom(valid, count, rng);
+}
+
+/** Weekly shop SKUs: 4 cards, 6 parts, and 2 virus types. */
+export function pickAmarketShopWeekSkus(rng: () => number): string[] {
+  return [
+    ...amarketPickRandom(
+      amarketShopCardSkus(),
+      AMARKET_SHOP_WEEK_CARD_COUNT,
+      rng,
+    ),
+    ...amarketPickRandom(
+      amarketShopComponentSkus(),
+      AMARKET_SHOP_WEEK_COMPONENT_COUNT,
+      rng,
+    ),
+    ...amarketPickRandom(
+      amarketShopVirusSkus(),
+      AMARKET_SHOP_WEEK_VIRUS_COUNT,
+      rng,
+    ),
+  ];
+}
+
 export const AMARKET_STORE_RARITY_WEIGHTS = {
   common: 70,
   uncommon: 25,
