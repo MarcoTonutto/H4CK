@@ -405,3 +405,107 @@
   margin: 8px 0;
   padding-left: 18px;
 }
+
+.copyPicker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.copyPickerLabel {
+  font-size: 0.82rem;
+  color: #334155;
+}
+
+.copyPickerButton,
+.copyPickerItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #7b8eaa;
+  background: #fff;
+  color: #1a2740;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.copyPickerList {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid #7b8eaa;
+  background: #fffdf8;
+}
+
+.copyPickerItem {
+  border: none;
+  border-bottom: 1px solid #e4dcc8;
+  background: #fffdf8;
+}
+
+.copyPickerItem:last-child {
+  border-bottom: none;
+}
+
+.copyPickerItem[data-selected="true"] {
+  background: #eef4fb;
+}
+
+.copyPickerItem[data-infected="true"] {
+  background: #f8ece8;
+}
+
+.copyPickerValue {
+  min-width: 0;
+  flex: 1;
+}
+
+.copyVirusAttached,
+.copyVirusNone {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.copyVirusAttached {
+  border: 1px solid #9a3412;
+  background: #fff4f0;
+  color: #7c2d12;
+}
+
+.copyVirusNone {
+  border: 1px solid #8aa0bd;
+  background: #eef4fb;
+  color: #1b335c;
+}
+
+.copyVirusNotice,
+.copyCleanNotice {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 0.82rem;
+}
+
+.copyVirusNotice {
+  border: 1px solid #9a3412;
+  background: #fff4f0;
+  color: #7c2d12;
+}
+
+.copyCleanNotice {
+  border: 1px solid #8aa0bd;
+  background: #eef4fb;
+  color: #1b335c;
+}

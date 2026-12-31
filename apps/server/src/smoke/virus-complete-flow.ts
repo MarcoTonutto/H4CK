@@ -529,6 +529,12 @@ async function deliverMail(
   const incoming = inbox.inbox.find((item: Body) => item.title === title);
   assert(incoming);
   noInfectionDetails(incoming);
+  noInfectionDetails({
+    packets: inbox.packets,
+    cards: inbox.cards,
+    packs: inbox.packs,
+    components: inbox.components,
+  });
   const read = await post(recipient, "/api/mail/read", {
     messageId: incoming.id,
   });
@@ -539,6 +545,12 @@ async function deliverMail(
   const final = downloaded.inbox.find((item: Body) => item.id === incoming.id);
   assert(final.attachmentsDownloadedAt);
   noInfectionDetails(final);
+  noInfectionDetails({
+    packets: downloaded.packets,
+    cards: downloaded.cards,
+    packs: downloaded.packs,
+    components: downloaded.components,
+  });
   assert.equal(final.attachment.virusVisible, false);
   assert.equal(final.attachment.virusId, null);
 }
