@@ -527,7 +527,12 @@ describe("Game Wiki catalog", () => {
     assert.equal(blob.includes("daily shop"), true);
     assert.equal(blob.includes("weekly shop"), false);
     assert.equal(blob.includes("amarket is free"), true);
-    assert.equal(blob.includes("8 cards"), true);
+    assert.equal(blob.includes("4 cards"), true);
+    assert.equal(blob.includes("8 cards"), false);
+    assert.equal(
+      blob.includes("that mixed order stays the same until the next restock"),
+      true,
+    );
     assert.equal(blob.includes("ultra rare"), true);
     assert.equal(blob.includes("special object"), true);
     assert.equal(blob.includes("data and photos"), true);
@@ -535,6 +540,7 @@ describe("Game Wiki catalog", () => {
     assert.equal(blob.includes("usb stick"), true);
     assert.equal(blob.includes("one row for each target"), true);
     assert.equal(blob.includes("the binder sits in inventory"), true);
+    assert.equal(blob.includes("view card"), true);
     assert.equal(
       blob.includes("the binder cannot be sold, traded, or discarded"),
       true,
