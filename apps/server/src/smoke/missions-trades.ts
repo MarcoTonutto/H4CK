@@ -311,12 +311,12 @@ async function main() {
   assert.equal(await can(b, "buy_card"), true, "Amarket shop card");
   const shop = await getAmarketShopStatus(b.id);
   await pool.query(
-    `UPDATE amarket_shop_stock SET remaining = 0 WHERE week_start = $1 AND sku LIKE 'card:%'`,
+    `UPDATE amarket_shop_day_stock SET remaining = 0 WHERE game_day = $1 AND sku LIKE 'card:%'`,
     [shop.weekStartUtc],
   );
   assert.equal(await can(b, "buy_card"), false, "shop cards used up");
   await pool.query(
-    `UPDATE amarket_shop_stock SET remaining = stock WHERE week_start = $1 AND sku LIKE 'card:%'`,
+    `UPDATE amarket_shop_day_stock SET remaining = stock WHERE game_day = $1 AND sku LIKE 'card:%'`,
     [shop.weekStartUtc],
   );
   await pool.query(

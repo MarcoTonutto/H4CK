@@ -354,7 +354,7 @@ async function main() {
   const lastOffer = closerShop.offers.find(
     (offer) => offer.category === "card" && offer.cardId && offer.remaining > 0,
   );
-  assert.ok(lastOffer?.cardId, "a weekly shop card is still available");
+  assert.ok(lastOffer?.cardId, "a daily shop card is still available");
   const shopSet = AMARKET_SERIES.find((series) =>
     series.cards.some((card) => card.id === lastOffer.cardId),
   );
@@ -421,8 +421,8 @@ async function main() {
   await installStoreApp(raceA, "amarket");
   await installStoreApp(raceB, "amarket");
   await pool.query(
-    `UPDATE amarket_shop_stock SET remaining = 1
-     WHERE week_start = $1 AND sku = $2`,
+    `UPDATE amarket_shop_day_stock SET remaining = 1
+     WHERE game_day = $1 AND sku = $2`,
     [raceShop.weekStartUtc, raceOffer.sku],
   );
   const storeRace = await Promise.allSettled([

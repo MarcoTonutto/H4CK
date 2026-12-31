@@ -46,6 +46,7 @@ const USABLE_FREE_SQL = `dp.usable_for_scam_sale = TRUE
            AND ml.status = 'active'
            AND ml.expires_at > now()
        )
+       AND dp.showcased = FALSE
        AND ${PACKET_NOT_LOCKED_SQL}`;
 
 export function packetToView(
@@ -85,6 +86,7 @@ export async function listPackets(
      FROM data_packets
      WHERE owner_account_id = $1
        AND still_occupies_memory = TRUE
+       AND showcased = FALSE
      ORDER BY obtained_at DESC`,
     [accountId],
   );
@@ -604,6 +606,7 @@ export async function sumHeldDataQtyOnSubject(
        AND subject_kind = $2
        AND subject_id = $3
        AND still_occupies_memory = TRUE
+       AND showcased = FALSE
        AND reserved_by_job_id IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM inventory_item_locks lk

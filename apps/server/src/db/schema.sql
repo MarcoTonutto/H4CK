@@ -1,4 +1,4 @@
--- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–098)
+-- Future Hackers / H4CK — cumulative alpha schema (fresh installs via migrate 001–114)
 -- Hidden account id = accounts.id (UUID). Public identity = UserFaces nick (UNIQUE).
 -- Human-readable shape only; runtime applies numbered migrations in migrate.ts.
 
@@ -474,7 +474,8 @@ CREATE TABLE IF NOT EXISTS data_packets (
   infection_virus_id      UUID,
   infection_creator_account_id UUID,
   infection_camouflager_account_id UUID,
-  infection_virus_type    TEXT
+  infection_virus_type    TEXT,
+  showcased               BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX IF NOT EXISTS data_packets_owner_idx
@@ -1685,12 +1686,12 @@ CREATE TABLE IF NOT EXISTS viruses (
   status                  TEXT NOT NULL
     CHECK (status IN (
       'crafting', 'ready', 'camouflaging', 'camouflaged',
-      'listed_market', 'in_mail', 'consumed'
+      'listed_market', 'in_mail', 'consumed', 'showcased'
     )),
   disguise_kind           TEXT
     CHECK (
       disguise_kind IS NULL
-      OR disguise_kind IN ('card', 'data', 'card_and_data', 'pack', 'component')
+      OR disguise_kind IN ('card', 'data', 'card_and_data', 'pack', 'component', 'special')
     ),
   disguise_card_id        TEXT,
   disguise_data_qty       INT NOT NULL DEFAULT 0 CHECK (disguise_data_qty >= 0),
@@ -1823,7 +1824,7 @@ CREATE TABLE IF NOT EXISTS gambero_mail_mission (
 CREATE TABLE IF NOT EXISTS inventory_item_locks (
   account_id  UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   item_kind   TEXT NOT NULL
-    CHECK (item_kind IN ('data', 'card', 'virus', 'pack', 'component')),
+    CHECK (item_kind IN ('data', 'card', 'virus', 'pack', 'component', 'special')),
   item_key    TEXT NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, item_kind, item_key)
@@ -1855,14 +1856,15 @@ CREATE INDEX IF NOT EXISTS casyno_jackpot_wins_account_idx
 -- Amarket weekly shop, packs, and ServerHub components (migration 112).
 ALTER TABLE viruses
   ADD COLUMN IF NOT EXISTS disguise_pack_id UUID,
-  ADD COLUMN IF NOT EXISTS disguise_component_id UUID;
+  ADD COLUMN IF NOT EXISTS disguise_component_id UUID,
+  ADD COLUMN IF NOT EXISTS disguise_special_id UUID;
 
 CREATE TABLE IF NOT EXISTS inventory_packs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   pack_kind TEXT NOT NULL CHECK (pack_kind IN ('standard', 'premium')),
   status TEXT NOT NULL DEFAULT 'held'
-    CHECK (status IN ('held', 'listed', 'in_mail', 'camouflaging', 'consumed')),
+    CHECK (status IN ('held', 'listed', 'in_mail', 'camouflaging', 'consumed', 'showcased')),
   listing_id UUID,
   reserved_virus_id UUID REFERENCES viruses(id) ON DELETE SET NULL,
   infection_active BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1882,7 +1884,7 @@ CREATE TABLE IF NOT EXISTS inventory_components (
     )),
   component_level INT NOT NULL CHECK (component_level BETWEEN 1 AND 5),
   status TEXT NOT NULL DEFAULT 'held'
-    CHECK (status IN ('held', 'listed', 'in_mail', 'camouflaging', 'consumed')),
+    CHECK (status IN ('held', 'listed', 'in_mail', 'camouflaging', 'consumed', 'showcased')),
   listing_id UUID,
   reserved_virus_id UUID REFERENCES viruses(id) ON DELETE SET NULL,
   infection_active BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1896,7 +1898,7 @@ CREATE TABLE IF NOT EXISTS inventory_components (
 CREATE TABLE IF NOT EXISTS market_object_listings (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   seller_account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  object_kind TEXT NOT NULL CHECK (object_kind IN ('pack', 'component')),
+  object_kind TEXT NOT NULL CHECK (object_kind IN ('pack', 'component', 'special')),
   object_id UUID NOT NULL,
   price BIGINT NOT NULL CHECK (price >= 1),
   status TEXT NOT NULL CHECK (status IN ('active', 'sold', 'expired', 'cancelled')),
@@ -1913,7 +1915,8 @@ CREATE TABLE IF NOT EXISTS market_object_listings (
 
 ALTER TABLE mail_messages
   ADD COLUMN IF NOT EXISTS pack_id UUID,
-  ADD COLUMN IF NOT EXISTS component_id UUID;
+  ADD COLUMN IF NOT EXISTS component_id UUID,
+  ADD COLUMN IF NOT EXISTS special_id UUID;
 
 CREATE TABLE IF NOT EXISTS amarket_shop_weeks (
   week_start DATE PRIMARY KEY,
@@ -1937,4 +1940,84 @@ CREATE TABLE IF NOT EXISTS amarket_shop_purchases (
   sku TEXT NOT NULL,
   price BIGINT NOT NULL CHECK (price > 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Amarket daily shop (migration 114). Period key is the game day.
+CREATE TABLE IF NOT EXISTS amarket_shop_days (
+  game_day DATE PRIMARY KEY,
+  connected_players INT NOT NULL CHECK (connected_players >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS amarket_shop_day_stock (
+  game_day DATE NOT NULL REFERENCES amarket_shop_days(game_day) ON DELETE CASCADE,
+  sku TEXT NOT NULL,
+  stock INT NOT NULL CHECK (stock >= 0),
+  remaining INT NOT NULL CHECK (remaining >= 0),
+  PRIMARY KEY (game_day, sku),
+  CHECK (remaining <= stock)
+);
+
+-- Vanity: UserFaces showcase, 50 special objects, 5 ultra rare cards (migration 113).
+CREATE TABLE IF NOT EXISTS inventory_specials (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  special_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'held'
+    CHECK (status IN ('held', 'listed', 'in_mail', 'camouflaging', 'consumed', 'showcased')),
+  listing_id UUID,
+  reserved_virus_id UUID REFERENCES viruses(id) ON DELETE SET NULL,
+  infection_active BOOLEAN NOT NULL DEFAULT FALSE,
+  infection_virus_id UUID REFERENCES viruses(id) ON DELETE SET NULL,
+  infection_creator_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  infection_camouflager_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  infection_virus_type TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS inventory_specials_owner_idx
+  ON inventory_specials (account_id, status);
+
+CREATE TABLE IF NOT EXISTS amarket_daily_specials (
+  game_day DATE NOT NULL,
+  sku TEXT NOT NULL,
+  stock INT NOT NULL CHECK (stock >= 0),
+  remaining INT NOT NULL CHECK (remaining >= 0),
+  PRIMARY KEY (game_day, sku),
+  CHECK (remaining <= stock)
+);
+
+CREATE TABLE IF NOT EXISTS userfaces_showcase (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  item_kind TEXT NOT NULL
+    CHECK (item_kind IN ('data', 'card', 'virus', 'pack', 'component', 'special')),
+  item_key TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (account_id, item_kind, item_key)
+);
+
+CREATE INDEX IF NOT EXISTS userfaces_showcase_account_idx
+  ON userfaces_showcase (account_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS userfaces_showcase_posts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  showcase_id UUID REFERENCES userfaces_showcase(id) ON DELETE SET NULL,
+  item_kind TEXT NOT NULL,
+  item_name TEXT NOT NULL,
+  item_image TEXT,
+  item_rarity TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS userfaces_showcase_posts_created_idx
+  ON userfaces_showcase_posts (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS userfaces_showcase_hearts (
+  post_id UUID NOT NULL REFERENCES userfaces_showcase_posts(id) ON DELETE CASCADE,
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, account_id)
 );

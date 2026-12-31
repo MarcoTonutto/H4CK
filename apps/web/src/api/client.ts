@@ -344,7 +344,7 @@ export function fetchMarket(): Promise<MarketStatusResponse> {
 }
 
 export function setInventoryLock(body: {
-  kind: "data" | "card" | "virus" | "pack" | "component";
+  kind: "data" | "card" | "virus" | "pack" | "component" | "special";
   subjectKind?: MarketStatusResponse["listablePackets"][number]["subjectKind"];
   subjectId?: string;
   packetId?: string;
@@ -352,6 +352,7 @@ export function setInventoryLock(body: {
   virusId?: string;
   packId?: string;
   componentId?: string;
+  specialId?: string;
   locked: boolean;
 }): Promise<{ ok: true; locked: boolean }> {
   return request("/api/market/lock", {
@@ -866,6 +867,42 @@ export function buyDataHook(body: {
 
 export function fetchUserFacesMe(): Promise<UserFacesMeResponse> {
   return request<UserFacesMeResponse>("/api/userfaces/me");
+}
+
+export function fetchShowcaseFeed(): Promise<{
+  posts: import("@h4ck/shared").ShowcaseFeedPostView[];
+}> {
+  return request("/api/userfaces/showcase/feed");
+}
+
+export function fetchShowcaseChoices(): Promise<{
+  choices: import("@h4ck/shared").ShowcaseInventoryChoice[];
+}> {
+  return request("/api/userfaces/showcase/choices");
+}
+
+export function addShowcaseItem(body: {
+  kind: import("@h4ck/shared").ShowcaseItemKind;
+  key: string;
+}): Promise<{ item: import("@h4ck/shared").ShowcaseItemView }> {
+  return request("/api/userfaces/showcase", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function removeShowcaseItem(id: string): Promise<{ ok: boolean }> {
+  return request(`/api/userfaces/showcase/${id}`, { method: "DELETE" });
+}
+
+export function toggleShowcaseHeart(postId: string): Promise<{
+  hearted: boolean;
+  heartCount: number;
+}> {
+  return request("/api/userfaces/showcase/heart", {
+    method: "POST",
+    body: JSON.stringify({ postId }),
+  });
 }
 
 export function fetchGamberoOnboarding(): Promise<{
@@ -1566,7 +1603,7 @@ export function openAmarketPack(
 }
 
 export function createObjectListing(body: {
-  objectKind: "pack" | "component";
+  objectKind: "pack" | "component" | "special";
   objectId: string;
   price: number;
 }): Promise<MarketObjectListingView> {
@@ -1982,6 +2019,7 @@ export function sendMail(body: {
   virusId?: string | null;
   packId?: string | null;
   componentId?: string | null;
+  specialId?: string | null;
 }): Promise<MailStatusResponse> {
   return request<MailStatusResponse>("/api/mail/send", {
     method: "POST",
@@ -2032,6 +2070,7 @@ export function camouflageVirus(body: {
   cardQty?: number;
   packId?: string | null;
   componentId?: string | null;
+  specialId?: string | null;
 }): Promise<VirusStatusResponse> {
   return request<VirusStatusResponse>("/api/virus/camouflage", {
     method: "POST",

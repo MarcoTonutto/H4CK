@@ -4,6 +4,8 @@
 import {
   AMARKET_CARD_LISTING_TTL_DAYS,
   AMARKET_CARDS_BY_ID,
+  amarketCardLookup,
+  isKnownAmarketCard,
   AMARKET_PLAY_DROP_ONE_IN,
   AMARKET_PREMIUM_PACK_CARDS,
   AMARKET_SERIES,
@@ -34,6 +36,7 @@ import {
   type AmarketStoreOfferView,
   type AmarketStoreRotationView,
   type AmarketSuggestedPrice,
+  VANITY_ULTRA_CARDS,
 } from "@h4ck/shared";
 import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
@@ -57,7 +60,6 @@ import {
   clearVirusLock,
   loadLockKeys,
 } from "./itemLock.js";
-
 async function requireAmarket(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "bigblackmarket");
   if (!installed) {
@@ -103,7 +105,7 @@ async function notifyAmarketCard(
   cardId: string,
   qty: number,
 ): Promise<void> {
-  const def = AMARKET_CARDS_BY_ID.get(cardId);
+  const def = amarketCardLookup(cardId);
   const name = def?.name ?? cardId;
   const body =
     qty > 1 ? `You received ${name} ×${formatMoney(qty)}.` : `You received ${name}.`;
@@ -707,8 +709,7 @@ function listingView(
   },
   viewerId: string,
 ): AmarketListingView {
-  const def = AMARKET_CARDS_BY_ID.get(row.card_id)!;
-  const series = AMARKET_SERIES_BY_ID.get(def.seriesId)!;
+  const def = amarketCardLookup(row.card_id)!;
   return {
     id: row.id,
     sellerAccountId: row.seller_account_id,
@@ -716,7 +717,7 @@ function listingView(
     cardId: row.card_id,
     cardName: def.name,
     seriesId: def.seriesId,
-    rarity: series.rarity,
+    rarity: def.rarity,
     imagePath: def.imagePath,
     qty: row.qty,
     price: Number(row.price),
@@ -807,8 +808,7 @@ export async function getAmarketStatus(
     );
 
     const bounties: AmarketBountyView[] = bountyRows.map((row) => {
-      const def = AMARKET_CARDS_BY_ID.get(row.card_id)!;
-      const seriesDef = AMARKET_SERIES_BY_ID.get(def.seriesId)!;
+      const def = amarketCardLookup(row.card_id)!;
       return {
         id: row.id,
         posterAccountId: row.poster_account_id,
@@ -816,7 +816,7 @@ export async function getAmarketStatus(
         cardId: row.card_id,
         cardName: def.name,
         seriesId: def.seriesId,
-        rarity: seriesDef.rarity,
+        rarity: def.rarity,
         imagePath: def.imagePath,
         qty: row.qty,
         price: Number(row.price),
@@ -840,6 +840,9 @@ export async function getAmarketStatus(
     );
     const { loadPackViews, loadComponentViews, listObjectListings } =
       await import("./inventoryItems.js");
+    const { loadSpecialViews, listSpecialListings } = await import(
+      "./specialItems.js"
+    );
 
     const status = {
       gameDayUtc: clock.gameDayUtc,
@@ -852,7 +855,12 @@ export async function getAmarketStatus(
       money: Number(moneyRows[0]?.money ?? 0),
       packs: await loadPackViews(accountId),
       components: await loadComponentViews(accountId),
-      objectListings: await listObjectListings(accountId),
+      specials: await loadSpecialViews(accountId),
+      ultraCards: await loadUltraCardViews(client, accountId),
+      objectListings: [
+        ...(await listObjectListings(accountId)),
+        ...(await listSpecialListings(accountId)),
+      ],
     };
     await client.query("COMMIT");
     return status;
@@ -1077,7 +1085,7 @@ export async function createAmarketListing(
   await requireAmarket(accountId);
   await assertAccountNotPoliceLocked(accountId);
   await assertCardUnlocked(accountId, cardId);
-  if (!AMARKET_CARDS_BY_ID.has(cardId)) {
+  if (!isKnownAmarketCard(cardId)) {
     throw Object.assign(new Error("Unknown card"), { statusCode: 400 });
   }
   if (!Number.isInteger(qty) || qty <= 0) {
@@ -1413,7 +1421,7 @@ export async function createAmarketBounty(
 ): Promise<AmarketBountyView> {
   await requireAmarket(accountId);
   await assertAccountNotPoliceLocked(accountId);
-  if (!AMARKET_CARDS_BY_ID.has(cardId)) {
+  if (!isKnownAmarketCard(cardId)) {
     throw Object.assign(new Error("Unknown card"), { statusCode: 400 });
   }
   if (!Number.isInteger(qty) || qty <= 0) {
@@ -1482,8 +1490,7 @@ export async function createAmarketBounty(
     });
     const posterNick = await nickFor(client, accountId);
     await client.query("COMMIT");
-    const def = AMARKET_CARDS_BY_ID.get(cardId)!;
-    const series = AMARKET_SERIES_BY_ID.get(def.seriesId)!;
+    const def = amarketCardLookup(cardId)!;
     return {
       id: row.id,
       posterAccountId: accountId,
@@ -1491,7 +1498,7 @@ export async function createAmarketBounty(
       cardId,
       cardName: def.name,
       seriesId: def.seriesId,
-      rarity: series.rarity,
+      rarity: def.rarity,
       imagePath: def.imagePath,
       qty,
       price,
@@ -1725,4 +1732,58 @@ export async function listAmarketAuditForAdmin(
     detail: r.detail,
     createdAt: r.created_at.toISOString(),
   }));
+}
+
+async function loadUltraCardViews(
+  client: PoolClient,
+  accountId: string,
+): Promise<NonNullable<AmarketStatusResponse["ultraCards"]>> {
+  const { rows } = await client.query<{
+    card_id: string;
+    qty: number;
+    listed_qty: number;
+  }>(
+    `SELECT card_id, qty, listed_qty FROM amarket_holdings
+     WHERE account_id = $1 AND card_id = ANY($2::text[])`,
+    [accountId, VANITY_ULTRA_CARDS.map((card) => card.id)],
+  );
+  const hold = new Map(rows.map((row) => [row.card_id, row]));
+  const cardLocks = await loadLockKeys(accountId, "card", client);
+  const { rows: infectedRows } = await client.query<{
+    id: string;
+    card_id: string;
+    qty: number;
+    listing_id: string | null;
+  }>(
+    `SELECT id, card_id, qty, listing_id
+     FROM infected_card_groups
+     WHERE account_id = $1 AND card_id = ANY($2::text[])`,
+    [accountId, VANITY_ULTRA_CARDS.map((card) => card.id)],
+  );
+  return VANITY_ULTRA_CARDS.flatMap((card) => {
+    const row = hold.get(card.id);
+    const qty = row?.qty ?? 0;
+    if (qty < 1) return [];
+    const listedQty = row?.listed_qty ?? 0;
+    const infectedCards = infectedRows
+      .filter((item) => item.card_id === card.id)
+      .map((item) => ({
+        id: item.id,
+        qty: Number(item.qty),
+        listed: item.listing_id !== null,
+        listingId: item.listing_id,
+      }));
+    return [
+      {
+        cardId: card.id,
+        name: card.name,
+        imagePath: card.imagePath,
+        qty,
+        listedQty,
+        availableQty: Math.max(0, qty - listedQty),
+        locked: cardLocks.has(card.id),
+        infectedCards,
+      },
+    ];
+  });
 }

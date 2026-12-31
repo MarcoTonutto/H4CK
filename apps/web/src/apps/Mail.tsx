@@ -30,6 +30,7 @@ const EMPTY_ATTACH: MailAttachSelection = {
   virusId: "",
   packId: "",
   componentId: "",
+  specialId: "",
 };
 
 interface Props {
@@ -134,6 +135,8 @@ export function MailApp({ onClose }: Props) {
     data?.packs?.find((pack) => pack.id === attach.packId) ?? null;
   const selectedComponent =
     data?.components?.find((item) => item.id === attach.componentId) ?? null;
+  const selectedSpecial =
+    data?.specials?.find((item) => item.id === attach.specialId) ?? null;
   const selectedVirus =
     data?.viruses.find((virus) => virus.id === attach.virusId) ?? null;
   const sendDataQty = sendQtyForPacket(selectedPacket, attach.dataQty);
@@ -143,6 +146,7 @@ export function MailApp({ onClose }: Props) {
       selectedCard ||
       selectedPack ||
       selectedComponent ||
+      selectedSpecial ||
       selectedVirus,
   );
 
@@ -241,6 +245,7 @@ export function MailApp({ onClose }: Props) {
         virusId: attach.virusId || null,
         packId: attach.packId || null,
         componentId: attach.componentId || null,
+        specialId: attach.specialId || null,
       });
       setData(next);
       resetCompose();
@@ -598,6 +603,16 @@ export function MailApp({ onClose }: Props) {
                       </span>
                       <CopyVirusStatus
                         infected={Boolean(selectedComponent.infected)}
+                      />
+                    </li>
+                  ) : null}
+                  {selectedSpecial ? (
+                    <li>
+                      <span>
+                        Special {copyNameWithoutMark(selectedSpecial.name)}
+                      </span>
+                      <CopyVirusStatus
+                        infected={Boolean(selectedSpecial.infected)}
                       />
                     </li>
                   ) : null}

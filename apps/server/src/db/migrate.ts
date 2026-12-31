@@ -628,6 +628,14 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "112_amarket_components_packs",
     resolveSql: () => migrationFile("112_amarket_components_packs.sql"),
   },
+  {
+    id: "113_vanity_showcase_specials",
+    resolveSql: () => migrationFile("113_vanity_showcase_specials.sql"),
+  },
+  {
+    id: "114_amarket_daily_shop",
+    resolveSql: () => migrationFile("114_amarket_daily_shop.sql"),
+  },
 ];
 
 async function migrate() {

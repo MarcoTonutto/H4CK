@@ -97,7 +97,7 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
     if (!user) return;
     const body = z
       .object({
-        objectKind: z.enum(["pack", "component"]),
+        objectKind: z.enum(["pack", "component", "special"]),
         objectId: z.string().uuid(),
         price: z.number().int().min(0),
       })
@@ -106,6 +106,14 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: "Invalid listing" });
     }
     try {
+      if (body.data.objectKind === "special") {
+        const { listSpecialOnMarket } = await import("../economy/specialItems.js");
+        return await listSpecialOnMarket(
+          user.id,
+          body.data.objectId,
+          body.data.price,
+        );
+      }
       const { createObjectListing } = await import("../economy/inventoryItems.js");
       return await createObjectListing(
         user.id,

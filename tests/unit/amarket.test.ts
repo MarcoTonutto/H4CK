@@ -149,7 +149,7 @@ describe("amarket shared", () => {
     assert.equal(amarketStoreCycleIndex("1970-01-04"), 1);
   });
 
-  it("uses weekly shop stocks decided on 31 December 2026", async () => {
+  it("uses shop stocks decided on 31 December 2026", async () => {
     const {
       AMARKET_SHOP_CARD_STOCK_PER_PLAYER,
       AMARKET_SHOP_PRICE_RARE,
@@ -228,7 +228,7 @@ describe("amarket shared", () => {
     assert.equal(serverComponentLevelForUpgrade(8), null);
   });
 
-  it("picks 8 cards, 6 parts, and 2 virus types for the weekly shop", async () => {
+  it("picks 8 cards, 6 parts, and 2 virus types for the daily shop", async () => {
     const {
       AMARKET_CARDS_BY_ID,
       AMARKET_SERIES_BY_ID,

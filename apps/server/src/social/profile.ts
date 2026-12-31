@@ -255,7 +255,7 @@ export async function getMeStatus(
     profile,
     mutedNicks,
     blockedNicks,
-    feedAvailable: false,
+    feedAvailable: true,
   };
 }
 

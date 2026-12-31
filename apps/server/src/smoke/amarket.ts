@@ -1,5 +1,5 @@
 /**
- * Smoke: Amarket weekly shop, player card trade, bounty fill.
+ * Smoke: Amarket daily shop, player card trade, bounty fill.
  */
 import "dotenv/config";
 import assert from "node:assert/strict";
@@ -103,8 +103,14 @@ async function main() {
 
   const shop = await getAmarketShopStatus(a);
   assert.equal(shop.installed, true);
+  assert.equal(shop.weekStartUtc, shop.gameDayUtc);
+  const nextDay = new Date(`${shop.gameDayUtc}T00:00:00.000Z`);
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  assert.equal(shop.nextRestockOnUtc, nextDay.toISOString().slice(0, 10));
   assert.equal(
-    shop.offers.filter((offer) => offer.category === "card").length,
+    shop.offers.filter(
+      (offer) => offer.category === "card" && offer.rarity !== "ultra",
+    ).length,
     AMARKET_SHOP_WEEK_CARD_COUNT,
   );
   assert.equal(
@@ -120,7 +126,7 @@ async function main() {
   assert.deepEqual(
     shopAgain.offers.map((offer) => offer.sku).sort(),
     shop.offers.map((offer) => offer.sku).sort(),
-    "the weekly assortment stays the same until restock",
+    "the daily assortment stays the same until restock",
   );
 
   for (const sku of [
@@ -129,7 +135,7 @@ async function main() {
     ...amarketShopVirusSkus(),
   ]) {
     await pool.query(
-      `INSERT INTO amarket_shop_stock (week_start, sku, stock, remaining)
+      `INSERT INTO amarket_shop_day_stock (game_day, sku, stock, remaining)
        VALUES ($1, $2, 3, 3)
        ON CONFLICT DO NOTHING`,
       [shop.weekStartUtc, sku],
@@ -143,19 +149,28 @@ async function main() {
   const virusOffers = trimmed.offers.filter(
     (offer) => offer.category === "virus",
   );
-  assert.equal(cardOffers.length, AMARKET_SHOP_WEEK_CARD_COUNT);
+  assert.equal(
+    cardOffers.filter((offer) => offer.rarity !== "ultra").length,
+    AMARKET_SHOP_WEEK_CARD_COUNT,
+  );
   assert.equal(partOffers.length, AMARKET_SHOP_WEEK_COMPONENT_COUNT);
   assert.equal(virusOffers.length, AMARKET_SHOP_WEEK_VIRUS_COUNT);
 
-  const card = cardOffers.find((offer) => offer.remaining > 0);
-  assert.ok(card, "a shop card still has weekly stock");
-  assert.equal(card.price, amarketShopCardPrice(card.rarity ?? "common"));
+  const card = cardOffers.find(
+    (offer) => offer.remaining > 0 && offer.rarity !== "ultra",
+  );
+  assert.ok(card, "a shop card still has daily stock");
+  const seriesRarity =
+    card.rarity === "uncommon" || card.rarity === "rare"
+      ? card.rarity
+      : "common";
+  assert.equal(card.price, amarketShopCardPrice(seriesRarity));
   const part = partOffers.find((offer) => offer.remaining > 0);
-  assert.ok(part, "a shop component still has weekly stock");
+  assert.ok(part, "a shop component still has daily stock");
   assert.equal(
     part.price,
     serverComponentPrice(part.componentLevel ?? 1),
-    "shop part price follows the weekly list",
+    "shop part price follows the shop list",
   );
   const partRate =
     part.componentLevel === 1
@@ -185,12 +200,12 @@ async function main() {
     }
   }
   const virus = virusOffers.find((offer) => offer.remaining > 0);
-  assert.ok(virus, "a shop virus still has weekly stock");
+  assert.ok(virus, "a shop virus still has daily stock");
 
   const hiddenCard = amarketShopCardSkus().find(
     (sku) => !cardOffers.some((offer) => offer.sku === sku),
   );
-  assert.ok(hiddenCard, "some cards stay off the weekly shelf");
+  assert.ok(hiddenCard, "some cards stay off the daily shelf");
   let hiddenRejected = false;
   try {
     await buyAmarketShopSku(a, hiddenCard);
@@ -200,7 +215,7 @@ async function main() {
       ((err as { code?: string }).code === "SHOP_SOLD_OUT" ||
         /sold out/i.test(err.message));
   }
-  assert.ok(hiddenRejected, "a card not on sale this week cannot be bought");
+  assert.ok(hiddenRejected, "a card not on sale today cannot be bought");
 
   const afterBuy = await buyAmarketShopSku(a, card.sku);
   const bought = afterBuy.offers.find((offer) => offer.sku === card.sku);

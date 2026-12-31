@@ -50,7 +50,7 @@ export function packetLockKey(packet: {
 
 export async function loadLockKeys(
   accountId: string,
-  kind: "data" | "card" | "virus" | "pack" | "component",
+  kind: "data" | "card" | "virus" | "pack" | "component" | "special",
   client?: PoolClient,
 ): Promise<Set<string>> {
   const { rows } = await runner(client).query<{ item_key: string }>(
@@ -63,7 +63,7 @@ export async function loadLockKeys(
 
 export async function isItemLocked(
   accountId: string,
-  kind: "data" | "card" | "virus" | "pack" | "component",
+  kind: "data" | "card" | "virus" | "pack" | "component" | "special",
   itemKey: string,
   client?: PoolClient,
 ): Promise<boolean> {
@@ -77,7 +77,7 @@ export async function isItemLocked(
 
 export async function assertItemUnlocked(
   accountId: string,
-  kind: "data" | "card" | "virus" | "pack" | "component",
+  kind: "data" | "card" | "virus" | "pack" | "component" | "special",
   itemKey: string,
   client?: PoolClient,
 ): Promise<void> {
@@ -236,7 +236,7 @@ export async function setInventoryLock(
       [accountId],
     );
 
-    let kind: "data" | "card" | "virus" | "pack" | "component";
+    let kind: "data" | "card" | "virus" | "pack" | "component" | "special";
     let itemKey: string;
     if (body.kind === "data") {
       kind = "data";
@@ -287,6 +287,22 @@ export async function setInventoryLock(
         );
         if (!rows[0]) {
           throw Object.assign(new Error("Component not found"), {
+            statusCode: 404,
+          });
+        }
+      }
+    } else if (body.kind === "special") {
+      kind = "special";
+      itemKey = body.specialId;
+      if (body.locked) {
+        const { rows } = await client.query<{ id: string }>(
+          `SELECT id FROM inventory_specials
+           WHERE id = $1 AND account_id = $2 AND status <> 'consumed'
+           FOR UPDATE`,
+          [body.specialId, accountId],
+        );
+        if (!rows[0]) {
+          throw Object.assign(new Error("Special item not found"), {
             statusCode: 404,
           });
         }

@@ -1117,6 +1117,74 @@
   margin: 0 0 12px;
 }
 
+.ultraCardStage {
+  position: relative;
+  overflow: hidden;
+}
+
+.ultraCardBurst {
+  position: relative;
+  isolation: isolate;
+}
+
+.ultraCardBurst::before,
+.ultraCardBurst::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ultraCardBurst::before {
+  background:
+    conic-gradient(
+      from 0deg,
+      #ff2bd6,
+      #6d5cff,
+      #00f0ff,
+      #ffe566,
+      #ff2bd6
+    );
+  animation: ultraSpin 2.4s linear infinite;
+  filter: blur(18px) saturate(1.6);
+  opacity: 0.95;
+}
+
+.ultraCardBurst::after {
+  background: radial-gradient(circle, rgb(255 255 255 / 70%), transparent 55%);
+  animation: ultraPulse 1.1s ease-in-out infinite;
+}
+
+.ultraCardBurst img {
+  width: min(280px, 100%);
+  box-shadow:
+    0 0 24px #fff,
+    0 0 48px #ff2bd6,
+    0 0 80px #00f0ff;
+  animation: ultraGlow 1.4s ease-in-out infinite;
+}
+
+@keyframes ultraSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ultraPulse {
+  50% {
+    transform: scale(1.18);
+    opacity: 0.4;
+  }
+}
+
+@keyframes ultraGlow {
+  50% {
+    filter: saturate(1.8) brightness(1.25);
+    transform: scale(1.04);
+  }
+}
+
 .detailCard .panelTitle {
   margin: 0 0 6px;
 }

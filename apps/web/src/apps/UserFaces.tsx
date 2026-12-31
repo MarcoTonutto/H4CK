@@ -5,6 +5,8 @@ import type {
   ProfileSearchHit,
   PublicProfileView,
   ReportReason,
+  ShowcaseFeedPostView,
+  ShowcaseInventoryChoice,
   UserFacesMeResponse,
   WsServerMessage,
 } from "@h4ck/shared";
@@ -29,8 +31,13 @@ import {
   fetchConversations,
   fetchUserFacesAvatarGallery,
   fetchUserFacesFriends,
+  addShowcaseItem,
+  fetchShowcaseChoices,
+  fetchShowcaseFeed,
   fetchUserFacesMe,
   fetchUserFacesMessages,
+  removeShowcaseItem,
+  toggleShowcaseHeart,
   fetchUserFacesProfile,
   fetchUserFacesTargets,
   muteNick,
@@ -267,6 +274,11 @@ export function UserFacesApp({
   onOpenH4ck,
 }: Props) {
   const [me, setMe] = useState<UserFacesMeResponse | null>(null);
+  const [feed, setFeed] = useState<ShowcaseFeedPostView[]>([]);
+  const [showcaseChoices, setShowcaseChoices] = useState<
+    ShowcaseInventoryChoice[]
+  >([]);
+  const [profileTab, setProfileTab] = useState<"data" | "photos">("photos");
   const [screen, setScreen] = useState<Screen>("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [threadMenuOpen, setThreadMenuOpen] = useState(false);
@@ -324,6 +336,20 @@ export function UserFacesApp({
     }
     return status;
   }, []);
+
+  const reloadFeed = useCallback(async () => {
+    try {
+      const next = await fetchShowcaseFeed();
+      setFeed(next.posts);
+    } catch {
+      setFeed([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (screen !== "home") return;
+    void reloadFeed();
+  }, [screen, reloadFeed]);
 
   useEffect(() => {
     if (screen !== "profile") return;
@@ -1233,7 +1259,7 @@ export function UserFacesApp({
             </div>
             <h2 className={styles.claimTitle}>Pick your public name</h2>
             <p className={styles.claimCopy}>
-              {USERFACES_NICK_HINT} No feed posts in this alpha.
+              {USERFACES_NICK_HINT} Showcase posts appear on Home when someone adds an item.
             </p>
             <form className={styles.form} onSubmit={(e) => void onSaveProfile(e)}>
               <label className={styles.label}>
@@ -1281,37 +1307,78 @@ export function UserFacesApp({
 
           {screen === "home" && me?.profile ? (
             <section className={styles.home}>
-              <div className={styles.feedEmpty}>
-                <div className={styles.feedGlyph} aria-hidden="true">
-                  UF
+              {feed.length === 0 ? (
+                <div className={styles.feedEmpty}>
+                  <div className={styles.feedGlyph} aria-hidden="true">
+                    UF
+                  </div>
+                  <h3 className={styles.feedTitle}>
+                    Find people, chat, and open profiles.
+                  </h3>
+                  <p className={styles.feedCopy}>
+                    Showcase posts appear here when someone adds an item.
+                  </p>
+                  <div className={styles.feedHints}>
+                    <button
+                      type="button"
+                      className={styles.ghostIcon}
+                      onClick={goSearch}
+                      aria-label="Open search"
+                    >
+                      <IconSearch />
+                      <span>Find people</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.ghostIcon}
+                      onClick={goInbox}
+                      aria-label="Open messages"
+                    >
+                      <IconChat />
+                      <span>Messages</span>
+                    </button>
+                  </div>
                 </div>
-                <h3 className={styles.feedTitle}>
-                  Find people, chat, and open profiles.
-                </h3>
-                <p className={styles.feedCopy}>
-                  Use search or messages above to get started.
-                </p>
-                <div className={styles.feedHints}>
-                  <button
-                    type="button"
-                    className={styles.ghostIcon}
-                    onClick={goSearch}
-                    aria-label="Open search"
-                  >
-                    <IconSearch />
-                    <span>Find people</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.ghostIcon}
-                    onClick={goInbox}
-                    aria-label="Open messages"
-                  >
-                    <IconChat />
-                    <span>Messages</span>
-                  </button>
-                </div>
-              </div>
+              ) : (
+                <ul className={styles.feedList}>
+                  {feed.map((post) => (
+                    <li key={post.id} className={styles.feedPost}>
+                      <button
+                        type="button"
+                        className={styles.feedAuthor}
+                        onClick={() => void openPublicProfile(post.nick)}
+                      >
+                        <ProfileAvatar
+                          nick={post.nick}
+                          avatarUrl={post.avatarUrl}
+                          className={styles.feedAvatar}
+                        />
+                        <span>@{post.nick}</span>
+                      </button>
+                      {post.item.imagePath ? (
+                        <img
+                          className={styles.feedPhoto}
+                          src={post.item.imagePath}
+                          alt={post.item.name}
+                        />
+                      ) : (
+                        <p className={styles.feedItemName}>{post.item.name}</p>
+                      )}
+                      <p className={styles.meta}>{post.item.name}</p>
+                      <button
+                        type="button"
+                        className={styles.heartBtn}
+                        data-on={post.heartedByViewer ? "true" : "false"}
+                        onClick={() =>
+                          void toggleShowcaseHeart(post.id).then(reloadFeed)
+                        }
+                      >
+                        {post.heartedByViewer ? "♥" : "♡"} {post.heartCount}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           ) : null}
 
@@ -1339,11 +1406,65 @@ export function UserFacesApp({
                       ) : null}
                     </div>
                   </div>
-                  <CipherIntel
-                    unlocked={viewedProfile.intel.unlocked}
-                    values={viewedProfile.intel.values}
-                    snappedAt={viewedProfile.intel.snappedAt}
-                  />
+                  {viewedProfile.kind === "player" ? (
+                    <div className={styles.profileTabs} role="tablist">
+                      <button
+                        type="button"
+                        role="tab"
+                        className={styles.profileTab}
+                        data-active={profileTab === "data" ? "true" : "false"}
+                        onClick={() => setProfileTab("data")}
+                      >
+                        Data
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        className={styles.profileTab}
+                        data-active={profileTab === "photos" ? "true" : "false"}
+                        onClick={() => setProfileTab("photos")}
+                      >
+                        Photos
+                      </button>
+                    </div>
+                  ) : null}
+                  {viewedProfile.kind !== "player" || profileTab === "data" ? (
+                    <CipherIntel
+                      unlocked={viewedProfile.intel.unlocked}
+                      values={viewedProfile.intel.values}
+                      snappedAt={viewedProfile.intel.snappedAt}
+                    />
+                  ) : (
+                    <div className={styles.photoGrid}>
+                      {(viewedProfile.showcase ?? []).length === 0 ? (
+                        <p className={styles.meta}>No photos yet.</p>
+                      ) : (
+                        (viewedProfile.showcase ?? []).map((item) => (
+                          <figure key={item.id} className={styles.photoCard}>
+                            {item.imagePath ? (
+                              <img src={item.imagePath} alt={item.name} />
+                            ) : (
+                              <p>{item.name}</p>
+                            )}
+                            <figcaption>{item.name}</figcaption>
+                            {viewedProfile.isSelf ? (
+                              <button
+                                type="button"
+                                className={styles.secondary}
+                                onClick={() =>
+                                  void removeShowcaseItem(item.id).then(() =>
+                                    openPublicProfile(viewedProfile.nick),
+                                  )
+                                }
+                              >
+                                Remove
+                              </button>
+                            ) : null}
+                          </figure>
+                        ))
+                      )}
+                    </div>
+                  )}
                   <div className={styles.profileActions}>
                     {viewedProfile.isSelf ? (
                       <div className={styles.profileActionsExtras}>
@@ -1548,7 +1669,53 @@ export function UserFacesApp({
                     <p className={styles.meta}>Loading gallery…</p>
                   )}
                 </div>
-                <p className={styles.meta}>Posts coming later</p>
+                <div className={styles.showcaseEditor}>
+                  <h3 className={styles.subhead}>Showcase</h3>
+                  <p className={styles.meta}>
+                    Add any inventory item. It leaves your inventory and stays
+                    locked until you remove it.
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={() =>
+                      void fetchShowcaseChoices().then((res) =>
+                        setShowcaseChoices(res.choices),
+                      )
+                    }
+                  >
+                    Load inventory
+                  </button>
+                  <ul className={styles.choiceList}>
+                    {showcaseChoices.map((choice) => (
+                      <li key={`${choice.kind}:${choice.key}`}>
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          onClick={() =>
+                            void addShowcaseItem({
+                              kind: choice.kind,
+                              key: choice.key,
+                            }).then(async () => {
+                              setShowcaseChoices((prev) =>
+                                prev.filter(
+                                  (row) =>
+                                    !(
+                                      row.kind === choice.kind &&
+                                      row.key === choice.key
+                                    ),
+                                ),
+                              );
+                              await reloadFeed();
+                            })
+                          }
+                        >
+                          Add {choice.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
                 <button
                   type="submit"
                   className={styles.primary}

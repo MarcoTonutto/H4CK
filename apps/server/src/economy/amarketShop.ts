@@ -1,6 +1,7 @@
 /**
- * Amarket weekly shop: cards, ServerHub components, and ready viruses.
+ * Amarket daily shop: cards, ServerHub components, and ready viruses.
  * Stock is shared. First buyer takes the remaining piece.
+ * Restock happens every game day, with no player-count gate.
  */
 import {
   AMARKET_CARDS_BY_ID,
@@ -20,7 +21,6 @@ import {
   amarketShopVirusSkus,
   amarketWeeklyStock,
   amarketWeeklyVirusStock,
-  missionsWeekStartUtc,
   pickAmarketShopWeekSkus,
   serverComponentLabel,
   serverComponentPrice,
@@ -28,6 +28,17 @@ import {
   type AmarketShopStatusResponse,
   type ServerComponentKind,
   type VirusTypeId,
+  VANITY_SPECIALS,
+  VANITY_SPECIALS_BY_ID,
+  VANITY_SPECIAL_PRICE,
+  VANITY_SPECIAL_STOCK,
+  VANITY_ULTRA_CARDS,
+  VANITY_ULTRA_CARD_PRICE,
+  VANITY_ULTRA_CARD_STOCK,
+  vanityDailySpecialRoll,
+  vanitySpecialSku,
+  vanityUltraCardRoll,
+  vanityUltraCardSku,
 } from "@h4ck/shared";
 import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
@@ -35,6 +46,7 @@ import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import { settleCompletedAmarketSeries } from "./amarket.js";
 import { grantInventoryComponent } from "./inventoryItems.js";
+import { grantInventorySpecial } from "./specialItems.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
 import { isAppInstalled } from "./store.js";
@@ -50,9 +62,9 @@ async function requireAmarketShop(accountId: string): Promise<void> {
   }
 }
 
-function nextMondayUtc(weekStartUtc: string): string {
-  const d = new Date(`${weekStartUtc}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + 7);
+function nextGameDayUtc(gameDayUtc: string): string {
+  const d = new Date(`${gameDayUtc}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
 
@@ -99,9 +111,9 @@ function shopRng(): number {
   return randomInt(1_000_000_000) / 1_000_000_000;
 }
 
-async function insertWeekStock(
+async function insertDayStock(
   client: PoolClient,
-  weekStart: string,
+  gameDayUtc: string,
   connected: number,
   skus: readonly string[],
 ): Promise<void> {
@@ -113,25 +125,25 @@ async function insertWeekStock(
       ? amarketWeeklyVirusStock(connected)
       : amarketWeeklyStock(connected, item.perPlayer ?? 1);
     await client.query(
-      `INSERT INTO amarket_shop_stock (week_start, sku, stock, remaining)
+      `INSERT INTO amarket_shop_day_stock (game_day, sku, stock, remaining)
        VALUES ($1, $2, $3, $3)
        ON CONFLICT DO NOTHING`,
-      [weekStart, sku, stock],
+      [gameDayUtc, sku, stock],
     );
   }
 }
 
 /**
- * A week opened before the weekly assortment still lists every catalog row.
- * Keep the already decided stock of the chosen pieces and drop the rest.
+ * If extra catalog rows land on today's shelf, keep the already decided
+ * assortment counts and drop the rest.
  */
-async function trimShopWeekAssortment(
+async function trimShopDayAssortment(
   client: PoolClient,
-  weekStart: string,
+  gameDayUtc: string,
 ): Promise<void> {
   const { rows } = await client.query<{ sku: string }>(
-    `SELECT sku FROM amarket_shop_stock WHERE week_start = $1`,
-    [weekStart],
+    `SELECT sku FROM amarket_shop_day_stock WHERE game_day = $1`,
+    [gameDayUtc],
   );
   const present = rows.map((row) => row.sku);
   const keep = new Set([
@@ -154,56 +166,121 @@ async function trimShopWeekAssortment(
       shopRng,
     ),
   ]);
-  const drop = present.filter((sku) => !keep.has(sku));
+  const drop = present.filter(
+    (sku) => !keep.has(sku) && !sku.startsWith("card:ultra-"),
+  );
   if (drop.length === 0) return;
   await client.query(
-    `DELETE FROM amarket_shop_stock
-     WHERE week_start = $1 AND sku = ANY($2::text[])`,
-    [weekStart, drop],
+    `DELETE FROM amarket_shop_day_stock
+     WHERE game_day = $1 AND sku = ANY($2::text[])`,
+    [gameDayUtc, drop],
   );
 }
 
-export async function ensureShopWeek(
+export async function ensureShopDay(
   client: PoolClient,
-  weekStart: string,
   gameDayUtc: string,
 ): Promise<number> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+    `amarket_shop_day:${gameDayUtc}`,
+  ]);
   const existing = await client.query<{ connected_players: number }>(
-    `SELECT connected_players FROM amarket_shop_weeks
-     WHERE week_start = $1
+    `SELECT connected_players FROM amarket_shop_days
+     WHERE game_day = $1
      FOR UPDATE`,
-    [weekStart],
+    [gameDayUtc],
   );
   if (existing.rows[0]) {
-    await trimShopWeekAssortment(client, weekStart);
+    await trimShopDayAssortment(client, gameDayUtc);
+    await insertUltraCardIfRolled(client, gameDayUtc);
     return existing.rows[0].connected_players;
   }
 
   const connected = await countConnectedPlayers(client, gameDayUtc);
   const inserted = await client.query(
-    `INSERT INTO amarket_shop_weeks (week_start, connected_players)
+    `INSERT INTO amarket_shop_days (game_day, connected_players)
      VALUES ($1, $2)
-     ON CONFLICT (week_start) DO NOTHING
+     ON CONFLICT (game_day) DO NOTHING
      RETURNING connected_players`,
-    [weekStart, connected],
+    [gameDayUtc, connected],
   );
   if (inserted.rowCount === 0) {
     const again = await client.query<{ connected_players: number }>(
-      `SELECT connected_players FROM amarket_shop_weeks
-       WHERE week_start = $1
+      `SELECT connected_players FROM amarket_shop_days
+       WHERE game_day = $1
        FOR UPDATE`,
-      [weekStart],
+      [gameDayUtc],
     );
-    await trimShopWeekAssortment(client, weekStart);
+    await trimShopDayAssortment(client, gameDayUtc);
+    await insertUltraCardIfRolled(client, gameDayUtc);
     return again.rows[0]?.connected_players ?? connected;
   }
-  await insertWeekStock(
+  await insertDayStock(
     client,
-    weekStart,
+    gameDayUtc,
     connected,
     pickAmarketShopWeekSkus(shopRng),
   );
+  await insertUltraCardIfRolled(client, gameDayUtc);
   return connected;
+}
+
+async function insertUltraCardIfRolled(
+  client: PoolClient,
+  gameDayUtc: string,
+): Promise<void> {
+  const existing = await client.query(
+    `SELECT 1 FROM amarket_shop_day_stock
+     WHERE game_day = $1 AND sku LIKE 'card:ultra-%'
+     LIMIT 1`,
+    [gameDayUtc],
+  );
+  if ((existing.rowCount ?? 0) > 0) return;
+  if (!vanityUltraCardRoll(shopRng)) {
+    await client.query(
+      `INSERT INTO amarket_shop_day_stock (game_day, sku, stock, remaining)
+       VALUES ($1, 'card:ultra-rolled', 0, 0)
+       ON CONFLICT DO NOTHING`,
+      [gameDayUtc],
+    );
+    return;
+  }
+  const card =
+    VANITY_ULTRA_CARDS[randomInt(VANITY_ULTRA_CARDS.length)]!;
+  await client.query(
+    `INSERT INTO amarket_shop_day_stock (game_day, sku, stock, remaining)
+     VALUES ($1, $2, $3, $3)
+     ON CONFLICT DO NOTHING`,
+    [gameDayUtc, vanityUltraCardSku(card.id), VANITY_ULTRA_CARD_STOCK],
+  );
+}
+
+async function ensureDailySpecials(
+  client: PoolClient,
+  gameDayUtc: string,
+): Promise<void> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+    `amarket_daily_specials:${gameDayUtc}`,
+  ]);
+  const { rows } = await client.query<{ sku: string }>(
+    `SELECT sku FROM amarket_daily_specials WHERE game_day = $1`,
+    [gameDayUtc],
+  );
+  if (rows.length > 0) return;
+  for (const item of VANITY_SPECIALS) {
+    const hit = vanityDailySpecialRoll(shopRng);
+    await client.query(
+      `INSERT INTO amarket_daily_specials (game_day, sku, stock, remaining)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT DO NOTHING`,
+      [
+        gameDayUtc,
+        vanitySpecialSku(item.id),
+        hit ? VANITY_SPECIAL_STOCK : 0,
+        hit ? VANITY_SPECIAL_STOCK : 0,
+      ],
+    );
+  }
 }
 
 function offerFromSku(
@@ -213,6 +290,21 @@ function offerFromSku(
 ): AmarketShopOfferView | null {
   if (sku.startsWith("card:")) {
     const cardId = sku.slice(5);
+    const ultra = VANITY_ULTRA_CARDS.find((card) => card.id === cardId);
+    if (ultra) {
+      return {
+        sku,
+        category: "card",
+        name: ultra.name,
+        price: VANITY_ULTRA_CARD_PRICE,
+        remaining,
+        stock,
+        cardId,
+        rarity: "ultra",
+        imagePath: ultra.imagePath,
+        seriesId: ultra.seriesId,
+      };
+    }
     const card = AMARKET_CARDS_BY_ID.get(cardId);
     if (!card) return null;
     const series = AMARKET_SERIES_BY_ID.get(card.seriesId)!;
@@ -227,6 +319,23 @@ function offerFromSku(
       rarity: series.rarity,
       imagePath: card.imagePath,
       seriesId: card.seriesId,
+    };
+  }
+  if (sku.startsWith("special:")) {
+    const specialId = sku.slice(8);
+    const item = VANITY_SPECIALS_BY_ID.get(specialId);
+    if (!item) return null;
+    return {
+      sku,
+      category: "special",
+      name: item.name,
+      price: VANITY_SPECIAL_PRICE,
+      remaining,
+      stock,
+      specialId,
+      media: item.media,
+      assetPath: item.assetPath,
+      imagePath: item.previewPath,
     };
   }
   if (sku.startsWith("component:")) {
@@ -263,35 +372,46 @@ export async function getAmarketShopStatus(
 ): Promise<AmarketShopStatusResponse> {
   const installed = await isAppInstalled(accountId, "amarket");
   const clock = getGlobalClock();
-  const weekStart = missionsWeekStartUtc(clock.gameDayUtc);
-  const next = nextMondayUtc(weekStart);
+  const shopDay = clock.gameDayUtc;
+  const next = nextGameDayUtc(shopDay);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const connected = installed
-      ? await ensureShopWeek(client, weekStart, clock.gameDayUtc)
+      ? await ensureShopDay(client, shopDay)
       : 0;
+    if (installed) {
+      await ensureDailySpecials(client, clock.gameDayUtc);
+    }
     const { rows: moneyRows } = await client.query<{ money: string }>(
       `SELECT money::text FROM player_state WHERE account_id = $1`,
       [accountId],
     );
     const { rows: stockRows } = installed
       ? await client.query<{ sku: string; stock: number; remaining: number }>(
-          `SELECT sku, stock, remaining FROM amarket_shop_stock
-           WHERE week_start = $1
+          `SELECT sku, stock, remaining FROM amarket_shop_day_stock
+           WHERE game_day = $1
            ORDER BY sku`,
-          [weekStart],
+          [shopDay],
+        )
+      : { rows: [] };
+    const { rows: specialRows } = installed
+      ? await client.query<{ sku: string; stock: number; remaining: number }>(
+          `SELECT sku, stock, remaining FROM amarket_daily_specials
+           WHERE game_day = $1 AND stock > 0
+           ORDER BY sku`,
+          [clock.gameDayUtc],
         )
       : { rows: [] };
     await client.query("COMMIT");
-    const offers = stockRows
+    const offers = [...stockRows, ...specialRows]
       .map((row) => offerFromSku(row.sku, row.remaining, row.stock))
       .filter((row): row is AmarketShopOfferView => row != null);
     const nextMs = Date.parse(`${next}T00:00:00.000Z`) - Date.now();
     return {
       installed,
       money: Number(moneyRows[0]?.money ?? 0),
-      weekStartUtc: weekStart,
+      weekStartUtc: shopDay,
       nextRestockOnUtc: next,
       msUntilRestock: Math.max(0, nextMs),
       connectedPlayers: connected,
@@ -331,19 +451,26 @@ export async function buyAmarketShopSku(
     await prepareMissionTrade(accountId, [{ kind: "buy_card", qty: 1 }]);
   }
   const clock = getGlobalClock();
-  const weekStart = missionsWeekStartUtc(clock.gameDayUtc);
+  const shopDay = clock.gameDayUtc;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await ensureShopWeek(client, weekStart, clock.gameDayUtc);
-    const { rows: stockRows } = await client.query<{
-      remaining: number;
-    }>(
-      `SELECT remaining FROM amarket_shop_stock
-       WHERE week_start = $1 AND sku = $2
-       FOR UPDATE`,
-      [weekStart, sku],
-    );
+    await ensureShopDay(client, shopDay);
+    await ensureDailySpecials(client, shopDay);
+    const buyingSpecial = sku.startsWith("special:");
+    const { rows: stockRows } = buyingSpecial
+      ? await client.query<{ remaining: number }>(
+          `SELECT remaining FROM amarket_daily_specials
+           WHERE game_day = $1 AND sku = $2
+           FOR UPDATE`,
+          [shopDay, sku],
+        )
+      : await client.query<{ remaining: number }>(
+          `SELECT remaining FROM amarket_shop_day_stock
+           WHERE game_day = $1 AND sku = $2
+           FOR UPDATE`,
+          [shopDay, sku],
+        );
     const stock = stockRows[0];
     if (!stock || stock.remaining < 1) {
       throw httpError("This offer is sold out", 400, "SHOP_SOLD_OUT");
@@ -370,12 +497,19 @@ export async function buyAmarketShopSku(
       throw httpError("Not enough money", 400, "INSUFFICIENT_FUNDS");
     }
 
-    const taken = await client.query(
-      `UPDATE amarket_shop_stock
-       SET remaining = remaining - 1
-       WHERE week_start = $1 AND sku = $2 AND remaining > 0`,
-      [weekStart, sku],
-    );
+    const taken = buyingSpecial
+      ? await client.query(
+          `UPDATE amarket_daily_specials
+           SET remaining = remaining - 1
+           WHERE game_day = $1 AND sku = $2 AND remaining > 0`,
+          [shopDay, sku],
+        )
+      : await client.query(
+          `UPDATE amarket_shop_day_stock
+           SET remaining = remaining - 1
+           WHERE game_day = $1 AND sku = $2 AND remaining > 0`,
+          [shopDay, sku],
+        );
     if (taken.rowCount !== 1) {
       throw httpError("This offer is sold out", 400, "SHOP_SOLD_OUT");
     }
@@ -390,7 +524,7 @@ export async function buyAmarketShopSku(
     await client.query(
       `INSERT INTO amarket_shop_purchases (week_start, account_id, sku, price)
        VALUES ($1, $2, $3, $4)`,
-      [weekStart, accountId, sku, offer.price],
+      [shopDay, accountId, sku, offer.price],
     );
 
     if (offer.category === "card" && offer.cardId) {
@@ -414,6 +548,8 @@ export async function buyAmarketShopSku(
          ) VALUES ($1, $1, $2, 'ready')`,
         [accountId, offer.virusType],
       );
+    } else if (offer.category === "special" && offer.specialId) {
+      await grantInventorySpecial(client, accountId, offer.specialId);
     }
 
     await client.query("COMMIT");
@@ -436,15 +572,15 @@ export async function shopHasAffordableCard(
   if (!(await isAppInstalled(accountId, "amarket"))) return false;
   if (!(await isAppInstalled(accountId, "bigblackmarket"))) return false;
   const clock = getGlobalClock();
-  const weekStart = missionsWeekStartUtc(clock.gameDayUtc);
+  const shopDay = clock.gameDayUtc;
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await ensureShopWeek(client, weekStart, clock.gameDayUtc);
+    await ensureShopDay(client, shopDay);
     const { rows } = await client.query<{ sku: string; remaining: number }>(
-      `SELECT sku, remaining FROM amarket_shop_stock
-       WHERE week_start = $1 AND remaining > 0 AND sku LIKE 'card:%'`,
-      [weekStart],
+      `SELECT sku, remaining FROM amarket_shop_day_stock
+       WHERE game_day = $1 AND remaining > 0 AND sku LIKE 'card:%'`,
+      [shopDay],
     );
     await client.query("COMMIT");
     return rows.some((row) => {

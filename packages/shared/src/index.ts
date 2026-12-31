@@ -53,4 +53,5 @@ export * from "./wiki.js";
 export * from "./admin.js";
 export * from "./player-bots.js";
 export * from "./virus.js";
+export * from "./vanity.js";
 export * from "./fakenewser.js";

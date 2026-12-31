@@ -107,7 +107,8 @@ export type VirusDisguiseKind =
   | "data"
   | "card_and_data"
   | "pack"
-  | "component";
+  | "component"
+  | "special";
 
 export type VirusItemStatus =
   | "crafting"
@@ -117,7 +118,8 @@ export type VirusItemStatus =
   | "listed_amarket"
   | "listed_market"
   | "in_mail"
-  | "consumed";
+  | "consumed"
+  | "showcased";
 
 export interface VirusHackMods {
   durationMult: number;
@@ -313,6 +315,7 @@ export interface VirusStatusResponse {
   cards: Array<{ cardId: string; name: string; availableQty: number }>;
   packs: Array<{ id: string; name: string }>;
   components: Array<{ id: string; name: string }>;
+  specials: Array<{ id: string; name: string }>;
   packets: Array<{
     id: string;
     subjectLabel: string;
@@ -320,7 +323,7 @@ export interface VirusStatusResponse {
   }>;
   /** Camouflager-only: infected groups this player still holds. */
   infectedObjects: Array<{
-    kind: "data" | "card" | "pack" | "component";
+    kind: "data" | "card" | "pack" | "component" | "special";
     label: string;
     qty: number;
   }>;
@@ -339,6 +342,8 @@ export interface MailAttachmentView {
   packName: string | null;
   componentId: string | null;
   componentName: string | null;
+  specialId: string | null;
+  specialName: string | null;
   /** Visible virus only. Camouflaged viruses omit this for the recipient. */
   virusId: string | null;
   virusName: string | null;
@@ -387,6 +392,7 @@ export interface MailStatusResponse {
   viruses: VirusItemView[];
   packs: Array<{ id: string; name: string; infected?: boolean }>;
   components: Array<{ id: string; name: string; infected?: boolean }>;
+  specials: Array<{ id: string; name: string; infected?: boolean }>;
   gamberoMission: {
     active: boolean;
     mailInstalled: boolean;

@@ -187,6 +187,7 @@ async function listablePacketsFor(
      FROM data_packets dp
      WHERE dp.owner_account_id = $1
        AND dp.still_occupies_memory = TRUE
+       AND dp.showcased = FALSE
      ORDER BY dp.obtained_at DESC`,
     [accountId],
   );
