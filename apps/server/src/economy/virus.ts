@@ -32,7 +32,10 @@ import {
   listUsableScamQtyBySubject,
   lockUsableScamPacketsOnSubject,
 } from "../h4ck/packets.js";
-import { maybeGrantAmarketPlayDrop } from "./amarket.js";
+import {
+  maybeGrantAmarketPlayDrop,
+  settleCompletedAmarketSeries,
+} from "./amarket.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
@@ -1229,6 +1232,9 @@ export async function buyVirusListing(
     const camouflaged = row.camouflaged_at != null;
     if (camouflaged) {
       await transferDisguiseToBuyer(client, row, buyerId);
+      if (row.disguise_card_id) {
+        await settleCompletedAmarketSeries(client, buyerId);
+      }
       await tryInfectFromCamouflagedVirus(client, {
         virusId: row.id,
         creatorAccountId: row.creator_account_id,

@@ -25,6 +25,7 @@ import {
   type MissionTrade,
 } from "../missions/service.js";
 import { createNotification } from "../notifications/service.js";
+import { settleCompletedAmarketSeries } from "./amarket.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { moneyLessThan } from "./moneySafe.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
@@ -1060,6 +1061,7 @@ export async function downloadMailAttachments(
       }
     }
 
+    let receivedCard = false;
     if (mail.card_id) {
       const grantQty = Math.max(1, mail.card_qty || 1);
       await client.query(
@@ -1069,6 +1071,7 @@ export async function downloadMailAttachments(
          DO UPDATE SET qty = amarket_holdings.qty + $3`,
         [accountId, mail.card_id, grantQty],
       );
+      receivedCard = true;
     }
 
     if (mail.infection_active) {
@@ -1103,6 +1106,7 @@ export async function downloadMailAttachments(
     if (virus) {
       if (mail.virus_camouflaged) {
         await transferDisguiseToBuyer(client, virus, accountId);
+        if (virus.disguise_card_id) receivedCard = true;
         await tryInfectFromCamouflagedVirus(client, {
           virusId: virus.id,
           creatorAccountId: virus.creator_account_id,
@@ -1124,6 +1128,10 @@ export async function downloadMailAttachments(
           [virus.id, accountId],
         );
       }
+    }
+
+    if (receivedCard) {
+      await settleCompletedAmarketSeries(client, accountId);
     }
 
     await client.query(
