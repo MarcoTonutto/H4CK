@@ -19,6 +19,7 @@ import {
 } from "../lib/appIcons";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Store.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -112,9 +113,6 @@ const FEATURED: FeaturedSlide[] = [
   },
 ];
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function catalogPriceLabel(item: {
   locked: boolean;
@@ -971,7 +969,7 @@ export function StoreApp({ onClose, onInstalled, onOpenApp }: Props) {
 
         {data ? (
           <p className={styles.memory}>
-            Disk {data.memory.used}/{data.memory.cap}
+            Disk {formatMoney(data.memory.used)}/{formatMoney(data.memory.cap)}
             {data.memory.full
               ? ". Disk full. Free space before you steal, back up, or buy data."
               : ""}

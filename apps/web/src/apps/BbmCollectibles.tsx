@@ -69,10 +69,8 @@ import {
   selectedInventoryDataSale,
 } from "../lib/bbmInventorySelect";
 import styles from "./BigBlackMarket.module.css";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function virusStatusLabel(status: VirusItemStatus): string {
   if (status === "ready") return "Ready";
@@ -409,8 +407,8 @@ export function BbmStore({
               </strong>
               <span>
                 {tile.kind === "card-listing"
-                  ? `${tile.rarity} · ×${tile.qty}`
-                  : `×${tile.qty}`}
+                  ? `${tile.rarity} · ×${formatMoney(tile.qty)}`
+                  : `×${formatMoney(tile.qty)}`}
               </span>
               {tile.kind === "data" ? (
                 <>
@@ -616,7 +614,7 @@ function DataInventoryRow({
         <DataDossier kind={group.subjectKind} size="row" />
         <div className={styles.rowInfo}>
           <p className={styles.rowTitle}>
-            {group.subjectLabel} · ×{group.qty}
+            {group.subjectLabel} · ×{formatMoney(group.qty)}
             {group.infected ? (
               <span className={styles.infectedBadge}>Infected</span>
             ) : null}
@@ -822,7 +820,7 @@ export function BbmInventory({
                   data-testid="bbm-inventory-data-sell-bar"
                 >
                   <p className={styles.meta}>
-                    {sale.lines.length} selected · {sale.qty} data · you get{" "}
+                    {sale.lines.length} selected · {formatMoney(sale.qty)} data · you get{" "}
                     {formatMoney(sale.paid)}
                   </p>
                   {confirmingSale ? (
@@ -837,7 +835,7 @@ export function BbmInventory({
                       >
                         {selectedGroups.map((group) => (
                           <li key={group.key}>
-                            {group.subjectLabel} · {group.availableQty} data
+                            {group.subjectLabel} · {formatMoney(group.availableQty)} data
                             {group.infected ? " · Infected" : ""}
                           </li>
                         ))}
@@ -1022,13 +1020,13 @@ export function BbmInventory({
                             <strong>
                               {card.owned
                                 ? row.infectedCardId
-                                  ? `${row.qty} ${card.name} infected`
+                                  ? `${formatMoney(row.qty)} ${card.name} infected`
                                   : card.name
                                 : "???"}
                             </strong>
                             <span>
                               {card.owned
-                                ? `×${row.qty}${row.listed ? ` · listed ${row.listed}` : ""}`
+                                ? `×${formatMoney(row.qty)}${row.listed ? ` · listed ${formatMoney(row.listed)}` : ""}`
                                 : "Missing"}
                             </span>
                             {row.infectedCardId ? (
@@ -1347,9 +1345,9 @@ export function BbmItemDetail({
   const qty = wholeInfectedData ? maxQty : editableQty;
   const canSellData =
     dataGroup != null && dataGroup.availableQty > 0 && !dataGroup.locked;
-  const perUnitParsed = Number(pricePerUnit);
+  const perUnitParsed = parseGroupedInteger(pricePerUnit);
   const perUnitOk = isValidMarketListingPrice(perUnitParsed);
-  const totalPriceError = `Total price must be a whole number of ${MARKET_LISTING_MIN_PRICE} or more`;
+  const totalPriceError = `Total price must be a whole number of ${formatMoney(MARKET_LISTING_MIN_PRICE)} or more`;
   const listTotal = perUnitOk ? perUnitParsed * qty : 0;
   const feePct = Math.round((feeRate ?? BIG_BLACK_MARKET_FEE_RATE) * 100);
 
@@ -1406,14 +1404,14 @@ export function BbmItemDetail({
             {dataGroup.locked
               ? "This data is listed on BigBlackMarket."
               : canSellData
-                ? `${dataGroup.listedQty} of this data is listed on BigBlackMarket. Cancel a listing to sell that part or use it.`
+                ? `${formatMoney(dataGroup.listedQty)} of this data is listed on BigBlackMarket. Cancel a listing to sell that part or use it.`
                 : "This data is listed on BigBlackMarket. Cancel the listing to sell it or use it."}
           </p>
           {dataListings.map((dataListing) => (
             <div key={dataListing.id}>
               <p className={styles.meta}>
                 Listed for {formatMoney(dataListing.price)} ·{" "}
-                {dataListing.dataQty} data
+                {formatMoney(dataListing.dataQty)} data
               </p>
               {dataListing.mine && dataListing.hasVirus !== undefined ? (
                 <CardVirusStatus hasVirus={dataListing.hasVirus} />
@@ -1450,7 +1448,7 @@ export function BbmItemDetail({
               />
             </h2>
             <p className={styles.meta}>
-              {dataGroup.qty} data · {subjectKindLabel(dataGroup.subjectKind)}
+              {formatMoney(dataGroup.qty)} data · {subjectKindLabel(dataGroup.subjectKind)}
             </p>
             {dataGroup.infected ? (
               <p className={styles.infectedNotice}>
@@ -1463,15 +1461,15 @@ export function BbmItemDetail({
             ) : null}
             {(dataGroup.camouflagingQty ?? 0) > 0 ? (
               <p className={styles.meta}>
-                {dataGroup.camouflagingQty} data camouflaging. This data cannot
+                {formatMoney(dataGroup.camouflagingQty ?? 0)} data camouflaging. This data cannot
                 be sold until camouflage finishes.
               </p>
             ) : null}
             {dataGroup.listedQty > 0 ? (
               <p className={styles.meta}>
                 {dataGroup.locked
-                  ? `${dataGroup.listedQty} listed`
-                  : `${dataGroup.availableQty} free to sell · ${dataGroup.listedQty} listed`}
+                  ? `${formatMoney(dataGroup.listedQty)} listed`
+                  : `${formatMoney(dataGroup.availableQty)} free to sell · ${formatMoney(dataGroup.listedQty)} listed`}
               </p>
             ) : null}
           </div>
@@ -1498,7 +1496,7 @@ export function BbmItemDetail({
           <>
             <p className={styles.hint}>
               {sellToPlayers
-                ? `List ${qty} of your ${maxQty} data on ${dataGroup.subjectLabel}.`
+                ? `List ${formatMoney(qty)} of your ${formatMoney(maxQty)} data on ${dataGroup.subjectLabel}.`
                 : `Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data.`}
             </p>
             <div className={styles.switchRow}>
@@ -1517,7 +1515,7 @@ export function BbmItemDetail({
             </div>
             <div className={styles.label}>
               <span id="bbm-detail-qty-label">
-                How many data · {qty} of {maxQty}
+                How many data · {formatMoney(qty)} of {formatMoney(maxQty)}
               </span>
               <div className={styles.qtyRow}>
                 <input
@@ -1589,7 +1587,7 @@ export function BbmItemDetail({
                       sellQty > maxQty
                     ) {
                       onError(
-                        `Choose how many data to sell (1 to ${maxQty})`,
+                        `Choose how many data to sell (1 to ${formatMoney(maxQty)})`,
                       );
                       return;
                     }
@@ -1641,7 +1639,7 @@ export function BbmItemDetail({
                       sellQty > maxQty
                     ) {
                       onError(
-                        `Choose how many data to sell (1 to ${maxQty})`,
+                        `Choose how many data to sell (1 to ${formatMoney(maxQty)})`,
                       );
                       return;
                     }
@@ -1711,11 +1709,11 @@ export function BbmItemDetail({
           <p className={styles.meta}>
             {card.owned
               ? card.locked
-                ? `${card.qty} held${
-                    card.listedQty ? ` · ${card.listedQty} listed` : ""
+                ? `${formatMoney(card.qty)} held${
+                    card.listedQty ? ` · ${formatMoney(card.listedQty)} listed` : ""
                   }`
-                : `${card.qty} held · ${available} free to sell${
-                    card.listedQty ? ` · ${card.listedQty} listed` : ""
+                : `${formatMoney(card.qty)} held · ${formatMoney(available)} free to sell${
+                    card.listedQty ? ` · ${formatMoney(card.listedQty)} listed` : ""
                   }`
               : "Missing"}
           </p>
@@ -1755,7 +1753,7 @@ export function BbmItemDetail({
                   <li key={listing.id} className={styles.row}>
                     <div className={styles.rowInfo}>
                       <p className={styles.rowTitle}>
-                        Listed · ×{listing.qty}
+                        Listed · ×{formatMoney(listing.qty)}
                       </p>
                       <p className={styles.rowMeta}>
                         {formatMoney(listing.price)}
@@ -1826,8 +1824,8 @@ export function BbmItemDetail({
                   onClick={() => {
                     const sellQty = selectedInfectedCardId
                       ? 1
-                      : Number(cardQty);
-                    const price = Number(cardPrice);
+                      : parseGroupedInteger(cardQty);
+                    const price = parseGroupedInteger(cardPrice);
                     if (
                       !Number.isInteger(sellQty) ||
                       sellQty < 1 ||
@@ -1965,7 +1963,7 @@ export function BbmItemDetail({
               className={styles.primary}
               disabled={busy !== null}
               onClick={() => {
-                const price = Number(objectPrice);
+                const price = parseGroupedInteger(objectPrice);
                 if (!isValidMarketListingPrice(price)) {
                   onError("Price must be a whole number of 1 or more");
                   return;
@@ -2117,7 +2115,7 @@ export function BbmItemDetail({
             className={styles.primary}
             disabled={busy !== null}
             onClick={() => {
-              const price = Number(virusPrice);
+              const price = parseGroupedInteger(virusPrice);
               if (!isValidMarketListingPrice(price)) {
                 setPriceError(true);
                 return;
@@ -2285,7 +2283,7 @@ export function BbmBountyExtras({
           />
         </label>
         <p className={styles.meta}>
-          You lock {formatMoney(bigBlackMarketBuyerTotal(Number(cardPrice) || 0))}{" "}
+          You lock {formatMoney(bigBlackMarketBuyerTotal(parseGroupedInteger(cardPrice) || 0))}{" "}
           (price plus fee). Fill is all or nothing. Lasts 7 days.
         </p>
         <button
@@ -2296,8 +2294,8 @@ export function BbmBountyExtras({
             void run("card-bounty", async () => {
               await createAmarketBounty({
                 cardId,
-                qty: Number(cardQty),
-                price: Number(cardPrice),
+                qty: parseGroupedInteger(cardQty),
+                price: parseGroupedInteger(cardPrice),
               });
             })
           }
@@ -2319,11 +2317,11 @@ export function BbmBountyExtras({
               >
                 <div className={styles.rowInfo}>
                   <p className={styles.rowTitle}>
-                    {bounty.cardName} · ×{bounty.qty}
+                    {bounty.cardName} · ×{formatMoney(bounty.qty)}
                   </p>
                   <p className={styles.rowMeta}>
                     <PlayerName nick={bounty.posterNick} /> ·{" "}
-                    {formatMoney(bounty.price)} · you own {bounty.viewerOwnedQty}
+                    {formatMoney(bounty.price)} · you own {formatMoney(bounty.viewerOwnedQty)}
                   </p>
                 </div>
                 {bounty.mine ? (
@@ -2390,7 +2388,7 @@ export function BbmBountyExtras({
         </label>
         <p className={styles.meta}>
           Ready viruses only. Camouflaged viruses cannot fill a virus bounty.
-          You lock {formatMoney(bigBlackMarketBuyerTotal(Number(virusPrice) || 0))}{" "}
+          You lock {formatMoney(bigBlackMarketBuyerTotal(parseGroupedInteger(virusPrice) || 0))}{" "}
           (price plus fee). Fill is all or nothing. Lasts 7 days.
         </p>
         <button
@@ -2401,8 +2399,8 @@ export function BbmBountyExtras({
             void run("virus-bounty", async () => {
               await createMarketVirusBounty({
                 virusType,
-                qty: Number(virusQty),
-                price: Number(virusPrice),
+                qty: parseGroupedInteger(virusQty),
+                price: parseGroupedInteger(virusPrice),
               });
             })
           }
@@ -2421,11 +2419,11 @@ export function BbmBountyExtras({
                 <VirusUsb virusType={bounty.virusType} size="row" />
                 <div className={styles.rowInfo}>
                   <p className={styles.rowTitle}>
-                    {bounty.virusName} · ×{bounty.qty}
+                    {bounty.virusName} · ×{formatMoney(bounty.qty)}
                   </p>
                   <p className={styles.rowMeta}>
                     <PlayerName nick={bounty.posterNick} /> ·{" "}
-                    {formatMoney(bounty.price)} · you hold {bounty.viewerOwnedQty}
+                    {formatMoney(bounty.price)} · you hold {formatMoney(bounty.viewerOwnedQty)}
                   </p>
                 </div>
                 {bounty.mine ? (

@@ -10,6 +10,7 @@ import { buyAmarketShopSku, fetchAmarketShop } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Amarket.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -17,9 +18,6 @@ interface Props {
 
 type ShopTab = "all" | "cards" | "parts" | "viruses";
 
-function formatMoney(n: number): string {
-  return n.toLocaleString("en-US");
-}
 
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));

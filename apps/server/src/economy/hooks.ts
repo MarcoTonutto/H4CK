@@ -7,6 +7,7 @@ import { buyMarketListing } from "./market.js";
 import { buyVirusListing } from "./virus.js";
 import { assertMemoryNotFull, getMemoryRow } from "./memory.js";
 import { isAppInstalled } from "./store.js";
+import { formatMoney } from "@h4ck/shared";
 
 /**
  * Starts a Steal data job when memory has space.
@@ -93,7 +94,7 @@ export async function attemptBuyData(
     const result = await buyMarketListing(accountId, opts.listingId);
     return {
       ...result,
-      message: `Bought ${result.qty} data for ${result.paid}`,
+      message: `Bought ${formatMoney(result.qty)} data for ${formatMoney(result.paid)}`,
     };
   } catch (err) {
     const status =

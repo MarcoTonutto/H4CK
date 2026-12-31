@@ -11,6 +11,7 @@ import {
   AI_AGENT_RUN_DAYS_MAX,
   AI_AGENT_RUN_DAYS_MIN,
   CRAWLER_DATA_YIELD_MAX_LEVEL,
+  aiAgentPurchaseCost,
   aiAgentRunCost,
   type AiAgentHistoryEntry,
   type AiAgentRiskBand,
@@ -31,14 +32,12 @@ import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { ModalOverlay } from "../components/ModalOverlay";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./AiAgents.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 /** Compact remaining duration: `3d 5h 12m` / `2h 30m` / `45m`. */
 function formatRemaining(ms: number): string {
@@ -1247,7 +1246,7 @@ export function AiAgentsApp({ onClose }: Props) {
               <details className={styles.panelDetails}>
                 <summary>Details</summary>
                 <p className={styles.panelCopy}>
-                  {`First crawler is free with the app. Later crawlers cost more (×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST).replace(/,/g, "\u202F")}: 100 000, 300 000, 900 000…). A run lasts ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. Failed crawler jobs raise Interception the same as manual hacks (×${data.constants.heatScale}). Each crawler starts at Data Yield level 1 and can reach level ${CRAWLER_DATA_YIELD_MAX_LEVEL}. Steal qty follows that crawler's Data Yield, not ServerHub.`}
+                  {`First crawler is free with the app. Later crawlers cost more (×${AI_AGENT_COST_RADIX} from ${formatMoney(AI_AGENT_BASE_COST)}: ${formatMoney(aiAgentPurchaseCost(2))}, ${formatMoney(aiAgentPurchaseCost(3))}, ${formatMoney(aiAgentPurchaseCost(4))}…). A run lasts ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. Failed crawler jobs raise Interception the same as manual hacks (×${data.constants.heatScale}). Each crawler starts at Data Yield level 1 and can reach level ${CRAWLER_DATA_YIELD_MAX_LEVEL}. Steal qty follows that crawler's Data Yield, not ServerHub.`}
                 </p>
               </details>
               <div className={styles.row}>

@@ -2,6 +2,8 @@ import {
   COMPANY_FOUNDING_COST,
   EMPLOYEE_CAP_PER_EXTRA_SEAT,
   ENTREPENIOUR_CANONICAL,
+  ENTREPENIOUR_PRICE,
+  formatMoney,
   HQ_MOVE_COST,
   INDUSTRY_SECTOR_LIST,
   INDUSTRY_SECTORS,
@@ -273,7 +275,7 @@ export async function getEntrepeniourStatus(
       ? "Your company desk: hire, fire, salaries, cashflow, invest, seats, and Stock&Tonic listing. Each nation seat earns from team productivity and nation bonus. Salaries pay all-or-nothing from company cash: if the treasury cannot cover everyone, nobody is paid that day."
       : employedElsewhere
         ? `You work at ${employerName ?? "a player company"}. Open WorkWorkWork for your employee desk. Entrepeniour is for founding and running your own company.`
-        : "Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs 100,000.",
+        : `Found and manage your own company here. Search and join player companies in WorkWorkWork. Incorporation is free. Unlocking the app in Store costs ${formatMoney(ENTREPENIOUR_PRICE)}.`,
   };
 }
 

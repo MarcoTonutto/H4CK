@@ -55,6 +55,7 @@ import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Admin.module.css";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -62,9 +63,6 @@ interface Props {
   selfAccountId: string;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatWhen(iso: string): string {
   const d = new Date(iso);
@@ -419,7 +417,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
 
   async function onAdjustMoney(sign: 1 | -1) {
     if (!detail) return;
-    const raw = Number(moneyAmount);
+    const raw = parseGroupedInteger(moneyAmount);
     if (!Number.isInteger(raw) || raw <= 0) {
       setError("Enter a whole number greater than zero");
       return;
@@ -554,7 +552,7 @@ export function AdminApp({ onClose, selfAccountId }: Props) {
 
   async function onStockAdjust(side: "grant" | "revoke") {
     if (!detail) return;
-    const qty = Number(stockQty);
+    const qty = parseGroupedInteger(stockQty);
     if (!Number.isInteger(qty) || qty <= 0) {
       setError("Enter a whole share quantity greater than zero");
       return;

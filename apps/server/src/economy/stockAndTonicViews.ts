@@ -23,6 +23,7 @@ import {
   stockCashCoveredShares,
   stockDailyTradeLimitMessage,
   stockDailyTradeRemaining,
+  formatMoney,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
@@ -501,7 +502,7 @@ export function evaluateIpoEligibility(input: {
   if (moneyBigInt(String(input.cash)) < BigInt(STOCK_IPO_MIN_CASH)) {
     return {
       canGoPublic: false,
-      blockedReason: `Company cash must be at least ${STOCK_IPO_MIN_CASH.toLocaleString("en-US")}.`,
+      blockedReason: `Company cash must be at least ${formatMoney(STOCK_IPO_MIN_CASH)}.`,
       ageDays,
     };
   }
@@ -628,7 +629,7 @@ export function tradeBlockReasons(input: {
         buyReason =
           input.listing.bankInventory <= 0
             ? "Bank inventory is empty. Sell shares to the bank to restock."
-            : `Bank only has ${input.listing.bankInventory.toLocaleString("en-US")} shares.`;
+            : `Bank only has ${formatMoney(input.listing.bankInventory)} shares.`;
       }
     }
 
@@ -649,7 +650,7 @@ export function tradeBlockReasons(input: {
         if (covered < 1) {
           sellReason = "Company cash cannot cover any share at this price.";
         } else if (covered < input.qty) {
-          sellReason = `Company cash covers only ${covered.toLocaleString("en-US")} shares at this price.`;
+          sellReason = `Company cash covers only ${formatMoney(covered)} shares at this price.`;
         }
       }
     }

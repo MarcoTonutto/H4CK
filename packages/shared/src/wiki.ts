@@ -118,6 +118,7 @@ import {
   FIGA_SPEED_BONUS_ZERO_TICKS,
   FIGA_TICK_HZ,
 } from "./figa.js";
+import { formatMoney } from "./format-number.js";
 import { GAMBERO_FINAL_MISSION_REWARD } from "./gambero.js";
 import { FAKENEWSER_PRICE } from "./fakenewser.js";
 import {
@@ -414,7 +415,7 @@ export interface WikiSection {
 }
 
 function money(n: number): string {
-  return new Intl.NumberFormat("en-US").format(n);
+  return formatMoney(n);
 }
 
 function pct(fraction: number, digits = 0): string {
@@ -878,7 +879,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "serverhub-disk-first",
           "Disk space with the first server",
-          `${MEMORY_CAP_FIRST_SERVER} data`,
+          `${money(MEMORY_CAP_FIRST_SERVER)} data`,
           ["MEMORY_CAP_FIRST_SERVER"],
           [MEMORY_CAP_FIRST_SERVER],
         ),
@@ -1414,14 +1415,14 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "steal-loot-sample-15",
           "Data from one Steal at Data Yield level 15",
-          `${stealQtyMinForLevel(15)} to ${stealQtyMaxForLevel(15)} data`,
+          `${money(stealQtyMinForLevel(15))} to ${money(stealQtyMaxForLevel(15))} data`,
           ["stealQtyMinForLevel", "stealQtyMaxForLevel"],
           [stealQtyMinForLevel(15), stealQtyMaxForLevel(15)],
         ),
         entry(
           "steal-loot-sample-20",
           "Data from one Steal at Data Yield level 20",
-          `${stealQtyMinForLevel(20)} to ${stealQtyMaxForLevel(20)} data`,
+          `${money(stealQtyMinForLevel(20))} to ${money(stealQtyMaxForLevel(20))} data`,
           ["stealQtyMinForLevel", "stealQtyMaxForLevel"],
           [stealQtyMinForLevel(20), stealQtyMaxForLevel(20)],
         ),
@@ -1446,12 +1447,12 @@ export function buildGameWiki(): WikiSection[] {
           pct(SCAM_PCT_CAP),
           ["SCAM_PCT_CAP"],
           [SCAM_PCT_CAP],
-          `You reach this take at ${SCAM_PACKETS_FOR_CAP} data. Between the listed amounts, each extra data raises the take by the same amount. The data is used up when the Scam works.`,
+          `You reach this take at ${money(SCAM_PACKETS_FOR_CAP)} data. Between the listed amounts, each extra data raises the take by the same amount. The data is used up when the Scam works.`,
         ),
         entry(
           "scam-packets-for-cap",
           "Data needed for the biggest Scam take",
-          String(SCAM_PACKETS_FOR_CAP),
+          money(SCAM_PACKETS_FOR_CAP),
           ["SCAM_PACKETS_FOR_CAP"],
           [SCAM_PACKETS_FOR_CAP],
         ),
@@ -1471,7 +1472,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "scam-sample-1000",
-          "Example Scam take with 1000 data",
+          "Example Scam take with 1.000 data",
           pct(scamPctFromPackets(1000), 2),
           ["SCAM_PCT_AT_1000", "scamPctFromPackets"],
           [scamPctFromPackets(1000)],
@@ -1479,7 +1480,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "disinfo-soft-cap",
           "Disinformation data that counts toward the full push",
-          String(DISINFO_DATA_SOFT_CAP),
+          money(DISINFO_DATA_SOFT_CAP),
           ["DISINFO_DATA_SOFT_CAP"],
           [DISINFO_DATA_SOFT_CAP],
           "Holding more than this does not push harder.",
@@ -1493,7 +1494,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "disinfo-sample-shift",
-          "Example Disinformation push with 1000 data",
+          "Example Disinformation push with 1.000 data",
           `${disinfoShiftPct(1000).toFixed(3)} percentage points`,
           ["DISINFO_DATA_SOFT_CAP", "DISINFO_SHIFT_FLOOR_PCT", "disinfoShiftPct"],
           [disinfoShiftPct(1000)],
@@ -1870,7 +1871,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "crawler-yield-qty-1",
           "Data from one crawler Steal at Data Yield level 1",
-          `${crawlerStealQtyMinForLevel(1)} to ${crawlerStealQtyMaxForLevel(1)} data`,
+          `${money(crawlerStealQtyMinForLevel(1))} to ${money(crawlerStealQtyMaxForLevel(1))} data`,
           ["crawlerStealQtyMinForLevel", "crawlerStealQtyMaxForLevel"],
           [crawlerStealQtyMinForLevel(1), crawlerStealQtyMaxForLevel(1)],
         ),
@@ -3194,7 +3195,7 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "virus-create-data",
           "Data needed to make a virus",
-          `${VIRUS_CREATE_DATA_COST} data`,
+          `${money(VIRUS_CREATE_DATA_COST)} data`,
           ["VIRUS_CREATE_DATA_COST"],
           [VIRUS_CREATE_DATA_COST],
           "You choose which free data to use. The data can come from different targets.",

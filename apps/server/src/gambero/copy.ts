@@ -4,6 +4,7 @@ import {
   GAMBERO_MISSION_TARGET_LABEL,
   GAMBERO_STEAL_TARGET_LABEL,
   NPC_DATA_SALE_PRICE_PER_UNIT,
+  formatMoney,
   type GamberoMessageKey,
 } from "@h4ck/shared";
 
@@ -18,7 +19,7 @@ const EN: Record<GamberoMessageKey, string> = {
     "Hi. I'm **Gambero**.\n\nOpen **Store**. Tap **Get** on **WorkWorkWork** (free from me). Open it and take any job.\n\nWhy: a paycheck is your safe money floor.",
   "onb.work.02":
     "Nice. You have a job. Payday lands when you show up.",
-  "onb.server.01": `Good. You clocked in.\n\nOpen **Store**. Tap **Get** on **ServerHub** (free from me). Open **ServerHub** and buy your first server (${FIRST_SERVER_COST} money: I put that in your wallet).\n\nWhy: Disk space and faster hacks. Without a server you stay small.`,
+  "onb.server.01": `Good. You clocked in.\n\nOpen **Store**. Tap **Get** on **ServerHub** (free from me). Open **ServerHub** and buy your first server (${formatMoney(FIRST_SERVER_COST)} money: I put that in your wallet).\n\nWhy: Disk space and faster hacks. Without a server you stay small.`,
   "onb.server.02":
     "Server online. Harder targets can take you seriously now.",
   "onb.hack_app.01":
@@ -28,7 +29,7 @@ const EN: Record<GamberoMessageKey, string> = {
   "onb.steal.01": `Open **H4CK**. Start **Steal data** on **${GAMBERO_STEAL_TARGET_LABEL}**.\n\nWhy: softest target on the map. About ten seconds, then data lands on your Disk.`,
   "onb.steal.02":
     "Data is on your Disk. You do not sell it inside H4CK.",
-  "onb.market.01": `Data needs a buyer.\n\nOpen **Store**. Tap **Get** on **BigBlackMarket** (free from me). Open it and use **Sell** (${NPC_DATA_SALE_PRICE_PER_UNIT} per data), or list for other players.\n\nWhy: Sell turns data into money and frees Disk space. Keep a little data if you still plan to Scam.`,
+  "onb.market.01": `Data needs a buyer.\n\nOpen **Store**. Tap **Get** on **BigBlackMarket** (free from me). Open it and use **Sell** (${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data), or list for other players.\n\nWhy: Sell turns data into money and frees Disk space. Keep a little data if you still plan to Scam.`,
   "onb.market.02":
     "Market unlocked. Sell now, or list for players.",
   "onb.scam.01": `Back to **H4CK**. Run **Scam** on **${GAMBERO_STEAL_TARGET_LABEL}** with data you still hold.\n\nWhy: success pulls a slice of their wallet and spends that data. Rude and efficient.`,
@@ -46,8 +47,8 @@ const EN: Record<GamberoMessageKey, string> = {
     "Fail enough and the **Interception** bar fills. Full means a police raid: they take unprotected data and lock your OS. Chat still works. Cool off, or wait out the lock.",
   "onb.police.02":
     "You know the loop: work, hack, sell in BigBlackMarket, do not paint yourself neon for the police.",
-  "onb.final.01": `Backup done. One last job before I let go.\n\nFail enough and **Interception** fills: a raid can yoink unprotected data and lock your OS (chat still works).\n\nOpen **H4CK**. **Steal data** on **${GAMBERO_STEAL_TARGET_LABEL}** again. Do it and I send **${GAMBERO_FINAL_MISSION_REWARD}** money.`,
-  "onb.final.02": `Clean enough. **${GAMBERO_FINAL_MISSION_REWARD}** money landed.\n\nMap so far: work, hack, sell in **BigBlackMarket**, Backup before the cops bite. Don't ghost the shrimp.`,
+  "onb.final.01": `Backup done. One last job before I let go.\n\nFail enough and **Interception** fills: a raid can yoink unprotected data and lock your OS (chat still works).\n\nOpen **H4CK**. **Steal data** on **${GAMBERO_STEAL_TARGET_LABEL}** again. Do it and I send **${formatMoney(GAMBERO_FINAL_MISSION_REWARD)}** money.`,
+  "onb.final.02": `Clean enough. **${formatMoney(GAMBERO_FINAL_MISSION_REWARD)}** money landed.\n\nMap so far: work, hack, sell in **BigBlackMarket**, Backup before the cops bite. Don't ghost the shrimp.`,
   "onb.missions.01":
     "From now on, missions arrive in the **Missions** app. I put it on your home. Open it for today's jobs and this week's jobs. Finish a whole set and a pack of cards is yours.",
 };

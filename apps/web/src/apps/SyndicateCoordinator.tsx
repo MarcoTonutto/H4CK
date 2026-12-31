@@ -61,6 +61,7 @@ import {
 } from "../lib/h4ckTargetSearch";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./SyndicateCoordinator.module.css";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -76,9 +77,6 @@ const RAIL: { id: TabId; label: string; code: string }[] = [
   { id: "chat", label: "Cipher", code: "05" },
 ];
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatWhen(iso: string): string {
   const d = new Date(iso);
@@ -764,7 +762,7 @@ export function SyndicateCoordinatorApp({ onClose }: Props) {
                 depositAmount={depositAmount}
                 setDepositAmount={setDepositAmount}
                 onDeposit={() => {
-                  const amount = Number(depositAmount);
+                  const amount = parseGroupedInteger(depositAmount);
                   if (!Number.isInteger(amount) || amount < 1) {
                     setError("Enter a whole money amount");
                     return;
@@ -1887,7 +1885,7 @@ function VaultChamber({
               <tr key={`${stack.subjectKind}:${stack.subjectId}`}>
                 <td>{stack.subjectLabel}</td>
                 <td>{stack.subjectKind}</td>
-                <td className={styles.mono}>{stack.qty}</td>
+                <td className={styles.mono}>{formatMoney(stack.qty)}</td>
                 <td>
                   {isLeader ? (
                     <button

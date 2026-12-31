@@ -12,6 +12,7 @@ import {
   isIndustrySectorId,
   isWorldNationId,
   nextSeatOpenCost,
+  formatMoney,
   purchasePrice,
   type CompanyApplicationView,
   type IndustrySectorId,
@@ -43,7 +44,7 @@ function assertValidDailySalary(salary: number): void {
     throw Object.assign(
       new Error(
         salary > MAX_EMPLOYEE_DAILY_SALARY
-          ? `Daily salary exceeds the technical money limit (${MAX_EMPLOYEE_DAILY_SALARY.toLocaleString("en-US")})`
+          ? `Daily salary exceeds the technical money limit (${formatMoney(MAX_EMPLOYEE_DAILY_SALARY)})`
           : `Daily salary must be an integer ≥ ${MIN_EMPLOYEE_DAILY_SALARY}`,
       ),
       { statusCode: 400 },
@@ -849,7 +850,7 @@ export async function openCompanySeat(
     if (moneyLessThan(state.money, price)) {
       throw Object.assign(
         new Error(
-          `Insufficient funds (need ${price.toLocaleString("en-US")} for next seat)`,
+          `Insufficient funds (need ${formatMoney(price)} for next seat)`,
         ),
         { statusCode: 400, code: "INSUFFICIENT_FUNDS" },
       );
@@ -861,7 +862,7 @@ export async function openCompanySeat(
         ownerAccountId,
         -price,
         "company_seat_open",
-        `Opened seat in ${WORLD_NATIONS[nationId].name} (${price.toLocaleString("en-US")})`,
+        `Opened seat in ${WORLD_NATIONS[nationId].name} (${formatMoney(price)})`,
       );
     }
 
@@ -1034,7 +1035,7 @@ export async function moveCompanyHq(
     if (moneyLessThan(state.money, price)) {
       throw Object.assign(
         new Error(
-          `Insufficient funds (need ${price.toLocaleString("en-US")} to move HQ)`,
+          `Insufficient funds (need ${formatMoney(price)} to move HQ)`,
         ),
         { statusCode: 400, code: "INSUFFICIENT_FUNDS" },
       );
@@ -1046,7 +1047,7 @@ export async function moveCompanyHq(
         ownerAccountId,
         -price,
         "company_hq_move",
-        `Moved HQ to ${WORLD_NATIONS[seat.nation_id].name} (${price.toLocaleString("en-US")})`,
+        `Moved HQ to ${WORLD_NATIONS[seat.nation_id].name} (${formatMoney(price)})`,
       );
     }
 

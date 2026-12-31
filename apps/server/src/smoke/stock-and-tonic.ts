@@ -212,7 +212,7 @@ async function main() {
     "max buy follows bank and remaining today",
   );
   assert(
-    /49,900 more shares/.test(
+    /49\.900 more shares/.test(
       await refusal(buyShares(buyer, ipo.listing.id, STOCK_MAX_TRADE_QTY - qty + 1)),
     ),
     "order above remaining today is refused with remaining",

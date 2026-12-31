@@ -13,6 +13,7 @@ import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { DataDossier, VirusUsb } from "./BbmInventoryIcons";
 import styles from "./Virus.module.css";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -20,9 +21,6 @@ interface Props {
 
 type Page = "create" | "crafting" | "camouflage" | "infections";
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function unitLabel(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -534,7 +532,7 @@ export function VirusApp({ onClose }: Props) {
                         <div key={key} className={styles.craftDataRow}>
                           <div className={styles.craftDataHead}>
                             <span>
-                              {row.subjectLabel} ×{row.qty}
+                              {row.subjectLabel} ×{formatMoney(row.qty)}
                             </span>
                             <strong className={styles.craftDataValue}>
                               Using {chosen}
@@ -613,7 +611,7 @@ export function VirusApp({ onClose }: Props) {
                   void run(async () => {
                     if (selectedCraftTotal !== data.createDataCost) {
                       throw new Error(
-                        `Choose exactly ${data.createDataCost} data. You chose ${selectedCraftTotal}.`,
+                        `Choose exactly ${formatMoney(data.createDataCost)} data. You chose ${formatMoney(selectedCraftTotal)}.`,
                       );
                     }
                     const next = await craftVirus(
@@ -777,7 +775,7 @@ export function VirusApp({ onClose }: Props) {
                     <option value="">None</option>
                     {data.cards.map((c) => (
                       <option key={c.cardId} value={c.cardId}>
-                        {c.name} ×{c.availableQty}
+                        {c.name} ×{formatMoney(c.availableQty)}
                       </option>
                     ))}
                   </select>
@@ -828,7 +826,7 @@ export function VirusApp({ onClose }: Props) {
                     <option value="">None</option>
                     {data.packets.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.subjectLabel} ×{p.qty}
+                        {p.subjectLabel} ×{formatMoney(p.qty)}
                       </option>
                     ))}
                   </select>
@@ -854,7 +852,7 @@ export function VirusApp({ onClose }: Props) {
                     cardId: disguiseKind === "card" ? cardId || null : null,
                     packetId: disguiseKind === "data" ? packetId || null : null,
                     dataQty:
-                      disguiseKind === "data" ? Number(dataQty) || 0 : 0,
+                      disguiseKind === "data" ? parseGroupedInteger(dataQty) || 0 : 0,
                     cardQty: 1,
                     packId: disguiseKind === "pack" ? packId || null : null,
                     componentId:
@@ -887,7 +885,7 @@ export function VirusApp({ onClose }: Props) {
                       <span className={styles.infectedBadge}>Infected</span>
                     </div>
                     <p className={styles.meta}>
-                      {item.qty} {item.kind === "card" ? "copies" : "data"} in
+                      {formatMoney(item.qty)} {item.kind === "card" ? "copies" : "data"} in
                       this group
                     </p>
                   </article>

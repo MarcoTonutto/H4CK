@@ -4,6 +4,8 @@ import {
   SERVER_AXIS_LABELS,
   type ProfileHiddenIntel,
   type ProfileServerUpgradeLevel,
+  formatGroupedInteger,
+  formatMoney,
 } from "@h4ck/shared";
 import styles from "./CipherIntel.module.css";
 
@@ -113,14 +115,14 @@ export function CipherIntel({
     return () => window.clearInterval(id);
   }, [unlocked, reduced, narrow]);
 
-  const money = values ? String(values.money) : "????????";
+  const money = values ? formatGroupedInteger(values.money) : "????????";
   const agents =
     values == null
       ? "????????"
       : values.agentCount == null
         ? "n/a"
         : String(values.agentCount);
-  const data = values ? String(values.dataQty) : "????????";
+  const data = values ? formatMoney(values.dataQty) : "????????";
 
   const serverRows: Array<{ label: string; plain: string }> = (() => {
     if (!unlocked || values == null) {

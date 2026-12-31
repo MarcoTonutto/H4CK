@@ -18,6 +18,10 @@ import {
   sellStockShares,
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
+import {
+  formatMoney as formatGroupedMoney,
+  parseGroupedInteger,
+} from "../lib/formatMoney";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./StockAndTonic.module.css";
 
@@ -28,7 +32,7 @@ interface Props {
 type TabId = "market" | "portfolio" | "archive";
 
 function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(Math.round(value));
+  return formatGroupedMoney(Math.round(value));
 }
 
 function formatPct(value: number, digits = 2): string {
@@ -350,7 +354,7 @@ export function StockAndTonicApp({ onClose }: Props) {
 
   async function onBuy() {
     if (!detail || busy) return;
-    const n = Number(qty);
+    const n = parseGroupedInteger(qty);
     if (!Number.isInteger(n) || n < 1) {
       setError("Enter a whole number of shares");
       return;
@@ -370,7 +374,7 @@ export function StockAndTonicApp({ onClose }: Props) {
 
   async function onSell() {
     if (!detail || busy) return;
-    const n = Number(qty);
+    const n = parseGroupedInteger(qty);
     if (!Number.isInteger(n) || n < 1) {
       setError("Enter a whole number of shares");
       return;
@@ -392,8 +396,8 @@ export function StockAndTonicApp({ onClose }: Props) {
     }
   }
 
-  const buyHint = detail ? buyBlockHint(detail, Number(qty)) : null;
-  const sellHint = detail ? sellBlockHint(detail, Number(qty)) : null;
+  const buyHint = detail ? buyBlockHint(detail, parseGroupedInteger(qty)) : null;
+  const sellHint = detail ? sellBlockHint(detail, parseGroupedInteger(qty)) : null;
 
   const phase = resolveLoadPhase({
     loading,

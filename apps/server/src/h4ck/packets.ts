@@ -1,6 +1,7 @@
 import {
   NPC_DATA_SALE_PRICE_PER_UNIT,
   npcSalePrice,
+  formatMoney,
   type DataPacketView,
   type TargetKind,
 } from "@h4ck/shared";
@@ -405,7 +406,7 @@ export async function carveUsableQtyOnSubject(
       new Error(
         infectedMatch
           ? "An infected data group moves whole. Choose that full quantity."
-          : `Not enough data. Need ${want}, have ${available}`,
+          : `Not enough data. Need ${formatMoney(want)}, have ${formatMoney(available)}`,
       ),
       { statusCode: 400, code: "INSUFFICIENT_DATA" },
     );
@@ -494,7 +495,7 @@ export async function reservePacketsForJob(
       new Error(
         available <= 0
           ? "Scam needs at least 1 data on that target"
-          : `Not enough free data. Need ${want}, have ${available}`,
+          : `Not enough free data. Need ${formatMoney(want)}, have ${formatMoney(available)}`,
       ),
       {
         statusCode: 400,

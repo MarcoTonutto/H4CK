@@ -14,8 +14,8 @@ import {
 
 describe("money notification copy", () => {
   it("formats signed amounts with thousands separators", () => {
-    assert.equal(formatMoneySigned(1500), "+1,500");
-    assert.equal(formatMoneySigned(-10000), "-10,000");
+    assert.equal(formatMoneySigned(1500), "+1.500");
+    assert.equal(formatMoneySigned(-10000), "-10.000");
     assert.equal(formatMoneySigned(420), "+420");
   });
 
@@ -60,7 +60,7 @@ describe("money notification copy", () => {
       memo: "Hidden Port vs Alice",
     });
     assert.equal(spend.osKind, "money_move");
-    assert.equal(spend.title, "-10,000 money");
+    assert.equal(spend.title, "-10.000 money");
     assert.equal(spend.body, "Hidden Port vs Alice");
   });
 

@@ -9,6 +9,7 @@ import {
   AMARKET_SHOP_WEEK_VIRUS_COUNT,
 } from "./amarket.js";
 import { CASYNO_MAX_BET, CASYNO_MIN_BET } from "./casyno.js";
+import { formatMoney } from "./format-number.js";
 import {
   MISSIONS_DAILY_BONUS_PACK,
   MISSIONS_DAILY_COUNT,
@@ -265,7 +266,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "casyno",
     subtitle: "Slot machine with a shared jackpot",
     about: [
-      `Casyno is a three reel slot machine. Choose any whole bet from ${CASYNO_MIN_BET.toLocaleString("en-US")} to ${CASYNO_MAX_BET.toLocaleString("en-US")} and spin. Wins go from small and frequent to large and rare. On average the machine pays back less than you bet.`,
+      `Casyno is a three reel slot machine. Choose any whole bet from ${formatMoney(CASYNO_MIN_BET)} to ${formatMoney(CASYNO_MAX_BET)} and spin. Wins go from small and frequent to large and rare. On average the machine pays back less than you bet.`,
       "Part of every bet goes into one jackpot shared by all players. Every spin has the same chance to win it, whatever the bet. The winner takes the whole jackpot, and everyone can read the name in Casyno and in GlobalNews23. You can download Casyno after the tutorial.",
     ],
     screenshots: [

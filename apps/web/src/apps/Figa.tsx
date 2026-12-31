@@ -32,6 +32,7 @@ import {
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { PlayerName } from "../components/PlayerName";
+import { formatMoney } from "../lib/formatMoney";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Figa.module.css";
 
@@ -781,7 +782,7 @@ export function FigaApp({ onClose }: Props) {
                 <div className={styles.stat}>
                   <span className={styles.statLabel}>Next champion prize</span>
                   <span className={styles.statValue}>
-                    {Number(status.nextChampionPrize).toLocaleString("en-US")}
+                    {formatMoney(Number(status.nextChampionPrize))}
                   </span>
                 </div>
                 <div className={styles.stat}>
@@ -915,7 +916,7 @@ export function FigaApp({ onClose }: Props) {
               <p className={styles.championLine}>
                 Arena Champion!
                 {resultPrize
-                  ? ` Prize ${Number(resultPrize).toLocaleString("en-US")} money.`
+                  ? ` Prize ${formatMoney(Number(resultPrize))} money.`
                   : ""}
               </p>
             ) : null}

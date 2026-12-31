@@ -1,3 +1,4 @@
-export function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
+export {
+  formatMoney,
+  parseGroupedInteger,
+} from "@h4ck/shared";

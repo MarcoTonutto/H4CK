@@ -6,6 +6,7 @@
  */
 import {
   npcSalePrice,
+  formatMoney,
   type SellNpcBatchLineRequest,
   type SellNpcBatchLineResult,
   type SellNpcBatchResponse,
@@ -102,7 +103,7 @@ export async function sellPacketToNpc(
     }
     if (sellQty > packet.qty) {
       throw Object.assign(
-        new Error(`Not enough data. Need ${sellQty}, have ${packet.qty}`),
+        new Error(`Not enough data. Need ${formatMoney(sellQty)}, have ${formatMoney(packet.qty)}`),
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
       );
     }
@@ -194,7 +195,7 @@ export async function sellSubjectQtyToNpc(
     }
     if (sellQty > available) {
       throw Object.assign(
-        new Error(`Not enough data. Need ${sellQty}, have ${available}`),
+        new Error(`Not enough data. Need ${formatMoney(sellQty)}, have ${formatMoney(available)}`),
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
       );
     }
@@ -347,7 +348,7 @@ export async function sellNpcBatch(
       if (line.qty > available) {
         throw Object.assign(
           new Error(
-            `Not enough data on ${packets[0]!.subject_label}. Need ${line.qty}, have ${available}`,
+            `Not enough data on ${packets[0]!.subject_label}. Need ${formatMoney(line.qty)}, have ${formatMoney(available)}`,
           ),
           { statusCode: 400, code: "INSUFFICIENT_DATA" },
         );

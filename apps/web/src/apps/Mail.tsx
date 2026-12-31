@@ -10,6 +10,7 @@ import {
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Mail.module.css";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
 const TO_SEARCH_DEBOUNCE_MS = 180;
 
@@ -17,9 +18,6 @@ interface Props {
   onClose: () => void;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function mailTitle(title: string): string {
   return title.trim() ? title : "(no title)";
@@ -32,7 +30,7 @@ function attachmentLines(msg: MailMessageView): string[] {
   }
   if (msg.attachment.dataQty > 0) {
     lines.push(
-      `Data ${msg.attachment.dataQty} (${msg.attachment.dataLabel ?? "data"})`,
+      `Data ${formatMoney(msg.attachment.dataQty)} (${msg.attachment.dataLabel ?? "data"})`,
     );
   }
   if (msg.attachment.cardName) {
@@ -304,7 +302,7 @@ export function MailApp({ onClose }: Props) {
         toNick: replyToNick ?? toNick,
         title,
         body,
-        money: Number(money) || 0,
+        money: parseGroupedInteger(money) || 0,
         packetId:
           selectedPacket && qty > 0 ? (selectedPacket.packetId ?? null) : null,
         dataSubjectKind:
@@ -644,7 +642,7 @@ export function MailApp({ onClose }: Props) {
                 id:
                   packet.packetId ??
                   `${packet.subjectKind}:${packet.subjectId}`,
-                label: `${copyNameWithoutMark(packet.subjectLabel)} ×${packet.qty}`,
+                label: `${copyNameWithoutMark(packet.subjectLabel)} ×${formatMoney(packet.qty)}`,
                 infected: Boolean(packet.infected),
               }))}
               onToggle={() =>
@@ -665,7 +663,7 @@ export function MailApp({ onClose }: Props) {
               <label className={styles.dataQtyBox}>
                 Data to send:{" "}
                 <strong className={styles.dataQtyValue}>
-                  {sendDataQty} / {selectedPacket.qty}
+                  {formatMoney(sendDataQty)} / {formatMoney(selectedPacket.qty)}
                 </strong>
                 <input
                   className={styles.dataQtySlider}
@@ -690,7 +688,7 @@ export function MailApp({ onClose }: Props) {
               testId="mail-attach-card"
               choices={data.cards.map((card) => ({
                 id: card.groupId ?? card.cardId,
-                label: `${copyNameWithoutMark(card.name)} ×${card.availableQty}`,
+                label: `${copyNameWithoutMark(card.name)} ×${formatMoney(card.availableQty)}`,
                 infected: Boolean(card.infected),
               }))}
               onToggle={() =>

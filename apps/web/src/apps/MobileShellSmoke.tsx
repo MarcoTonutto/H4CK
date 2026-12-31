@@ -181,7 +181,7 @@ export function MobileShellSmoke() {
           </div>
           <div className={styles.wallet}>
             <span className={styles.walletLabel}>Money</span>
-            <span className={styles.walletValue}>161,717</span>
+            <span className={styles.walletValue}>161.717</span>
           </div>
         </header>
 

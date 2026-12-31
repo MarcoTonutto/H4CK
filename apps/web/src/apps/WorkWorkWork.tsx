@@ -20,14 +20,12 @@ import { PlayerName } from "../components/PlayerName";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./WorkWorkWork.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatMod(mod: number): string {
   return `×${mod.toFixed(2)}`;
@@ -276,7 +274,7 @@ export function WorkWorkWorkApp({ onClose }: Props) {
               <p className={styles.currentTitle}>Current public employment</p>
               <p>
                 <b>{data.employment.activeJob.name}</b> -{" "}
-                {data.employment.activeJob.dailySalary} / day
+                {formatMoney(data.employment.activeJob.dailySalary)} / day
               </p>
               <p className={styles.meta}>
                 Today&apos;s salary:{" "}

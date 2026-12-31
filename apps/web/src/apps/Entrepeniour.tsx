@@ -37,6 +37,7 @@ import { PlayerName } from "../components/PlayerName";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Entrepeniour.module.css";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -59,9 +60,6 @@ const COMPANY_PAGES: { id: CompanyPage; label: string }[] = [
   { id: "stock", label: "Stock" },
 ];
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatMod(mod: number): string {
   return `×${mod.toFixed(2)}`;
@@ -186,7 +184,7 @@ export function EntrepeniourApp({ onClose }: Props) {
     const updates: { accountId: string; dailySalary: number }[] = [];
     for (const e of employees) {
       const raw = salaryDrafts[e.accountId] ?? String(e.dailySalary);
-      const dailySalary = Number(raw);
+      const dailySalary = parseGroupedInteger(raw);
       if (
         !Number.isInteger(dailySalary) ||
         dailySalary < MIN_EMPLOYEE_DAILY_SALARY
@@ -198,7 +196,7 @@ export function EntrepeniourApp({ onClose }: Props) {
       }
       if (dailySalary > MAX_EMPLOYEE_DAILY_SALARY) {
         setError(
-          `Daily salary exceeds the technical money limit (${MAX_EMPLOYEE_DAILY_SALARY.toLocaleString("en-US")}).`,
+          `Daily salary exceeds the technical money limit (${formatMoney(MAX_EMPLOYEE_DAILY_SALARY)}).`,
         );
         return;
       }
@@ -236,9 +234,9 @@ export function EntrepeniourApp({ onClose }: Props) {
 
   async function onInvest() {
     if (busy || !data?.canManage) return;
-    const amount = Number(investAmount);
+    const amount = parseGroupedInteger(investAmount);
     if (!Number.isInteger(amount) || amount < MIN_COMPANY_INVEST) {
-      setError(`Invest at least ${MIN_COMPANY_INVEST}`);
+      setError(`Invest at least ${formatMoney(MIN_COMPANY_INVEST)}`);
       return;
     }
     setBusy(true);
@@ -321,7 +319,7 @@ export function EntrepeniourApp({ onClose }: Props) {
 
   async function onSaveDividend() {
     if (busy || !data?.canManage) return;
-    const perShare = Number(divPerShare);
+    const perShare = parseGroupedInteger(divPerShare);
     if (!Number.isInteger(perShare) || perShare < 0) {
       setError("Dividend per share must be an integer ≥ 0");
       return;
@@ -340,7 +338,7 @@ export function EntrepeniourApp({ onClose }: Props) {
 
   async function onManualDividend() {
     if (busy || !data?.canManage) return;
-    const perShare = Number(manualDiv);
+    const perShare = parseGroupedInteger(manualDiv);
     if (!Number.isInteger(perShare) || perShare < 1) {
       setError("Manual dividend must be an integer ≥ 1");
       return;

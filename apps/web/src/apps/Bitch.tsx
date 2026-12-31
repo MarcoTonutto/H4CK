@@ -16,14 +16,12 @@ import { resolveLoadPhase } from "../lib/loadState";
 import { BitchChart } from "./BitchChart";
 import { BitchCrawlerViz } from "./BitchCrawlerViz";
 import styles from "./Bitch.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatDurationHours(hours: number): string {
   if (hours < 24) {

@@ -3,15 +3,16 @@
  * Server emits one alert per ledger row (with short burst folding).
  */
 
+import { formatMoney } from "./format-number.js";
+
 /** Fold same-kind money alerts for one account within this window. */
 export const MONEY_NOTIFY_GROUP_WINDOW_MS = 2_000;
 
 export type MoneyOsNotificationKind = "salary" | "money_move";
 
-/** Format a signed money amount with thousands separators (en-US). */
+/** Format a signed money amount with thousands separators. */
 export function formatMoneySigned(amount: number): string {
-  const abs = Math.abs(amount);
-  const formatted = abs.toLocaleString("en-US");
+  const formatted = formatMoney(Math.abs(amount));
   return amount >= 0 ? `+${formatted}` : `-${formatted}`;
 }
 
@@ -45,8 +46,8 @@ export function moneyMoveReason(kind: string, memo: string): string {
         .replace(/^NPC buyer\s*·\s*/i, "")
         .replace(/\s*×\d+\s*$/i, "")
         .trim();
-      if (qty && label) return `sold ${qty} data on ${label}`;
-      if (qty) return `sold ${qty} data to a character`;
+      if (qty && label) return `sold ${formatMoney(Number(qty))} data on ${label}`;
+      if (qty) return `sold ${formatMoney(Number(qty))} data to a character`;
       return trimmed || "sold data to a character";
     }
     case "market_sale":
@@ -152,7 +153,7 @@ export function moneyNotificationOsKind(kind: string): MoneyOsNotificationKind {
 
 /**
  * Build title/body for a money alert.
- * Single move: "+1,500 money" / "sold 15 data on DunaTheDog".
+ * Single move: "+1.500 money" / "sold 15 data on DunaTheDog".
  * Grouped burst: title keeps net signed total; body notes the count.
  */
 export function moneyNotificationCopy(opts: {

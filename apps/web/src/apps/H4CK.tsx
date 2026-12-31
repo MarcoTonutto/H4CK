@@ -139,7 +139,7 @@ export function CancelHackConfirmModal({
             ? ` (${formatMoney(money)} money)`
             : ""}
           {reserved > 0
-            ? `${money > 0 ? " and" : ""} releases ${reserved} reserved data`
+            ? `${money > 0 ? " and" : ""} releases ${formatMoney(reserved)} reserved data`
             : ""}
           . The target is untouched and you gain no heat, as if the hack never
           started.
@@ -203,7 +203,7 @@ function formatHistoryResult(entry: H4ckHistoryEntry): string {
         ? result.refundedMoney
         : entry.moneyCost;
     return refunded > 0
-      ? `Cancelled · refunded ${new Intl.NumberFormat("en-US").format(refunded)}`
+      ? `Cancelled · refunded ${formatMoney(refunded)}`
       : "Cancelled · full refund";
   }
   if (entry.status === "failed") {
@@ -214,10 +214,10 @@ function formatHistoryResult(entry: H4ckHistoryEntry): string {
   }
   if (!result || result.ok !== true) return "Success";
   if (entry.hackType === "steal_data" && typeof result.qty === "number") {
-    return `+${result.qty} data`;
+    return `+${formatMoney(result.qty)} data`;
   }
   if (entry.hackType === "scam" && typeof result.amount === "number") {
-    return `+${new Intl.NumberFormat("en-US").format(result.amount)} money`;
+    return `+${formatMoney(result.amount)} money`;
   }
   if (entry.hackType === "disinfo" && typeof result.shiftPct === "number") {
     const dir = result.direction === "down" ? "down" : "up";
@@ -316,7 +316,7 @@ function TargetRowButton({
         ) : null}
         {forceDataBadge || qty > 0 ? (
           <span className={`${styles.badge} ${styles.badgeOk}`}>
-            {qty} data
+            {formatMoney(qty)} data
           </span>
         ) : t.hasUsableIntel ? (
           <span className={`${styles.badge} ${styles.badgeOk}`}>Data</span>
@@ -877,7 +877,7 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
         </div>
         <div className={styles.meters}>
           <span>
-            Disk {data ? `${data.memory.used}/${data.memory.cap}` : "-"} (
+            Disk {data ? `${formatMoney(data.memory.used)}/${formatMoney(data.memory.cap)}` : "-"} (
             {memPct}%)
           </span>
           <div
@@ -1485,13 +1485,13 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       id: "hidden_port" as const,
                       name: "Hidden Port",
                       hint: "Plant a backdoor that helps your later hacks here.",
-                      details: `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. On success, your later hacks (and your DataCrawlers) on this target are ${HIDDEN_PORT_SUCCESS_DELTA_PP}% more likely to succeed (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in ${HIDDEN_PORT_DURATION_MULT === 0.5 ? "half" : `${HIDDEN_PORT_DURATION_MULT}×`} the time for 24 hours. Target players are told only if the plant fails.`,
+                      details: `Costs ${formatMoney(HIDDEN_PORT_COST)} when you start. Same duration and chance as Steal. On success, your later hacks (and your DataCrawlers) on this target are ${HIDDEN_PORT_SUCCESS_DELTA_PP}% more likely to succeed (max ${Math.round(HIDDEN_PORT_SUCCESS_CHANCE_CAP * 100)}%) and finish in ${HIDDEN_PORT_DURATION_MULT === 0.5 ? "half" : `${HIDDEN_PORT_DURATION_MULT}×`} the time for 24 hours. Target players are told only if the plant fails.`,
                     },
                     {
                       id: "sabotage" as const,
                       name: "Sabotage",
                       hint: "Cut a company's daily income for a day.",
-                      details: `Companies only. Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start and uses ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success cuts daily income by another ${SABOTAGE_INCOME_REDUCTION_PCT}% for 24 hours (stacks).`,
+                      details: `Companies only. Costs ${formatMoney(SABOTAGE_COST)} when you start and uses ${SABOTAGE_PACKETS_CONSUMED} company data on success. Same duration and chance as Steal. Each success cuts daily income by another ${SABOTAGE_INCOME_REDUCTION_PCT}% for 24 hours (stacks).`,
                     },
                     {
                       id: "counter_hack" as const,
@@ -1612,10 +1612,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                     if (est) {
                       let line = `Success ~${Math.round(est.successChance * 100)}% · ETA ${formatDurationMs(est.durationMs)}. `;
                       if (hackType === "hidden_port") {
-                        line += `Costs ${HIDDEN_PORT_COST.toLocaleString("en-US")} when you start. `;
+                        line += `Costs ${formatMoney(HIDDEN_PORT_COST)} when you start. `;
                       }
                       if (hackType === "sabotage") {
-                        line += `Costs ${SABOTAGE_COST.toLocaleString("en-US")} when you start; reserves ${SABOTAGE_PACKETS_CONSUMED} data until the job ends. `;
+                        line += `Costs ${formatMoney(SABOTAGE_COST)} when you start; reserves ${SABOTAGE_PACKETS_CONSUMED} data until the job ends. `;
                       }
                       if (hackType === "counter_hack") {
                         line += "Free. ";
@@ -1641,10 +1641,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                       Data to use:{" "}
                       <strong className={styles.mono}>
                         {hackType === "sabotage"
-                          ? SABOTAGE_PACKETS_CONSUMED
-                          : clampedPacketQty}
+                          ? formatMoney(SABOTAGE_PACKETS_CONSUMED)
+                          : formatMoney(clampedPacketQty)}
                       </strong>
-                      {dataQtyMax > 0 ? ` / ${dataQtyMax}` : ""}
+                      {dataQtyMax > 0 ? ` / ${formatMoney(dataQtyMax)}` : ""}
                     </label>
                     <input
                       id="h4ck-data-qty"
@@ -1697,10 +1697,10 @@ export function H4CKApp({ onClose, initialTarget = null }: Props) {
                           const approx = Math.floor(
                             (est.estimatedPayout / est.scamPct) * liveScamPct,
                           );
-                          return ` (about ${approx} money)`;
+                          return ` (about ${formatMoney(approx)} money)`;
                         })()}
                         . Data is reserved until the job ends. Cap{" "}
-                        {formatScamTakePercent(SCAM_PCT_CAP)} at {SCAM_PACKETS_FOR_CAP}{" "}
+                        {formatScamTakePercent(SCAM_PCT_CAP)} at {formatMoney(SCAM_PACKETS_FOR_CAP)}{" "}
                         data ({formatScamTakePercent(SCAM_PCT_MIN)} at 1).
                       </p>
                     ) : (
