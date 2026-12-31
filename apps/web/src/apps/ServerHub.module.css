@@ -266,6 +266,16 @@
   line-height: 1.35;
 }
 
+.axisNeed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.axisNeed .axisBlurb {
+  margin: 0;
+}
+
 .axisBuy {
   width: 100%;
   min-height: 44px;

@@ -13,6 +13,7 @@ import {
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { ServerAxisViz } from "./ServerAxisViz";
+import { ServerPart } from "./BbmInventoryIcons";
 import styles from "./ServerHub.module.css";
 import { formatMoney } from "../lib/formatMoney";
 
@@ -218,10 +219,20 @@ export function ServerHubApp({ onClose }: Props) {
                       </div>
                       <p className={styles.axisBlurb}>{axis.blurb}</p>
                       {axis.nextComponentName ? (
-                        <p className={styles.axisBlurb}>
-                          Needs one {axis.nextComponentName}. You have{" "}
-                          {axis.nextComponentOwned ?? 0}.
-                        </p>
+                        <div className={styles.axisNeed}>
+                          {axis.nextComponentKind &&
+                          axis.nextComponentLevel ? (
+                            <ServerPart
+                              kind={axis.nextComponentKind}
+                              level={axis.nextComponentLevel}
+                              size="detail"
+                            />
+                          ) : null}
+                          <p className={styles.axisBlurb}>
+                            Needs one {axis.nextComponentName}. You have{" "}
+                            {axis.nextComponentOwned ?? 0}.
+                          </p>
+                        </div>
                       ) : null}
                       <ServerAxisViz
                         axis={axis.id}

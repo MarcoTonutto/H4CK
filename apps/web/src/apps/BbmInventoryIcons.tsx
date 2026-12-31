@@ -5,6 +5,7 @@ import {
   dataDossierFamily,
 } from "../lib/bbmDataDossier";
 import { VirusUsbStick } from "./BbmVirusUsb";
+import { parseServerPartLabel, ServerPartModel } from "./ServerPartModel";
 
 export function DataDossier({
   kind,
@@ -85,6 +86,32 @@ export function VirusUsb({
       rotate={size === "store" || size === "detail"}
       size={size}
     />
+  );
+}
+
+export function ServerPart({
+  kind,
+  level,
+  size,
+}: {
+  kind: string;
+  level: number;
+  size: "store" | "row" | "detail";
+}) {
+  return <ServerPartModel kind={kind} level={level} size={size} />;
+}
+
+export function ServerPartFromName({
+  name,
+  size,
+}: {
+  name: string;
+  size: "store" | "row" | "detail";
+}) {
+  const parsed = parseServerPartLabel(name);
+  if (!parsed) return null;
+  return (
+    <ServerPartModel kind={parsed.kind} level={parsed.level} size={size} />
   );
 }
 

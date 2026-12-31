@@ -11,6 +11,7 @@ import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Amarket.module.css";
 import { formatMoney } from "../lib/formatMoney";
+import { ServerPart } from "./BbmInventoryIcons";
 
 interface Props {
   onClose: () => void;
@@ -183,6 +184,19 @@ export function AmarketApp({ onClose }: Props) {
                             className={styles.productImg}
                             src={offer.imagePath}
                             alt={offer.name}
+                          />
+                        </div>
+                      ) : offer.category === "component" &&
+                        offer.componentKind &&
+                        offer.componentLevel ? (
+                        <div
+                          className={styles.partArt}
+                          data-tone="part"
+                        >
+                          <ServerPart
+                            kind={offer.componentKind}
+                            level={offer.componentLevel}
+                            size="store"
                           />
                         </div>
                       ) : (

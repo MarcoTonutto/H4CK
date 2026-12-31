@@ -18,6 +18,7 @@ import {
   sendQtyForPacket,
   type MailAttachSelection,
 } from "./MailAttachInventory";
+import { ServerPartFromName } from "./BbmInventoryIcons";
 import styles from "./Mail.module.css";
 
 const TO_SEARCH_DEBOUNCE_MS = 180;
@@ -588,6 +589,10 @@ export function MailApp({ onClose }: Props) {
                   ) : null}
                   {selectedComponent ? (
                     <li>
+                      <ServerPartFromName
+                        name={selectedComponent.name}
+                        size="row"
+                      />
                       <span>
                         Part {copyNameWithoutMark(selectedComponent.name)}
                       </span>

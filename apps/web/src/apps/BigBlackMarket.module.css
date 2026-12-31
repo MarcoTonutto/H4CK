@@ -802,17 +802,21 @@
   height: 48px;
 }
 
-.cardTilePreview:has([data-testid="bbm-virus-usb"]) {
+.cardTilePreview:has([data-testid="bbm-virus-usb"]),
+.cardTilePreview:has([data-testid="server-part-model"]) {
   overflow: visible;
 }
 
-.cardTilePreview [data-testid="bbm-virus-usb"] {
+.cardTilePreview [data-testid="bbm-virus-usb"],
+.cardTilePreview [data-testid="server-part-model"] {
   width: 100%;
   height: 100%;
 }
 
 .rowButton [data-testid="bbm-virus-usb"],
-.row [data-testid="bbm-virus-usb"] {
+.row [data-testid="bbm-virus-usb"],
+.rowButton [data-testid="server-part-model"],
+.row [data-testid="server-part-model"] {
   flex-shrink: 0;
 }
 
@@ -824,7 +828,8 @@
   flex-shrink: 0;
 }
 
-.detailHero [data-testid="bbm-virus-usb"] {
+.detailHero [data-testid="bbm-virus-usb"],
+.detailHero [data-testid="server-part-model"] {
   flex-shrink: 0;
 }
 

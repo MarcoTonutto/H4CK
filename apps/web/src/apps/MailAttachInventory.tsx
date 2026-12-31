@@ -7,6 +7,7 @@ import {
 import {
   CamouflagedVirusIcon,
   DataDossier,
+  ServerPartFromName,
   VirusUsb,
 } from "./BbmInventoryIcons";
 import styles from "./Mail.module.css";
@@ -446,6 +447,7 @@ export function MailAttachInventory({
                           data-testid="mail-attach-part-choice"
                           onClick={() => pickOne("componentId", item.id)}
                         >
+                          <ServerPartFromName name={item.name} size="row" />
                           <span className={styles.attachItemText}>
                             <strong>{copyNameWithoutMark(item.name)}</strong>
                             <CopyVirusStatus infected={infected} />
