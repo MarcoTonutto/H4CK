@@ -303,6 +303,18 @@ async function main() {
     "../economy/amarketShop.js"
   );
   const shop = await getAmarketShopStatus(buyer);
+  assert.equal(
+    shop.offers.filter((offer) => offer.category === "card").length,
+    4,
+  );
+  assert.equal(
+    shop.offers.filter((offer) => offer.category === "component").length,
+    6,
+  );
+  assert.equal(
+    shop.offers.filter((offer) => offer.category === "virus").length,
+    2,
+  );
   const featured = shop.offers.find(
     (offer) => offer.category === "card" && offer.remaining > 0,
   );
