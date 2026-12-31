@@ -30,11 +30,11 @@ export interface CasynoWin {
 }
 
 export const CASYNO_WINS: readonly CasynoWin[] = [
-  { symbol: "lemon", multiplier: 2, oneIn: 8 },
-  { symbol: "cherry", multiplier: 5, oneIn: 25 },
-  { symbol: "bell", multiplier: 20, oneIn: 160 },
-  { symbol: "diamond", multiplier: 100, oneIn: 800 },
-  { symbol: "seven", multiplier: 500, oneIn: 2_000 },
+  { symbol: "lemon", multiplier: 2, oneIn: 5 },
+  { symbol: "cherry", multiplier: 5, oneIn: 20 },
+  { symbol: "bell", multiplier: 20, oneIn: 125 },
+  { symbol: "diamond", multiplier: 100, oneIn: 1_250 },
+  { symbol: "seven", multiplier: 500, oneIn: 5_000 },
 ];
 
 /** On average one jackpot in this many spins, at every bet. */

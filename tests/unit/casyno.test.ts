@@ -24,22 +24,22 @@ describe("Casyno", () => {
     }
   });
 
-  it("pays back 95 of 100 and sends 3.75 to the jackpot", () => {
+  it("pays back 99 of 100 and sends 0.75 to the jackpot", () => {
     assert.deepEqual(
       CASYNO_WINS.map((w) => [w.multiplier, w.oneIn]),
       [
-        [2, 8],
-        [5, 25],
-        [20, 160],
-        [100, 800],
-        [500, 2_000],
+        [2, 5],
+        [5, 20],
+        [20, 125],
+        [100, 1_250],
+        [500, 5_000],
       ],
     );
-    assert.equal(casynoNormalReturn(), 0.95);
+    assert.equal(casynoNormalReturn(), 0.99);
     assert.equal(CASYNO_JACKPOT_UNITS_PER_MONEY, 10_000);
-    assert.equal(casynoJackpotContributionUnits(100), 37_500);
-    assert.equal(casynoJackpotContributionUnits(101), 37_875);
-    assert.equal(casynoJackpotContributionUnits(1_000_000), 375_000_000);
+    assert.equal(casynoJackpotContributionUnits(100), 7_500);
+    assert.equal(casynoJackpotContributionUnits(101), 7_575);
+    assert.equal(casynoJackpotContributionUnits(1_000_000), 75_000_000);
   });
 
   it("draws every win and the jackpot at the stated frequency", () => {
@@ -60,7 +60,7 @@ describe("Casyno", () => {
     for (const win of CASYNO_WINS) {
       assert.equal(counts.get(win.multiplier)! * win.oneIn, CASYNO_ROLL_RANGE);
     }
-    assert.equal(paid / CASYNO_ROLL_RANGE, 0.95);
+    assert.equal(paid / CASYNO_ROLL_RANGE, 0.99);
   });
 
   it("never shows three matching symbols on a loss", () => {
