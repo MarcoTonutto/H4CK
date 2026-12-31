@@ -128,6 +128,24 @@ async function main() {
     shop.offers.map((offer) => offer.sku).sort(),
     "the daily assortment stays the same until restock",
   );
+  assert.deepEqual(
+    shopAgain.offers.map((offer) => offer.sku),
+    shop.offers.map((offer) => offer.sku),
+    "the mixed shop order stays the same until restock",
+  );
+  const groupedShop = [
+    ...shop.offers.filter((offer) => offer.category === "card"),
+    ...shop.offers.filter((offer) => offer.category === "component"),
+    ...shop.offers.filter((offer) => offer.category === "virus"),
+    ...shop.offers.filter((offer) => offer.category === "special"),
+  ];
+  if (shop.offers.length > 2) {
+    assert.notDeepEqual(
+      shop.offers.map((offer) => offer.sku),
+      groupedShop.map((offer) => offer.sku),
+      "the shop shelf is mixed, not grouped by category",
+    );
+  }
 
   for (const sku of [
     ...amarketShopCardSkus(),

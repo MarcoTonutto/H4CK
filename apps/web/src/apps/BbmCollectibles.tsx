@@ -108,7 +108,11 @@ export function BbmStoreFilters({
 }) {
   return (
     <div className={styles.filterBlock}>
-      <div className={styles.kindTabs} role="tablist" aria-label="Store filters">
+      <div
+        className={styles.filterTabs}
+        role="tablist"
+        aria-label="Store filters"
+      >
         {(
           [
             ["all", "All"],
@@ -123,7 +127,9 @@ export function BbmStoreFilters({
           <button
             key={id}
             type="button"
-            className={styles.kindTab}
+            role="tab"
+            aria-selected={kind === id}
+            className={styles.filterTab}
             data-active={kind === id ? "true" : "false"}
             onClick={() => onKind(id)}
           >
