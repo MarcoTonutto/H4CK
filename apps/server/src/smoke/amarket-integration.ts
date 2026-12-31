@@ -397,17 +397,20 @@ async function main() {
     assert.equal(await qtyOf(stuck, card.id), 0);
   }
 
-  const raceA = await makeAccount("sra", featured.price + 50_000);
-  const raceB = await makeAccount("srb", featured.price + 50_000);
-  await installStoreApp(raceA, "bigblackmarket");
-  await installStoreApp(raceB, "bigblackmarket");
-  await installStoreApp(raceA, "amarket");
-  await installStoreApp(raceB, "amarket");
-  const raceShop = await getAmarketShopStatus(raceA);
+  const shopViewer = await makeAccount("shopview", 0);
+  await installStoreApp(shopViewer, "bigblackmarket");
+  await installStoreApp(shopViewer, "amarket");
+  const raceShop = await getAmarketShopStatus(shopViewer);
   const raceOffer = raceShop.offers.find(
     (offer) => offer.category === "card" && offer.remaining > 1,
   );
   assert.ok(raceOffer);
+  const raceA = await makeAccount("sra", raceOffer.price + 50_000);
+  const raceB = await makeAccount("srb", raceOffer.price + 50_000);
+  await installStoreApp(raceA, "bigblackmarket");
+  await installStoreApp(raceB, "bigblackmarket");
+  await installStoreApp(raceA, "amarket");
+  await installStoreApp(raceB, "amarket");
   await pool.query(
     `UPDATE amarket_shop_stock SET remaining = 1
      WHERE week_start = $1 AND sku = $2`,
