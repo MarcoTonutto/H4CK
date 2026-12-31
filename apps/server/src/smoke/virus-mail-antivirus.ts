@@ -342,7 +342,10 @@ async function main() {
     );
     const raid = await applyPoliceRaid(raidClient, a.id);
     await raidClient.query("COMMIT");
-    assert(raid.confiscatedQty >= 5, "raid still seizes unprotected free data");
+    assert(
+      raid.confiscatedQty >= 13,
+      "raid seizes unprotected free data and camouflage data",
+    );
   } catch (err) {
     await raidClient.query("ROLLBACK");
     throw err;
@@ -355,8 +358,8 @@ async function main() {
     [a.id, raidVirusId],
   );
   assert(
-    reservedAfterRaid.rows[0]?.qty === 8,
-    "police raid spares data reserved by camouflage",
+    reservedAfterRaid.rows[0]?.qty === 0,
+    "police raid seizes data reserved by camouflage when it is not in Backup",
   );
   await pool.query(
     `UPDATE player_state SET police_lock_until = NULL WHERE account_id = $1`,
@@ -368,16 +371,24 @@ async function main() {
     [raidVirusId],
   );
   await completeDueVirusWork();
+  const { rows: raidVirusAfter } = await pool.query<{ status: string }>(
+    `SELECT status FROM viruses WHERE id = $1`,
+    [raidVirusId],
+  );
+  assert(
+    raidVirusAfter[0]?.status === "consumed",
+    "camouflage consumes the virus when the raid removed the data",
+  );
   const afterRaidCamo = await getVirusStatus(a.id);
   assert(
     afterRaidCamo.inventory.every((item) => item.id !== raidVirusId),
-    "camouflage still finishes after a police raid",
+    "consumed virus does not return to inventory after the raid",
   );
   assert(
-    afterRaidCamo.infectedObjects.some(
-      (item) => item.kind === "data" && item.qty === 8,
+    afterRaidCamo.infectedObjects.every(
+      (item) => !(item.kind === "data" && item.qty === 8),
     ),
-    "raid does not consume the camouflage without an infected object",
+    "seized camouflage data do not become an infected object",
   );
 
   const { rows: missingVirusRows } = await pool.query<{ id: string }>(
@@ -401,8 +412,8 @@ async function main() {
     [missingVirusId],
   );
   assert(
-    missingAfter[0]?.status === "ready",
-    "camouflage without reserved data returns the virus to ready",
+    missingAfter[0]?.status === "consumed",
+    "camouflage without the object consumes the virus",
   );
   const { rows: dropRows } = await pool.query<{ kind: string; detail: { source?: string } }>(
     `SELECT kind, detail FROM amarket_audit_log
