@@ -19,6 +19,10 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### BigBlackMarket: 3D card view in the owned card detail (2026-12-31)
+
+- The owned card detail shows the card in 3D for series cards and ultra rare cards. View card opens the same view above the phone status bar. The strong effect stays on ultra rare cards and does not cover the name or the card data.
+
 ### BigBlackMarket: Binder and owned cards in Inventory (2026-12-31)
 
 - Inventory shows only the cards you own. The Binder sits in Inventory and lists each series, including the cards still missing. Missing cards show the name and a blurred preview. Owned cards stay visible in the Binder as they are.

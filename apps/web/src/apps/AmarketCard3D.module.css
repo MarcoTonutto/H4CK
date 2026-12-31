@@ -1,10 +1,12 @@
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  /* Above StatusBar (70). Portaled to the document so BigBlackMarket
+     stacking cannot hide Close, Back, and the card name. */
+  z-index: 90;
   display: flex;
   flex-direction: column;
-  background: rgb(10 12 16 / 92%);
+  background: #0a0c10;
   padding: max(0.5rem, env(safe-area-inset-top)) 0.75rem
     max(0.75rem, env(safe-area-inset-bottom));
   color: #fff;
@@ -50,6 +52,48 @@
   perspective: 900px;
   touch-action: none;
   user-select: none;
+}
+
+.cardMount {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ultraMount {
+  padding: 18px;
+}
+
+.ultraBurst {
+  position: absolute;
+  inset: 8px;
+  border-radius: 18px;
+  pointer-events: none;
+  background:
+    conic-gradient(
+      from 0deg,
+      #ff2bd6,
+      #6d5cff,
+      #00f0ff,
+      #ffe566,
+      #ff2bd6
+    );
+  filter: blur(12px) saturate(1.6);
+  opacity: 0.95;
+  animation: ultraSpin 7s linear infinite;
+}
+
+@keyframes ultraSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ultraBurst {
+    animation: none;
+  }
 }
 
 .stageInline {
