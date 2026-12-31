@@ -9,6 +9,10 @@ import {
   serverComponentMaxLevel,
 } from "./server-components.js";
 import { VIRUS_TYPE_IDS, virusCreateDays, type VirusTypeId } from "./virus.js";
+import {
+  VANITY_ULTRA_CARDS_BY_ID,
+  type VanityUltraCardDef,
+} from "./vanity.js";
 
 export const AMARKET_APP_ID = "amarket" as const;
 
@@ -21,10 +25,13 @@ export const AMARKET_SERIES_PRIZE_UNCOMMON = 500_000;
 export const AMARKET_SERIES_PRIZE_RARE = 1_000_000;
 
 export type AmarketSeriesRarity = "common" | "uncommon" | "rare";
+/** Series cards plus the five ultra rare vanity cards. */
+export type AmarketCardRarity = AmarketSeriesRarity | "ultra";
 
-export function amarketSeriesPrize(rarity: AmarketSeriesRarity): number {
+export function amarketSeriesPrize(rarity: AmarketCardRarity): number {
   if (rarity === "common") return AMARKET_SERIES_PRIZE_COMMON;
   if (rarity === "uncommon") return AMARKET_SERIES_PRIZE_UNCOMMON;
+  if (rarity === "ultra") return 0;
   return AMARKET_SERIES_PRIZE_RARE;
 }
 
@@ -228,6 +235,43 @@ export const AMARKET_CARDS_BY_ID: ReadonlyMap<string, AmarketCardDef> = new Map(
   AMARKET_SERIES.flatMap((s) => s.cards.map((c) => [c.id, c] as const)),
 );
 
+export function amarketCardLookup(cardId: string): {
+  id: string;
+  name: string;
+  imagePath: string;
+  seriesId: string;
+  seriesName: string;
+  rarity: AmarketCardRarity;
+} | null {
+  const seriesCard = AMARKET_CARDS_BY_ID.get(cardId);
+  if (seriesCard) {
+    const series = AMARKET_SERIES_BY_ID.get(seriesCard.seriesId);
+    return {
+      id: seriesCard.id,
+      name: seriesCard.name,
+      imagePath: seriesCard.imagePath,
+      seriesId: seriesCard.seriesId,
+      seriesName: series?.name ?? seriesCard.seriesId,
+      rarity: series?.rarity ?? "common",
+    };
+  }
+  const ultra: VanityUltraCardDef | undefined =
+    VANITY_ULTRA_CARDS_BY_ID.get(cardId);
+  if (!ultra) return null;
+  return {
+    id: ultra.id,
+    name: ultra.name,
+    imagePath: ultra.imagePath,
+    seriesId: ultra.seriesId,
+    seriesName: ultra.seriesName,
+    rarity: "ultra",
+  };
+}
+
+export function isKnownAmarketCard(cardId: string): boolean {
+  return amarketCardLookup(cardId) != null;
+}
+
 export const AMARKET_SERIES_BY_ID: ReadonlyMap<string, AmarketSeriesDef> =
   new Map(AMARKET_SERIES.map((s) => [s.id, s]));
 
@@ -243,7 +287,7 @@ export const AMARKET_STORE_OFFER_COUNT_MIN = 2;
 export const AMARKET_STORE_OFFER_COUNT_MAX = 3;
 export const AMARKET_STORE_PRICE_COMMON = 10_000;
 export const AMARKET_STORE_PRICE_UNCOMMON = 20_000;
-/** Featured-cycle rare price before 31 December 2026. Weekly shop uses 100 000. */
+/** Featured-cycle rare price before 31 December 2026. Shop uses 100 000. */
 export const AMARKET_STORE_PRICE_RARE = 50_000;
 export const AMARKET_SHOP_PRICE_COMMON = 10_000;
 export const AMARKET_SHOP_PRICE_UNCOMMON = 20_000;
@@ -258,7 +302,7 @@ export const AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY = 200_000;
 export const AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE = 3;
 export const AMARKET_SHOP_STOCK_MIN = 1;
 export const AMARKET_SHOP_CONNECTED_DAYS = 7;
-/** Weekly shop assortment decided by Marco on 31 December 2026. */
+/** Daily shop assortment decided by Marco on 31 December 2026. Counts stay the same. */
 export const AMARKET_SHOP_WEEK_CARD_COUNT = 8;
 export const AMARKET_SHOP_WEEK_COMPONENT_COUNT = 6;
 export const AMARKET_SHOP_WEEK_VIRUS_COUNT = 2;
@@ -290,12 +334,12 @@ export function amarketShopCardPrice(rarity: AmarketSeriesRarity): number {
   return AMARKET_SHOP_PRICE_RARE;
 }
 
-/** Weekly shop virus price from that type's creation days. */
+/** Shop virus price from that type's creation days. */
 export function amarketShopVirusPrice(virusType: VirusTypeId): number {
   return virusCreateDays(virusType) * AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY;
 }
 
-/** Weekly stock: floor(players × rate), at least 1. */
+/** Daily restock uses the same stock: floor(players × rate), at least 1. */
 export function amarketWeeklyStock(
   connectedPlayers: number,
   perPlayer: number,
@@ -353,7 +397,7 @@ export function amarketPickRandom<T>(
 }
 
 /**
- * Keep at most `count` SKUs from those already on the shelf this week.
+ * Keep at most `count` SKUs from those already on the shelf this game day.
  * Extra catalog rows from the old full listing are dropped.
  */
 export function amarketKeepShopWeekSkus(
@@ -478,7 +522,7 @@ const AMARKET_SHOP_COMPONENT_LEVEL_WEIGHT_KEYS = {
   "5": AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[5],
 } as const;
 
-/** Weekly shop SKUs: 8 cards, 6 parts, and 2 virus types. */
+/** Daily shop SKUs: 8 cards, 6 parts, and 2 virus types. */
 export function pickAmarketShopWeekSkus(rng: () => number): string[] {
   return [
     ...amarketPickShopBandSkus(
@@ -723,7 +767,7 @@ export interface AmarketListingView {
   cardId: string;
   cardName: string;
   seriesId: string;
-  rarity: AmarketSeriesRarity;
+  rarity: AmarketCardRarity;
   imagePath: string;
   qty: number;
   /** Total list price for the whole qty */
@@ -752,7 +796,7 @@ export interface AmarketBountyView {
   cardId: string;
   cardName: string;
   seriesId: string;
-  rarity: AmarketSeriesRarity;
+  rarity: AmarketCardRarity;
   imagePath: string;
   qty: number;
   price: number;
@@ -818,6 +862,17 @@ export interface AmarketStatusResponse {
   packs?: import("./inventory-items.js").InventoryPackView[];
   components?: import("./inventory-items.js").InventoryComponentView[];
   objectListings?: import("./inventory-items.js").MarketObjectListingView[];
+  specials?: import("./inventory-items.js").InventorySpecialView[];
+  ultraCards?: Array<{
+    cardId: string;
+    name: string;
+    imagePath: string;
+    qty: number;
+    listedQty: number;
+    availableQty: number;
+    locked?: boolean;
+    infectedCards?: import("./amarket.js").AmarketInfectedCardView[];
+  }>;
 }
 
 export interface AmarketBuyStoreOfferRequest {

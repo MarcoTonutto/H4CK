@@ -227,6 +227,8 @@ export interface PublicProfileView {
   isFriend: boolean;
   /** Viewer-only: on the viewer's private attack-target list. */
   isAttackTarget: boolean;
+  /** Public showcase photos. Always visible, even without Spy. */
+  showcase?: import("./vanity.js").ShowcaseItemView[];
 }
 
 export interface ProfileSearchHit {

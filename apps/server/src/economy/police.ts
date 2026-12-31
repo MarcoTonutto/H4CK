@@ -186,6 +186,12 @@ export async function applyPoliceRaid(
      RETURNING id, qty`,
     [accountId],
   );
+  const { dropShowcasedDataAfterRaid } = await import("../social/showcase.js");
+  await dropShowcasedDataAfterRaid(
+    client,
+    accountId,
+    seized.map((row) => row.id),
+  );
 
   const confiscatedQty = seized.reduce((sum, p) => sum + Number(p.qty), 0);
   const confiscatedPackets = seized.length;

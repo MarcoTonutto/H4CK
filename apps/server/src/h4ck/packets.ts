@@ -33,6 +33,19 @@ export interface PacketRow {
   infection_creator_account_id: string | null;
   infection_camouflager_account_id: string | null;
   infection_virus_type: string | null;
+  showcased: boolean;
+}
+
+/** Showcased data stays out of sale and listing even if the lock row is gone. */
+export function assertPacketNotShowcased(packet: {
+  showcased?: boolean | null;
+}): void {
+  if (packet.showcased) {
+    throw Object.assign(
+      new Error("This data is in the UserFaces showcase"),
+      { statusCode: 409, code: "DATA_SHOWCASED" },
+    );
+  }
 }
 
 /** Free for scam / sale / bounty / other jobs: not listed, not reserved, not locked. */
@@ -46,6 +59,7 @@ const USABLE_FREE_SQL = `dp.usable_for_scam_sale = TRUE
            AND ml.status = 'active'
            AND ml.expires_at > now()
        )
+       AND dp.showcased = FALSE
        AND ${PACKET_NOT_LOCKED_SQL}`;
 
 export function packetToView(
@@ -85,6 +99,7 @@ export async function listPackets(
      FROM data_packets
      WHERE owner_account_id = $1
        AND still_occupies_memory = TRUE
+       AND showcased = FALSE
      ORDER BY obtained_at DESC`,
     [accountId],
   );
@@ -604,6 +619,7 @@ export async function sumHeldDataQtyOnSubject(
        AND subject_kind = $2
        AND subject_id = $3
        AND still_occupies_memory = TRUE
+       AND showcased = FALSE
        AND reserved_by_job_id IS NULL
        AND NOT EXISTS (
          SELECT 1 FROM inventory_item_locks lk

@@ -243,6 +243,7 @@ export function VirusApp({ onClose }: Props) {
   const [dataQty, setDataQty] = useState("1");
   const [packId, setPackId] = useState("");
   const [componentId, setComponentId] = useState("");
+  const [specialId, setSpecialId] = useState("");
   const [now, setNow] = useState(() => Date.now());
 
   const reload = useCallback(async () => {
@@ -736,6 +737,7 @@ export function VirusApp({ onClose }: Props) {
                   <option value="data">Data</option>
                   <option value="pack">Packs</option>
                   <option value="component">Parts</option>
+                  <option value="special">Specials</option>
                 </select>
               </label>
             </div>
@@ -825,6 +827,23 @@ export function VirusApp({ onClose }: Props) {
                   />
                 ) : null}
               </div>
+            ) : disguiseKind === "special" ? (
+              <div className={styles.row}>
+                <label>
+                  Special item
+                  <select
+                    value={specialId}
+                    onChange={(e) => setSpecialId(e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {(data.specials ?? []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             ) : (
               <div className={styles.row}>
                 <label>
@@ -869,6 +888,8 @@ export function VirusApp({ onClose }: Props) {
                       disguiseKind === "component"
                         ? componentId || null
                         : null,
+                    specialId:
+                      disguiseKind === "special" ? specialId || null : null,
                   }),
                 )
               }

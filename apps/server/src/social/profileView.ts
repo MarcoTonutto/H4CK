@@ -38,6 +38,7 @@ import { SocialError } from "./errors.js";
 import { getProfileIntelUnlock } from "./intelUnlock.js";
 import { isOnPersonList } from "./personLists.js";
 import { getProfileByNick, normalizeNick } from "./profile.js";
+import { listShowcase } from "./showcase.js";
 
 function lockedIntel(): PublicProfileView["intel"] {
   return { unlocked: false };
@@ -375,6 +376,11 @@ export async function getPublicProfileForViewer(
     isFriend,
     isAttackTarget,
   };
+  try {
+    view.showcase = await listShowcase(profile.accountId);
+  } catch {
+    view.showcase = [];
+  }
 
   if (isSelf) {
     view.intel = openIntel(

@@ -214,6 +214,14 @@
   border-color: #ec7063;
 }
 
+.productCard[data-tone="ultra"] {
+  border-color: #f4d03f;
+}
+
+.productCard[data-tone="special"] {
+  border-color: #af7ac5;
+}
+
 .partArt {
   display: flex;
   align-items: center;
@@ -226,18 +234,60 @@
 }
 
 .partArt[data-tone="virus"] {
-  background: linear-gradient(160deg, #922b21, #b9770e);
-}
-
-.partArt[data-tone="part"] {
   background: #111820;
   min-height: 9.5rem;
   padding: 0.35rem;
 }
 
-.partArt[data-tone="part"] [data-testid="server-part-model"] {
+.partArt[data-tone="virus"] [data-testid="bbm-virus-usb"] {
   width: 100%;
   height: 9.5rem;
+}
+
+.partArt[data-tone="part"],
+.partArt[data-tone="special"] {
+  background: #111820;
+  min-height: 9.5rem;
+  padding: 0.35rem;
+}
+
+.partArt[data-tone="part"] [data-testid="server-part-model"],
+.partArt[data-tone="special"] canvas,
+.partArt[data-tone="special"] img {
+  width: 100%;
+  height: 9.5rem;
+}
+
+.partArt[data-size="detail"] {
+  min-height: 12.5rem;
+}
+
+.partArt[data-size="detail"][data-tone="virus"] [data-testid="bbm-virus-usb"],
+.partArt[data-size="detail"][data-tone="part"] [data-testid="server-part-model"],
+.partArt[data-size="detail"][data-tone="special"] canvas,
+.partArt[data-size="detail"][data-tone="special"] img {
+  height: 12.5rem;
+}
+
+.productOpen {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.productBuy {
+  padding: 0 0.4rem 0.45rem;
+}
+
+.productBuy .btn {
+  width: 100%;
 }
 
 .collectionGrid {
@@ -256,7 +306,6 @@
   overflow: hidden;
   text-align: left;
   padding: 0;
-  cursor: pointer;
   color: inherit;
   font: inherit;
 }
@@ -462,6 +511,11 @@
   max-height: 200px;
   object-fit: contain;
   background: #f7f7f7;
+}
+
+.detailHero .partArt,
+.detailHero .productImgWrap {
+  border-radius: 0;
 }
 
 .detailInfo {

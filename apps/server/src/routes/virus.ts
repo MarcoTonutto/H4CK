@@ -35,13 +35,21 @@ const craftSchema = z.object({
 
 const camouflageSchema = z.object({
   virusId: z.string().uuid(),
-  disguiseKind: z.enum(["card", "data", "card_and_data", "pack", "component"]),
+  disguiseKind: z.enum([
+    "card",
+    "data",
+    "card_and_data",
+    "pack",
+    "component",
+    "special",
+  ]),
   cardId: z.string().min(1).nullable().optional(),
   packetId: z.string().uuid().nullable().optional(),
   dataQty: z.number().int().min(0).optional(),
   cardQty: z.number().int().min(1).optional(),
   packId: z.string().uuid().nullable().optional(),
   componentId: z.string().uuid().nullable().optional(),
+  specialId: z.string().uuid().nullable().optional(),
 });
 
 const listSchema = z.object({

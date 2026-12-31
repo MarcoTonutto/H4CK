@@ -253,6 +253,7 @@ async function deleteForeignCopies(
        AND subject_kind = 'player'
        AND subject_id = $2
        AND owner_account_id <> $2::uuid
+       AND showcased = FALSE
      RETURNING id, owner_account_id`,
     [packetIds, subjectAccountId],
   );

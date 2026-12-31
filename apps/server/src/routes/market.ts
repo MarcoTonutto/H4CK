@@ -158,6 +158,11 @@ const lockSchema = z.union([
     componentId: z.string().uuid(),
     locked: z.boolean(),
   }),
+  z.object({
+    kind: z.literal("special"),
+    specialId: z.string().uuid(),
+    locked: z.boolean(),
+  }),
 ]);
 
 export async function marketRoutes(app: FastifyInstance) {

@@ -26,6 +26,7 @@ import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import { onMissionTrade, prepareMissionTrade } from "../missions/service.js";
 import {
+  assertPacketNotShowcased,
   carveUsableQtyOnSubject,
   getPacketForOwner,
   lockUsableScamPacketsOnSubject,
@@ -187,6 +188,7 @@ async function listablePacketsFor(
      FROM data_packets dp
      WHERE dp.owner_account_id = $1
        AND dp.still_occupies_memory = TRUE
+       AND dp.showcased = FALSE
      ORDER BY dp.obtained_at DESC`,
     [accountId],
   );
@@ -365,6 +367,7 @@ export async function createMarketListing(
     await expireDueListings(client);
 
     const packet = await getPacketForOwner(client, accountId, packetId, true);
+    assertPacketNotShowcased(packet);
     if (
       !packet.usable_for_scam_sale ||
       !packet.still_occupies_memory ||

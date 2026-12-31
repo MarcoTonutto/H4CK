@@ -214,7 +214,7 @@ async function expireDueObjectListings(): Promise<void> {
     await client.query("BEGIN");
     const { rows } = await client.query<{
       id: string;
-      object_kind: "pack" | "component";
+      object_kind: "pack" | "component" | "special";
       object_id: string;
     }>(
       `UPDATE market_object_listings
@@ -224,7 +224,11 @@ async function expireDueObjectListings(): Promise<void> {
     );
     for (const row of rows) {
       const table =
-        row.object_kind === "pack" ? "inventory_packs" : "inventory_components";
+        row.object_kind === "pack"
+          ? "inventory_packs"
+          : row.object_kind === "special"
+            ? "inventory_specials"
+            : "inventory_components";
       await client.query(
         `UPDATE ${table}
          SET status = 'held', listing_id = NULL
@@ -273,6 +277,7 @@ export async function listObjectListings(
      LEFT JOIN inventory_components c
        ON l.object_kind = 'component' AND c.id = l.object_id
      WHERE l.status = 'active' AND l.expires_at > now()
+       AND l.object_kind IN ('pack', 'component')
      ORDER BY l.created_at DESC
      LIMIT 200`,
   );
@@ -398,7 +403,7 @@ export async function cancelObjectListing(
     await client.query("BEGIN");
     const { rows } = await client.query<{
       seller_account_id: string;
-      object_kind: "pack" | "component";
+      object_kind: "pack" | "component" | "special";
       object_id: string;
       status: string;
     }>(
@@ -415,7 +420,11 @@ export async function cancelObjectListing(
       [listingId],
     );
     const table =
-      row.object_kind === "pack" ? "inventory_packs" : "inventory_components";
+      row.object_kind === "pack"
+        ? "inventory_packs"
+        : row.object_kind === "special"
+          ? "inventory_specials"
+          : "inventory_components";
     await client.query(
       `UPDATE ${table}
        SET status = 'held', listing_id = NULL
@@ -444,7 +453,7 @@ export async function buyObjectListing(
     const { rows } = await client.query<{
       id: string;
       seller_account_id: string;
-      object_kind: "pack" | "component";
+      object_kind: "pack" | "component" | "special";
       object_id: string;
       price: string;
       status: string;
@@ -512,7 +521,11 @@ export async function buyObjectListing(
       [listingId, accountId],
     );
     const table =
-      row.object_kind === "pack" ? "inventory_packs" : "inventory_components";
+      row.object_kind === "pack"
+        ? "inventory_packs"
+        : row.object_kind === "special"
+          ? "inventory_specials"
+          : "inventory_components";
     await client.query(
       `UPDATE ${table}
        SET account_id = $2,

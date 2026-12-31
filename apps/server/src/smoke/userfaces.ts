@@ -132,7 +132,7 @@ async function main() {
 
   const me = await getMeStatus(aliceId);
   assert(me.profile?.nick === aliceNick, "me profile");
-  assert(me.feedAvailable === false, "no feed in alpha");
+  assert(me.feedAvailable === true, "showcase feed is available");
   assert(Boolean(me.profile?.avatarUrl), "avatar url on me");
   assert(me.profile?.avatarId == null, "default avatar id null");
 
@@ -568,7 +568,7 @@ async function main() {
         block: true,
         report: true,
         wsHub: true,
-        feed: false,
+        feed: true,
       },
       null,
       2,

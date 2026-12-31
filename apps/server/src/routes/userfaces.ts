@@ -476,6 +476,76 @@ export async function userFacesRoutes(app: FastifyInstance) {
     }
   });
 
+  app.get("/api/userfaces/showcase/choices", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      const { listShowcaseChoices } = await import("../social/showcase.js");
+      return { choices: await listShowcaseChoices(user.id) };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.get("/api/userfaces/showcase/feed", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    try {
+      const { listShowcaseFeed } = await import("../social/showcase.js");
+      return { posts: await listShowcaseFeed(user.id) };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.post("/api/userfaces/showcase", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const body = z
+      .object({
+        kind: z.enum(["data", "card", "virus", "pack", "component", "special"]),
+        key: z.string().min(1).max(120),
+      })
+      .safeParse(request.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Invalid showcase item" });
+    }
+    try {
+      const { addToShowcase } = await import("../social/showcase.js");
+      return { item: await addToShowcase(user.id, body.data.kind, body.data.key) };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.delete("/api/userfaces/showcase/:id", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const { id } = request.params as { id: string };
+    try {
+      const { removeFromShowcase } = await import("../social/showcase.js");
+      await removeFromShowcase(user.id, id);
+      return { ok: true };
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
+  app.post("/api/userfaces/showcase/heart", async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const body = z.object({ postId: z.string().uuid() }).safeParse(request.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Invalid post" });
+    }
+    try {
+      const { toggleShowcaseHeart } = await import("../social/showcase.js");
+      return await toggleShowcaseHeart(user.id, body.data.postId);
+    } catch (err) {
+      return sendSocialError(reply, err);
+    }
+  });
+
   app.delete("/api/userfaces/targets/:nick", async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return;

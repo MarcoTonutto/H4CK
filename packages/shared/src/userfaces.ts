@@ -54,8 +54,8 @@ export interface UserFacesMeResponse {
   profile: UserFacesProfile | null;
   mutedNicks: string[];
   blockedNicks: string[];
-  /** Feed posts deferred until post-alpha */
-  feedAvailable: false;
+  /** Showcase posts on the UserFaces home feed */
+  feedAvailable: true;
 }
 
 export interface UpsertProfileRequest {

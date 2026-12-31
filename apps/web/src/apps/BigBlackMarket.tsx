@@ -85,11 +85,11 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const [cards, setCards] = useState<AmarketStatusResponse | null>(null);
   const [viruses, setViruses] = useState<VirusStatusResponse | null>(null);
   const [storeKind, setStoreKind] = useState<
-    "all" | "data" | "cards" | "viruses" | "packs" | "parts"
+    "all" | "data" | "cards" | "viruses" | "packs" | "parts" | "specials"
   >("all");
   const [storeQuery, setStoreQuery] = useState("");
   const [inventoryKind, setInventoryKind] = useState<
-    "all" | "data" | "cards" | "viruses" | "packs" | "parts"
+    "all" | "data" | "cards" | "viruses" | "packs" | "parts" | "specials"
   >("all");
   const [packOpen, setPackOpen] = useState<AmarketOpenPackResponse | null>(
     null,

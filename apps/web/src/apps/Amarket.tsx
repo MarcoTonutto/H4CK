@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  isVirusTypeId,
   type AmarketShopOfferView,
   type AmarketShopStatusResponse,
 } from "@h4ck/shared";
@@ -8,14 +9,14 @@ import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Amarket.module.css";
 import { formatMoney } from "../lib/formatMoney";
-import { ServerPart } from "./BbmInventoryIcons";
+import { ServerPart, VirusUsb } from "./BbmInventoryIcons";
+import { VanitySpecialModel } from "./VanitySpecialModel";
 
 interface Props {
   onClose: () => void;
 }
 
-type ShopTab = "all" | "cards" | "parts" | "viruses";
-
+type ShopTab = "all" | "cards" | "parts" | "viruses" | "specials";
 
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -30,7 +31,76 @@ function formatCountdown(ms: number): string {
 function offerTone(offer: AmarketShopOfferView): string {
   if (offer.category === "virus") return "virus";
   if (offer.category === "component") return "part";
+  if (offer.category === "special") return "special";
   return offer.rarity ?? "card";
+}
+
+function offerBadge(offer: AmarketShopOfferView): string {
+  if (offer.category === "card") {
+    return offer.rarity === "ultra" ? "ultra rare" : (offer.rarity ?? "card");
+  }
+  if (offer.category === "special") return "super rare";
+  return offer.category;
+}
+
+function OfferArt({
+  offer,
+  size,
+}: {
+  offer: AmarketShopOfferView;
+  size: "store" | "detail";
+}) {
+  if (offer.category === "virus" && offer.virusType && isVirusTypeId(offer.virusType)) {
+    return (
+      <div className={styles.partArt} data-tone="virus" data-size={size}>
+        <VirusUsb virusType={offer.virusType} size={size} />
+      </div>
+    );
+  }
+  if (
+    offer.category === "component" &&
+    offer.componentKind &&
+    offer.componentLevel
+  ) {
+    return (
+      <div className={styles.partArt} data-tone="part" data-size={size}>
+        <ServerPart
+          kind={offer.componentKind}
+          level={offer.componentLevel}
+          size={size}
+        />
+      </div>
+    );
+  }
+  if (
+    offer.category === "special" &&
+    offer.assetPath &&
+    offer.imagePath &&
+    offer.media
+  ) {
+    return (
+      <div className={styles.partArt} data-tone="special" data-size={size}>
+        <VanitySpecialModel
+          assetPath={offer.assetPath}
+          previewPath={offer.imagePath}
+          media={offer.media}
+          size={size}
+        />
+      </div>
+    );
+  }
+  if (offer.imagePath) {
+    return (
+      <div className={styles.productImgWrap} data-size={size}>
+        <img className={styles.productImg} src={offer.imagePath} alt={offer.name} />
+      </div>
+    );
+  }
+  return (
+    <div className={styles.partArt} data-tone={offerTone(offer)} data-size={size}>
+      {offer.category === "virus" ? "Virus" : "Part"}
+    </div>
+  );
 }
 
 export function AmarketApp({ onClose }: Props) {
@@ -40,6 +110,7 @@ export function AmarketApp({ onClose }: Props) {
   const [loadError, setLoadError] = useState(false);
   const [tab, setTab] = useState<ShopTab>("all");
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [selectedSku, setSelectedSku] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     setLoadError(false);
@@ -66,6 +137,9 @@ export function AmarketApp({ onClose }: Props) {
     if (tab === "cards") return all.filter((row) => row.category === "card");
     if (tab === "parts") return all.filter((row) => row.category === "component");
     if (tab === "viruses") return all.filter((row) => row.category === "virus");
+    if (tab === "specials") {
+      return all.filter((row) => row.category === "special");
+    }
     return all;
   }, [status, tab]);
 
@@ -77,6 +151,11 @@ export function AmarketApp({ onClose }: Props) {
       viruses: all.filter((row) => row.category === "virus").length,
     };
   }, [status]);
+
+  const selectedOffer =
+    selectedSku == null
+      ? null
+      : ((status?.offers ?? []).find((row) => row.sku === selectedSku) ?? null);
 
   const phase = resolveLoadPhase({
     loading: status === null && !loadError,
@@ -128,13 +207,17 @@ export function AmarketApp({ onClose }: Props) {
             ["cards", "Cards"],
             ["parts", "Parts"],
             ["viruses", "Viruses"],
+            ["specials", "Specials"],
           ] as const
         ).map(([id, label]) => (
           <button
             key={id}
             type="button"
             className={`${styles.navBtn} ${tab === id ? styles.navBtnActive : ""}`}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setTab(id);
+              setSelectedSku(null);
+            }}
           >
             {label}
           </button>
@@ -154,23 +237,71 @@ export function AmarketApp({ onClose }: Props) {
           </section>
         ) : null}
 
-        {status?.installed ? (
+        {status?.installed && selectedOffer ? (
+          <section
+            className={styles.detail}
+            data-testid={`amarket-detail-${selectedOffer.sku}`}
+          >
+            <div className={styles.backRow}>
+              <button
+                type="button"
+                className={styles.btnSecondary}
+                onClick={() => setSelectedSku(null)}
+              >
+                Back to deals
+              </button>
+            </div>
+            <div className={styles.detailHero}>
+              <OfferArt offer={selectedOffer} size="detail" />
+              <div className={styles.detailInfo}>
+                <span className={styles.badge}>{offerBadge(selectedOffer)}</span>
+                <h2 className={styles.detailTitle}>{selectedOffer.name}</h2>
+                <p className={styles.detailPrice}>
+                  {formatMoney(selectedOffer.price)}
+                </p>
+                <p className={styles.meta}>
+                  {selectedOffer.remaining} of {selectedOffer.stock} left
+                </p>
+              </div>
+            </div>
+            <div className={styles.detailCtaBar}>
+              <button
+                type="button"
+                className={styles.btn}
+                disabled={
+                  selectedOffer.remaining < 1 ||
+                  status.money < selectedOffer.price ||
+                  busySku !== null
+                }
+                onClick={() => void onBuy(selectedOffer)}
+              >
+                <BusyLabel
+                  busy={busySku === selectedOffer.sku}
+                  idle={selectedOffer.remaining < 1 ? "Sold out" : "Buy"}
+                  pending="Buying…"
+                />
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        {status?.installed && !selectedOffer ? (
           <>
             <section className={`${styles.panel} ${styles.dealBanner}`}>
-              <strong>Weekly deals</strong>
+              <strong>Daily deals</strong>
               <p className={styles.meta}>
-                This week: {weekCounts.cards} cards, {weekCounts.parts} parts,
+                Today: {weekCounts.cards} cards, {weekCounts.parts} parts,
                 and {weekCounts.viruses} virus types. Shared stock from
                 players connected in the last 7 days. First buyer takes the
                 piece. Restock in {formatCountdown(restockMs)}.
               </p>
               <p className={styles.meta}>
-                Keep items in BigBlackMarket. Cards, parts, and viruses land
-                there after you buy.
+                Keep items in BigBlackMarket. Cards, parts, viruses, and special
+                items land there after you buy.
               </p>
             </section>
             {offers.length === 0 ? (
-              <p className={styles.meta}>Nothing left in this aisle this week.</p>
+              <p className={styles.meta}>Nothing left in this aisle today.</p>
             ) : (
               <div className={styles.productGrid}>
                 {offers.map((offer) => {
@@ -183,50 +314,26 @@ export function AmarketApp({ onClose }: Props) {
                       data-tone={offerTone(offer)}
                       data-testid={`amarket-offer-${offer.sku}`}
                     >
-                      {offer.imagePath ? (
-                        <div className={styles.productImgWrap}>
-                          <img
-                            className={styles.productImg}
-                            src={offer.imagePath}
-                            alt={offer.name}
-                          />
+                      <button
+                        type="button"
+                        className={styles.productOpen}
+                        onClick={() => setSelectedSku(offer.sku)}
+                      >
+                        <OfferArt offer={offer} size="store" />
+                        <div className={styles.productBody}>
+                          <span className={styles.badge}>{offerBadge(offer)}</span>
+                          <strong className={styles.productName}>
+                            {offer.name}
+                          </strong>
+                          <p className={styles.productPrice}>
+                            {formatMoney(offer.price)}
+                          </p>
+                          <p className={styles.productMeta}>
+                            {offer.remaining} of {offer.stock} left
+                          </p>
                         </div>
-                      ) : offer.category === "component" &&
-                        offer.componentKind &&
-                        offer.componentLevel ? (
-                        <div
-                          className={styles.partArt}
-                          data-tone="part"
-                        >
-                          <ServerPart
-                            kind={offer.componentKind}
-                            level={offer.componentLevel}
-                            size="store"
-                          />
-                        </div>
-                      ) : (
-                        <div
-                          className={styles.partArt}
-                          data-tone={offerTone(offer)}
-                        >
-                          {offer.category === "virus" ? "Virus" : "Part"}
-                        </div>
-                      )}
-                      <div className={styles.productBody}>
-                        <span className={styles.badge}>
-                          {offer.category === "card"
-                            ? offer.rarity
-                            : offer.category}
-                        </span>
-                        <strong className={styles.productName}>
-                          {offer.name}
-                        </strong>
-                        <p className={styles.productPrice}>
-                          {formatMoney(offer.price)}
-                        </p>
-                        <p className={styles.productMeta}>
-                          {offer.remaining} of {offer.stock} left
-                        </p>
+                      </button>
+                      <div className={styles.productBuy}>
                         <button
                           type="button"
                           className={styles.btn}

@@ -19,9 +19,17 @@ export interface MailAttachSelection {
   virusId: string;
   packId: string;
   componentId: string;
+  specialId: string;
 }
 
-type InventoryFilter = "all" | "data" | "cards" | "packs" | "parts" | "viruses";
+type InventoryFilter =
+  | "all"
+  | "data"
+  | "cards"
+  | "packs"
+  | "parts"
+  | "specials"
+  | "viruses";
 
 const FILTERS: Array<{ id: InventoryFilter; label: string }> = [
   { id: "all", label: "All" },
@@ -29,6 +37,7 @@ const FILTERS: Array<{ id: InventoryFilter; label: string }> = [
   { id: "cards", label: "Cards" },
   { id: "packs", label: "Packs" },
   { id: "parts", label: "Parts" },
+  { id: "specials", label: "Specials" },
   { id: "viruses", label: "Viruses" },
 ];
 
@@ -140,12 +149,14 @@ export function MailAttachInventory({
   const showCards = filter === "all" || filter === "cards";
   const showPacks = filter === "all" || filter === "packs";
   const showParts = filter === "all" || filter === "parts";
+  const showSpecials = filter === "all" || filter === "specials";
   const showViruses = filter === "all" || filter === "viruses";
   const emptyInventory =
     packets.length +
       cards.length +
       packs.length +
       components.length +
+      (data.specials ?? []).length +
       viruses.length ===
     0;
 
@@ -163,7 +174,7 @@ export function MailAttachInventory({
   }
 
   function pickOne(
-    field: "cardId" | "packId" | "componentId" | "virusId",
+    field: "cardId" | "packId" | "componentId" | "specialId" | "virusId",
     nextId: string,
   ) {
     onChange({
@@ -477,6 +488,37 @@ export function MailAttachInventory({
                     : "This copy has no virus."}
                 </p>
               ) : null}
+            </section>
+          ) : null}
+          {showSpecials ? (
+            <section className={styles.attachGroup}>
+              <h3>Special items</h3>
+              {(data.specials ?? []).length === 0 ? (
+                <p className={styles.meta}>No special items in inventory.</p>
+              ) : (
+                <ul className={styles.attachListPick}>
+                  {(data.specials ?? []).map((item) => {
+                    const selected = selection.specialId === item.id;
+                    const infected = Boolean(item.infected);
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          className={styles.attachItem}
+                          data-selected={selected ? "true" : "false"}
+                          data-infected={infected ? "true" : "false"}
+                          onClick={() => pickOne("specialId", item.id)}
+                        >
+                          <span className={styles.attachItemText}>
+                            <strong>{copyNameWithoutMark(item.name)}</strong>
+                            <CopyVirusStatus infected={infected} />
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
           ) : null}
           {showViruses ? (

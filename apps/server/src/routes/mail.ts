@@ -37,6 +37,7 @@ const sendSchema = z.object({
   virusId: z.string().uuid().nullable().optional(),
   packId: z.string().uuid().nullable().optional(),
   componentId: z.string().uuid().nullable().optional(),
+  specialId: z.string().uuid().nullable().optional(),
 });
 
 const readSchema = z.object({
