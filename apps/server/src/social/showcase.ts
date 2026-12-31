@@ -8,7 +8,13 @@ import {
   VIRUS_TYPE_NAMES,
   amarketCardLookup,
   dataGroupLockKey,
+  isServerComponentKind,
+  packDisplayName,
   resolvePlayerAvatarUrl,
+  serverComponentLabel,
+  showcaseDataImagePath,
+  type AmarketPackKind,
+  type ServerComponentKind,
   type VirusTypeId,
   type ShowcaseFeedPostView,
   type ShowcaseInventoryChoice,
@@ -19,7 +25,7 @@ import type { PoolClient } from "pg";
 import { pool } from "../db/pool.js";
 import { SocialError } from "./errors.js";
 import { cleanCardAvailable } from "../economy/infectedObjects.js";
-import { isItemLocked } from "../economy/itemLock.js";
+import { isItemLocked, loadLockKeys } from "../economy/itemLock.js";
 
 interface ShowcaseRow {
   id: string;
@@ -30,9 +36,36 @@ interface ShowcaseRow {
   created_at: Date;
 }
 
+/** A data copy that is on sale or reserved is not free. */
+const FREE_PACKET_SQL = `data_packets.still_occupies_memory = TRUE
+  AND data_packets.showcased = FALSE
+  AND data_packets.reserved_by_job_id IS NULL
+  AND data_packets.reserved_by_virus_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM market_listings ml
+    WHERE ml.packet_id = data_packets.id
+      AND ml.status = 'active'
+      AND ml.expires_at > now()
+  )`;
+
+/**
+ * Names are public. A card virus stays visible to its owner only, and server
+ * parts read the same as in the inventory, also for rows stored before.
+ */
+function publicName(kind: ShowcaseItemKind, name: string): string {
+  if (kind === "card") return name.replace(/ infected$/u, "");
+  if (kind === "component") {
+    const match = /^([a-z_]+) level (\d+)$/u.exec(name);
+    if (match && isServerComponentKind(match[1]!)) {
+      return serverComponentLabel(match[1], Number(match[2]));
+    }
+  }
+  return name;
+}
+
 function viewFromRow(row: ShowcaseRow): ShowcaseItemView {
   const payload = row.payload ?? {};
-  const name = String(payload.name ?? row.item_key);
+  const name = publicName(row.item_kind, String(payload.name ?? row.item_key));
   return {
     id: row.id,
     kind: row.item_kind,
@@ -62,29 +95,51 @@ export async function listShowcase(
   return rows.map(viewFromRow);
 }
 
+/**
+ * Only what `addToShowcase` accepts right now: free, not locked, and not
+ * already in the showcase.
+ */
 export async function listShowcaseChoices(
   accountId: string,
 ): Promise<ShowcaseInventoryChoice[]> {
+  const [locks, shown] = await Promise.all([
+    Promise.all(
+      (["data", "card", "virus", "pack", "component", "special"] as const).map(
+        async (kind) => [kind, await loadLockKeys(accountId, kind)] as const,
+      ),
+    ).then((entries) => new Map(entries)),
+    pool.query<{ item_kind: ShowcaseItemKind; item_key: string }>(
+      `SELECT item_kind, item_key FROM userfaces_showcase WHERE account_id = $1`,
+      [accountId],
+    ),
+  ]);
+  const inShowcase = new Set(
+    shown.rows.map((row) => `${row.item_kind}:${row.item_key}`),
+  );
   const out: ShowcaseInventoryChoice[] = [];
+  const offer = (choice: ShowcaseInventoryChoice, lockKey = choice.key) => {
+    if (locks.get(choice.kind)?.has(lockKey)) return;
+    if (inShowcase.has(`${choice.kind}:${choice.key}`)) return;
+    out.push(choice);
+  };
+
   const packets = await pool.query<{
     subject_kind: string;
     subject_id: string;
     subject_label: string;
     infected: boolean;
     packet_id: string;
+    qty: number;
   }>(
-    `SELECT subject_kind, subject_id, subject_label,
-            (infection_active AND infection_camouflager_account_id = owner_account_id) AS infected,
+    `SELECT subject_kind, subject_id, subject_label, qty,
+            COALESCE(infection_active AND infection_camouflager_account_id = owner_account_id, FALSE) AS infected,
             id AS packet_id
      FROM data_packets
-     WHERE owner_account_id = $1
-       AND still_occupies_memory = TRUE
-       AND showcased = FALSE
-       AND reserved_by_job_id IS NULL
+     WHERE owner_account_id = $1 AND ${FREE_PACKET_SQL}
      ORDER BY obtained_at DESC`,
     [accountId],
   );
-  const seen = new Set<string>();
+  const dataByKey = new Map<string, ShowcaseInventoryChoice>();
   for (const row of packets.rows) {
     const key = dataGroupLockKey({
       infected: row.infected,
@@ -92,31 +147,42 @@ export async function listShowcaseChoices(
       subjectKind: row.subject_kind,
       subjectId: row.subject_id,
     });
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
+    const group = dataByKey.get(key);
+    if (group) {
+      group.quantity = (group.quantity ?? 0) + row.qty;
+      continue;
+    }
+    dataByKey.set(key, {
       kind: "data",
       key,
-      name: row.infected
-        ? `${row.subject_label} infected data`
-        : `${row.subject_label} data`,
+      name: `${row.subject_label} data`,
+      imagePath: showcaseDataImagePath(row.subject_kind),
+      quantity: row.qty,
       infected: row.infected,
     });
   }
+  for (const choice of dataByKey.values()) offer(choice);
 
-  const cards = await pool.query<{ card_id: string; qty: number; listed_qty: number }>(
-    `SELECT card_id, qty, listed_qty FROM amarket_holdings
-     WHERE account_id = $1 AND qty > listed_qty`,
+  const cards = await pool.query<{ card_id: string; clean: number }>(
+    `SELECT h.card_id,
+            (h.qty - h.listed_qty - COALESCE((
+               SELECT SUM(g.qty) FROM infected_card_groups g
+               WHERE g.account_id = h.account_id AND g.card_id = h.card_id
+                 AND g.listing_id IS NULL
+             ), 0))::int AS clean
+     FROM amarket_holdings h
+     WHERE h.account_id = $1`,
     [accountId],
   );
   for (const row of cards.rows) {
     const def = amarketCardLookup(row.card_id);
-    if (!def) continue;
-    out.push({
+    if (!def || row.clean < 1) continue;
+    offer({
       kind: "card",
       key: row.card_id,
       name: def.name,
       imagePath: def.imagePath,
+      quantity: row.clean,
     });
   }
 
@@ -127,13 +193,16 @@ export async function listShowcaseChoices(
   );
   for (const row of infected.rows) {
     const def = amarketCardLookup(row.card_id);
-    out.push({
-      kind: "card",
-      key: `infected:${row.id}`,
-      name: `${def?.name ?? row.card_id} infected`,
-      imagePath: def?.imagePath,
-      infected: true,
-    });
+    offer(
+      {
+        kind: "card",
+        key: `infected:${row.id}`,
+        name: def?.name ?? row.card_id,
+        imagePath: def?.imagePath,
+        infected: true,
+      },
+      row.card_id,
+    );
   }
 
   const viruses = await pool.query<{ id: string; virus_type: string }>(
@@ -142,29 +211,25 @@ export async function listShowcaseChoices(
     [accountId],
   );
   for (const row of viruses.rows) {
-    out.push({
+    offer({
       kind: "virus",
       key: row.id,
       name: VIRUS_TYPE_NAMES[row.virus_type as VirusTypeId] ?? row.virus_type,
     });
   }
 
-  const packs = await pool.query<{ id: string; pack_kind: string }>(
+  const packs = await pool.query<{ id: string; pack_kind: AmarketPackKind }>(
     `SELECT id, pack_kind FROM inventory_packs
      WHERE account_id = $1 AND status = 'held'`,
     [accountId],
   );
   for (const row of packs.rows) {
-    out.push({
-      kind: "pack",
-      key: row.id,
-      name: row.pack_kind === "premium" ? "Premium Pack" : "Standard Pack",
-    });
+    offer({ kind: "pack", key: row.id, name: packDisplayName(row.pack_kind) });
   }
 
   const parts = await pool.query<{
     id: string;
-    component_kind: string;
+    component_kind: ServerComponentKind;
     component_level: number;
   }>(
     `SELECT id, component_kind, component_level FROM inventory_components
@@ -172,10 +237,10 @@ export async function listShowcaseChoices(
     [accountId],
   );
   for (const row of parts.rows) {
-    out.push({
+    offer({
       kind: "component",
       key: row.id,
-      name: `${row.component_kind} level ${row.component_level}`,
+      name: serverComponentLabel(row.component_kind, row.component_level),
     });
   }
 
@@ -186,7 +251,7 @@ export async function listShowcaseChoices(
   );
   for (const row of specials.rows) {
     const def = VANITY_SPECIALS_BY_ID.get(row.special_id);
-    out.push({
+    offer({
       kind: "special",
       key: row.id,
       name: def?.name ?? row.special_id,
@@ -222,6 +287,18 @@ export async function addToShowcase(
       `SELECT account_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
       [accountId],
     );
+    const already = await client.query(
+      `SELECT 1 FROM userfaces_showcase
+       WHERE account_id = $1 AND item_kind = $2 AND item_key = $3`,
+      [accountId, kind, key],
+    );
+    if (already.rows.length > 0) {
+      throw new SocialError(
+        "That item is already in your showcase",
+        400,
+        "SHOWCASE",
+      );
+    }
     if (kind !== "card") {
       const lockKind = kind === "data" ? "data" : kind;
       if (await isItemLocked(accountId, lockKind, key, client)) {
@@ -285,21 +362,25 @@ async function takeFromInventory(
     const infected = key.startsWith("infected:");
     const packetId = infected ? key.slice("infected:".length) : null;
     const [subjectKind, subjectId] = infected ? ["", ""] : key.split(":");
+    const returning = "RETURNING id, subject_label, subject_kind";
+    type TakenPacket = {
+      id: string;
+      subject_label: string;
+      subject_kind: string;
+    };
     const { rows } = infected
-      ? await client.query<{ id: string; subject_label: string }>(
+      ? await client.query<TakenPacket>(
           `UPDATE data_packets SET showcased = TRUE
-           WHERE id = $1 AND owner_account_id = $2
-             AND still_occupies_memory = TRUE AND showcased = FALSE
-           RETURNING id, subject_label`,
+           WHERE id = $1 AND owner_account_id = $2 AND ${FREE_PACKET_SQL}
+           ${returning}`,
           [packetId, accountId],
         )
-      : await client.query<{ id: string; subject_label: string }>(
+      : await client.query<TakenPacket>(
           `UPDATE data_packets SET showcased = TRUE
            WHERE owner_account_id = $1
-             AND subject_kind = $2 AND subject_id = $3
-             AND still_occupies_memory = TRUE AND showcased = FALSE
-             AND NOT (infection_active AND infection_camouflager_account_id = $1)
-           RETURNING id, subject_label`,
+             AND subject_kind = $2 AND subject_id = $3 AND ${FREE_PACKET_SQL}
+             AND NOT COALESCE(infection_active AND infection_camouflager_account_id = $1, FALSE)
+           ${returning}`,
           [accountId, subjectKind, subjectId],
         );
     if (rows.length === 0) {
@@ -307,6 +388,7 @@ async function takeFromInventory(
     }
     return {
       name: `${rows[0]!.subject_label} data`,
+      imagePath: showcaseDataImagePath(rows[0]!.subject_kind),
       packetIds: rows.map((r) => r.id),
     };
   }
@@ -339,7 +421,7 @@ async function takeFromInventory(
       );
       const def = amarketCardLookup(group.card_id);
       return {
-        name: `${def?.name ?? group.card_id} infected`,
+        name: def?.name ?? group.card_id,
         imagePath: def?.imagePath,
         rarity: def?.rarity,
         cardId: group.card_id,
@@ -394,7 +476,10 @@ async function takeFromInventory(
     };
   }
   if (kind === "pack") {
-    const { rows } = await client.query<{ id: string; pack_kind: string }>(
+    const { rows } = await client.query<{
+      id: string;
+      pack_kind: AmarketPackKind;
+    }>(
       `UPDATE inventory_packs SET status = 'showcased'
        WHERE id = $1 AND account_id = $2 AND status = 'held'
        RETURNING id, pack_kind`,
@@ -403,14 +488,12 @@ async function takeFromInventory(
     if (!rows[0]) {
       throw new SocialError("That pack is not free to showcase", 400, "SHOWCASE");
     }
-    return {
-      name: rows[0].pack_kind === "premium" ? "Premium Pack" : "Standard Pack",
-    };
+    return { name: packDisplayName(rows[0].pack_kind) };
   }
   if (kind === "component") {
     const { rows } = await client.query<{
       id: string;
-      component_kind: string;
+      component_kind: ServerComponentKind;
       component_level: number;
     }>(
       `UPDATE inventory_components SET status = 'showcased'
@@ -422,7 +505,10 @@ async function takeFromInventory(
       throw new SocialError("That part is not free to showcase", 400, "SHOWCASE");
     }
     return {
-      name: `${rows[0].component_kind} level ${rows[0].component_level}`,
+      name: serverComponentLabel(
+        rows[0].component_kind,
+        rows[0].component_level,
+      ),
     };
   }
   const { rows } = await client.query<{ id: string; special_id: string }>(
@@ -644,7 +730,7 @@ export async function listShowcaseFeed(
     item: {
       id: row.showcase_id ?? row.id,
       kind: row.item_kind,
-      name: row.item_name,
+      name: publicName(row.item_kind, row.item_name),
       imagePath: row.item_image ?? undefined,
       rarity: row.item_rarity ?? undefined,
       locked: true,

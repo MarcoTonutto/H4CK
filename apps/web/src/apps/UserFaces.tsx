@@ -6,7 +6,6 @@ import type {
   PublicProfileView,
   ReportReason,
   ShowcaseFeedPostView,
-  ShowcaseInventoryChoice,
   UserFacesMeResponse,
   WsServerMessage,
 } from "@h4ck/shared";
@@ -31,8 +30,6 @@ import {
   fetchConversations,
   fetchUserFacesAvatarGallery,
   fetchUserFacesFriends,
-  addShowcaseItem,
-  fetchShowcaseChoices,
   fetchShowcaseFeed,
   fetchUserFacesMe,
   fetchUserFacesMessages,
@@ -65,6 +62,8 @@ import {
   PROFILE_ACTION_ORDER,
 } from "../lib/userfacesMessageAction";
 import { ProfileActionButton } from "./userfaces/ProfileActionButton";
+import { ShowcaseArt } from "./UserFacesShowcaseArt";
+import { ShowcasePicker } from "./UserFacesShowcasePicker";
 import styles from "./UserFaces.module.css";
 
 interface Props {
@@ -275,9 +274,8 @@ export function UserFacesApp({
 }: Props) {
   const [me, setMe] = useState<UserFacesMeResponse | null>(null);
   const [feed, setFeed] = useState<ShowcaseFeedPostView[]>([]);
-  const [showcaseChoices, setShowcaseChoices] = useState<
-    ShowcaseInventoryChoice[]
-  >([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [profileTab, setProfileTab] = useState<"data" | "photos">("photos");
   const [screen, setScreen] = useState<Screen>("home");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -651,6 +649,45 @@ export function UserFacesApp({
     setShowReport(false);
   }
 
+
+  function goMyProfile() {
+    if (!me?.profile) return;
+    setActive(null);
+    setProfileTab("photos");
+    void openPublicProfile(me.profile.nick);
+  }
+
+  function onShowcaseAdded(count: number) {
+    setPickerOpen(false);
+    goMyProfile();
+    void reloadFeed();
+    setFlash(
+      count === 1
+        ? "Added to your showcase"
+        : `${count} items added to your showcase`,
+    );
+  }
+
+  async function removeFromPhotos(showcaseId: string) {
+    setRemovingId(showcaseId);
+    setError(null);
+    try {
+      await removeShowcaseItem(showcaseId);
+      setViewedProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              showcase: prev.showcase?.filter((item) => item.id !== showcaseId),
+            }
+          : prev,
+      );
+      setFlash("Back in your inventory");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove it");
+    } finally {
+      setRemovingId(null);
+    }
+  }
 
   async function onSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -1185,6 +1222,14 @@ export function UserFacesApp({
                       type="button"
                       role="menuitem"
                       className={styles.menuItem}
+                      onClick={goMyProfile}
+                    >
+                      My profile
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={styles.menuItem}
                       onClick={goProfile}
                     >
                       Edit profile
@@ -1307,6 +1352,20 @@ export function UserFacesApp({
 
           {screen === "home" && me?.profile ? (
             <section className={styles.home}>
+              <div className={styles.composer}>
+                <ProfileAvatar
+                  nick={me.profile.nick}
+                  avatarUrl={me.profile.avatarUrl}
+                  className={styles.feedAvatar}
+                />
+                <button
+                  type="button"
+                  className={styles.composerBtn}
+                  onClick={() => setPickerOpen(true)}
+                >
+                  Add to your showcase…
+                </button>
+              </div>
               {feed.length === 0 ? (
                 <div className={styles.feedEmpty}>
                   <div className={styles.feedGlyph} aria-hidden="true">
@@ -1355,16 +1414,14 @@ export function UserFacesApp({
                         />
                         <span>@{post.nick}</span>
                       </button>
-                      {post.item.imagePath ? (
-                        <img
-                          className={styles.feedPhoto}
-                          src={post.item.imagePath}
-                          alt={post.item.name}
+                      <div className={styles.feedArt}>
+                        <ShowcaseArt
+                          kind={post.item.kind}
+                          name={post.item.name}
+                          imagePath={post.item.imagePath}
                         />
-                      ) : (
-                        <p className={styles.feedItemName}>{post.item.name}</p>
-                      )}
-                      <p className={styles.meta}>{post.item.name}</p>
+                      </div>
+                      <p className={styles.feedItemName}>{post.item.name}</p>
                       <button
                         type="button"
                         className={styles.heartBtn}
@@ -1435,33 +1492,48 @@ export function UserFacesApp({
                       snappedAt={viewedProfile.intel.snappedAt}
                     />
                   ) : (
-                    <div className={styles.photoGrid}>
+                    <div>
+                      {viewedProfile.isSelf ? (
+                        <button
+                          type="button"
+                          className={`${styles.primary} ${styles.addShowcase}`}
+                          onClick={() => setPickerOpen(true)}
+                        >
+                          + Add to showcase
+                        </button>
+                      ) : null}
                       {(viewedProfile.showcase ?? []).length === 0 ? (
-                        <p className={styles.meta}>No photos yet.</p>
+                        <p className={styles.photosEmpty}>
+                          {viewedProfile.isSelf
+                            ? "No photos yet. Show off data, cards and other things you own."
+                            : "No photos yet."}
+                        </p>
                       ) : (
-                        (viewedProfile.showcase ?? []).map((item) => (
-                          <figure key={item.id} className={styles.photoCard}>
-                            {item.imagePath ? (
-                              <img src={item.imagePath} alt={item.name} />
-                            ) : (
-                              <p>{item.name}</p>
-                            )}
-                            <figcaption>{item.name}</figcaption>
-                            {viewedProfile.isSelf ? (
-                              <button
-                                type="button"
-                                className={styles.secondary}
-                                onClick={() =>
-                                  void removeShowcaseItem(item.id).then(() =>
-                                    openPublicProfile(viewedProfile.nick),
-                                  )
-                                }
-                              >
-                                Remove
-                              </button>
-                            ) : null}
-                          </figure>
-                        ))
+                        <div className={styles.photoGrid}>
+                          {(viewedProfile.showcase ?? []).map((item) => (
+                            <figure key={item.id} className={styles.photoCard}>
+                              <ShowcaseArt
+                                kind={item.kind}
+                                name={item.name}
+                                imagePath={item.imagePath}
+                              />
+                              <figcaption>{item.name}</figcaption>
+                              {viewedProfile.isSelf ? (
+                                <button
+                                  type="button"
+                                  className={styles.secondary}
+                                  aria-label={`Remove ${item.name}`}
+                                  disabled={removingId !== null}
+                                  onClick={() => void removeFromPhotos(item.id)}
+                                >
+                                  {removingId === item.id
+                                    ? "Removing…"
+                                    : "Remove"}
+                                </button>
+                              ) : null}
+                            </figure>
+                          ))}
+                        </div>
                       )}
                     </div>
                   )}
@@ -1668,53 +1740,6 @@ export function UserFacesApp({
                   ) : (
                     <p className={styles.meta}>Loading gallery…</p>
                   )}
-                </div>
-                <div className={styles.showcaseEditor}>
-                  <h3 className={styles.subhead}>Showcase</h3>
-                  <p className={styles.meta}>
-                    Add any inventory item. It leaves your inventory and stays
-                    locked until you remove it.
-                  </p>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() =>
-                      void fetchShowcaseChoices().then((res) =>
-                        setShowcaseChoices(res.choices),
-                      )
-                    }
-                  >
-                    Load inventory
-                  </button>
-                  <ul className={styles.choiceList}>
-                    {showcaseChoices.map((choice) => (
-                      <li key={`${choice.kind}:${choice.key}`}>
-                        <button
-                          type="button"
-                          className={styles.secondary}
-                          onClick={() =>
-                            void addShowcaseItem({
-                              kind: choice.kind,
-                              key: choice.key,
-                            }).then(async () => {
-                              setShowcaseChoices((prev) =>
-                                prev.filter(
-                                  (row) =>
-                                    !(
-                                      row.kind === choice.kind &&
-                                      row.key === choice.key
-                                    ),
-                                ),
-                              );
-                              await reloadFeed();
-                            })
-                          }
-                        >
-                          Add {choice.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
                 </div>
                 <button
                   type="submit"
@@ -2211,6 +2236,13 @@ export function UserFacesApp({
           ) : null}
         </main>
       )}
+
+      {pickerOpen ? (
+        <ShowcasePicker
+          onClose={() => setPickerOpen(false)}
+          onAdded={onShowcaseAdded}
+        />
+      ) : null}
     </div>
     </UserFacesProfileOpener>
   );

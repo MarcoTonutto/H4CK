@@ -1,0 +1,261 @@
+/* Colours come from the UserFaces shell (--uf-*). */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  background: rgb(21 32 51 / 48%);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  min-height: 0;
+  background: var(--uf-bg);
+  padding-bottom: var(--os-safe-bottom, 0px);
+}
+
+.sheetHeader {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 76px;
+  align-items: center;
+  min-height: 56px;
+  padding: 6px 8px;
+  background: var(--uf-surface);
+  border-bottom: 1px solid var(--uf-line);
+}
+
+.sheetTitle {
+  margin: 0;
+  text-align: center;
+  font-family: var(--app-font-userfaces-display);
+  font-size: 1.05rem;
+}
+
+.cancel {
+  min-height: var(--os-touch-min, 44px);
+  border: none;
+  background: none;
+  color: var(--uf-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sheetBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 12px 20px;
+}
+
+.note {
+  margin: 0 0 10px;
+  color: var(--uf-muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--os-touch-min, 44px);
+  padding: 0 16px;
+  border: 1px solid var(--uf-line);
+  border-radius: 999px;
+  background: var(--uf-surface);
+  color: var(--uf-text);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+
+.filter {
+  min-height: var(--os-touch-min, 44px);
+  min-width: var(--os-touch-min, 44px);
+  padding: 0 14px;
+  border: 1px solid var(--uf-line);
+  border-radius: 999px;
+  background: var(--uf-surface);
+  color: var(--uf-text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.filter[aria-pressed="true"] {
+  border-color: var(--uf-accent);
+  background: var(--uf-accent);
+  color: #fff;
+}
+
+.state {
+  margin: 28px 0;
+  text-align: center;
+  color: var(--uf-muted);
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.grid li {
+  display: flex;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 5px 8px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--uf-surface);
+  color: var(--uf-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.tile[aria-pressed="true"] {
+  border-color: var(--uf-accent);
+  background: var(--uf-accent-soft);
+}
+
+.tileName {
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.tileDetail {
+  color: var(--uf-muted);
+  font-size: 0.74rem;
+}
+
+.tileVirus {
+  color: var(--uf-danger);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(21 32 51 / 40%);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.tile[aria-pressed="true"] .check {
+  background: var(--uf-accent);
+}
+
+.hint {
+  margin: 14px 0 0;
+  color: var(--uf-muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.sheetFooter {
+  padding: 8px 12px 10px;
+  background: var(--uf-surface);
+  border-top: 1px solid var(--uf-line);
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.count {
+  color: var(--uf-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.error {
+  max-height: 80px;
+  overflow: auto;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #ffe6ec;
+  color: var(--uf-danger);
+  font-size: 0.85rem;
+}
+
+.add {
+  min-height: var(--os-touch-min, 44px);
+  padding: 0 20px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #0f8f8a, #1b6f8a);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.art {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #eef3fa, #dde5f0);
+}
+
+.art img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.virusArt {
+  display: flex;
+  height: 140px;
+  width: 88px;
+  align-items: center;
+  justify-content: center;
+  transform: scale(0.68);
+}

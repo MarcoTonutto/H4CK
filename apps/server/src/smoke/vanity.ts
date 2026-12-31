@@ -1,6 +1,7 @@
 /**
  * Vanity smoke: showcase lock, refused unlock and sale, police seizure of
- * unbacked showcased data, special objects, and ultra card lookup.
+ * unbacked showcased data, special objects, ultra card lookup, and what the
+ * inventory picker offers.
  */
 import "dotenv/config";
 import { VANITY_SPECIALS, VANITY_ULTRA_CARDS, amarketCardLookup } from "@h4ck/shared";
@@ -12,6 +13,8 @@ import { grantInventorySpecial, loadSpecialViews } from "../economy/specialItems
 import {
   addToShowcase,
   listShowcase,
+  listShowcaseChoices,
+  listShowcaseFeed,
   removeFromShowcase,
 } from "../social/showcase.js";
 import { getPublicProfileForViewer } from "../social/profileView.js";
@@ -76,6 +79,93 @@ async function createAccount(email: string, nick: string): Promise<string> {
   );
   await upsertMyProfile(accountId, nick, "vanity smoke");
   return accountId;
+}
+
+async function offered(accountId: string, key: string) {
+  const choices = await listShowcaseChoices(accountId);
+  return choices.find((choice) => choice.key === key);
+}
+
+async function checkPickerChoices(owner: string): Promise<void> {
+  const packet = await pool.query<{ id: string }>(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES ($1, 'npc', 'npc-picker', 'Picker Target', 10, 'steal', TRUE, TRUE)
+     RETURNING id`,
+    [owner],
+  );
+  await createMarketListing(owner, packet.rows[0]!.id, 10, 4);
+  const data = await offered(owner, "npc:npc-picker");
+  assert(data?.quantity === 6, "listed data is not offered");
+  assert(data.imagePath, "data choice has a picture");
+  const shownData = await addToShowcase(owner, "data", "npc:npc-picker");
+  assert(shownData.imagePath === data.imagePath, "data photo keeps the picture");
+  const stillListed = await pool.query<{ showcased: boolean }>(
+    `SELECT dp.showcased FROM market_listings ml
+     JOIN data_packets dp ON dp.id = ml.packet_id
+     WHERE ml.seller_account_id = $1 AND ml.status = 'active'`,
+    [owner],
+  );
+  assert(
+    stillListed.rows.length === 1 && !stillListed.rows[0]!.showcased,
+    "listed copy stays out of the showcase",
+  );
+
+  const part = await pool.query<{ id: string }>(
+    `INSERT INTO inventory_components (account_id, component_kind, component_level)
+     VALUES ($1, 'hard_disk', 2)
+     RETURNING id`,
+    [owner],
+  );
+  const partId = part.rows[0]!.id;
+  await setInventoryLock(owner, {
+    kind: "component",
+    componentId: partId,
+    locked: true,
+  });
+  assert(!(await offered(owner, partId)), "locked item is not offered");
+  await setInventoryLock(owner, {
+    kind: "component",
+    componentId: partId,
+    locked: false,
+  });
+  const partChoice = await offered(owner, partId);
+  assert(partChoice && !partChoice.name.includes("_"), "part has its label");
+  const shownPart = await addToShowcase(owner, "component", partId);
+  assert(shownPart.name === partChoice.name, "part photo keeps its label");
+
+  const cardId = "ultra-ghost-ledger";
+  await pool.query(
+    `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+     VALUES ($1, $2, 3, 0)
+     ON CONFLICT (account_id, card_id) DO UPDATE SET qty = 3, listed_qty = 0`,
+    [owner, cardId],
+  );
+  const group = await pool.query<{ id: string }>(
+    `INSERT INTO infected_card_groups
+       (account_id, card_id, qty, creator_account_id, camouflager_account_id, virus_type)
+     VALUES ($1, $2, 1, $1, $1, 'thin_loot')
+     RETURNING id`,
+    [owner, cardId],
+  );
+  const infectedKey = `infected:${group.rows[0]!.id}`;
+  assert((await offered(owner, cardId))?.quantity === 2, "clean copies counted");
+  const infected = await offered(owner, infectedKey);
+  assert(infected?.infected, "owner sees which copy has a virus");
+  const shownCard = await addToShowcase(owner, "card", infectedKey);
+  const feed = await listShowcaseFeed(owner);
+  assert(
+    !/infected/iu.test(shownCard.name) &&
+      feed.every((post) => !/infected/iu.test(post.item.name)),
+    "a card virus is not public",
+  );
+  await addToShowcase(owner, "card", cardId);
+  assert(!(await offered(owner, cardId)), "shown card is not offered again");
+  await expectRejected(
+    () => addToShowcase(owner, "card", cardId),
+    "one clean copy per card",
+  );
 }
 
 async function main() {
@@ -296,6 +386,11 @@ async function main() {
     "viewer sees showcase photos without Spy",
   );
   assert(profile.intel.unlocked === false, "viewer data stays hidden without Spy");
+
+  // A separate account: the raid above leaves the first owner police locked.
+  await checkPickerChoices(
+    await createAccount(`vanity-pick-${stamp}@smoke.test`, `VanPick${stamp % 100000}`),
+  );
 
   console.log("vanity smoke ok");
   await pool.end();
