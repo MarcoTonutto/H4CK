@@ -19,6 +19,13 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Amarket: weekly shop prices, assortment, and band chances (2026-12-31)
+
+- Server parts on Amarket now cost 100 000, 500 000, 2 200 000, 10 600 000, and 50 000 000 for levels 1 to 5. Weekly stock of those parts stays as it was.
+- Each Monday the shop puts 8 cards on sale. Parts stay at 6 and virus types stay at 2.
+- Each shop slot first picks a band, then one remaining item in that band. Cards: common 75 percent, uncommon 20 percent, rare 5 percent. Parts: level 1 39 percent, level 2 29 percent, level 3 19 percent, level 4 10 percent, level 5 3 percent. Viruses: Data Siphon 30 percent, Thin Loot 25 percent, Slow Hack 20 percent, Dull Hack 15 percent, Cash Siphon 10 percent.
+- If this week already has a shelf, that shelf stays until Monday. Extra rows from an old full listing are still trimmed to the weekly counts. Prices of parts already on sale follow the new list.
+
 ### Amarket: virus prices from creation days (2026-12-31)
 
 - Each virus on the weekly Amarket shop now costs 200 000 money for every creation day of that type. Data Siphon is 600 000, Thin Loot 1 200 000, Slow Hack 1 800 000, Dull Hack 2 400 000, and Cash Siphon 3 000 000. Creation cost, camouflage, Store unlock, stock, and card and part prices stay as they were.

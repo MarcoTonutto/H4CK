@@ -161,8 +161,11 @@ describe("amarket shared", () => {
     const { VIRUS_CREATE_MS, virusCreateDays } = await import(
       "../../packages/shared/src/virus.ts"
     );
-    const { SERVER_COMPONENT_STOCK_PER_PLAYER, serverComponentLevelForUpgrade } =
-      await import("../../packages/shared/src/server-components.ts");
+    const {
+      SERVER_COMPONENT_PRICES,
+      SERVER_COMPONENT_STOCK_PER_PLAYER,
+      serverComponentLevelForUpgrade,
+    } = await import("../../packages/shared/src/server-components.ts");
     assert.deepEqual(AMARKET_SHOP_CARD_STOCK_PER_PLAYER, {
       common: 4,
       uncommon: 2,
@@ -212,26 +215,58 @@ describe("amarket shared", () => {
       4: 0.5,
       5: 0.25,
     });
+    assert.deepEqual(SERVER_COMPONENT_PRICES, {
+      1: 100_000,
+      2: 500_000,
+      3: 2_200_000,
+      4: 10_600_000,
+      5: 50_000_000,
+    });
     assert.equal(serverComponentLevelForUpgrade(9), 1);
     assert.equal(serverComponentLevelForUpgrade(14), 2);
     assert.equal(serverComponentLevelForUpgrade(34), 5);
     assert.equal(serverComponentLevelForUpgrade(8), null);
   });
 
-  it("picks 4 cards, 6 parts, and 2 virus types for the weekly shop", async () => {
+  it("picks 8 cards, 6 parts, and 2 virus types for the weekly shop", async () => {
     const {
+      AMARKET_CARDS_BY_ID,
+      AMARKET_SERIES_BY_ID,
+      AMARKET_SHOP_CARD_BAND_WEIGHTS,
+      AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS,
+      AMARKET_SHOP_VIRUS_TYPE_WEIGHTS,
       AMARKET_SHOP_WEEK_CARD_COUNT,
       AMARKET_SHOP_WEEK_COMPONENT_COUNT,
       AMARKET_SHOP_WEEK_VIRUS_COUNT,
+      amarketKeepShopWeekSkus,
       amarketMulberry32,
       amarketShopCardSkus,
       amarketShopComponentSkus,
       amarketShopVirusSkus,
       pickAmarketShopWeekSkus,
     } = await import("../../packages/shared/src/amarket.ts");
-    assert.equal(AMARKET_SHOP_WEEK_CARD_COUNT, 4);
+    assert.equal(AMARKET_SHOP_WEEK_CARD_COUNT, 8);
     assert.equal(AMARKET_SHOP_WEEK_COMPONENT_COUNT, 6);
     assert.equal(AMARKET_SHOP_WEEK_VIRUS_COUNT, 2);
+    assert.deepEqual(AMARKET_SHOP_CARD_BAND_WEIGHTS, {
+      common: 75,
+      uncommon: 20,
+      rare: 5,
+    });
+    assert.deepEqual(AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS, {
+      1: 39,
+      2: 29,
+      3: 19,
+      4: 10,
+      5: 3,
+    });
+    assert.deepEqual(AMARKET_SHOP_VIRUS_TYPE_WEIGHTS, {
+      data_siphon: 30,
+      thin_loot: 25,
+      slow_hack: 20,
+      dull_hack: 15,
+      cash_siphon: 10,
+    });
     assert.equal(amarketShopCardSkus().length, 50);
     assert.equal(amarketShopComponentSkus().length, 23);
     assert.equal(amarketShopVirusSkus().length, 5);
@@ -241,7 +276,7 @@ describe("amarket shared", () => {
     const other = pickAmarketShopWeekSkus(amarketMulberry32(8));
     assert.deepEqual(first, again);
     assert.notDeepEqual(first, other);
-    assert.equal(first.filter((sku) => sku.startsWith("card:")).length, 4);
+    assert.equal(first.filter((sku) => sku.startsWith("card:")).length, 8);
     assert.equal(first.filter((sku) => sku.startsWith("component:")).length, 6);
     assert.equal(first.filter((sku) => sku.startsWith("virus:")).length, 2);
     assert.equal(new Set(first).size, first.length);
@@ -251,5 +286,42 @@ describe("amarket shared", () => {
     for (const sku of first) {
       assert.ok(cards.has(sku) || parts.has(sku) || viruses.has(sku));
     }
+
+    const low = pickAmarketShopWeekSkus(() => 0);
+    for (const sku of low.filter((row) => row.startsWith("card:"))) {
+      const card = AMARKET_CARDS_BY_ID.get(sku.slice(5))!;
+      assert.equal(AMARKET_SERIES_BY_ID.get(card.seriesId)!.rarity, "common");
+    }
+    const lowParts = low.filter((row) => row.startsWith("component:"));
+    assert.equal(lowParts.filter((sku) => sku.endsWith(":1")).length, 5);
+    assert.equal(lowParts.filter((sku) => sku.endsWith(":2")).length, 1);
+    assert.deepEqual(
+      low.filter((sku) => sku.startsWith("virus:")),
+      ["virus:data_siphon", "virus:thin_loot"],
+    );
+
+    const high = pickAmarketShopWeekSkus(() => 0.99);
+    for (const sku of high.filter((row) => row.startsWith("card:"))) {
+      const card = AMARKET_CARDS_BY_ID.get(sku.slice(5))!;
+      assert.equal(AMARKET_SERIES_BY_ID.get(card.seriesId)!.rarity, "rare");
+    }
+    const highParts = high.filter((sku) => sku.startsWith("component:"));
+    assert.equal(highParts.filter((sku) => sku.endsWith(":5")).length, 4);
+    assert.equal(highParts.filter((sku) => sku.endsWith(":1")).length, 2);
+    assert.deepEqual(
+      high.filter((sku) => sku.startsWith("virus:")),
+      ["virus:cash_siphon", "virus:data_siphon"],
+    );
+
+    const alreadyOpen = amarketShopCardSkus().slice(0, 4);
+    assert.deepEqual(
+      amarketKeepShopWeekSkus(
+        alreadyOpen,
+        amarketShopCardSkus(),
+        AMARKET_SHOP_WEEK_CARD_COUNT,
+        () => 0,
+      ),
+      alreadyOpen,
+    );
   });
 });

@@ -277,7 +277,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "amarket",
     subtitle: "Weekly shop for cards, parts, and viruses",
     about: [
-      `Amarket is a free weekly shop. Each Monday it puts ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} ServerHub parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types on sale, chosen at random. Stock is shared by every player and restocks on Monday. The first buyer takes the piece.`,
+      `Amarket is a free weekly shop. Each Monday it puts ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} ServerHub parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types on sale. Each slot first picks a band, then one remaining item in that band. Stock is shared by every player and restocks on Monday. The first buyer takes the piece.`,
       "Cards, parts, and viruses you buy land in BigBlackMarket. You need that app installed to keep them. Packs from Missions stay in Inventory until you open them.",
     ],
     screenshots: [

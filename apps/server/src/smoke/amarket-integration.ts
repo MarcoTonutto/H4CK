@@ -307,7 +307,7 @@ async function main() {
   const shop = await getAmarketShopStatus(buyer);
   assert.equal(
     shop.offers.filter((offer) => offer.category === "card").length,
-    4,
+    8,
   );
   assert.equal(
     shop.offers.filter((offer) => offer.category === "component").length,
