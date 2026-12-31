@@ -30,7 +30,7 @@ interface Props {
 const CUT_THRESHOLD = 0.82;
 const TAP_SLOP_PX = 12;
 
-function packImageSrc(kind: AmarketPackKind): string {
+export function packImageSrc(kind: AmarketPackKind): string {
   return kind === "premium"
     ? "/amarket/packs/premium.webp"
     : "/amarket/packs/standard.webp";

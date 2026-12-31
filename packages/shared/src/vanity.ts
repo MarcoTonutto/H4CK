@@ -205,5 +205,19 @@ export interface ShowcaseInventoryChoice {
   key: string;
   name: string;
   imagePath?: string;
+  /** Data: how much goes to the showcase. Cards: free clean copies, one goes. */
+  quantity?: number;
+  /** Only the owner receives this. */
   infected?: boolean;
+}
+
+/** Same artwork as the data files in BigBlackMarket. */
+export function showcaseDataImagePath(subjectKind: string): string {
+  const family =
+    subjectKind === "company"
+      ? "company"
+      : subjectKind === "state"
+        ? "nation"
+        : "person";
+  return `/bbm/data-dossier-${family}.jpg`;
 }

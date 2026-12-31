@@ -591,18 +591,40 @@
   object-fit: cover;
 }
 
-.feedPhoto {
-  width: 100%;
-  max-height: 280px;
-  object-fit: contain;
-  background: #111;
-  border-radius: 12px;
-  margin-top: 8px;
+.feedArt {
+  max-width: 280px;
+  margin: 8px auto 0;
 }
 
 .feedItemName {
   margin: 8px 0 0;
   font-weight: 700;
+  text-align: center;
+}
+
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  background: var(--uf-surface);
+  border: 1px solid var(--uf-line);
+  border-radius: 16px;
+}
+
+.composerBtn {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--os-touch-min, 44px);
+  padding: 0 16px;
+  border: 1px solid var(--uf-line);
+  border-radius: 999px;
+  background: var(--uf-bg);
+  color: var(--uf-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .heartBtn {
@@ -638,13 +660,27 @@
   border-color: var(--uf-accent);
 }
 
+.addShowcase {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.photosEmpty {
+  margin: 20px 0;
+  text-align: center;
+  color: var(--uf-muted);
+}
+
 .photoGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 10px;
 }
 
 .photoCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: 0;
   background: var(--uf-surface);
   border: 1px solid var(--uf-line);
@@ -652,23 +688,12 @@
   padding: 8px;
 }
 
-.photoCard img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: contain;
-}
-
-.choiceList {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.showcaseEditor {
-  margin: 12px 0;
+.photoCard figcaption {
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: center;
 }
 
 .feedEmpty {

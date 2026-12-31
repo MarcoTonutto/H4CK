@@ -3043,7 +3043,7 @@ export function buildGameWiki(): WikiSection[] {
       guide: [
         "UserFaces is already on the home screen. Pick a public name, then search for people, send messages, and open profiles. Home shows showcase posts when someone adds an item. You can tap a heart on a post.",
         "A player profile has two tabs: Data and Photos. Without a successful Spy, the Data tab stays open, but the hidden stats stay scrambled and unread. After Spy, you see a frozen picture of those facts, including the ServerHub upgrades. Spy again in H4CK if you want a newer picture. You always see your own Data tab.",
-        "Photos shows the showcase. Anyone who opens the profile can see those photos, even without Spy. From your own profile you can add any inventory item: data, a card, a virus, a pack, a server part, or a special object. The item leaves your inventory and stays locked until you remove it. It then appears in Photos, and a post appears on Home.",
+        "Photos shows the showcase. Anyone who opens the profile can see those photos, even without Spy. To add, press Add to showcase in your Photos, or Add to your showcase on Home. You see your inventory and can select several items at once: data, cards, viruses, packs, server parts, and special objects. Locked, listed, and reserved items are not shown. Each item leaves your inventory and stays locked until you remove it from Photos. It then appears in Photos, and a post appears on Home.",
         "While an item is on the showcase, sale, Mail, virus camouflage, theft, and trades cannot touch it. You cannot unlock showcased data. A Steal copies new data and does not take the showcased copy. Police can still seize showcased data that is not in Backup.",
       ],
       entries: [

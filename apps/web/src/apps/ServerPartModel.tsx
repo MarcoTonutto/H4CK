@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   isServerComponentKind,
   SERVER_COMPONENT_NAMES,
@@ -72,6 +72,97 @@ function fitModel(source: THREE.Object3D): THREE.Group {
   return pivot;
 }
 
+function createRenderer(canvas: HTMLCanvasElement): THREE.WebGLRenderer {
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+  });
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  return renderer;
+}
+
+function createStage(renderer: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
+  // Look down enough to show the tops of flat parts such as disks and boards.
+  camera.position.set(0.15, 1.55, 2.35);
+  camera.lookAt(0, 0, 0);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const environment = pmrem.fromScene(room, 0.04);
+  scene.environment = environment.texture;
+  room.dispose();
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 1.05);
+  key.position.set(2.2, 3.1, 2.4);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xb9c7d6, 0.4);
+  fill.position.set(-2.4, 1.2, 1.1);
+  scene.add(fill);
+
+  const dispose = () => {
+    environment.dispose();
+    pmrem.dispose();
+  };
+  return { scene, camera, dispose };
+}
+
+const snapshotCache = new Map<string, Promise<string>>();
+let snapshotRenderer: THREE.WebGLRenderer | null = null;
+
+function renderSnapshot(url: string): Promise<string> {
+  const cached = snapshotCache.get(url);
+  if (cached) return cached;
+  const pending = loadModel(url).then((source) => {
+    snapshotRenderer ??= createRenderer(document.createElement("canvas"));
+    snapshotRenderer.setSize(256, 256, false);
+    const { scene, camera, dispose } = createStage(snapshotRenderer);
+    const pivot = fitModel(source);
+    pivot.rotation.set(TILT_X, REST_Y, 0);
+    scene.add(pivot);
+    snapshotRenderer.render(scene, camera);
+    // Read in the same task as the render, before the buffer is cleared.
+    const image = snapshotRenderer.domElement.toDataURL("image/png");
+    dispose();
+    return image;
+  });
+  pending.catch(() => snapshotCache.delete(url));
+  snapshotCache.set(url, pending);
+  return pending;
+}
+
+/**
+ * Still picture of a part, for long grids: browsers allow only a few live
+ * WebGL canvases at once.
+ */
+export function useServerPartSnapshot(
+  kind: ServerComponentKind,
+  level: number,
+): string | null {
+  const [image, setImage] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setImage(null);
+    void renderSnapshot(serverPartModelSrc(kind, level))
+      .then((next) => {
+        if (active) setImage(next);
+      })
+      .catch(() => {
+        // Keep the empty tile if the approved model cannot load.
+      });
+    return () => {
+      active = false;
+    };
+  }, [kind, level]);
+  return image;
+}
+
 export function ServerPartModel({
   kind,
   level,
@@ -95,35 +186,9 @@ export function ServerPartModel({
     let frame = 0;
     let pivot: THREE.Group | null = null;
 
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: true,
-    });
-    renderer.setClearColor(0x000000, 0);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    const renderer = createRenderer(canvas);
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-    // Look down enough to show the tops of flat parts such as disks and boards.
-    camera.position.set(0.15, 1.55, 2.35);
-    camera.lookAt(0, 0, 0);
-
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    const environment = pmrem.fromScene(room, 0.04);
-    scene.environment = environment.texture;
-    room.dispose();
-
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const key = new THREE.DirectionalLight(0xffffff, 1.05);
-    key.position.set(2.2, 3.1, 2.4);
-    scene.add(key);
-    const fill = new THREE.DirectionalLight(0xb9c7d6, 0.4);
-    fill.position.set(-2.4, 1.2, 1.1);
-    scene.add(fill);
+    const { scene, camera, dispose } = createStage(renderer);
 
     const resize = () => {
       const width = Math.max(1, canvas.clientWidth);
@@ -171,8 +236,7 @@ export function ServerPartModel({
       disposed = true;
       window.cancelAnimationFrame(frame);
       observer.disconnect();
-      environment.dispose();
-      pmrem.dispose();
+      dispose();
       renderer.dispose();
     };
   }, [kind, level, rotate]);
