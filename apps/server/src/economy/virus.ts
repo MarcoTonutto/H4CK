@@ -139,30 +139,6 @@ function toView(row: VirusRow, viewerId: string): VirusItemView {
   };
 }
 
-async function abortCamouflageMissingObject(
-  client: PoolClient,
-  row: VirusRow,
-): Promise<void> {
-  await releaseDisguise(client, row);
-  await client.query(
-    `UPDATE viruses
-     SET status = 'ready',
-         camouflage_started_at = NULL,
-         camouflage_ends_at = NULL,
-         disguise_kind = NULL,
-         disguise_card_id = NULL,
-         disguise_pack_id = NULL,
-         disguise_component_id = NULL,
-         disguise_data_qty = 0,
-         disguise_subject_kind = NULL,
-         disguise_subject_id = NULL,
-         disguise_subject_label = NULL,
-         updated_at = now()
-     WHERE id = $1`,
-    [row.id],
-  );
-}
-
 async function finishObjectCamouflage(
   client: PoolClient,
   row: VirusRow,
@@ -174,16 +150,6 @@ async function finishObjectCamouflage(
     virusType: row.virus_type,
   };
   if (row.disguise_card_id) {
-    const { rows: holdings } = await client.query<{ qty: number }>(
-      `SELECT qty FROM amarket_holdings
-       WHERE account_id = $1 AND card_id = $2
-       FOR UPDATE`,
-      [row.owner_account_id, row.disguise_card_id],
-    );
-    if (!holdings[0] || holdings[0].qty < 1) {
-      await abortCamouflageMissingObject(client, row);
-      return;
-    }
     await client.query(
       `UPDATE amarket_holdings
        SET listed_qty = GREATEST(0, listed_qty - $3)
@@ -200,7 +166,7 @@ async function finishObjectCamouflage(
     });
   }
   if (row.disguise_kind === "pack" && row.disguise_pack_id) {
-    const packUpdate = await client.query(
+    await client.query(
       `UPDATE inventory_packs
        SET status = 'held',
            reserved_virus_id = NULL,
@@ -218,13 +184,9 @@ async function finishObjectCamouflage(
         stamp.virusType,
       ],
     );
-    if ((packUpdate.rowCount ?? 0) === 0) {
-      await abortCamouflageMissingObject(client, row);
-      return;
-    }
   }
   if (row.disguise_kind === "component" && row.disguise_component_id) {
-    const componentUpdate = await client.query(
+    await client.query(
       `UPDATE inventory_components
        SET status = 'held',
            reserved_virus_id = NULL,
@@ -242,10 +204,6 @@ async function finishObjectCamouflage(
         stamp.virusType,
       ],
     );
-    if ((componentUpdate.rowCount ?? 0) === 0) {
-      await abortCamouflageMissingObject(client, row);
-      return;
-    }
   }
   if (row.disguise_data_qty > 0 && row.disguise_kind === "data") {
     const { rows: packets } = await client.query<{ id: string }>(
@@ -254,10 +212,6 @@ async function finishObjectCamouflage(
        FOR UPDATE`,
       [row.id],
     );
-    if (packets.length === 0) {
-      await abortCamouflageMissingObject(client, row);
-      return;
-    }
     for (const packet of packets) {
       await markPacketInfected(client, packet.id, stamp);
     }
