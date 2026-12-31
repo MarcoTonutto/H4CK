@@ -14,42 +14,6 @@ export const ATLAS_VIEWBOX = { w: 1280, h: 720 } as const;
 
 export const ATLAS_BASEMAP_SRC = "/maps/modern-world-basemap.jpg";
 
-export const BLOC_COLORS: Record<string, string> = {
-  "Berendir Pact": "#3d5a80",
-  "Berendir Pact (orbit)": "#5b7fa6",
-  "Goro-Tuscaria Axis": "#b33a2b",
-  "Paraten Circle": "#2f6b4f",
-  "Swing (Pact / Circle)": "#8a6a20",
-  "Non-aligned": "#6a6356",
-};
-
-/** Compact desk glyphs — invented callsigns, not ISO. */
-export const NATION_GLYPHS: Record<WorldNationId, string> = {
-  golia: "GO",
-  braka: "BK",
-  domo: "DO",
-  goro: "GR",
-  tuscaria: "TU",
-  homiria_nord: "HN",
-  homiria_sud: "HS",
-  amaran: "AM",
-  lowe: "LW",
-  soveriti: "SV",
-  malla: "MA",
-  parateni: "PA",
-  berendir: "BE",
-  samassa: "SA",
-  unidas: "UN",
-  domoria: "DM",
-  boloenta: "BO",
-  weren: "WE",
-  jota: "JO",
-  zaniry: "ZA",
-  amyriad: "AY",
-  lasty: "LA",
-  porran: "PO",
-};
-
 export interface AtlasNationShape {
   id: WorldNationId;
   /** SVG path `d` — irregular borders along coasts / ridges / rivers */
@@ -246,38 +210,6 @@ export const ATLAS_SHAPE_BY_ID: Record<WorldNationId, AtlasNationShape> =
     WorldNationId,
     AtlasNationShape
   >;
-
-/** Short EN chip for alliance / bloc column. */
-export function blocChip(bloc: string): string {
-  switch (bloc) {
-    case "Berendir Pact":
-      return "Pact";
-    case "Berendir Pact (orbit)":
-      return "Pact·orbit";
-    case "Goro-Tuscaria Axis":
-      return "Axis";
-    case "Paraten Circle":
-      return "Circle";
-    case "Swing (Pact / Circle)":
-      return "Swing";
-    case "Non-aligned":
-      return "Non-aligned";
-    default:
-      return bloc;
-  }
-}
-
-/** Product-layer tint from industry side + affinity. */
-export function productFill(
-  side: "left" | "right",
-  affinity: number,
-): string {
-  const a = Math.min(1, Math.max(0.35, affinity));
-  if (side === "right") {
-    return `rgb(${Math.round(150 + 35 * a)} ${Math.round(72 - 18 * a)} ${Math.round(42 - 8 * a)})`;
-  }
-  return `rgb(${Math.round(42 + 18 * a)} ${Math.round(110 + 35 * a)} ${Math.round(95 + 18 * a)})`;
-}
 
 /** Politics fill opacity so the geographic basemap reads through. */
 export const LAYER_FILL_OPACITY: Record<AtlasLayer, number> = {

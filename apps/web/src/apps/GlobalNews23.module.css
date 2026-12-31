@@ -133,9 +133,186 @@
   flex: 1;
 }
 
-.main:has(.atlas) {
+.main:has(.atlas),
+.main:has(.mapDesk),
+.main:has(.nationDesk) {
   max-width: var(--os-app-open-max, 720px);
   padding-bottom: 24px;
+}
+
+.shell[data-tab="map"] .bodyScroll {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell[data-tab="map"] .main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  padding: 10px 10px 12px;
+}
+
+.mapDesk,
+.nationDesk {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.shell[data-tab="map"] .mapDesk {
+  flex: 1;
+}
+
+.shell[data-tab="map"] .mapPane {
+  flex: 1;
+  min-height: 0;
+}
+
+.shell[data-tab="map"] .mapViewport {
+  flex: 1 1 auto;
+  aspect-ratio: auto;
+  min-height: 220px;
+}
+
+.mapCaption,
+.mapHint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 10px;
+  background: #fffdf8;
+  border: 1px solid #d9d1c0;
+}
+
+.mapHint {
+  color: #6a6356;
+  font-size: 0.86rem;
+  line-height: 1.35;
+}
+
+.mapCaption strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.mapCaption p {
+  margin: 2px 0 0;
+  color: #6a6356;
+  font-size: 0.8rem;
+}
+
+.mapCaptionFlag,
+.detailFlag,
+.rowFlag,
+.relationFlag {
+  display: block;
+  width: 42px;
+  height: 28px;
+  border: 1px solid #1b1f24;
+  flex-shrink: 0;
+  background: #fff;
+}
+
+.detailFlag {
+  width: 56px;
+  height: 38px;
+}
+
+.backBtn,
+.relationBtn {
+  min-height: 44px;
+  border: 1px solid #cfc7b6;
+  background: #fffdf8;
+  color: #1b1f24;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.backBtn {
+  width: fit-content;
+  padding: 0 14px;
+  font-weight: 700;
+}
+
+.loreHeading {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7a7366;
+}
+
+.loreText {
+  margin: 0;
+  color: #3a3630;
+  line-height: 1.45;
+  font-size: 0.92rem;
+}
+
+.productList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.productList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(72px, 1fr) 52px;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.82rem;
+}
+
+.productBarTrack {
+  display: block;
+  height: 8px;
+  background: #ebe6da;
+  border: 1px solid #cfc7b6;
+}
+
+.productBarFill {
+  display: block;
+  height: 100%;
+  background: #3d5a80;
+}
+
+.relationGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.relationList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.relationBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.nationDesk .nationList {
+  max-height: none;
+  border: 1px solid #d9d1c0;
+  background: #fffdf8;
+}
+
+.nationDesk .nationRow {
+  grid-template-columns: 48px minmax(0, 1.2fr) auto auto;
 }
 
 .feedBlocked {
@@ -978,7 +1155,14 @@
   .mapViewport {
     aspect-ratio: 3 / 4;
     width: 100%;
-    max-height: min(70vh, 560px);
+    max-height: none;
+  }
+
+  .shell[data-tab="map"] .mapViewport {
+    aspect-ratio: auto;
+    max-height: none;
+    min-height: 0;
+    flex: 1;
   }
 
   .listPane {
@@ -1068,8 +1252,26 @@
   }
 
   .mapViewport {
-    aspect-ratio: 3 / 4;
-    max-height: min(72vh, 640px);
+    aspect-ratio: auto;
+    max-height: none;
+  }
+
+  .nationDesk .nationRow {
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    align-items: start;
+  }
+
+  .nationDesk .rowFlag {
+    grid-row: 1 / span 3;
+    align-self: center;
+  }
+
+  .nationDesk .rowName,
+  .nationDesk .rowChip {
+    grid-column: 2;
+    max-width: none;
+    white-space: normal;
   }
 
   .atlasBanner {

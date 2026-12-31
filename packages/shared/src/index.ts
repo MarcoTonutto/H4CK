@@ -45,6 +45,8 @@ export * from "./entrepeniour.js";
 export * from "./globalnews23.js";
 export * from "./disinfo.js";
 export * from "./nation-relations.js";
+export * from "./nation-alliances.js";
+export * from "./nation-lore.js";
 export * from "./figa.js";
 export * from "./stock-and-tonic.js";
 export * from "./amarket.js";

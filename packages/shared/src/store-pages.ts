@@ -134,10 +134,10 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
   },
   globalnews23: {
     id: "globalnews23",
-    subtitle: "Headlines, nations, and the world map",
+    subtitle: "Headlines, the world map, and the nation list",
     about: [
-      "GlobalNews23 is a news desk you can read. Headlines collect notes about blocs and the day. Nations opens the world map.",
-      "On the map you can switch Politics and Products, then tap a nation to read what it likes. This app does not change those likes. Disinformation in FakeNewser is the job that nudges a nation.",
+      "GlobalNews23 is a news desk you can read. Headlines collect notes about alliances and the day. Map opens the world atlas. Nations opens the country list.",
+      "Map colors follow what each nation likes and which nations share an alliance. Open a nation from the list to read every product taste, a short history, and the live allies, friends, and enemies. This app does not change those likes. Disinformation in FakeNewser is the job that nudges a nation.",
     ],
     screenshots: [
       shot("globalnews23.webp", "GlobalNews23 Headlines and a sponsored banner"),
