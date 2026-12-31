@@ -5,6 +5,7 @@ import {
   AI_AGENT_HISTORY_CAP,
   type AiAgentHistoryEntry,
   type HackType,
+  formatMoney,
 } from "@h4ck/shared";
 import { query } from "../db/pool.js";
 import type { AiAgentRow } from "./aiAgentsTypes.js";
@@ -30,10 +31,10 @@ function formatHistoryOutcome(
   }
   if (status !== "succeeded") return null;
   if (hackType === "steal_data" && typeof result?.qty === "number") {
-    return `+${result.qty} data`;
+    return `+${formatMoney(result.qty)} data`;
   }
   if (hackType === "scam" && typeof result?.amount === "number") {
-    return `+${new Intl.NumberFormat("en-US").format(result.amount)}`;
+    return `+${formatMoney(result.amount)}`;
   }
   if (hackType === "disinfo" && typeof result?.shiftPct === "number") {
     const dir = result.direction === "down" ? "↓" : "↑";

@@ -14,14 +14,12 @@ import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { ServerAxisViz } from "./ServerAxisViz";
 import styles from "./ServerHub.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatStat(value: number): string {
   if (Number.isInteger(value)) return String(value);
@@ -161,7 +159,7 @@ export function ServerHubApp({ onClose }: Props) {
             <p className={styles.unitMeta}>
               {data.hasServer
                 ? `CPU ${formatStat(data.stats.power)} · Bandwidth ${formatStat(data.stats.speed)} · Firewall ${formatStat(data.stats.security)} · Steal on a similar player ~${data.approxEasyHackHours}h`
-                : `No server yet · Disk ${data.memory.cap} · Steal on a similar player ~${data.approxEasyHackHours}h`}
+                : `No server yet · Disk ${formatMoney(data.memory.cap)} · Steal on a similar player ~${data.approxEasyHackHours}h`}
               {data.lastBackupAt ? ` · Backups ${data.backupCount}` : ""}
             </p>
 
@@ -169,7 +167,7 @@ export function ServerHubApp({ onClose }: Props) {
               <div className={styles.meterHead}>
                 <span>Disk</span>
                 <span>
-                  {data.memory.used} / {data.memory.cap}
+                  {formatMoney(data.memory.used)} / {formatMoney(data.memory.cap)}
                 </span>
               </div>
               <div className={styles.barTrack}>

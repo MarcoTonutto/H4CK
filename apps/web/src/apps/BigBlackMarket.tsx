@@ -41,14 +41,12 @@ import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import { AmarketPackOpening } from "./AmarketPackOpening";
 import styles from "./BigBlackMarket.module.css";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatExpiry(iso: string): string {
   const ms = new Date(iso).getTime() - Date.now();
@@ -231,7 +229,10 @@ export function BigBlackMarketApp({ onClose }: Props) {
       setError("Quantity must be a whole number of 1 or more");
       return;
     }
-    const perUnit = Number(bountyPricePerUnit);
+    const perUnit =
+      bountyPricePerUnit.trim() === ""
+        ? 0
+        : parseGroupedInteger(bountyPricePerUnit);
     if (!Number.isInteger(perUnit) || perUnit < 0) {
       setError("Price per data must be a whole number of 0 or more");
       return;
@@ -295,7 +296,10 @@ export function BigBlackMarketApp({ onClose }: Props) {
     isEmpty: data !== null && data.listings.length === 0,
   });
 
-  const bountyPerUnitParsed = Number(bountyPricePerUnit);
+  const bountyPerUnitParsed =
+    bountyPricePerUnit.trim() === ""
+      ? 0
+      : parseGroupedInteger(bountyPricePerUnit);
   const bountyPerUnitOk =
     Number.isInteger(bountyPerUnitParsed) && bountyPerUnitParsed >= 0;
   const bountyTotal =
@@ -366,8 +370,8 @@ export function BigBlackMarketApp({ onClose }: Props) {
               Selling data also frees Disk space.
             </p>
             <p className={styles.meta}>
-              Money {formatMoney(data.money)} · Disk {data.memory.used}/
-              {data.memory.cap}
+              Money {formatMoney(data.money)} · Disk {formatMoney(data.memory.used)}/
+              {formatMoney(data.memory.cap)}
               {data.memory.full ? " · Disk full (you cannot buy)" : ""} ·{" "}
               {data.listings.length} listings · {bounties.length} bounties
             </p>
@@ -556,14 +560,14 @@ export function BigBlackMarketApp({ onClose }: Props) {
                                   label={row.subjectLabel}
                                   kind={row.subjectKind}
                                 />{" "}
-                                · ×{row.dataQty}
+                                · ×{formatMoney(row.dataQty)}
                               </p>
                               <p className={styles.rowMeta}>
                                 <PlayerName nick={row.posterNick} />
                                 {row.mine ? " (you)" : ""} ·{" "}
                                 {bountyKindLabel(row.subjectKind)} ·{" "}
                                 {formatMoney(row.price)} · you hold{" "}
-                                {row.viewerOwnedQty} ·{" "}
+                                {formatMoney(row.viewerOwnedQty)} ·{" "}
                                 {formatExpiry(row.expiresAt)}
                               </p>
                               {!row.mine && hasInfected ? (
@@ -583,12 +587,12 @@ export function BigBlackMarketApp({ onClose }: Props) {
                                   <option value="">Choose data</option>
                                   {cleanQty >= row.dataQty ? (
                                     <option value="clean">
-                                      {row.subjectLabel} · {cleanQty} data
+                                      {row.subjectLabel} · {formatMoney(cleanQty)} data
                                     </option>
                                   ) : null}
                                   {infected.map((packet, index) => (
                                     <option key={packet.id} value={packet.id}>
-                                      {row.subjectLabel} · {packet.qty} infected
+                                      {row.subjectLabel} · {formatMoney(packet.qty)} infected
                                       data
                                       {infected.length > 1
                                         ? ` (${index + 1})`
@@ -629,7 +633,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
                                   idle={
                                     canFill
                                       ? `Fill · ${formatMoney(bigBlackMarketSellerPayout(row.price))}`
-                                      : `Need ×${row.dataQty}`
+                                      : `Need ×${formatMoney(row.dataQty)}`
                                   }
                                   pending="Filling…"
                                 />
@@ -753,7 +757,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
 
                   <div className={styles.label}>
                     <span id="bbm-bounty-qty-label">
-                      How many data · {bountyQty}
+                      How many data · {formatMoney(bountyQty)}
                     </span>
                     <input
                       className={styles.qtyInput}

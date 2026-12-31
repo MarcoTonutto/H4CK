@@ -16,6 +16,7 @@ import {
   isVirusTypeId,
   dataGroupLockKey,
   purchasePrice,
+  formatMoney,
   type VirusCraftDataChoice,
   type VirusDisguiseKind,
   type VirusItemStatus,
@@ -332,7 +333,7 @@ function normalizeCraftDataChoice(
   const total = choices.reduce((sum, row) => sum + row.qty, 0);
   if (total !== VIRUS_CREATE_DATA_COST) {
     throw httpError(
-      `Choose exactly ${VIRUS_CREATE_DATA_COST} data. You chose ${total}.`,
+      `Choose exactly ${formatMoney(VIRUS_CREATE_DATA_COST)} data. You chose ${formatMoney(total)}.`,
       400,
       "INSUFFICIENT_DATA",
     );

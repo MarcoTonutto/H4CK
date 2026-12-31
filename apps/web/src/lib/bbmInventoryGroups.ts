@@ -3,7 +3,7 @@
  * One row per target: total held, free to sell, and listed.
  * Cards and viruses stay one row per object.
  */
-import type { MarketPacketOption } from "@h4ck/shared";
+import { formatMoney, type MarketPacketOption } from "@h4ck/shared";
 
 export interface InventoryDataGroup {
   key: string;
@@ -91,7 +91,7 @@ export function findInventoryDataGroup(
 export function inventoryDataGroupStatus(group: InventoryDataGroup): string {
   const base =
     group.availableQty > 0 && group.listedQty > 0
-      ? `Ready · ${group.listedQty} listed`
+      ? `Ready · ${formatMoney(group.listedQty)} listed`
       : group.availableQty > 0
         ? "Ready"
         : group.listedQty > 0
@@ -102,7 +102,7 @@ export function inventoryDataGroupStatus(group: InventoryDataGroup): string {
     camouflaging > 0
       ? group.availableQty === 0 && group.listedQty === 0
         ? "Camouflaging"
-        : `${base} · ${camouflaging} camouflaging`
+        : `${base} · ${formatMoney(camouflaging)} camouflaging`
       : base;
   const withLock = group.locked ? `Locked. ${status}` : status;
   if (!group.infected) return withLock;

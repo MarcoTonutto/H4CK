@@ -19,6 +19,7 @@ import { fetchMissions } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./Missions.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -63,9 +64,6 @@ function savePage(page: MissionKind): void {
   }
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function BonusPanel({ bonus }: { bonus: MissionBonusView }) {
   const pack = missionsPackLabel(bonus.pack);

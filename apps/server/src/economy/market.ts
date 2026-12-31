@@ -15,6 +15,7 @@ import {
   isValidMarketListingPrice,
   npcSalePrice,
   dataGroupLockKey,
+  formatMoney,
   type MarketListing,
   type MarketPacketOption,
   type MarketStatusResponse,
@@ -272,7 +273,7 @@ export async function getMarketStatus(
     listingTtlDays: MARKET_LISTING_TTL_DAYS,
     feeRate: BIG_BLACK_MARKET_FEE_RATE,
     note:
-      `Sell now for ${NPC_DATA_SALE_PRICE_PER_UNIT} per data. ` +
+      `Sell now for ${formatMoney(NPC_DATA_SALE_PRICE_PER_UNIT)} per data. ` +
       `Player listings and bounties last ${MARKET_LISTING_TTL_DAYS} days; listed data stays on your Disk until sold. ` +
       `Buyer and seller each pay a ${feePct}% fee on player sales and bounties.`,
   };
@@ -403,7 +404,7 @@ export async function createMarketListing(
     }
     if (listQty > packet.qty) {
       throw Object.assign(
-        new Error(`Not enough data. Need ${listQty}, have ${packet.qty}`),
+        new Error(`Not enough data. Need ${formatMoney(listQty)}, have ${formatMoney(packet.qty)}`),
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
       );
     }
@@ -685,7 +686,7 @@ export async function buyMarketListing(
     if (free < qty) {
       throw Object.assign(
         new Error(
-          `Not enough Disk space. Need ${qty} free, have ${free}`,
+          `Not enough Disk space. Need ${formatMoney(qty)} free, have ${formatMoney(free)}`,
         ),
         { statusCode: 409, code: "MEMORY_FULL", action: "buyData" },
       );
@@ -716,8 +717,8 @@ export async function buyMarketListing(
         buyerId,
         -buyerTotal,
         "market_buy",
-        `BigBlackMarket buy · ${listing.subject_label} ×${qty}` +
-          (sideFee > 0 ? ` (+${sideFee} fee)` : ""),
+        `BigBlackMarket buy · ${listing.subject_label} ×${formatMoney(qty)}` +
+          (sideFee > 0 ? ` (+${formatMoney(sideFee)} fee)` : ""),
       );
       balanceAfter = debit.balanceAfter;
       if (sellerPayout > 0) {
@@ -726,8 +727,8 @@ export async function buyMarketListing(
           listing.seller_account_id,
           sellerPayout,
           "market_sale",
-          `BigBlackMarket sale · ${listing.subject_label} ×${qty}` +
-            (sideFee > 0 ? ` (−${sideFee} fee)` : ""),
+          `BigBlackMarket sale · ${listing.subject_label} ×${formatMoney(qty)}` +
+            (sideFee > 0 ? ` (−${formatMoney(sideFee)} fee)` : ""),
         );
       }
     } else {

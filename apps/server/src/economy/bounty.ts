@@ -9,6 +9,7 @@ import {
   bigBlackMarketBuyerTotal,
   bigBlackMarketFee,
   bigBlackMarketSellerPayout,
+  formatMoney,
   type MarketBounty,
   type MarketBountySubjectKind,
 } from "@h4ck/shared";
@@ -100,7 +101,7 @@ export async function expireDueBounties(
           row.poster_account_id,
           escrow,
           "bounty_refund",
-          `BigBlackMarket bounty expired · ${row.subject_label} ×${row.data_qty}`,
+          `BigBlackMarket bounty expired · ${row.subject_label} ×${formatMoney(Number(row.data_qty))}`,
         );
       }
     }
@@ -262,9 +263,9 @@ export async function createMarketBounty(
         accountId,
         -escrow,
         "bounty_escrow",
-        `BigBlackMarket bounty · ${subject.label} ×${dataQty}` +
+        `BigBlackMarket bounty · ${subject.label} ×${formatMoney(dataQty)}` +
           (bigBlackMarketFee(price) > 0
-            ? ` (+${bigBlackMarketFee(price)} fee)`
+            ? ` (+${formatMoney(bigBlackMarketFee(price))} fee)`
             : ""),
       );
     }
@@ -353,7 +354,7 @@ export async function cancelMarketBounty(
         accountId,
         escrow,
         "bounty_refund",
-        `BigBlackMarket bounty cancelled · ${row.subject_label} ×${row.data_qty}`,
+        `BigBlackMarket bounty cancelled · ${row.subject_label} ×${formatMoney(Number(row.data_qty))}`,
       );
     }
 
@@ -429,7 +430,7 @@ export async function fillMarketBounty(
             bounty.poster_account_id,
             escrow,
             "bounty_refund",
-            `BigBlackMarket bounty expired · ${bounty.subject_label} ×${bounty.data_qty}`,
+            `BigBlackMarket bounty expired · ${bounty.subject_label} ×${formatMoney(Number(bounty.data_qty))}`,
           );
         }
       }
@@ -483,7 +484,7 @@ export async function fillMarketBounty(
     if (free < qty) {
       throw Object.assign(
         new Error(
-          `Poster does not have enough Disk space. Need ${qty} free, have ${free}`,
+          `Poster does not have enough Disk space. Need ${formatMoney(qty)} free, have ${formatMoney(free)}`,
         ),
         { statusCode: 409, code: "MEMORY_FULL", action: "fillBounty" },
       );
@@ -519,7 +520,7 @@ export async function fillMarketBounty(
     const available = chosen.reduce((sum: number, p: PacketRow) => sum + p.qty, 0);
     if (available < qty) {
       throw Object.assign(
-        new Error(`Not enough data. Need ${qty}, have ${available}`),
+        new Error(`Not enough data. Need ${formatMoney(qty)}, have ${formatMoney(available)}`),
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
       );
     }
@@ -533,7 +534,7 @@ export async function fillMarketBounty(
     );
     if (consumed < qty) {
       throw Object.assign(
-        new Error(`Not enough data. Need ${qty}, have ${consumed}`),
+        new Error(`Not enough data. Need ${formatMoney(qty)}, have ${formatMoney(consumed)}`),
         { statusCode: 400, code: "INSUFFICIENT_DATA" },
       );
     }
@@ -577,8 +578,8 @@ export async function fillMarketBounty(
         fillerId,
         sellerPayout,
         "bounty_payout",
-        `BigBlackMarket bounty · ${bounty.subject_label} ×${qty}` +
-          (sideFee > 0 ? ` (−${sideFee} fee)` : ""),
+        `BigBlackMarket bounty · ${bounty.subject_label} ×${formatMoney(qty)}` +
+          (sideFee > 0 ? ` (−${formatMoney(sideFee)} fee)` : ""),
       );
       balanceAfter = credit.balanceAfter;
     } else {

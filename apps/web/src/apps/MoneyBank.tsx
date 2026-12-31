@@ -9,14 +9,12 @@ import { CashflowChart } from "../components/CashflowChart";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./MoneyBank.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
 }
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatLedgerTime(iso: string): string {
   const d = new Date(iso);

@@ -117,7 +117,7 @@ describe("stock-and-tonic price", () => {
     assert.equal(stockDailyTradeRemaining(60_000), 0);
     assert.equal(
       stockDailyTradeLimitMessage(49_900),
-      "You can trade 49,900 more shares of this title today.",
+      "You can trade 49.900 more shares of this title today.",
     );
     assert.equal(
       stockDailyTradeLimitMessage(0),

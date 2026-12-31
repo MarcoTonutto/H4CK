@@ -8,7 +8,7 @@ import {
 } from "@h4ck/shared";
 import { fetchCasyno, spinCasyno } from "../api/client";
 import { LoadingBlock } from "../components/Loading";
-import { formatMoney } from "../lib/formatMoney";
+import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 import { CASYNO_SYMBOL_NAMES, CasynoSymbolArt } from "./CasynoSymbols";
 import styles from "./Casyno.module.css";
 
@@ -154,7 +154,8 @@ export function CasynoApp({ onClose }: Props) {
   }, [loaded, refresh]);
 
   const rules = data?.rules;
-  const bet = /^\d+$/.test(betText) ? Number(betText) : NaN;
+  const parsedBet = parseGroupedInteger(betText);
+  const bet = Number.isInteger(parsedBet) ? parsedBet : NaN;
   const inRange =
     rules !== undefined && bet >= rules.minBet && bet <= rules.maxBet;
   const affordable = data !== null && inRange && bet <= data.money;

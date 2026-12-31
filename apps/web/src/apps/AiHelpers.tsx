@@ -502,7 +502,7 @@ export function AiHelpersApp({ onClose }: Props) {
                       <p>
                         {assignmentLabel}
                         {selected.hackType === "scam" && selected.packetQty
-                          ? ` · ${selected.packetQty} data units`
+                          ? ` · ${formatMoney(selected.packetQty)} data units`
                           : ""}
                       </p>
                       <p className={styles.hint}>

@@ -16,6 +16,7 @@ import {
   type AmarketPackKind,
 } from "./amarket.js";
 import type { HackType, TargetKind } from "./hack-types.js";
+import { formatMoney } from "./format-number.js";
 import {
   BLOCK_SERVICES_COST,
   ELECTORAL_INTERFERENCE_COST,
@@ -131,8 +132,8 @@ export function missionsTradeLabel(
   qty: number,
 ): string {
   if (kind === "mail_card") return "Send any card";
-  if (kind === "mail_data") return `Send ${qty} data or more`;
-  if (kind === "buy_data") return `Buy ${qty} data or more`;
+  if (kind === "mail_data") return `Send ${formatMoney(qty)} data or more`;
+  if (kind === "buy_data") return `Buy ${formatMoney(qty)} data or more`;
   return "Buy any card";
 }
 
@@ -145,10 +146,10 @@ export function missionsTradeBrief(
     return "Send any card to any player with Mail.";
   }
   if (kind === "mail_data") {
-    return `Send at least ${qty} data to any player in a single Mail.`;
+    return `Send at least ${formatMoney(qty)} data to any player in a single Mail.`;
   }
   if (kind === "buy_data") {
-    return `Buy at least ${qty} data in a single purchase on BigBlackMarket. Bounties do not count.`;
+    return `Buy at least ${formatMoney(qty)} data in a single purchase on BigBlackMarket. Bounties do not count.`;
   }
   return "Buy any card on BigBlackMarket. Bounties do not count.";
 }

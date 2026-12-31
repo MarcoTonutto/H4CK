@@ -22,6 +22,7 @@ import {
   amarketStoreOffersForCycle,
   amarketSuggestedFloor,
   isValidMarketListingPrice,
+  formatMoney,
   type AmarketAuditKind,
   type AmarketBountyView,
   type AmarketInfectedCardView,
@@ -105,7 +106,7 @@ async function notifyAmarketCard(
   const def = AMARKET_CARDS_BY_ID.get(cardId);
   const name = def?.name ?? cardId;
   const body =
-    qty > 1 ? `You received ${name} ×${qty}.` : `You received ${name}.`;
+    qty > 1 ? `You received ${name} ×${formatMoney(qty)}.` : `You received ${name}.`;
   try {
     await createNotification(
       accountId,
@@ -484,7 +485,7 @@ export async function cancelClosedAccountAmarketOrders(
           row.poster_account_id,
           escrow,
           "amarket_bounty_refund",
-          `Card bounty cancelled · ${row.card_id} ×${row.qty}`,
+          `Card bounty cancelled · ${row.card_id} ×${formatMoney(Number(row.qty))}`,
         );
       }
     }
@@ -528,7 +529,7 @@ export async function expireDueAmarketBounties(
           row.poster_account_id,
           escrow,
           "amarket_bounty_refund",
-          `Card bounty expired · ${row.card_id} ×${row.qty}`,
+          `Card bounty expired · ${row.card_id} ×${formatMoney(Number(row.qty))}`,
         );
       }
       await writeAudit(runner, row.poster_account_id, "bounty_expire", {
@@ -1325,7 +1326,7 @@ export async function buyAmarketListing(
       accountId,
       -buyerTotal,
       "amarket_buy",
-      `BigBlackMarket buy · ${row.card_id} ×${row.qty}`,
+      `BigBlackMarket buy · ${row.card_id} ×${formatMoney(Number(row.qty))}`,
     );
     if (sellerPayout > 0) {
       await applyMoneyDelta(
@@ -1333,7 +1334,7 @@ export async function buyAmarketListing(
         row.seller_account_id,
         sellerPayout,
         "amarket_sale",
-        `BigBlackMarket sale · ${row.card_id} ×${row.qty}`,
+        `BigBlackMarket sale · ${row.card_id} ×${formatMoney(Number(row.qty))}`,
       );
     }
 
@@ -1432,7 +1433,7 @@ export async function createAmarketBounty(
         accountId,
         -escrow,
         "amarket_bounty_escrow",
-        `Card bounty · ${cardId} ×${qty}`,
+        `Card bounty · ${cardId} ×${formatMoney(qty)}`,
       );
     }
     const { rows } = await client.query<{
@@ -1532,7 +1533,7 @@ export async function cancelAmarketBounty(
         accountId,
         escrow,
         "amarket_bounty_refund",
-        `Card bounty cancelled · ${row.card_id} ×${row.qty}`,
+        `Card bounty cancelled · ${row.card_id} ×${formatMoney(Number(row.qty))}`,
       );
     }
     await writeAudit(client, accountId, "bounty_cancel", {
@@ -1657,7 +1658,7 @@ export async function fillAmarketBounty(
         accountId,
         sellerPayout,
         "amarket_bounty_payout",
-        `Card bounty fill · ${row.card_id} ×${row.qty}`,
+        `Card bounty fill · ${row.card_id} ×${formatMoney(Number(row.qty))}`,
       );
     }
     await client.query(

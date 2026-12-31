@@ -1,5 +1,6 @@
 /** Shared types for Future Hackers / H4CK alpha */
 
+export * from "./format-number.js";
 export * from "./clock.js";
 export * from "./auth.js";
 export * from "./legal.js";

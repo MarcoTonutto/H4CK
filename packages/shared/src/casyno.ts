@@ -2,6 +2,8 @@
  * Casyno: one slot machine with a jackpot shared by every player.
  */
 
+import { formatMoney } from "./format-number.js";
+
 export const CASYNO_APP_ID = "casyno" as const;
 export const CASYNO_PRICE = 0;
 
@@ -127,7 +129,7 @@ export function casynoNewsArticle(
   amount: number,
   dayUtc: string,
 ): { title: string; body: string } {
-  const money = amount.toLocaleString("en-US");
+  const money = formatMoney(amount);
   return {
     title: `${winnerName} wins the Casyno jackpot`,
     body: `On ${dayUtc}, ${winnerName} lined up three crowns on the Casyno slot machine and took the whole jackpot: ${money} money. The jackpot, fed by the bets of every player, started again from zero.`,

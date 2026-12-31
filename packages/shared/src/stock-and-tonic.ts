@@ -8,6 +8,8 @@
  * worldCompanyAvailableMoney(sec), dayNet midnight = 0.
  */
 
+import { formatMoney } from "./format-number.js";
+
 /** Store / OS id (lowercase, no separators — same pattern as bigblackmarket). */
 export const STOCK_AND_TONIC_APP_ID = "stockandtonic" as const;
 
@@ -296,7 +298,7 @@ export function stockDailyTradeLimitMessage(remaining: number): string {
   if (left <= 0) {
     return "You have no shares left to trade on this title today.";
   }
-  return `You can trade ${left.toLocaleString("en-US")} more shares of this title today.`;
+  return `You can trade ${formatMoney(left)} more shares of this title today.`;
 }
 
 export function stockApplyTradeImpact(

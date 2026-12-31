@@ -10,6 +10,7 @@ import {
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
 import styles from "./DeadDropDonut.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
 interface Props {
   onClose: () => void;
@@ -24,9 +25,6 @@ const MODULE_CODES: Record<DeadDropDonutUpgradeId, string> = {
   soft_restart: "TUN-04",
 };
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function formatKeep(factor: number): string {
   const kept = Math.round(factor * 100);

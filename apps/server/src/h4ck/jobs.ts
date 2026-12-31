@@ -24,6 +24,7 @@ import {
   type IndustrySectorId,
   gamberoTutorialInProgress,
   interceptionFailBumpForAttacker,
+  formatMoney,
   type LedgerKind,
   type TargetKind,
 } from "@h4ck/shared";
@@ -372,7 +373,7 @@ export async function startHack(
       );
       if (moneyLessThan(player.money, portCost)) {
         throw Object.assign(
-          new Error(`Need ${portCost} money to plant a Hidden Port`),
+          new Error(`Need ${formatMoney(portCost)} money to plant a Hidden Port`),
           { statusCode: 400, code: "HIDDEN_PORT_NEEDS_MONEY" },
         );
       }
@@ -403,7 +404,7 @@ export async function startHack(
       );
       if (moneyLessThan(player.money, sabotageCost)) {
         throw Object.assign(
-          new Error(`Need ${sabotageCost} money to start Sabotage`),
+          new Error(`Need ${formatMoney(sabotageCost)} money to start Sabotage`),
           { statusCode: 400, code: "SABOTAGE_NEEDS_MONEY" },
         );
       }
@@ -461,7 +462,7 @@ export async function startHack(
       );
       if (moneyLessThan(player.money, blockCost)) {
         throw Object.assign(
-          new Error(`Need ${blockCost} money to Block Services`),
+          new Error(`Need ${formatMoney(blockCost)} money to Block Services`),
           { statusCode: 400, code: "BLOCK_SERVICES_NEEDS_MONEY" },
         );
       }
@@ -493,7 +494,7 @@ export async function startHack(
       if (moneyLessThan(player.money, electoralCost)) {
         throw Object.assign(
           new Error(
-            `Need ${electoralCost} money for Electoral Interference`,
+            `Need ${formatMoney(electoralCost)} money for Electoral Interference`,
           ),
           { statusCode: 400, code: "ELECTORAL_INTERFERENCE_NEEDS_MONEY" },
         );

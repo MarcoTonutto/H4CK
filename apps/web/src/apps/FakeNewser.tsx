@@ -75,13 +75,13 @@ const ACTIONS: Array<{
     id: "block_services",
     name: "Block Services",
     hint: "Cut company seat income in a nation for a day.",
-    details: `Costs ${BLOCK_SERVICES_COST.toLocaleString("en-US")} when you start. Same duration and chance as Steal. Each success cuts seat income in that nation by another ${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% for 24 hours.`,
+    details: `Costs ${formatMoney(BLOCK_SERVICES_COST)} when you start. Same duration and chance as Steal. Each success cuts seat income in that nation by another ${BLOCK_SERVICES_INCOME_REDUCTION_PCT}% for 24 hours.`,
   },
   {
     id: "electoral_interference",
     name: "Electoral Interference",
     hint: "Make your next Disinformation on this nation hit harder.",
-    details: `Costs ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} when you start. Same duration and chance as Disinformation. On success, later Disinformation on this nation hits ${ELECTORAL_DISINFO_SHIFT_MULT === 2 ? "twice" : `${ELECTORAL_DISINFO_SHIFT_MULT}x`} as hard for 24 hours.`,
+    details: `Costs ${formatMoney(ELECTORAL_INTERFERENCE_COST)} when you start. Same duration and chance as Disinformation. On success, later Disinformation on this nation hits ${ELECTORAL_DISINFO_SHIFT_MULT === 2 ? "twice" : `${ELECTORAL_DISINFO_SHIFT_MULT}x`} as hard for 24 hours.`,
   },
 ];
 
@@ -178,13 +178,13 @@ export function FakeNewserApp({
     if (!data || !nation) return "Pick a nation first.";
     if (slotsFull) return "All manual hack slots are busy. Finish one first.";
     if (type === "block_services" && data.money < BLOCK_SERVICES_COST) {
-      return `Need ${BLOCK_SERVICES_COST.toLocaleString("en-US")} money.`;
+      return `Need ${formatMoney(BLOCK_SERVICES_COST)} money.`;
     }
     if (
       type === "electoral_interference" &&
       data.money < ELECTORAL_INTERFERENCE_COST
     ) {
-      return `Need ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} money.`;
+      return `Need ${formatMoney(ELECTORAL_INTERFERENCE_COST)} money.`;
     }
     return null;
   }

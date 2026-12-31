@@ -11,6 +11,7 @@ import {
   bigBlackMarketFee,
   bigBlackMarketSellerPayout,
   isVirusTypeId,
+  formatMoney,
   type MarketVirusBounty,
   type VirusTypeId,
 } from "@h4ck/shared";
@@ -118,7 +119,7 @@ export async function expireDueVirusBounties(
           row.poster_account_id,
           escrow,
           "bounty_refund",
-          `BigBlackMarket virus bounty expired · ${VIRUS_TYPE_NAMES[row.virus_type]} ×${row.qty}`,
+          `BigBlackMarket virus bounty expired · ${VIRUS_TYPE_NAMES[row.virus_type]} ×${formatMoney(Number(row.qty))}`,
         );
       }
     }
@@ -201,7 +202,7 @@ export async function createMarketVirusBounty(
         accountId,
         -escrow,
         "bounty_escrow",
-        `BigBlackMarket virus bounty · ${VIRUS_TYPE_NAMES[virusType]} ×${wantQty}`,
+        `BigBlackMarket virus bounty · ${VIRUS_TYPE_NAMES[virusType]} ×${formatMoney(wantQty)}`,
       );
     }
     const { rows } = await client.query<VirusBountyRow>(
@@ -286,7 +287,7 @@ export async function cancelMarketVirusBounty(
         accountId,
         escrow,
         "bounty_refund",
-        `BigBlackMarket virus bounty cancelled · ${VIRUS_TYPE_NAMES[row.virus_type]} ×${row.qty}`,
+        `BigBlackMarket virus bounty cancelled · ${VIRUS_TYPE_NAMES[row.virus_type]} ×${formatMoney(Number(row.qty))}`,
       );
     }
     await client.query("COMMIT");
@@ -374,7 +375,7 @@ export async function fillMarketVirusBounty(
         new Error(
           virusRows.length >= bounty.qty
             ? "This item is locked. Unlock it from BigBlackMarket."
-            : `Not enough ready viruses. Need ${bounty.qty}, have ${unlocked.length}`,
+            : `Not enough ready viruses. Need ${formatMoney(bounty.qty)}, have ${formatMoney(unlocked.length)}`,
         ),
         {
           statusCode: virusRows.length >= bounty.qty ? 409 : 400,
@@ -403,8 +404,8 @@ export async function fillMarketVirusBounty(
         fillerId,
         sellerPayout,
         "bounty_payout",
-        `BigBlackMarket virus bounty · ${VIRUS_TYPE_NAMES[bounty.virus_type]} ×${bounty.qty}` +
-          (sideFee > 0 ? ` (−${sideFee} fee)` : ""),
+        `BigBlackMarket virus bounty · ${VIRUS_TYPE_NAMES[bounty.virus_type]} ×${formatMoney(Number(bounty.qty))}` +
+          (sideFee > 0 ? ` (−${formatMoney(sideFee)} fee)` : ""),
       );
     }
 
@@ -452,7 +453,7 @@ export async function cancelClosedAccountVirusBounties(
         accountId,
         escrow,
         "bounty_refund",
-        `BigBlackMarket virus bounty cancelled · ${VIRUS_TYPE_NAMES[row.virus_type]} ×${row.qty}`,
+        `BigBlackMarket virus bounty cancelled · ${VIRUS_TYPE_NAMES[row.virus_type]} ×${formatMoney(Number(row.qty))}`,
       );
     }
   }

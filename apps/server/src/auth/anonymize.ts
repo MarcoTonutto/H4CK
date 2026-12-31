@@ -7,6 +7,7 @@ import {
   ACCOUNT_DELETE_CONFIRM_PHRASE,
   GAMBERO_ACCOUNT_ID,
   isAccountDeleteConfirmPhrase,
+  formatMoney,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import type { PoolClient } from "pg";
@@ -239,7 +240,7 @@ async function cancelOpenAmarketOrders(
         accountId,
         escrow,
         "amarket_bounty_refund",
-        `BigBlackMarket bounty cancelled · ${row.card_id} ×${row.qty}`,
+        `BigBlackMarket bounty cancelled · ${row.card_id} ×${formatMoney(Number(row.qty))}`,
       );
     }
   }

@@ -7,6 +7,8 @@
  * row without attacking breaks the guard (symmetric). Client and server share this sim.
  */
 
+import { formatGroupedInteger } from "./format-number.js";
+
 /** Store / OS id */
 export const FIGA_APP_ID = "figa" as const;
 
@@ -217,15 +219,9 @@ export function figaScoreCmp(a: string, b: string): number {
   return left > right ? 1 : -1;
 }
 
-/** Locale grouping for BigInt / decimal score strings (UI). */
+/** Grouping for BigInt / decimal score strings (UI). */
 export function formatFigaScore(score: string | number | bigint): string {
-  const asBig =
-    typeof score === "bigint"
-      ? score
-      : typeof score === "number"
-        ? BigInt(Math.trunc(score))
-        : BigInt(score || "0");
-  return asBig.toLocaleString("en-US");
+  return formatGroupedInteger(score);
 }
 
 /** Simulation tick rate (shared by client render and server replay). */

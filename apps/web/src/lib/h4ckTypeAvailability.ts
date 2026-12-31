@@ -9,6 +9,7 @@ import {
   HIDDEN_PORT_COST,
   SABOTAGE_COST,
   SABOTAGE_PACKETS_CONSUMED,
+  formatMoney,
 } from "@h4ck/shared";
 
 export function dataHeldOnTarget(t: HackTarget): number {
@@ -77,7 +78,7 @@ export function typeAvailability(
     if (status.money < HIDDEN_PORT_COST) {
       return {
         available: false,
-        reason: `Need ${HIDDEN_PORT_COST.toLocaleString("en-US")} money.`,
+        reason: `Need ${formatMoney(HIDDEN_PORT_COST)} money.`,
       };
     }
     return { available: true, reason: null };
@@ -92,19 +93,19 @@ export function typeAvailability(
     if (status.money < SABOTAGE_COST) {
       return {
         available: false,
-        reason: `Need ${SABOTAGE_COST.toLocaleString("en-US")} money.`,
+        reason: `Need ${formatMoney(SABOTAGE_COST)} money.`,
       };
     }
     if (held < SABOTAGE_PACKETS_CONSUMED && !target.hasUsableIntel) {
       return {
         available: false,
-        reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company.`,
+        reason: `Need ${formatMoney(SABOTAGE_PACKETS_CONSUMED)} data on this company.`,
       };
     }
     if (held < SABOTAGE_PACKETS_CONSUMED) {
       return {
         available: false,
-        reason: `Need ${SABOTAGE_PACKETS_CONSUMED} data on this company (held ${held}).`,
+        reason: `Need ${formatMoney(SABOTAGE_PACKETS_CONSUMED)} data on this company (held ${formatMoney(held)}).`,
       };
     }
     return { available: true, reason: null };
@@ -119,7 +120,7 @@ export function typeAvailability(
     if (status.money < BLOCK_SERVICES_COST) {
       return {
         available: false,
-        reason: `Need ${BLOCK_SERVICES_COST.toLocaleString("en-US")} money.`,
+        reason: `Need ${formatMoney(BLOCK_SERVICES_COST)} money.`,
       };
     }
     return { available: true, reason: null };
@@ -134,7 +135,7 @@ export function typeAvailability(
     if (status.money < ELECTORAL_INTERFERENCE_COST) {
       return {
         available: false,
-        reason: `Need ${ELECTORAL_INTERFERENCE_COST.toLocaleString("en-US")} money.`,
+        reason: `Need ${formatMoney(ELECTORAL_INTERFERENCE_COST)} money.`,
       };
     }
     return { available: true, reason: null };

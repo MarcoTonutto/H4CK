@@ -1,10 +1,8 @@
 import { useId, useMemo } from "react";
 import type { BalancePoint } from "@h4ck/shared";
 import styles from "./CashflowChart.module.css";
+import { formatMoney } from "../lib/formatMoney";
 
-function formatMoney(value: number): string {
-  return new Intl.NumberFormat("en-US").format(value);
-}
 
 function shortDayLabel(dayUtc: string): string {
   const [, month, day] = dayUtc.split("-");

@@ -10,6 +10,7 @@ import {
   isFakeNewserHackType,
   isMessageNotificationKind,
   isShellExcludedNotificationKind,
+  formatMoney,
 } from "@h4ck/shared";
 import type { PoolClient } from "pg";
 import { query } from "../db/pool.js";
@@ -306,7 +307,7 @@ export async function notifyHackComplete(
   if (opts.status === "succeeded") {
     title = `${verb} succeeded`;
     if (opts.hackType === "steal_data" && typeof opts.result?.qty === "number") {
-      body = `Stole ${opts.result.qty} data from ${opts.targetLabel}`;
+      body = `Stole ${formatMoney(opts.result.qty)} data from ${opts.targetLabel}`;
     } else if (opts.hackType === "spy") {
       body = `Snapshot saved for ${opts.targetLabel}. Spy again to refresh.`;
     } else if (opts.hackType === "hidden_port") {
@@ -326,7 +327,7 @@ export async function notifyHackComplete(
       opts.hackType === "scam" &&
       typeof opts.result?.amount === "number"
     ) {
-      body = `Took ${opts.result.amount} money from ${opts.targetLabel}`;
+      body = `Took ${formatMoney(opts.result.amount)} money from ${opts.targetLabel}`;
     } else if (opts.hackType === "disinfo") {
       const shift =
         typeof opts.result?.shiftPct === "number"
@@ -511,7 +512,7 @@ export async function notifyCompanyIncomeReduced(
   return createNotification(founderAccountId, {
     kind: "company_income_reduced",
     title: "Daily income cut by sabotage",
-    body: `${opts.companyName}: income ${opts.incomeBefore} to ${opts.incomeAfter} (−${pct}% from ${opts.activeCount} active sabotage${opts.activeCount === 1 ? "" : "s"}).`,
+    body: `${opts.companyName}: income ${formatMoney(opts.incomeBefore)} to ${formatMoney(opts.incomeAfter)} (−${pct}% from ${opts.activeCount} active sabotage${opts.activeCount === 1 ? "" : "s"}).`,
     href: { app: "entrepeniour" },
     meta: {
       companyName: opts.companyName,
@@ -538,7 +539,7 @@ export async function notifyCompanyCashNegative(
   const title = "Company cash is negative";
   const body =
     opts.role === "boss"
-      ? `${opts.companyName} is in the red (${opts.cash.toLocaleString("en-US")}). If it stays negative for ${opts.daysUntilClose} more game days, the company closes.`
+      ? `${opts.companyName} is in the red (${formatMoney(opts.cash)}). If it stays negative for ${opts.daysUntilClose} more game days, the company closes.`
       : `${opts.companyName} is in the red. If it stays negative for ${opts.daysUntilClose} more game days, the company closes.`;
   return createNotification(accountId, {
     kind: "company_cash_negative",
@@ -595,7 +596,7 @@ export async function notifyCompanyAutoClosed(
   if (opts.role === "employee") {
     body = `${opts.companyName} closed after staying in the red too long. You no longer work there.`;
   } else if (opts.debtPaid > 0) {
-    body = `${opts.companyName} closed after staying in the red too long. ${opts.debtPaid.toLocaleString("en-US")} was taken from your money to cover the debt.`;
+    body = `${opts.companyName} closed after staying in the red too long. ${formatMoney(opts.debtPaid)} was taken from your money to cover the debt.`;
   } else if (opts.upgradesReduced) {
     body = `${opts.companyName} closed after staying in the red too long. Your money could not cover the full debt, so company upgrades were reduced instead.`;
   } else {
@@ -649,7 +650,7 @@ export async function notifyPoliceLock(
   const qty = opts.confiscatedQty ?? 0;
   const seize =
     qty > 0
-      ? ` Seized ${qty} unprotected data.`
+      ? ` Seized ${formatMoney(qty)} unprotected data.`
       : " No unprotected data to seize.";
   return createNotification(accountId, {
     kind: "police_lock",

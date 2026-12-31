@@ -16,6 +16,7 @@ import {
   casynoNormalReturn,
   casynoOutcomeForRoll,
   casynoReelsFor,
+  formatMoney,
   isValidCasynoBet,
   type CasynoJackpotWinner,
   type CasynoSpinResponse,
@@ -148,7 +149,7 @@ export async function spinCasyno(
 ): Promise<CasynoSpinResponse> {
   if (!isValidCasynoBet(bet)) {
     throw casynoError(
-      `Bet a whole amount from ${CASYNO_MIN_BET.toLocaleString("en-US")} to ${CASYNO_MAX_BET.toLocaleString("en-US")}`,
+      `Bet a whole amount from ${formatMoney(CASYNO_MIN_BET)} to ${formatMoney(CASYNO_MAX_BET)}`,
       400,
       "INVALID_BET",
     );
