@@ -134,6 +134,14 @@ import {
   WORLD_NPC_COMPANY_LIST,
   WIKI_REQUIRED_SOURCES,
   WIKI_SECTION_IDS,
+  VANITY_SPECIAL_DAILY_ONE_IN,
+  VANITY_SPECIAL_PRICE,
+  VANITY_SPECIAL_STOCK,
+  VANITY_SPECIALS,
+  VANITY_ULTRA_CARD_CHANCE,
+  VANITY_ULTRA_CARD_PRICE,
+  VANITY_ULTRA_CARD_STOCK,
+  VANITY_ULTRA_CARDS,
   buildGameWiki,
   flattenWikiEntries,
   filterWikiSections,
@@ -314,6 +322,14 @@ const LIVE_BY_SOURCE: Record<string, readonly (number | string | boolean)[]> = {
     VIRUS_CREATE_MS.dull_hack,
     VIRUS_CREATE_MS.thin_loot,
   ],
+  VANITY_SPECIALS: [VANITY_SPECIALS.length],
+  VANITY_SPECIAL_DAILY_ONE_IN: [VANITY_SPECIAL_DAILY_ONE_IN],
+  VANITY_SPECIAL_STOCK: [VANITY_SPECIAL_STOCK],
+  VANITY_SPECIAL_PRICE: [VANITY_SPECIAL_PRICE],
+  VANITY_ULTRA_CARDS: [VANITY_ULTRA_CARDS.length],
+  VANITY_ULTRA_CARD_CHANCE: [VANITY_ULTRA_CARD_CHANCE],
+  VANITY_ULTRA_CARD_STOCK: [VANITY_ULTRA_CARD_STOCK],
+  VANITY_ULTRA_CARD_PRICE: [VANITY_ULTRA_CARD_PRICE],
 };
 
 describe("Game Wiki catalog", () => {
@@ -436,6 +452,11 @@ describe("Game Wiki catalog", () => {
       section.chip,
       section.summary,
       ...section.guide,
+      ...(section.tables ?? []).flatMap((wikiTable) => [
+        wikiTable.caption,
+        ...wikiTable.headers,
+        ...wikiTable.rows.flat(),
+      ]),
       ...section.entries.flatMap((row) => [
         row.label,
         row.value,
@@ -457,6 +478,11 @@ describe("Game Wiki catalog", () => {
         section.chip,
         section.summary,
         ...section.guide,
+        ...(section.tables ?? []).flatMap((wikiTable) => [
+          wikiTable.caption,
+          ...wikiTable.headers,
+          ...wikiTable.rows.flat(),
+        ]),
       ]) {
         assert.equal(text.includes("—"), false, `em dash in ${section.id}`);
         assert.equal(text.includes("–"), false, `en dash in ${section.id}`);
@@ -485,6 +511,11 @@ describe("Game Wiki catalog", () => {
         section.title,
         section.summary,
         ...section.guide,
+        ...(section.tables ?? []).flatMap((wikiTable) => [
+          wikiTable.caption,
+          ...wikiTable.headers,
+          ...wikiTable.rows.flat(),
+        ]),
         ...section.entries.flatMap((row) => [
           row.label,
           row.value,
@@ -493,10 +524,23 @@ describe("Game Wiki catalog", () => {
       ])
       .join(" ")
       .toLowerCase();
-    assert.equal(blob.includes("weekly shop"), true);
+    assert.equal(blob.includes("daily shop"), true);
+    assert.equal(blob.includes("weekly shop"), false);
     assert.equal(blob.includes("amarket is free"), true);
+    assert.equal(blob.includes("4 cards"), true);
+    assert.equal(blob.includes("8 cards"), false);
+    assert.equal(
+      blob.includes("that mixed order stays the same until the next restock"),
+      true,
+    );
+    assert.equal(blob.includes("ultra rare"), true);
+    assert.equal(blob.includes("special object"), true);
+    assert.equal(blob.includes("data and photos"), true);
+    assert.equal(blob.includes("scrambled"), true);
+    assert.equal(blob.includes("usb stick"), true);
     assert.equal(blob.includes("one row for each target"), true);
     assert.equal(blob.includes("the binder sits in inventory"), true);
+    assert.equal(blob.includes("view card"), true);
     assert.equal(
       blob.includes("the binder cannot be sold, traded, or discarded"),
       true,
@@ -559,5 +603,28 @@ describe("Game Wiki catalog", () => {
     );
     const bitch = filterWikiSections("bitch");
     assert.ok(bitch.some((section) => section.id === "bitch"));
+    const showcase = filterWikiSections("showcase");
+    assert.ok(showcase.some((section) => section.id === "userfaces"));
+  });
+
+  it("keeps a few tables and longer guide paragraphs", () => {
+    const sections = buildGameWiki();
+    const tables = sections.flatMap((section) => section.tables ?? []);
+    assert.ok(tables.length >= 6);
+    assert.ok(tables.some((wikiTable) => wikiTable.id === "store-apps"));
+    assert.ok(tables.some((wikiTable) => wikiTable.id === "casyno-wins"));
+    assert.ok(tables.some((wikiTable) => wikiTable.id === "amarket-prices"));
+    for (const section of sections) {
+      assert.ok(
+        section.guide.length >= 2,
+        `${section.id} needs a readable guide`,
+      );
+      for (const paragraph of section.guide) {
+        assert.ok(
+          paragraph.length >= 40,
+          `${section.id} has a short guide line: ${paragraph}`,
+        );
+      }
+    }
   });
 });
