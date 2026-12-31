@@ -223,7 +223,7 @@
   color: #1b335c;
 }
 
-.row .dataQtySlider {
+.dataQtySlider {
   width: 100%;
   accent-color: #1b335c;
   min-height: 44px;
@@ -235,14 +235,14 @@
   appearance: none;
 }
 
-.row .dataQtySlider::-webkit-slider-runnable-track {
+.dataQtySlider::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 999px;
   background: #dbe7f5;
   border: 1px solid #7b8eaa;
 }
 
-.row .dataQtySlider::-webkit-slider-thumb {
+.dataQtySlider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 28px;
@@ -254,14 +254,14 @@
   cursor: pointer;
 }
 
-.row .dataQtySlider::-moz-range-track {
+.dataQtySlider::-moz-range-track {
   height: 8px;
   border-radius: 999px;
   background: #dbe7f5;
   border: 1px solid #7b8eaa;
 }
 
-.row .dataQtySlider::-moz-range-thumb {
+.dataQtySlider::-moz-range-thumb {
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -406,67 +406,219 @@
   padding-left: 18px;
 }
 
-.copyPicker {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  margin-bottom: 8px;
-}
-
 .copyPickerLabel {
   font-size: 0.82rem;
   color: #334155;
+  margin: 0 0 6px;
 }
 
-.copyPickerButton,
-.copyPickerItem {
+.attachSummary {
+  margin: 8px 0 12px;
+  padding: 10px;
+  border: 1px solid #8aa0bd;
+  background: #fffdf8;
+}
+
+.attachChosen {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attachChosen li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+.attachOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  background: rgb(15 28 50 / 50%);
+  padding: 8px;
+  padding-bottom: calc(8px + var(--os-safe-bottom, 0px));
+}
+
+.attachWindow {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--os-app-open-max, 720px);
+  margin: 0 auto;
+  background: #f7f1e4;
+  border: 1px solid #1b335c;
+  min-height: 0;
+}
+
+.attachHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, #2a4a7a 0%, #1b335c 100%);
+  color: #f4f7fc;
+}
+
+.attachTitle {
+  margin: 0;
+  font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
+  font-size: 1.1rem;
+}
+
+.attachHeader .kicker {
+  color: #d7c37a;
+}
+
+.attachHeader .btn {
+  background: rgb(255 255 255 / 10%);
+  border-color: rgb(255 255 255 / 40%);
+  color: #f4f7fc;
+}
+
+.attachSearch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px 8px;
+  font-size: 0.82rem;
+  color: #334155;
+}
+
+.attachSearch input {
+  font: inherit;
+  padding: 8px 10px;
+  min-height: 44px;
+  border: 1px solid #7b8eaa;
+  width: 100%;
+  background: #fff;
+  color: #1a2740;
+}
+
+.attachFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 10px 8px;
+}
+
+.attachFilter {
+  font: inherit;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 1px solid #8aa0bd;
+  background: #b7c7dc;
+  color: #1a2740;
+  cursor: pointer;
+}
+
+.attachFilter[data-active="true"] {
+  background: #fffdf8;
+  font-weight: 700;
+}
+
+.attachBody {
+  flex: 1;
+  overflow: auto;
+  padding: 0 10px 10px;
+}
+
+.attachGroup {
+  margin-bottom: 12px;
+}
+
+.attachGroup h3 {
+  margin: 0 0 6px;
+  font-family: var(--app-font-mail, Georgia, "Times New Roman", serif);
+  font-size: 1rem;
+  color: #1b335c;
+}
+
+.attachListPick {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #c5b89a;
+  background: #fffdf8;
+}
+
+.attachItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   min-height: 44px;
   padding: 8px 10px;
-  border: 1px solid #7b8eaa;
-  background: #fff;
+  border: none;
+  border-bottom: 1px solid #e4dcc8;
+  background: #fffdf8;
   color: #1a2740;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.copyPickerList {
-  display: flex;
-  flex-direction: column;
-  max-height: 280px;
-  overflow: auto;
-  border: 1px solid #7b8eaa;
-  background: #fffdf8;
-}
-
-.copyPickerItem {
-  border: none;
-  border-bottom: 1px solid #e4dcc8;
-  background: #fffdf8;
-}
-
-.copyPickerItem:last-child {
+.attachListPick li:last-child .attachItem {
   border-bottom: none;
 }
 
-.copyPickerItem[data-selected="true"] {
+.attachItem[data-selected="true"] {
   background: #eef4fb;
 }
 
-.copyPickerItem[data-infected="true"] {
+.attachItem[data-infected="true"] {
   background: #f8ece8;
 }
 
-.copyPickerValue {
+.attachItemText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
   flex: 1;
+}
+
+.attachCardArt {
+  width: 32px;
+  height: 44px;
+  object-fit: cover;
+  border: 1px solid #8aa0bd;
+  background: #1b335c;
+}
+
+.attachActions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 10px;
+  border-top: 1px solid #8aa0bd;
+  background: #efe6d4;
+}
+
+.attachWindow .meta {
+  padding: 8px 10px 0;
+}
+
+.attachBody .meta {
+  padding: 0;
+}
+
+.attachWindow .dataQtyBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0;
 }
 
 .copyVirusAttached,

@@ -210,7 +210,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Letters, money, data, cards, packs, parts, and viruses",
     about: [
       "Mail is a mailbox. Inbox holds letters until you open them. Compose writes a new letter to another player by UserFaces name.",
-      "A letter needs a title. You can attach money, data, a card, a pack, a server part, or a virus. When you choose a card, data, pack, or part, you see whether that copy has a virus. The other player cannot see the virus before downloading. Those things stay on the letter until the other player downloads them. From an open letter you can reply.",
+      "A letter needs a title. You can attach money, data, a card, a pack, a server part, or a virus. Open Inventory from Compose to choose those objects. In that window you see whether a chosen copy of a card, data, pack, or part has a virus. The other player cannot see the virus before downloading. Those things stay on the letter until the other player downloads them. From an open letter you can reply.",
     ],
     screenshots: [
       shot("mail.webp", "Mail Inbox with an unread letter"),

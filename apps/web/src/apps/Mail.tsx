@@ -8,16 +8,32 @@ import {
   sendMail,
 } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
-import { resolveLoadPhase } from "../lib/loadState";
-import styles from "./Mail.module.css";
 import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
+import { resolveLoadPhase } from "../lib/loadState";
+import {
+  MailAttachInventory,
+  cardChoiceId,
+  copyNameWithoutMark,
+  packetChoiceId,
+  sendQtyForPacket,
+  type MailAttachSelection,
+} from "./MailAttachInventory";
+import styles from "./Mail.module.css";
 
 const TO_SEARCH_DEBOUNCE_MS = 180;
+
+const EMPTY_ATTACH: MailAttachSelection = {
+  dataKey: "",
+  dataQty: 0,
+  cardId: "",
+  virusId: "",
+  packId: "",
+  componentId: "",
+};
 
 interface Props {
   onClose: () => void;
 }
-
 
 function mailTitle(title: string): string {
   return title.trim() ? title : "(no title)";
@@ -51,10 +67,6 @@ function attachmentLines(msg: MailMessageView): string[] {
   return lines;
 }
 
-function copyNameWithoutMark(name: string): string {
-  return name.replace(/ · Infected$/u, "");
-}
-
 function CopyVirusStatus({ infected }: { infected: boolean }) {
   return (
     <span
@@ -64,99 +76,6 @@ function CopyVirusStatus({ infected }: { infected: boolean }) {
     >
       {infected ? "Virus attached" : "No virus attached"}
     </span>
-  );
-}
-
-interface MailCopyChoice {
-  id: string;
-  label: string;
-  infected: boolean;
-}
-
-function MailCopyPicker({
-  label,
-  noneLabel,
-  value,
-  choices,
-  open,
-  testId,
-  onToggle,
-  onPick,
-}: {
-  label: string;
-  noneLabel: string;
-  value: string;
-  choices: MailCopyChoice[];
-  open: boolean;
-  testId: string;
-  onToggle: () => void;
-  onPick: (id: string) => void;
-}) {
-  const selected = choices.find((choice) => choice.id === value) ?? null;
-  return (
-    <div className={styles.copyPicker} data-testid={testId}>
-      <span className={styles.copyPickerLabel}>{label}</span>
-      <button
-        type="button"
-        className={styles.copyPickerButton}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        data-testid={`${testId}-toggle`}
-        onClick={onToggle}
-      >
-        <span className={styles.copyPickerValue}>
-          {selected ? selected.label : noneLabel}
-        </span>
-        {selected ? <CopyVirusStatus infected={selected.infected} /> : null}
-      </button>
-      {open ? (
-        <div
-          className={styles.copyPickerList}
-          role="listbox"
-          aria-label={`${label} copies`}
-          data-testid={`${testId}-list`}
-        >
-          <button
-            type="button"
-            className={styles.copyPickerItem}
-            role="option"
-            aria-selected={value === ""}
-            data-selected={value === "" ? "true" : "false"}
-            onClick={() => onPick("")}
-          >
-            {noneLabel}
-          </button>
-          {choices.map((choice) => (
-            <button
-              key={choice.id}
-              type="button"
-              className={styles.copyPickerItem}
-              role="option"
-              aria-selected={value === choice.id}
-              data-selected={value === choice.id ? "true" : "false"}
-              data-infected={choice.infected ? "true" : "false"}
-              data-testid={`${testId}-choice`}
-              onClick={() => onPick(choice.id)}
-            >
-              <span className={styles.copyPickerValue}>{choice.label}</span>
-              <CopyVirusStatus infected={choice.infected} />
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {selected ? (
-        <p
-          className={
-            selected.infected ? styles.copyVirusNotice : styles.copyCleanNotice
-          }
-          data-testid={`${testId}-notice`}
-        >
-          {selected.infected
-            ? "This copy has a virus. Only you can see this."
-            : "This copy has no virus."}
-        </p>
-      ) : null}
-    </div>
   );
 }
 
@@ -175,15 +94,10 @@ export function MailApp({ onClose }: Props) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [money, setMoney] = useState("0");
-  const [dataKey, setDataKey] = useState("");
-  const [dataQty, setDataQty] = useState(0);
-  const [cardId, setCardId] = useState("");
-  const [virusId, setVirusId] = useState("");
-  const [packId, setPackId] = useState("");
-  const [componentId, setComponentId] = useState("");
-  const [openPicker, setOpenPicker] = useState<
-    "data" | "card" | "pack" | "component" | null
-  >(null);
+  const [attach, setAttach] = useState<MailAttachSelection>(EMPTY_ATTACH);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachDraft, setAttachDraft] =
+    useState<MailAttachSelection>(EMPTY_ATTACH);
   const [replyToNick, setReplyToNick] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -210,34 +124,34 @@ export function MailApp({ onClose }: Props) {
     isEmpty: false,
   });
   const selectedPacket =
-    data?.packets.find((packet) =>
-      packet.packetId
-        ? packet.packetId === dataKey
-        : `${packet.subjectKind}:${packet.subjectId}` === dataKey,
+    data?.packets.find(
+      (packet) => packetChoiceId(packet) === attach.dataKey,
     ) ?? null;
   const selectedCard =
-    data?.cards.find((card) =>
-      card.groupId ? card.groupId === cardId : card.cardId === cardId,
-    ) ?? null;
-  const sendDataQty = selectedPacket
-    ? selectedPacket.infected
-      ? selectedPacket.qty
-      : Math.min(Math.max(1, dataQty), selectedPacket.qty)
-    : 0;
-  const openedMail =
-    data?.inbox.find((msg) => msg.id === openedId) ?? null;
+    data?.cards.find((card) => cardChoiceId(card) === attach.cardId) ?? null;
+  const selectedPack =
+    data?.packs?.find((pack) => pack.id === attach.packId) ?? null;
+  const selectedComponent =
+    data?.components?.find((item) => item.id === attach.componentId) ?? null;
+  const selectedVirus =
+    data?.viruses.find((virus) => virus.id === attach.virusId) ?? null;
+  const sendDataQty = sendQtyForPacket(selectedPacket, attach.dataQty);
+  const openedMail = data?.inbox.find((msg) => msg.id === openedId) ?? null;
+  const hasAttachedObjects = Boolean(
+    selectedPacket ||
+      selectedCard ||
+      selectedPack ||
+      selectedComponent ||
+      selectedVirus,
+  );
 
   function resetCompose() {
     setTitle("");
     setBody("");
     setMoney("0");
-    setDataKey("");
-    setDataQty(0);
-    setCardId("");
-    setVirusId("");
-    setPackId("");
-    setComponentId("");
-    setOpenPicker(null);
+    setAttach(EMPTY_ATTACH);
+    setAttachDraft(EMPTY_ATTACH);
+    setAttachOpen(false);
     setReplyToNick(null);
     setToHits([]);
     setToSearchBusy(false);
@@ -294,7 +208,7 @@ export function MailApp({ onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
-      if (cardId && !selectedCard) {
+      if (attach.cardId && !selectedCard) {
         throw new Error("The selected card is no longer available");
       }
       const qty = selectedPacket ? Math.min(sendDataQty, selectedPacket.qty) : 0;
@@ -323,9 +237,9 @@ export function MailApp({ onClose }: Props) {
             ? selectedCard.availableQty
             : 1
           : undefined,
-        virusId: virusId || null,
-        packId: packId || null,
-        componentId: componentId || null,
+        virusId: attach.virusId || null,
+        packId: attach.packId || null,
+        componentId: attach.componentId || null,
       });
       setData(next);
       resetCompose();
@@ -374,6 +288,11 @@ export function MailApp({ onClose }: Props) {
     setTab("compose");
   }
 
+  function openInventory() {
+    setAttachDraft(attach);
+    setAttachOpen(true);
+  }
+
   return (
     <div className={styles.shell} data-app="mail">
       <header className={styles.header}>
@@ -396,7 +315,7 @@ export function MailApp({ onClose }: Props) {
           onClick={() => {
             setTab("inbox");
             setOpenedId(null);
-            setOpenPicker(null);
+            setAttachOpen(false);
           }}
         >
           Inbox{data ? ` (${data.unreadCount})` : ""}
@@ -408,7 +327,7 @@ export function MailApp({ onClose }: Props) {
           onClick={() => {
             setTab("sent");
             setOpenedId(null);
-            setOpenPicker(null);
+            setAttachOpen(false);
           }}
         >
           Sent
@@ -421,7 +340,7 @@ export function MailApp({ onClose }: Props) {
             setTab("compose");
             setOpenedId(null);
             setReplyToNick(null);
-            setOpenPicker(null);
+            setAttachOpen(false);
           }}
         >
           Compose
@@ -632,131 +551,121 @@ export function MailApp({ onClose }: Props) {
                 />
               </label>
             </div>
-            <MailCopyPicker
-              label="Data"
-              noneLabel="None"
-              value={dataKey}
-              open={openPicker === "data"}
-              testId="mail-attach-data"
-              choices={data.packets.map((packet) => ({
-                id:
-                  packet.packetId ??
-                  `${packet.subjectKind}:${packet.subjectId}`,
-                label: `${copyNameWithoutMark(packet.subjectLabel)} ×${formatMoney(packet.qty)}`,
-                infected: Boolean(packet.infected),
-              }))}
-              onToggle={() =>
-                setOpenPicker((current) => (current === "data" ? null : "data"))
-              }
-              onPick={(nextKey) => {
-                setDataKey(nextKey);
-                const next = data.packets.find((packet) =>
-                  packet.packetId
-                    ? packet.packetId === nextKey
-                    : `${packet.subjectKind}:${packet.subjectId}` === nextKey,
-                );
-                setDataQty(next ? (next.infected ? next.qty : 1) : 0);
-                setOpenPicker(null);
-              }}
-            />
-            {selectedPacket ? (
-              <label className={styles.dataQtyBox}>
-                Data to send:{" "}
-                <strong className={styles.dataQtyValue}>
-                  {formatMoney(sendDataQty)} / {formatMoney(selectedPacket.qty)}
-                </strong>
-                <input
-                  className={styles.dataQtySlider}
-                  type="range"
-                  min={1}
-                  max={Math.max(1, selectedPacket.qty)}
-                  step={1}
-                  value={sendDataQty}
-                  disabled={
-                    busy || selectedPacket.qty < 1 || selectedPacket.infected
-                  }
-                  aria-label="Data to send"
-                  onChange={(e) => setDataQty(Number(e.target.value))}
-                />
-              </label>
-            ) : null}
-            <MailCopyPicker
-              label="Card"
-              noneLabel="None"
-              value={cardId}
-              open={openPicker === "card"}
-              testId="mail-attach-card"
-              choices={data.cards.map((card) => ({
-                id: card.groupId ?? card.cardId,
-                label: `${copyNameWithoutMark(card.name)} ×${formatMoney(card.availableQty)}`,
-                infected: Boolean(card.infected),
-              }))}
-              onToggle={() =>
-                setOpenPicker((current) => (current === "card" ? null : "card"))
-              }
-              onPick={(nextId) => {
-                setCardId(nextId);
-                setOpenPicker(null);
-              }}
-            />
-            <div className={styles.row}>
-              <label>
-                Virus
-                <select
-                  value={virusId}
-                  onChange={(e) => setVirusId(e.target.value)}
+            <div className={styles.attachSummary} data-testid="mail-attach-summary">
+              <p className={styles.copyPickerLabel}>Attachments</p>
+              {hasAttachedObjects ? (
+                <ul className={styles.attachChosen}>
+                  {selectedPacket ? (
+                    <li>
+                      <span>
+                        Data {formatMoney(sendDataQty)} (
+                        {copyNameWithoutMark(selectedPacket.subjectLabel)})
+                      </span>
+                      <CopyVirusStatus
+                        infected={Boolean(selectedPacket.infected)}
+                      />
+                    </li>
+                  ) : null}
+                  {selectedCard ? (
+                    <li>
+                      <span>
+                        Card {copyNameWithoutMark(selectedCard.name)}
+                      </span>
+                      <CopyVirusStatus
+                        infected={Boolean(selectedCard.infected)}
+                      />
+                    </li>
+                  ) : null}
+                  {selectedPack ? (
+                    <li>
+                      <span>
+                        Pack {copyNameWithoutMark(selectedPack.name)}
+                      </span>
+                      <CopyVirusStatus
+                        infected={Boolean(selectedPack.infected)}
+                      />
+                    </li>
+                  ) : null}
+                  {selectedComponent ? (
+                    <li>
+                      <span>
+                        Part {copyNameWithoutMark(selectedComponent.name)}
+                      </span>
+                      <CopyVirusStatus
+                        infected={Boolean(selectedComponent.infected)}
+                      />
+                    </li>
+                  ) : null}
+                  {selectedVirus ? (
+                    <li>
+                      <span>
+                        Virus{" "}
+                        {selectedVirus.youAreCreator &&
+                        selectedVirus.camouflaged
+                          ? `${selectedVirus.name} (camouflaged)`
+                          : selectedVirus.name}
+                      </span>
+                    </li>
+                  ) : null}
+                </ul>
+              ) : (
+                <p className={styles.meta}>No objects attached.</p>
+              )}
+              {selectedPacket?.infected ||
+              selectedCard?.infected ||
+              selectedPack?.infected ||
+              selectedComponent?.infected ? (
+                <p
+                  className={styles.copyVirusNotice}
+                  data-testid="mail-attach-sender-notice"
                 >
-                  <option value="">None</option>
-                  {data.viruses.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.youAreCreator && v.camouflaged
-                        ? `${v.name} (camouflaged)`
-                        : v.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  An attached copy has a virus. Only you can see this.
+                </p>
+              ) : selectedPacket ||
+                selectedCard ||
+                selectedPack ||
+                selectedComponent ? (
+                <p className={styles.copyCleanNotice}>
+                  The attached copies have no virus.
+                </p>
+              ) : null}
+              {selectedPacket ? (
+                <label className={styles.dataQtyBox}>
+                  Data to send:{" "}
+                  <strong className={styles.dataQtyValue}>
+                    {formatMoney(sendDataQty)} / {formatMoney(selectedPacket.qty)}
+                  </strong>
+                  <input
+                    className={styles.dataQtySlider}
+                    type="range"
+                    min={1}
+                    max={Math.max(1, selectedPacket.qty)}
+                    step={1}
+                    value={sendDataQty}
+                    disabled={
+                      busy ||
+                      selectedPacket.qty < 1 ||
+                      Boolean(selectedPacket.infected)
+                    }
+                    aria-label="Data to send"
+                    onChange={(e) =>
+                      setAttach((current) => ({
+                        ...current,
+                        dataQty: Number(e.target.value),
+                      }))
+                    }
+                  />
+                </label>
+              ) : null}
+              <button
+                type="button"
+                className={styles.btn}
+                data-testid="mail-attach-open"
+                onClick={openInventory}
+              >
+                Attach from inventory
+              </button>
             </div>
-            <MailCopyPicker
-              label="Pack"
-              noneLabel="None"
-              value={packId}
-              open={openPicker === "pack"}
-              testId="mail-attach-pack"
-              choices={(data.packs ?? []).map((pack) => ({
-                id: pack.id,
-                label: copyNameWithoutMark(pack.name),
-                infected: Boolean(pack.infected),
-              }))}
-              onToggle={() =>
-                setOpenPicker((current) => (current === "pack" ? null : "pack"))
-              }
-              onPick={(nextId) => {
-                setPackId(nextId);
-                setOpenPicker(null);
-              }}
-            />
-            <MailCopyPicker
-              label="Part"
-              noneLabel="None"
-              value={componentId}
-              open={openPicker === "component"}
-              testId="mail-attach-part"
-              choices={(data.components ?? []).map((item) => ({
-                id: item.id,
-                label: copyNameWithoutMark(item.name),
-                infected: Boolean(item.infected),
-              }))}
-              onToggle={() =>
-                setOpenPicker((current) =>
-                  current === "component" ? null : "component",
-                )
-              }
-              onPick={(nextId) => {
-                setComponentId(nextId);
-                setOpenPicker(null);
-              }}
-            />
             <button
               type="button"
               className={styles.btn}
@@ -768,6 +677,19 @@ export function MailApp({ onClose }: Props) {
           </section>
         ) : null}
       </div>
+      {data && attachOpen && tab === "compose" && data.installed ? (
+        <MailAttachInventory
+          data={data}
+          selection={attachDraft}
+          busy={busy}
+          onChange={setAttachDraft}
+          onCancel={() => setAttachOpen(false)}
+          onDone={() => {
+            setAttach(attachDraft);
+            setAttachOpen(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

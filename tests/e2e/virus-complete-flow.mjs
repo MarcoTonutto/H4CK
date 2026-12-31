@@ -306,14 +306,14 @@ async function sendCardMail(from, to, choice, title, screenshot) {
     .getByRole("option", { name: new RegExp(accounts[to].nick) })
     .click();
   await page.getByLabel("Title").fill(title);
-  const select = page.locator("select").filter({
-    has: page.locator(`option[value="${choice}"]`),
-  });
-  await select.selectOption(choice);
+  await page.getByRole("button", { name: "Attach from inventory" }).click();
+  const choiceButton = page.locator(`[data-attach-id="${choice}"]`);
+  await choiceButton.click();
   if (screenshot) {
-    await select.scrollIntoViewIfNeeded();
+    await choiceButton.scrollIntoViewIfNeeded();
     await shot(from, screenshot);
   }
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   const result = await action(page, "/api/mail/send", () =>
     page.getByRole("button", { name: "Send", exact: true }).click(),
   );
@@ -909,10 +909,9 @@ try {
       .getByRole("option", { name: new RegExp(accounts.victim.nick) })
       .click();
     await page.getByLabel("Title").fill("Whole data group");
-    await page
-      .locator("select")
-      .filter({ has: page.locator(`option[value="${packet.id}"]`) })
-      .selectOption(packet.id);
+    await page.getByRole("button", { name: "Attach from inventory" }).click();
+    await page.locator(`[data-attach-id="${packet.id}"]`).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
     const quantity = page.getByLabel("Data to send");
     assert.equal(await quantity.inputValue(), "8");
     assert(await quantity.isDisabled());
