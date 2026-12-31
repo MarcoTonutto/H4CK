@@ -82,18 +82,13 @@ def make_special(item_id: str, name: str, index: int) -> None:
 
 
 def make_card(card_id: str, name: str, index: int) -> None:
-    bg, a, b = PALETTES[index % len(PALETTES)]
-    im = Image.new("RGB", (768, 1024), bg)
-    draw = ImageDraw.Draw(im)
-    for i in range(18):
-        inset = 12 + i * 8
-        color = a if i % 2 == 0 else b
-        draw.rectangle((inset, inset, 768 - inset, 1024 - inset), outline=color, width=3)
-    draw.rounded_rectangle((70, 90, 698, 760), 28, fill=(8, 8, 12), outline=a, width=8)
-    paint_icon(draw, card_id, (120, 160, 648, 680), (a, b))
-    draw.text((80, 800), "ULTRA RARE", fill=b, font=font(36))
-    draw.text((80, 860), name, fill=(255, 255, 255), font=font(48))
-    im.save(os.path.join(CARDS, f"{card_id}.webp"), "WEBP", quality=90)
+    """Ultra card art is painted and stored in apps/web/public/vanity/cards."""
+    path = os.path.join(CARDS, f"{card_id}.webp")
+    if os.path.exists(path):
+        return
+    raise FileNotFoundError(
+        f"missing painted ultra card art for {name}: {path}"
+    )
 
 
 SPECIALS = [

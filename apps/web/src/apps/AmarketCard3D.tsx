@@ -51,8 +51,8 @@ export function AmarketCardTilt({
   const pointerId = useRef<number | null>(null);
   const origin = useRef<{ x: number; y: number } | null>(null);
   const tilting = useRef(false);
-  const holo = rarity === "rare" || rarity === "uncommon";
-  const holoStrong = rarity === "rare";
+  const holo = rarity === "rare" || rarity === "uncommon" || rarity === "ultra";
+  const holoStrong = rarity === "rare" || rarity === "ultra";
 
   function applyFromClient(clientX: number, clientY: number) {
     const el = stageRef.current;

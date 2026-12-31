@@ -1849,13 +1849,17 @@ export function BbmItemDetail({
             onClose={() => setCardViewer(false)}
           />
         ) : null}
-        <div
-          className={`${styles.detailCard}${card.rarity === "ultra" ? ` ${styles.ultraCardBurst}` : ""}`}
-        >
-          <img
-            src={card.owned ? card.imagePath : AMARKET_CARD_BACK_PATH}
-            alt={card.owned ? card.name : "Hidden card"}
-          />
+        <div className={styles.detailCard}>
+          {card.rarity === "ultra" && card.owned ? (
+            <div className={styles.ultraCardBurst}>
+              <img src={card.imagePath} alt={card.name} />
+            </div>
+          ) : (
+            <img
+              src={card.owned ? card.imagePath : AMARKET_CARD_BACK_PATH}
+              alt={card.owned ? card.name : "Hidden card"}
+            />
+          )}
           <h2 className={styles.panelTitle}>
             {card.owned
               ? selectedInfectedCardId
