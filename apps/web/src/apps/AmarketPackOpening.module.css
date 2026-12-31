@@ -10,6 +10,8 @@
 
   position: fixed;
   inset: 0;
+  /* Above StatusBar (70). The overlay is portaled to the document so
+     BigBlackMarket stacking cannot hide Skip under the OS chrome. */
   z-index: 90;
   display: flex;
   flex-direction: column;

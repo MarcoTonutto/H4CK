@@ -148,6 +148,16 @@ const lockSchema = z.union([
     virusId: z.string().uuid(),
     locked: z.boolean(),
   }),
+  z.object({
+    kind: z.literal("pack"),
+    packId: z.string().uuid(),
+    locked: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal("component"),
+    componentId: z.string().uuid(),
+    locked: z.boolean(),
+  }),
 ]);
 
 export async function marketRoutes(app: FastifyInstance) {

@@ -39,6 +39,7 @@ export const STORE_CATALOG_IDS = [
   "fakenewser",
   "aihelpers",
   "casyno",
+  "amarket",
 ] as const;
 
 export type StoreCatalogId = (typeof STORE_CATALOG_IDS)[number];
@@ -98,10 +99,10 @@ export const MISSIONS_STORE_PRICE = 0;
  */
 export const ENTREPENIOUR_PRICE = 100_000;
 /**
- * Former Store unlock for Amarket. The app is gone. Existing buyers
- * are not refunded. Cards live in BigBlackMarket.
+ * Store unlock for Amarket. Free from 31 December 2026.
+ * Historical paid price was 5 000. Existing buyers are not refunded.
  */
-export const AMARKET_PRICE = 5_000;
+export const AMARKET_PRICE = 0;
 export { ANTIVIRUS_PRICE, MAIL_PRICE, VIRUS_PRICE, FAKENEWSER_PRICE, AI_HELPERS_PRICE };
 export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   moneybank: {
@@ -247,6 +248,13 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
     name: "Casyno",
     blurb: "Spin the slot machine and chase the shared jackpot.",
     price: CASYNO_PRICE,
+    free: true,
+  },
+  amarket: {
+    id: "amarket",
+    name: "Amarket",
+    blurb: "Buy cards, server parts, and viruses from the weekly shop.",
+    price: AMARKET_PRICE,
     free: true,
   },
 };

@@ -822,21 +822,26 @@ export async function getAmarketStatus(
       `SELECT money::text FROM player_state WHERE account_id = $1`,
       [accountId],
     );
-    const { storeOffers, storeRotation } = await loadStoreOffers(
+    const { storeRotation } = await loadStoreOffers(
       client,
       accountId,
       clock.gameDayUtc,
     );
+    const { loadPackViews, loadComponentViews, listObjectListings } =
+      await import("./inventoryItems.js");
 
     return {
       gameDayUtc: clock.gameDayUtc,
       series,
-      storeOffers,
+      storeOffers: [],
       storeRotation,
       listings,
       bounties,
       suggestedPrices,
       money: Number(moneyRows[0]?.money ?? 0),
+      packs: await loadPackViews(accountId),
+      components: await loadComponentViews(accountId),
+      objectListings: await listObjectListings(accountId),
     };
   } finally {
     client.release();
@@ -893,82 +898,13 @@ async function loadStoreOffers(
  * Money is a sink (no seller payout). One purchase per account per cycle per card.
  */
 export async function buyAmarketStoreOffer(
-  accountId: string,
-  cardId: string,
+  _accountId: string,
+  _cardId: string,
 ): Promise<AmarketStatusResponse> {
-  await requireAmarket(accountId);
-  await assertAccountNotPoliceLocked(accountId);
-
-  const clock = getGlobalClock();
-  const cycleIndex = amarketStoreCycleIndex(clock.gameDayUtc);
-  const offers = amarketStoreOffersForCycle(cycleIndex);
-  const offer = offers.find((o) => o.cardId === cardId);
-  if (!offer) {
-    throw Object.assign(new Error("Card is not in the current Store offers"), {
-      statusCode: 400,
-      code: "STORE_OFFER_MISSING",
-    });
-  }
-  const def = AMARKET_CARDS_BY_ID.get(cardId);
-  if (!def) {
-    throw Object.assign(new Error("Unknown card"), { statusCode: 400 });
-  }
-
-  await prepareMissionTrade(accountId, [{ kind: "buy_card", qty: 1 }]);
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const { rows: moneyRows } = await client.query<{ money: string }>(
-      `SELECT money::text FROM player_state WHERE account_id = $1 FOR UPDATE`,
-      [accountId],
-    );
-    const money = Number(moneyRows[0]?.money ?? 0);
-    if (money < offer.price) {
-      throw Object.assign(new Error("Not enough money"), {
-        statusCode: 400,
-        code: "INSUFFICIENT_FUNDS",
-      });
-    }
-
-    const inserted = await client.query<{ card_id: string }>(
-      `INSERT INTO amarket_store_purchases (account_id, cycle_index, card_id, price)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (account_id, cycle_index, card_id) DO NOTHING
-       RETURNING card_id`,
-      [accountId, cycleIndex, cardId, offer.price],
-    );
-    if (inserted.rows.length === 0) {
-      throw Object.assign(
-        new Error("You already bought this Store card this cycle"),
-        { statusCode: 400, code: "STORE_ALREADY_BOUGHT" },
-      );
-    }
-
-    await applyMoneyDelta(
-      client,
-      accountId,
-      -offer.price,
-      "amarket_store_buy",
-      `BigBlackMarket Store · ${def.name}`,
-    );
-    await addHolding(client, accountId, cardId, 1);
-    await notifyAmarketCard(client, accountId, cardId, 1);
-    await writeAudit(client, accountId, "store_buy", {
-      cycleIndex,
-      cardId,
-      price: offer.price,
-      rarity: offer.rarity,
-    });
-    await claimCompletedSeries(client, accountId);
-    await client.query("COMMIT");
-  } catch (err) {
-    await client.query("ROLLBACK");
-    throw err;
-  } finally {
-    client.release();
-  }
-  await onMissionTrade(accountId, [{ kind: "buy_card", qty: 1 }]);
-  return getAmarketStatus(accountId);
+  throw Object.assign(
+    new Error("Buy cards from Amarket. BigBlackMarket no longer sells game cards"),
+    { statusCode: 400, code: "STORE_MOVED_TO_AMARKET" },
+  );
 }
 
 /**
@@ -1012,7 +948,7 @@ export async function maybeGrantAmarketPlayDrop(
 export async function grantAmarketPack(
   accountId: string,
   kind: AmarketPackKind,
-): Promise<{ cardIds: string[] }> {
+): Promise<{ cardIds: string[]; packId: string }> {
   const installed = await isAppInstalled(accountId, "bigblackmarket");
   if (!installed) {
     throw Object.assign(
@@ -1020,26 +956,15 @@ export async function grantAmarketPack(
       { statusCode: 403, code: "MARKET_NOT_INSTALLED" },
     );
   }
-  const cardCount =
-    kind === "standard"
-      ? AMARKET_STANDARD_PACK_CARDS
-      : AMARKET_PREMIUM_PACK_CARDS;
+  const { grantInventoryPack } = await import("./inventoryItems.js");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const packId = await grantInventoryPack(client, accountId, kind);
     await notifyAmarketPack(client, accountId, kind);
-    const drawn = drawPackCards(kind, cardCount);
-    for (const d of drawn) {
-      await addHolding(client, accountId, d.card.id, 1);
-      await notifyAmarketCard(client, accountId, d.card.id, 1);
-    }
-    await writeAudit(client, accountId, "pack_grant", {
-      kind,
-      cardIds: drawn.map((d) => d.card.id),
-    });
-    await claimCompletedSeries(client, accountId);
+    await writeAudit(client, accountId, "pack_grant", { kind, packId });
     await client.query("COMMIT");
-    return { cardIds: drawn.map((d) => d.card.id) };
+    return { cardIds: [], packId };
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;
@@ -1058,33 +983,72 @@ export async function grantMissionPack(
   accountId: string,
   kind: AmarketPackKind,
 ): Promise<string[]> {
-  const cardCount =
-    kind === "standard"
-      ? AMARKET_STANDARD_PACK_CARDS
-      : AMARKET_PREMIUM_PACK_CARDS;
-  const drawn = drawPackCards(kind, cardCount);
+  const { grantInventoryPack } = await import("./inventoryItems.js");
+  const packId = await grantInventoryPack(client, accountId, kind);
   await notifyAmarketPack(client, accountId, kind);
-  for (const d of drawn) {
-    await addHolding(client, accountId, d.card.id, 1);
-    await notifyAmarketCard(client, accountId, d.card.id, 1);
-  }
   await writeAudit(client, accountId, "pack_grant", {
     kind,
     source: "missions",
-    cardIds: drawn.map((d) => d.card.id),
+    packId,
   });
-  await claimCompletedSeries(client, accountId);
-  return drawn.map((d) => d.card.id);
+  return [];
 }
 
 export async function openAmarketPack(
-  _accountId: string,
-  _kind: AmarketPackKind,
-): Promise<never> {
-  throw Object.assign(new Error("Packs are not sold"), {
-    statusCode: 400,
-    code: "PACKS_NOT_SOLD",
-  });
+  accountId: string,
+  packId: string,
+): Promise<import("@h4ck/shared").AmarketOpenPackResponse> {
+  await requireAmarket(accountId);
+  await assertAccountNotPoliceLocked(accountId);
+  const { takeHeldPack, objectInfection } = await import("./inventoryItems.js");
+  const { infectRecipientFromObject } = await import("./infectedObjects.js");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const pack = await takeHeldPack(client, accountId, packId);
+    const cardCount =
+      pack.pack_kind === "standard"
+        ? AMARKET_STANDARD_PACK_CARDS
+        : AMARKET_PREMIUM_PACK_CARDS;
+    const drawn = drawPackCards(pack.pack_kind, cardCount);
+    const stamp = objectInfection(pack);
+    await client.query(
+      `UPDATE inventory_packs SET status = 'consumed' WHERE id = $1`,
+      [packId],
+    );
+    if (stamp && stamp.camouflagerAccountId !== accountId) {
+      await infectRecipientFromObject(client, accountId, stamp);
+    }
+    for (const d of drawn) {
+      await addHolding(client, accountId, d.card.id, 1);
+      await notifyAmarketCard(client, accountId, d.card.id, 1);
+    }
+    await writeAudit(client, accountId, "pack_open", {
+      packId,
+      kind: pack.pack_kind,
+      cardIds: drawn.map((d) => d.card.id),
+    });
+    const seriesPrizes = await claimCompletedSeries(client, accountId);
+    await client.query("COMMIT");
+    const status = await getAmarketStatus(accountId);
+    return {
+      cards: drawn.map((d) => ({
+        cardId: d.card.id,
+        name: d.card.name,
+        imagePath: d.card.imagePath,
+        seriesId: d.card.seriesId,
+        rarity: d.rarity,
+      })),
+      seriesPrizes,
+      money: status.money,
+      status,
+    };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function createAmarketListing(

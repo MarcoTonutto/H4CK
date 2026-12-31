@@ -243,6 +243,8 @@ export function VirusApp({ onClose }: Props) {
   const [cardId, setCardId] = useState("");
   const [packetId, setPacketId] = useState("");
   const [dataQty, setDataQty] = useState("1");
+  const [packId, setPackId] = useState("");
+  const [componentId, setComponentId] = useState("");
   const [now, setNow] = useState(() => Date.now());
 
   const reload = useCallback(async () => {
@@ -665,7 +667,7 @@ export function VirusApp({ onClose }: Props) {
             <h2>Camouflage</h2>
             <p className={styles.meta}>
               Costs {formatMoney(data.camouflageCostNow)} and takes 4 hours.
-              Choose data from one target, or one card. The virus is used up.
+              Choose data from one target, one card, one pack, or one part. The virus is used up.
               You can see which of your objects are infected.
             </p>
             {camouflaging.length > 0 ? (
@@ -715,13 +717,27 @@ export function VirusApp({ onClose }: Props) {
                     if (next === "card") {
                       setPacketId("");
                       setDataQty("1");
+                      setPackId("");
+                      setComponentId("");
+                    } else if (next === "data") {
+                      setCardId("");
+                      setPackId("");
+                      setComponentId("");
+                    } else if (next === "pack") {
+                      setCardId("");
+                      setPacketId("");
+                      setComponentId("");
                     } else {
                       setCardId("");
+                      setPacketId("");
+                      setPackId("");
                     }
                   }}
                 >
                   <option value="card">Cards</option>
                   <option value="data">Data</option>
+                  <option value="pack">Packs</option>
+                  <option value="component">Parts</option>
                 </select>
               </label>
             </div>
@@ -767,6 +783,40 @@ export function VirusApp({ onClose }: Props) {
                   </select>
                 </label>
               </div>
+            ) : disguiseKind === "pack" ? (
+              <div className={styles.row}>
+                <label>
+                  Pack
+                  <select
+                    value={packId}
+                    onChange={(e) => setPackId(e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {(data.packs ?? []).map((pack) => (
+                      <option key={pack.id} value={pack.id}>
+                        {pack.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : disguiseKind === "component" ? (
+              <div className={styles.row}>
+                <label>
+                  Part
+                  <select
+                    value={componentId}
+                    onChange={(e) => setComponentId(e.target.value)}
+                  >
+                    <option value="">None</option>
+                    {(data.components ?? []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             ) : (
               <div className={styles.row}>
                 <label>
@@ -806,6 +856,11 @@ export function VirusApp({ onClose }: Props) {
                     dataQty:
                       disguiseKind === "data" ? Number(dataQty) || 0 : 0,
                     cardQty: 1,
+                    packId: disguiseKind === "pack" ? packId || null : null,
+                    componentId:
+                      disguiseKind === "component"
+                        ? componentId || null
+                        : null,
                   }),
                 )
               }

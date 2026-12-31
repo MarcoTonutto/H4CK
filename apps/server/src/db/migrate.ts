@@ -624,6 +624,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     id: "111_casyno_jackpot_precision",
     resolveSql: () => migrationFile("111_casyno_jackpot_precision.sql"),
   },
+  {
+    id: "112_amarket_components_packs",
+    resolveSql: () => migrationFile("112_amarket_components_packs.sql"),
+  },
 ];
 
 async function migrate() {

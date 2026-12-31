@@ -4,6 +4,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   AMARKET_CARD_BACK_PATH,
   type AmarketOpenPackResponse,
@@ -258,7 +259,9 @@ export function AmarketPackOpening({
   const showPackUi =
     phase === "sealed" || phase === "tearing" || phase === "opening";
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       className={styles.overlay}
       role="dialog"
@@ -467,6 +470,7 @@ export function AmarketPackOpening({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -177,10 +177,60 @@
   margin-bottom: 0.75rem;
 }
 
+.dealBanner {
+  background: linear-gradient(135deg, #fff7cc 0%, #ffe08a 42%, #ffb347 100%);
+  border-color: #e09a12;
+}
+
 .productGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.55rem;
+}
+
+@media (min-width: 640px) {
+  .productGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.productCard[data-tone="common"] {
+  border-color: #7dcea0;
+}
+
+.productCard[data-tone="uncommon"] {
+  border-color: #5dade2;
+}
+
+.productCard[data-tone="rare"] {
+  border-color: #d4ac0d;
+}
+
+.productCard[data-tone="part"] {
+  border-color: #af7ac5;
+}
+
+.productCard[data-tone="virus"] {
+  border-color: #ec7063;
+}
+
+.partArt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 7.5rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: linear-gradient(160deg, #6c3483, #1a5276);
+}
+
+.partArt[data-tone="virus"] {
+  background: linear-gradient(160deg, #922b21, #b9770e);
+}
+
+.partArt[data-tone="part"] {
+  background: linear-gradient(160deg, #1a5276, #117a65);
 }
 
 .collectionGrid {

@@ -59,6 +59,8 @@ interface VirusRow {
   status: VirusItemStatus;
   disguise_kind: VirusDisguiseKind | null;
   disguise_card_id: string | null;
+  disguise_pack_id: string | null;
+  disguise_component_id: string | null;
   disguise_data_qty: number;
   disguise_subject_kind: string | null;
   disguise_subject_id: string | null;
@@ -158,6 +160,46 @@ async function finishObjectCamouflage(
       qty: 1,
       stamp,
     });
+  }
+  if (row.disguise_kind === "pack" && row.disguise_pack_id) {
+    await client.query(
+      `UPDATE inventory_packs
+       SET status = 'held',
+           reserved_virus_id = NULL,
+           infection_active = TRUE,
+           infection_virus_id = $2,
+           infection_creator_account_id = $3,
+           infection_camouflager_account_id = $4,
+           infection_virus_type = $5
+       WHERE id = $1`,
+      [
+        row.disguise_pack_id,
+        stamp.virusId,
+        stamp.creatorAccountId,
+        stamp.camouflagerAccountId,
+        stamp.virusType,
+      ],
+    );
+  }
+  if (row.disguise_kind === "component" && row.disguise_component_id) {
+    await client.query(
+      `UPDATE inventory_components
+       SET status = 'held',
+           reserved_virus_id = NULL,
+           infection_active = TRUE,
+           infection_virus_id = $2,
+           infection_creator_account_id = $3,
+           infection_camouflager_account_id = $4,
+           infection_virus_type = $5
+       WHERE id = $1`,
+      [
+        row.disguise_component_id,
+        stamp.virusId,
+        stamp.creatorAccountId,
+        stamp.camouflagerAccountId,
+        stamp.virusType,
+      ],
+    );
   }
   if (row.disguise_data_qty > 0 && row.disguise_kind === "data") {
     const { rows: packets } = await client.query<{ id: string }>(
@@ -494,6 +536,16 @@ export async function getVirusStatus(
         ),
       }))
       .filter((c) => c.availableQty > 0),
+    packs: (
+      await (await import("./inventoryItems.js")).loadPackViews(accountId)
+    )
+      .filter((pack) => !pack.listed && !pack.locked && !pack.infected)
+      .map((pack) => ({ id: pack.id, name: pack.name })),
+    components: (
+      await (await import("./inventoryItems.js")).loadComponentViews(accountId)
+    )
+      .filter((item) => !item.listed && !item.locked && !item.infected)
+      .map((item) => ({ id: item.id, name: item.name })),
     packets: packets
       .filter(
         (p) =>
@@ -520,6 +572,26 @@ export async function getVirusStatus(
         label: cardName(row.card_id) ?? row.card_id,
         qty: row.qty,
       })),
+      ...(
+        await (await import("./inventoryItems.js")).loadPackViews(accountId)
+      )
+        .filter((pack) => pack.infected)
+        .map((pack) => ({
+          kind: "pack" as const,
+          label: pack.name,
+          qty: 1,
+        })),
+      ...(
+        await (await import("./inventoryItems.js")).loadComponentViews(
+          accountId,
+        )
+      )
+        .filter((item) => item.infected)
+        .map((item) => ({
+          kind: "component" as const,
+          label: item.name,
+          qty: 1,
+        })),
     ],
     accountantDiscount,
     gameDayUtc: clock.gameDayUtc,
@@ -572,7 +644,57 @@ async function reserveDisguise(
   packetId: string | null,
   dataQty: number,
   cardQty: number,
+  packId: string | null = null,
+  componentId: string | null = null,
 ): Promise<void> {
+  if (disguiseKind === "pack") {
+    if (!packId) throw httpError("Pick a pack you own to camouflage", 400);
+    const { takeHeldPack } = await import("./inventoryItems.js");
+    await takeHeldPack(client, accountId, packId);
+    await client.query(
+      `UPDATE inventory_packs
+       SET status = 'camouflaging', reserved_virus_id = $2
+       WHERE id = $1`,
+      [packId, virusId],
+    );
+    await client.query(
+      `UPDATE viruses
+       SET disguise_kind = 'pack',
+           disguise_pack_id = $2,
+           disguise_card_id = NULL,
+           disguise_component_id = NULL,
+           disguise_data_qty = 0,
+           updated_at = now()
+       WHERE id = $1`,
+      [virusId, packId],
+    );
+    return;
+  }
+  if (disguiseKind === "component") {
+    if (!componentId) {
+      throw httpError("Pick a component you own to camouflage", 400);
+    }
+    const { takeHeldComponent } = await import("./inventoryItems.js");
+    await takeHeldComponent(client, accountId, componentId);
+    await client.query(
+      `UPDATE inventory_components
+       SET status = 'camouflaging', reserved_virus_id = $2
+       WHERE id = $1`,
+      [componentId, virusId],
+    );
+    await client.query(
+      `UPDATE viruses
+       SET disguise_kind = 'component',
+           disguise_component_id = $2,
+           disguise_card_id = NULL,
+           disguise_pack_id = NULL,
+           disguise_data_qty = 0,
+           updated_at = now()
+       WHERE id = $1`,
+      [virusId, componentId],
+    );
+    return;
+  }
   const wantsCard =
     disguiseKind === "card" || disguiseKind === "card_and_data";
   const wantsData =
@@ -727,6 +849,18 @@ async function releaseDisguise(
      WHERE reserved_by_virus_id = $1`,
     [row.id],
   );
+  await client.query(
+    `UPDATE inventory_packs
+     SET status = 'held', reserved_virus_id = NULL
+     WHERE reserved_virus_id = $1`,
+    [row.id],
+  );
+  await client.query(
+    `UPDATE inventory_components
+     SET status = 'held', reserved_virus_id = NULL
+     WHERE reserved_virus_id = $1`,
+    [row.id],
+  );
 }
 
 export async function startVirusCamouflage(
@@ -738,10 +872,14 @@ export async function startVirusCamouflage(
     packetId?: string | null;
     dataQty?: number;
     cardQty?: number;
+    packId?: string | null;
+    componentId?: string | null;
   },
 ): Promise<VirusStatusResponse> {
   if (
     opts.disguiseKind !== "data" &&
+    opts.disguiseKind !== "pack" &&
+    opts.disguiseKind !== "component" &&
     opts.cardQty !== undefined &&
     opts.cardQty !== 1
   ) {
@@ -800,6 +938,8 @@ export async function startVirusCamouflage(
       opts.packetId ?? null,
       Math.max(0, Math.floor(opts.dataQty ?? 0)),
       Math.max(1, Math.floor(opts.cardQty ?? 1)),
+      opts.packId ?? null,
+      opts.componentId ?? null,
     );
     const ends = new Date(Date.now() + VIRUS_CAMOUFLAGE_MS);
     await client.query(
@@ -963,6 +1103,38 @@ export async function transferDisguiseToBuyer(
        SET memory_used = memory_used + $2, updated_at = now()
        WHERE account_id = $1`,
       [buyerId, virus.disguise_data_qty],
+    );
+  }
+  if (virus.disguise_pack_id) {
+    await client.query(
+      `UPDATE inventory_packs
+       SET account_id = $2,
+           status = 'held',
+           listing_id = NULL,
+           reserved_virus_id = NULL,
+           infection_active = FALSE,
+           infection_virus_id = NULL,
+           infection_creator_account_id = NULL,
+           infection_camouflager_account_id = NULL,
+           infection_virus_type = NULL
+       WHERE id = $1`,
+      [virus.disguise_pack_id, buyerId],
+    );
+  }
+  if (virus.disguise_component_id) {
+    await client.query(
+      `UPDATE inventory_components
+       SET account_id = $2,
+           status = 'held',
+           listing_id = NULL,
+           reserved_virus_id = NULL,
+           infection_active = FALSE,
+           infection_virus_id = NULL,
+           infection_creator_account_id = NULL,
+           infection_camouflager_account_id = NULL,
+           infection_virus_type = NULL
+       WHERE id = $1`,
+      [virus.disguise_component_id, buyerId],
     );
   }
 }

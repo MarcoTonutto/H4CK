@@ -59,7 +59,7 @@ describe("amarket shared", () => {
   });
 
   it("uses approved store and pack prices", () => {
-    assert.equal(AMARKET_PRICE, 5_000);
+    assert.equal(AMARKET_PRICE, 0);
     assert.equal(AMARKET_STANDARD_PACK_PRICE, 2_000);
     assert.equal(AMARKET_STANDARD_PACK_CARDS, 3);
     assert.equal(AMARKET_STANDARD_PACK_DAILY_LIMIT, 10);
@@ -147,5 +147,42 @@ describe("amarket shared", () => {
     assert.equal(amarketStoreCycleIndex("1970-01-01"), 0);
     assert.equal(amarketStoreCycleIndex("1970-01-03"), 0);
     assert.equal(amarketStoreCycleIndex("1970-01-04"), 1);
+  });
+
+  it("uses weekly shop stocks decided on 31 December 2026", async () => {
+    const {
+      AMARKET_SHOP_CARD_STOCK_PER_PLAYER,
+      AMARKET_SHOP_PRICE_RARE,
+      AMARKET_SHOP_VIRUS_PRICE,
+      amarketWeeklyStock,
+      amarketWeeklyVirusStock,
+    } = await import("../../packages/shared/src/amarket.ts");
+    const { SERVER_COMPONENT_STOCK_PER_PLAYER, serverComponentLevelForUpgrade } =
+      await import("../../packages/shared/src/server-components.ts");
+    assert.deepEqual(AMARKET_SHOP_CARD_STOCK_PER_PLAYER, {
+      common: 4,
+      uncommon: 2,
+      rare: 1,
+    });
+    assert.equal(AMARKET_SHOP_PRICE_RARE, 100_000);
+    assert.equal(AMARKET_SHOP_VIRUS_PRICE, 420_000);
+    assert.equal(amarketWeeklyStock(0, 4), 1);
+    assert.equal(amarketWeeklyStock(3, 4), 12);
+    assert.equal(amarketWeeklyStock(3, 0.5), 1);
+    assert.equal(amarketWeeklyStock(8, 0.5), 4);
+    assert.equal(amarketWeeklyStock(8, 0.25), 2);
+    assert.equal(amarketWeeklyVirusStock(2), 1);
+    assert.equal(amarketWeeklyVirusStock(9), 3);
+    assert.deepEqual(SERVER_COMPONENT_STOCK_PER_PLAYER, {
+      1: 4,
+      2: 2,
+      3: 1,
+      4: 0.5,
+      5: 0.25,
+    });
+    assert.equal(serverComponentLevelForUpgrade(9), 1);
+    assert.equal(serverComponentLevelForUpgrade(14), 2);
+    assert.equal(serverComponentLevelForUpgrade(34), 5);
+    assert.equal(serverComponentLevelForUpgrade(8), null);
   });
 });

@@ -31,18 +31,25 @@ import {
   AMARKET_SERIES_PRIZE_COMMON,
   AMARKET_SERIES_PRIZE_RARE,
   AMARKET_SERIES_PRIZE_UNCOMMON,
-  AMARKET_STORE_OFFER_COUNT_MAX,
-  AMARKET_STORE_OFFER_COUNT_MIN,
-  AMARKET_STORE_PRICE_COMMON,
-  AMARKET_STORE_PRICE_RARE,
-  AMARKET_STORE_PRICE_UNCOMMON,
-  AMARKET_STORE_ROTATION_DAYS,
+  AMARKET_SHOP_CARD_STOCK_PER_PLAYER,
+  AMARKET_SHOP_CONNECTED_DAYS,
+  AMARKET_SHOP_PRICE_COMMON,
+  AMARKET_SHOP_PRICE_RARE,
+  AMARKET_SHOP_PRICE_UNCOMMON,
+  AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE,
+  AMARKET_SHOP_VIRUS_PRICE,
   AMARKET_SUGGESTED_FLOOR_COMMON,
   AMARKET_SUGGESTED_FLOOR_RARE,
   AMARKET_SUGGESTED_FLOOR_UNCOMMON,
   AMARKET_SUGGESTED_MIN_SALES,
   AMARKET_SUGGESTED_SALES_WINDOW,
 } from "./amarket.js";
+import {
+  SERVER_COMPONENT_DECODER_MAX_LEVEL,
+  SERVER_COMPONENT_PRICES,
+  SERVER_COMPONENT_STOCK_PER_PLAYER,
+  SERVER_COMPONENT_UPGRADE_FROM_LEVEL,
+} from "./server-components.js";
 import {
   bitchContinuousDeleteHourlyFee,
   bitchDeletePerHourRange,
@@ -335,7 +342,6 @@ import {
 } from "./stock-and-tonic.js";
 import {
   AI_AGENTS_PRICE,
-  AMARKET_PRICE,
   BIG_BLACK_MARKET_FEE_RATE,
   BIG_BLACK_MARKET_PRICE,
   BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS,
@@ -517,7 +523,16 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "FIGA_LEVEL_BASE_POINTS_PER_LEVEL",
   "FIGA_MAX_LEVEL",
   "FIGA_GUARD_BREAK_HITS",
-  "AMARKET_STORE_ROTATION_DAYS",
+  "AMARKET_SHOP_CONNECTED_DAYS",
+  "AMARKET_SHOP_PRICE_COMMON",
+  "AMARKET_SHOP_PRICE_UNCOMMON",
+  "AMARKET_SHOP_PRICE_RARE",
+  "AMARKET_SHOP_CARD_STOCK_PER_PLAYER",
+  "AMARKET_SHOP_VIRUS_PRICE",
+  "AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE",
+  "SERVER_COMPONENT_STOCK_PER_PLAYER",
+  "SERVER_COMPONENT_PRICES",
+  "SERVER_COMPONENT_UPGRADE_FROM_LEVEL",
   "AMARKET_PLAY_DROP_CHANCE",
   "AMARKET_PLAY_DROP_ONE_IN",
   "JOB_LIST",
@@ -644,6 +659,7 @@ export function buildGameWiki(): WikiSection[] {
     fakenewser: "FAKENEWSER_PRICE",
     aihelpers: "AI_HELPERS_PRICE",
     casyno: "CASYNO_PRICE",
+    amarket: "AMARKET_PRICE",
   };
   const storeNotes: Record<string, string> = {
     moneybank:
@@ -657,7 +673,9 @@ export function buildGameWiki(): WikiSection[] {
     aiagents:
       "Crawlers that steal data while you do other things.",
     bigblackmarket:
-      "The market for data, collectible cards, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
+      "The market for data, collectible cards, packs, server parts, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
+    amarket:
+      "A free weekly shop for cards, server parts, and viruses. Stock is shared. First buyer takes the piece. If you paid the old price, that money is not given back.",
     entrepeniour: "Start your own company and look after your team.",
     globalnews23:
       "Read about the nations, what people like, and which nations are friends. Download it from the Store.",
@@ -670,7 +688,7 @@ export function buildGameWiki(): WikiSection[] {
       "Make or join a hacker crew. Share a vault, attack together, and chat.",
     missions:
       "Daily and weekly jobs after the tutorial. Gambero opens this app at the end of the tutorial.",
-    mail: "Write to other players. You can send money, data, cards, or a virus.",
+    mail: "Write to other players. You can send money, data, cards, packs, server parts, or a virus.",
     virus: "Make a virus, wait while it builds, and camouflage it if you want.",
     antivirus: "Scan your system for viruses and remove the ones you pick.",
     fakenewser:
@@ -699,14 +717,6 @@ export function buildGameWiki(): WikiSection[] {
       ["ACCOUNTANT_PURCHASE_DISCOUNT"],
       [ACCOUNTANT_PURCHASE_DISCOUNT],
       "If you work as Accountant, many Store unlocks and other purchases cost a little less.",
-    ),
-    entry(
-      "store-amarket-gone",
-      "Amarket is gone",
-      "Not in the Store",
-      ["AMARKET_PRICE"],
-      [AMARKET_PRICE],
-      `Amarket is no longer an app. Cards and the album live in BigBlackMarket. If you paid ${money(AMARKET_PRICE)} money for Amarket, that money is not given back.`,
     ),
   );
 
@@ -824,7 +834,7 @@ export function buildGameWiki(): WikiSection[] {
         "Open the Store from the home screen. Tap an app, then tap Get.",
         "A free app still needs that tap. It will not appear by itself, except apps Gambero gives you.",
         "UserFaces is already on your home screen. Admin is not in the Store.",
-        "Amarket is not in the Store. Cards live in BigBlackMarket.",
+        "Amarket is free. It is a weekly shop for cards, server parts, and viruses.",
       ],
       entries: storeEntries,
     },
@@ -840,6 +850,7 @@ export function buildGameWiki(): WikiSection[] {
         "Disk is how much data you can hold. CPU is hack power. Bandwidth is hack speed. Firewall is your defense. Data Yield is how much data a steal brings.",
         "At midnight the server asks for a daily fee. Keep some money ready.",
         `Raising any ServerHub upgrade to level ${NEWBIE_SERVER_LEVEL_EXIT} ends your new player shield for good.`,
+        `From level ${SERVER_COMPONENT_UPGRADE_FROM_LEVEL}, each upgrade also uses one matching server part. Disk uses a hard disk. CPU uses a processor. Bandwidth uses a network card. Firewall uses a firewall module. Data Yield uses a decoder. Levels 10 to 14 need part level 1, 15 to 19 need level 2, 20 to 24 need level 3, 25 to 29 need level 4, and 30 or higher need level 5. Data Yield stops at 20, so a decoder only goes to level ${SERVER_COMPONENT_DECODER_MAX_LEVEL}.`,
       ],
       entries: [
         entry(
@@ -900,6 +911,14 @@ export function buildGameWiki(): WikiSection[] {
           String(NO_SERVER_AXIS_STAT),
           ["NO_SERVER_AXIS_STAT"],
           [NO_SERVER_AXIS_STAT],
+        ),
+        entry(
+          "serverhub-part-from-level",
+          "Server parts are needed from upgrade level",
+          String(SERVER_COMPONENT_UPGRADE_FROM_LEVEL),
+          ["SERVER_COMPONENT_UPGRADE_FROM_LEVEL"],
+          [SERVER_COMPONENT_UPGRADE_FROM_LEVEL],
+          "Each later upgrade also uses one matching part from BigBlackMarket inventory.",
         ),
         entry(
           "serverhub-upgrade-base",
@@ -1541,13 +1560,13 @@ export function buildGameWiki(): WikiSection[] {
       title: "BigBlackMarket",
       chip: "Market",
       summary:
-        "BigBlackMarket is the only market and inventory for data, cards, and viruses.",
+        "BigBlackMarket is the only market and inventory for data, cards, packs, server parts, and viruses.",
       guide: [
         "The app has three tabs: Store, Inventory, and Bounty. There is no Sell tab.",
-        "Store shows data, cards, and viruses in one list. The tiles look the same. Filters named All, Data, Cards, and Viruses show one kind.",
-        "Cards sold by the game and cards sold by players use the same tile. You cannot tell them apart from the tile.",
-        "Inventory shows one data row for each target, with the total amount you hold. Cards and viruses stay one row each.",
-        "Tap a row to open it. From that page you sell. Data can go to the game buyer, or onto a player list. A virus can be listed only if it is ready and not camouflaged.",
+        "Store shows data, player cards, packs, server parts, and viruses in one list. Game cards and new parts are sold in Amarket. Filters named All, Data, Cards, Viruses, Packs, and Parts show one kind.",
+        "Player listings use the same tile. You cannot tell a clean item from an infected item from the public tile.",
+        "Inventory shows one data row for each target, with the total amount you hold. Cards, packs, parts, and viruses stay one row each.",
+        "Tap a row to open it. From that page you sell. A pack can also be opened there. Data can go to the game buyer, or onto a player list. A virus can be listed only if it is ready and not camouflaged.",
         "Bounty is a buy order. You ask for data, a card, or a ready virus, and you lock the money until someone fills it.",
         `A player list costs at least ${money(MARKET_LISTING_MIN_PRICE)} money. A Bounty can still be posted at 0. Then the object moves and no money changes hands.`,
       ],
@@ -2500,12 +2519,12 @@ export function buildGameWiki(): WikiSection[] {
       title: "Collectible cards",
       chip: "Cards",
       summary:
-        "Cards live in BigBlackMarket. There is no Amarket app.",
+        "Amarket is a free weekly shop. Cards, album, and packs live in BigBlackMarket.",
       guide: [
-        "You need BigBlackMarket installed to get cards from play, to open the album, and to claim set prizes.",
+        "You need BigBlackMarket installed to get cards from play, to open the album, to keep shop buys, and to claim set prizes.",
         "While you play, some actions can drop a card. The album sits in Inventory.",
         "When a set is complete, you get the prize. Each card in the set loses one copy, so you can fill the set again.",
-        "Buy cards in the BigBlackMarket Store, from players, or from a Bounty. The game does not sell card packs. You earn packs by finishing all the daily or weekly jobs in Missions.",
+        "Buy cards in Amarket, from players, or from a Bounty. Packs from Missions stay closed until you open them in Inventory. You can sell, mail, or camouflage a closed pack.",
       ],
       entries: [
         entry(
@@ -2549,34 +2568,71 @@ export function buildGameWiki(): WikiSection[] {
           ],
         ),
         entry(
-          "amarket-store-rotation",
-          "Game card offers change",
-          `Every ${AMARKET_STORE_ROTATION_DAYS} days, ${AMARKET_STORE_OFFER_COUNT_MIN} to ${AMARKET_STORE_OFFER_COUNT_MAX} offers`,
-          [
-            "AMARKET_STORE_ROTATION_DAYS",
-            "AMARKET_STORE_OFFER_COUNT_MIN",
-            "AMARKET_STORE_OFFER_COUNT_MAX",
-          ],
-          [
-            AMARKET_STORE_ROTATION_DAYS,
-            AMARKET_STORE_OFFER_COUNT_MIN,
-            AMARKET_STORE_OFFER_COUNT_MAX,
-          ],
+          "amarket-shop-restock",
+          "Amarket restocks",
+          `Every Monday, from players connected in the last ${AMARKET_SHOP_CONNECTED_DAYS} days`,
+          ["AMARKET_SHOP_CONNECTED_DAYS"],
+          [AMARKET_SHOP_CONNECTED_DAYS],
+          "Stock is at least 1 for each card, each part, and each virus type.",
         ),
         entry(
           "amarket-store-prices",
-          "Game card prices",
-          `common ${money(AMARKET_STORE_PRICE_COMMON)}, uncommon ${money(AMARKET_STORE_PRICE_UNCOMMON)}, rare ${money(AMARKET_STORE_PRICE_RARE)}`,
+          "Amarket card prices",
+          `common ${money(AMARKET_SHOP_PRICE_COMMON)}, uncommon ${money(AMARKET_SHOP_PRICE_UNCOMMON)}, rare ${money(AMARKET_SHOP_PRICE_RARE)}`,
           [
-            "AMARKET_STORE_PRICE_COMMON",
-            "AMARKET_STORE_PRICE_UNCOMMON",
-            "AMARKET_STORE_PRICE_RARE",
+            "AMARKET_SHOP_PRICE_COMMON",
+            "AMARKET_SHOP_PRICE_UNCOMMON",
+            "AMARKET_SHOP_PRICE_RARE",
           ],
           [
-            AMARKET_STORE_PRICE_COMMON,
-            AMARKET_STORE_PRICE_UNCOMMON,
-            AMARKET_STORE_PRICE_RARE,
+            AMARKET_SHOP_PRICE_COMMON,
+            AMARKET_SHOP_PRICE_UNCOMMON,
+            AMARKET_SHOP_PRICE_RARE,
           ],
+        ),
+        entry(
+          "amarket-shop-card-stock",
+          "Weekly card stock for each card",
+          `common ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.common} for each connected player, uncommon ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.uncommon}, rare ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.rare}`,
+          ["AMARKET_SHOP_CARD_STOCK_PER_PLAYER"],
+          [
+            AMARKET_SHOP_CARD_STOCK_PER_PLAYER.common,
+            AMARKET_SHOP_CARD_STOCK_PER_PLAYER.uncommon,
+            AMARKET_SHOP_CARD_STOCK_PER_PLAYER.rare,
+          ],
+        ),
+        entry(
+          "amarket-shop-part-stock",
+          "Weekly part stock for each part",
+          `level 1 ${SERVER_COMPONENT_STOCK_PER_PLAYER[1]}, level 2 ${SERVER_COMPONENT_STOCK_PER_PLAYER[2]}, level 3 ${SERVER_COMPONENT_STOCK_PER_PLAYER[3]}, level 4 half, level 5 one quarter, for each connected player`,
+          ["SERVER_COMPONENT_STOCK_PER_PLAYER"],
+          [
+            SERVER_COMPONENT_STOCK_PER_PLAYER[1],
+            SERVER_COMPONENT_STOCK_PER_PLAYER[2],
+            SERVER_COMPONENT_STOCK_PER_PLAYER[3],
+            SERVER_COMPONENT_STOCK_PER_PLAYER[4],
+            SERVER_COMPONENT_STOCK_PER_PLAYER[5],
+          ],
+        ),
+        entry(
+          "amarket-shop-part-prices",
+          "Server part prices",
+          `level 1 ${money(SERVER_COMPONENT_PRICES[1]!)}, level 2 ${money(SERVER_COMPONENT_PRICES[2]!)}, level 3 ${money(SERVER_COMPONENT_PRICES[3]!)}, level 4 ${money(SERVER_COMPONENT_PRICES[4]!)}, level 5 ${money(SERVER_COMPONENT_PRICES[5]!)}`,
+          ["SERVER_COMPONENT_PRICES"],
+          [
+            SERVER_COMPONENT_PRICES[1]!,
+            SERVER_COMPONENT_PRICES[2]!,
+            SERVER_COMPONENT_PRICES[3]!,
+            SERVER_COMPONENT_PRICES[4]!,
+            SERVER_COMPONENT_PRICES[5]!,
+          ],
+        ),
+        entry(
+          "amarket-shop-virus",
+          "Amarket virus price and stock",
+          `${money(AMARKET_SHOP_VIRUS_PRICE)} money, 1 for every ${AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE} connected players`,
+          ["AMARKET_SHOP_VIRUS_PRICE", "AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE"],
+          [AMARKET_SHOP_VIRUS_PRICE, AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE],
         ),
         entry(
           "amarket-suggest-window",
@@ -2861,7 +2917,7 @@ export function buildGameWiki(): WikiSection[] {
         `After the tutorial, Gambero opens Missions. There are ${MISSIONS_DAILY_COUNT} daily jobs and ${MISSIONS_WEEKLY_COUNT} weekly jobs, each group on its own page.`,
         `Each job pays its own prize. Finish all ${MISSIONS_DAILY_COUNT} daily jobs to get a ${missionsPackLabel(MISSIONS_DAILY_BONUS_PACK)}, and all ${MISSIONS_WEEKLY_COUNT} weekly jobs to get a ${missionsPackLabel(MISSIONS_WEEKLY_BONUS_PACK)}.`,
         "The daily jobs ask for different actions on different targets. An action repeats only when there are not enough actions you can do.",
-        "A daily job can also ask you to send a card or data to any player with Mail, or to buy a card or data on BigBlackMarket. You only get these jobs when you can do them. Bounties do not count.",
+        "A daily job can also ask you to send a card or data to any player with Mail, or to buy a card on Amarket or BigBlackMarket, or to buy data on BigBlackMarket. You only get these jobs when you can do them. Bounties do not count.",
         "A job that asks for a hack finishes when that hack succeeds. A steal from DataCrawlers does not finish a job. A successful hack from AIHelpers does finish a job.",
       ],
       entries: [
@@ -3069,10 +3125,10 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "Mail sends letters and gifts. Virus makes trouble for other players. Antivirus finds and removes viruses.",
       guide: [
-        "Mail is free. Write a title. Money, data, cards, and viruses stay on the letter until the other player downloads them.",
+        "Mail is free. Write a title. Money, data, cards, packs, server parts, and viruses stay on the letter until the other player downloads them.",
         "Virus uses tabs: Create, Camouflage, and Infections. If a virus is building, Crafting is the first tab and shows a dial. If nothing is building, Crafting is hidden.",
         "You sell viruses only in BigBlackMarket, and only if the virus is ready and not camouflaged.",
-        "Camouflage uses up the virus and infects the data you chose or one card. The next player who receives that data or card can get the virus. In Inventory, Mail, and Virus you can see which of your groups are infected. Other players cannot see those inventory marks. When you list a card or data on BigBlackMarket, only you can see whether it has a virus attached.",
+        "Camouflage uses up the virus and infects the data you chose, one card, one pack, or one server part. The next player who receives that object can get the virus. In Inventory, Mail, and Virus you can see which of your groups are infected. Other players cannot see those inventory marks. When you list a card, data, pack, or part on BigBlackMarket, only you can see whether it has a virus attached.",
         `Antivirus scan costs half of the cheapest ServerHub upgrade you can buy now, rounded down. Removing one virus costs the same as a scan. Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price. If you start a new scan, the last findings stay on screen until the new scan finishes.`,
       ],
       entries: [
@@ -3182,7 +3238,7 @@ export function buildGameWiki(): WikiSection[] {
           `${money(VIRUS_CAMOUFLAGE_COST)} money`,
           ["VIRUS_CAMOUFLAGE_COST"],
           [VIRUS_CAMOUFLAGE_COST],
-          `Camouflage takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. The virus is used up. The chosen data becomes one infected group, or the chosen single card becomes infected.`,
+          `Camouflage takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. The virus is used up. The chosen data becomes one infected group, or the chosen card, pack, or server part becomes infected.`,
         ),
         entry(
           "virus-camouflage-time",

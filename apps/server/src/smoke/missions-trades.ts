@@ -8,8 +8,6 @@ import {
   MISSIONS_DAILY_COUNT,
   MISSIONS_TRADE_DATA_MIN,
   MISSIONS_TRADE_KINDS,
-  amarketStoreCycleIndex,
-  amarketStoreOffersForCycle,
   cheapestServerHubUpgradePrice,
   missionsDailyRewardMoney,
   missionsTradeBrief,
@@ -22,7 +20,6 @@ import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
 import {
   buyAmarketListing,
-  buyAmarketStoreOffer,
   createAmarketBounty,
   createAmarketListing,
   fillAmarketBounty,
@@ -33,6 +30,10 @@ import { setInventoryLock } from "../economy/itemLock.js";
 import { sendMail } from "../economy/mail.js";
 import { createMarketListing } from "../economy/market.js";
 import { getMissionsStatus, onMissionTrade } from "../missions/service.js";
+import {
+  buyAmarketShopSku,
+  getAmarketShopStatus,
+} from "../economy/amarketShop.js";
 import { pickDailyMission, pickDailyMissions } from "../missions/targets.js";
 import { listFeasibleTradeMissions } from "../missions/trades.js";
 import { upsertMyProfile } from "../social/profile.js";
@@ -55,15 +56,11 @@ const REWARD = missionsDailyRewardMoney(
 );
 const accounts: string[] = [];
 const stamp = Date.now().toString(36).slice(-6);
-const today = getGlobalClock().gameDayUtc;
-const cycle = amarketStoreCycleIndex(today);
-const offers = amarketStoreOffersForCycle(cycle);
-const series = AMARKET_SERIES.find(
-  (s) => !offers.some((o) => s.cards.some((c) => c.id === o.cardId)),
-)!;
+const series = AMARKET_SERIES[0]!;
 const card = series.cards[0]!.id;
+const today = getGlobalClock().gameDayUtc;
 
-async function player(money = 0, apps = ["mail", "bigblackmarket"]) {
+async function player(money = 0, apps = ["mail", "bigblackmarket", "amarket"]) {
   const nick = `Mt${stamp}${accounts.length}`;
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO accounts (email, password_hash) VALUES ($1, $2) RETURNING id`,
@@ -311,15 +308,17 @@ async function main() {
     `UPDATE amarket_card_listings SET price = 10000000 WHERE id = $1`,
     [cardListing.id],
   );
-  assert.equal(await can(b, "buy_card"), true, "official Store offer");
-  for (const o of offers) {
-    await pool.query(
-      `INSERT INTO amarket_store_purchases (account_id, cycle_index, card_id, price)
-       VALUES ($1, $2, $3, $4)`,
-      [b.id, cycle, o.cardId, o.price],
-    );
-  }
-  assert.equal(await can(b, "buy_card"), false, "Store offers used up");
+  assert.equal(await can(b, "buy_card"), true, "Amarket shop card");
+  const shop = await getAmarketShopStatus(b.id);
+  await pool.query(
+    `UPDATE amarket_shop_stock SET remaining = 0 WHERE week_start = $1 AND sku LIKE 'card:%'`,
+    [shop.weekStartUtc],
+  );
+  assert.equal(await can(b, "buy_card"), false, "shop cards used up");
+  await pool.query(
+    `UPDATE amarket_shop_stock SET remaining = stock WHERE week_start = $1 AND sku LIKE 'card:%'`,
+    [shop.weekStartUtc],
+  );
   await pool.query(
     `UPDATE amarket_card_listings SET price = 500 WHERE id = $1`,
     [cardListing.id],
@@ -429,9 +428,13 @@ async function main() {
   assert.equal(await status(a), "completed");
 
   await offer(a, "buy_card");
-  const afterStore = await buyAmarketStoreOffer(a.id, offers[0]!.cardId);
+  const shopNow = await getAmarketShopStatus(a.id);
+  const shopCard = shopNow.offers.find(
+    (offer) => offer.category === "card" && offer.remaining > 0,
+  );
+  assert.ok(shopCard);
+  await buyAmarketShopSku(a.id, shopCard.sku);
   assert.equal(await status(a), "completed");
-  assert.equal(afterStore.money, await money(a));
 
   // A card consumed at once by a completed series still counts.
   const collector = await player(1000);
@@ -512,10 +515,11 @@ async function main() {
   assert.equal(earned.granted, true);
   assert.equal(earned.pack, "standard");
   const held = await pool.query<{ n: number }>(
-    `SELECT COALESCE(SUM(qty), 0)::int AS n FROM amarket_holdings WHERE account_id = $1`,
+    `SELECT COUNT(*)::int AS n FROM inventory_packs
+     WHERE account_id = $1 AND status = 'held'`,
     [both.id],
   );
-  assert.equal(held.rows[0]!.n, 3);
+  assert.equal(held.rows[0]!.n, 1);
 }
 
 async function giveInfectedCardAndData(p: Player) {

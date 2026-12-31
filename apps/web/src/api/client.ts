@@ -91,7 +91,8 @@ import type {
   AmarketOpenPackResponse,
   AmarketListingView,
   AmarketBountyView,
-  AmarketPackKind,
+  AmarketShopStatusResponse,
+  MarketObjectListingView,
   DeadDropDonutStatusResponse,
   DeadDropDonutUpgradeId,
   MailStatusResponse,
@@ -343,12 +344,14 @@ export function fetchMarket(): Promise<MarketStatusResponse> {
 }
 
 export function setInventoryLock(body: {
-  kind: "data" | "card" | "virus";
+  kind: "data" | "card" | "virus" | "pack" | "component";
   subjectKind?: MarketStatusResponse["listablePackets"][number]["subjectKind"];
   subjectId?: string;
   packetId?: string;
   cardId?: string;
   virusId?: string;
+  packId?: string;
+  componentId?: string;
   locked: boolean;
 }): Promise<{ ok: true; locked: boolean }> {
   return request("/api/market/lock", {
@@ -1540,12 +1543,54 @@ export function fetchAmarket(): Promise<AmarketStatusResponse> {
   return request<AmarketStatusResponse>("/api/amarket");
 }
 
+export function fetchAmarketShop(): Promise<AmarketShopStatusResponse> {
+  return request<AmarketShopStatusResponse>("/api/amarket/shop");
+}
+
+export function buyAmarketShopSku(
+  sku: string,
+): Promise<AmarketShopStatusResponse> {
+  return request<AmarketShopStatusResponse>("/api/amarket/shop/buy", {
+    method: "POST",
+    body: JSON.stringify({ sku }),
+  });
+}
+
 export function openAmarketPack(
-  kind: AmarketPackKind,
+  packId: string,
 ): Promise<AmarketOpenPackResponse> {
   return request<AmarketOpenPackResponse>("/api/amarket/pack", {
     method: "POST",
-    body: JSON.stringify({ kind }),
+    body: JSON.stringify({ packId }),
+  });
+}
+
+export function createObjectListing(body: {
+  objectKind: "pack" | "component";
+  objectId: string;
+  price: number;
+}): Promise<MarketObjectListingView> {
+  return request("/api/amarket/object/list", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelObjectListing(
+  listingId: string,
+): Promise<{ ok: boolean }> {
+  return request("/api/amarket/object/cancel", {
+    method: "POST",
+    body: JSON.stringify({ listingId }),
+  });
+}
+
+export function buyObjectListing(
+  listingId: string,
+): Promise<AmarketStatusResponse> {
+  return request<AmarketStatusResponse>("/api/amarket/object/buy", {
+    method: "POST",
+    body: JSON.stringify({ listingId }),
   });
 }
 
@@ -1935,6 +1980,8 @@ export function sendMail(body: {
   cardQty?: number;
   infectedCardId?: string | null;
   virusId?: string | null;
+  packId?: string | null;
+  componentId?: string | null;
 }): Promise<MailStatusResponse> {
   return request<MailStatusResponse>("/api/mail/send", {
     method: "POST",
@@ -1983,6 +2030,8 @@ export function camouflageVirus(body: {
   packetId?: string | null;
   dataQty?: number;
   cardQty?: number;
+  packId?: string | null;
+  componentId?: string | null;
 }): Promise<VirusStatusResponse> {
   return request<VirusStatusResponse>("/api/virus/camouflage", {
     method: "POST",

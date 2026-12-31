@@ -116,19 +116,8 @@ async function canBuyData(
 }
 
 async function canBuyCard(accountId: string, money: number): Promise<boolean> {
-  const cycle = amarketStoreCycleIndex(getGlobalClock().gameDayUtc);
-  const affordable = amarketStoreOffersForCycle(cycle).filter(
-    (offer) => offer.price <= money,
-  );
-  if (affordable.length > 0) {
-    const { rows } = await query<{ card_id: string }>(
-      `SELECT card_id FROM amarket_store_purchases
-       WHERE account_id = $1 AND cycle_index = $2`,
-      [accountId, cycle],
-    );
-    const bought = new Set(rows.map((row) => row.card_id));
-    if (affordable.some((offer) => !bought.has(offer.cardId))) return true;
-  }
+  const { shopHasAffordableCard } = await import("../economy/amarketShop.js");
+  if (await shopHasAffordableCard(accountId, money)) return true;
   const { rows } = await query<{ price: string }>(
     `SELECT MIN(shown.price)::text AS price
      FROM (
@@ -169,7 +158,8 @@ export async function listFeasibleTradeMissions(
     if (await canMailCard(accountId)) out.push("mail_card");
     if (await canMailData(accountId)) out.push("mail_data");
   }
-  if (market) {
+  const shop = await isAppInstalled(accountId, "amarket");
+  if (market || shop) {
     const { rows } = await query<{
       money: string;
       memory_cap: number;
@@ -185,7 +175,9 @@ export async function listFeasibleTradeMissions(
     const freeDisk = isMemoryFull(state.memory_used, state.memory_cap)
       ? 0
       : state.memory_cap - state.memory_used;
-    if (await canBuyData(accountId, money, freeDisk)) out.push("buy_data");
+    if (market && (await canBuyData(accountId, money, freeDisk))) {
+      out.push("buy_data");
+    }
     if (await canBuyCard(accountId, money)) out.push("buy_card");
   }
   return out;

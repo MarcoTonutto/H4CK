@@ -3,7 +3,7 @@
  * Data lock covers the whole group opened on the detail page.
  */
 
-export type InventoryLockKind = "data" | "card" | "virus";
+export type InventoryLockKind = "data" | "card" | "virus" | "pack" | "component";
 
 export function dataGroupLockKey(opts: {
   infected?: boolean;
@@ -26,7 +26,9 @@ export type SetInventoryLockRequest =
       locked: boolean;
     }
   | { kind: "card"; cardId: string; locked: boolean }
-  | { kind: "virus"; virusId: string; locked: boolean };
+  | { kind: "virus"; virusId: string; locked: boolean }
+  | { kind: "pack"; packId: string; locked: boolean }
+  | { kind: "component"; componentId: string; locked: boolean };
 
 export interface SetInventoryLockResponse {
   ok: true;

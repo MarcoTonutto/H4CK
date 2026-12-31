@@ -44,21 +44,115 @@ export async function amarketRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  app.get("/api/amarket/shop", async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return;
+    try {
+      const { getAmarketShopStatus } = await import("../economy/amarketShop.js");
+      return await getAmarketShopStatus(user.id);
+    } catch (err) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Amarket shop failed"));
+    }
+  });
+
+  app.post("/api/amarket/shop/buy", async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return;
+    const body = z.object({ sku: z.string().min(1) }).safeParse(req.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Invalid shop buy" });
+    }
+    try {
+      const { buyAmarketShopSku } = await import("../economy/amarketShop.js");
+      return await buyAmarketShopSku(user.id, body.data.sku);
+    } catch (err) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Shop buy failed"));
+    }
+  });
+
   app.post("/api/amarket/pack", async (req, reply) => {
     const user = await requireUser(req, reply);
     if (!user) return;
     const body = z
-      .object({ kind: z.enum(["standard", "premium"]) })
+      .object({ packId: z.string().uuid() })
       .safeParse(req.body);
     if (!body.success) {
       return reply.status(400).send({ error: "Invalid pack request" });
     }
     try {
-      return await openAmarketPack(user.id, body.data.kind);
+      return await openAmarketPack(user.id, body.data.packId);
     } catch (err) {
       return reply
         .status(errorStatus(err))
         .send(errorPayload(err, "Pack open failed"));
+    }
+  });
+
+  app.post("/api/amarket/object/list", async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return;
+    const body = z
+      .object({
+        objectKind: z.enum(["pack", "component"]),
+        objectId: z.string().uuid(),
+        price: z.number().int().min(0),
+      })
+      .safeParse(req.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Invalid listing" });
+    }
+    try {
+      const { createObjectListing } = await import("../economy/inventoryItems.js");
+      return await createObjectListing(
+        user.id,
+        body.data.objectKind,
+        body.data.objectId,
+        body.data.price,
+      );
+    } catch (err) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "List failed"));
+    }
+  });
+
+  app.post("/api/amarket/object/cancel", async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return;
+    const body = z.object({ listingId: z.string().uuid() }).safeParse(req.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Invalid cancel" });
+    }
+    try {
+      const { cancelObjectListing } = await import("../economy/inventoryItems.js");
+      await cancelObjectListing(user.id, body.data.listingId);
+      return { ok: true };
+    } catch (err) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Cancel failed"));
+    }
+  });
+
+  app.post("/api/amarket/object/buy", async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return;
+    const body = z.object({ listingId: z.string().uuid() }).safeParse(req.body);
+    if (!body.success) {
+      return reply.status(400).send({ error: "Invalid buy" });
+    }
+    try {
+      const { buyObjectListing } = await import("../economy/inventoryItems.js");
+      await buyObjectListing(user.id, body.data.listingId);
+      return await getAmarketStatus(user.id);
+    } catch (err) {
+      return reply
+        .status(errorStatus(err))
+        .send(errorPayload(err, "Buy failed"));
     }
   });
 
