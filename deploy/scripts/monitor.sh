@@ -41,7 +41,9 @@ POSTGRES_USER="h4ck"
 POSTGRES_DB="h4ck"
 if [[ -f "${ENV_FILE}" ]]; then
   # First hostname only when DOMAIN is a comma-separated Caddy list.
-  DOMAIN="$(awk -F= '/^DOMAIN=/{print $2; exit}' "${ENV_FILE}" | cut -d, -f1 | tr -d '[:space:]')"
+  # Strip wrapping quotes: backup-db.sh sources this file, so DOMAIN is quoted
+  # when the list contains a space after the comma.
+  DOMAIN="$(awk -F= '/^DOMAIN=/{print $2; exit}' "${ENV_FILE}" | cut -d, -f1 | tr -d "[:space:]\"'")"
   POSTGRES_USER="$(awk -F= '/^POSTGRES_USER=/{print $2; exit}' "${ENV_FILE}")"
   POSTGRES_DB="$(awk -F= '/^POSTGRES_DB=/{print $2; exit}' "${ENV_FILE}")"
   POSTGRES_USER="${POSTGRES_USER:-h4ck}"
