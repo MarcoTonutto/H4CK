@@ -29,6 +29,7 @@ import {
   startVirusCamouflage,
   startVirusCraft,
 } from "../economy/virus.js";
+import { applyPoliceRaid } from "../economy/police.js";
 import { cancelHack, startHack } from "../h4ck/service.js";
 import { searchTargetsFor } from "../h4ck/targets.js";
 import {
@@ -296,6 +297,112 @@ async function main() {
   assert(
     recipientMarket.listablePackets.every((packet) => !packet.infected),
     "another player Inventory does not mark infection",
+  );
+
+  await pool.query(
+    `UPDATE data_packets SET backed_up = TRUE WHERE owner_account_id = $1`,
+    [a.id],
+  );
+  await pool.query(
+    `INSERT INTO data_packets (
+       owner_account_id, subject_kind, subject_id, subject_label,
+       qty, source, usable_for_scam_sale, still_occupies_memory
+     ) VALUES
+       ($1, 'npc', 'npc-cafe-wifi', 'CafeWiFi', 8, 'steal', TRUE, TRUE),
+       ($1, 'npc', 'npc-library-wifi', 'LibraryWifi', 5, 'steal', TRUE, TRUE)`,
+    [a.id],
+  );
+  const { rows: raidVirusRows } = await pool.query<{ id: string }>(
+    `INSERT INTO viruses (
+       creator_account_id, owner_account_id, virus_type, status,
+       camouflage_object_rule
+     ) VALUES ($1, $1, 'thin_loot', 'ready', TRUE)
+     RETURNING id`,
+    [a.id],
+  );
+  const raidVirusId = raidVirusRows[0]!.id;
+  const raidPacket = await pool.query<{ id: string }>(
+    `SELECT id FROM data_packets
+     WHERE owner_account_id = $1 AND subject_id = 'npc-cafe-wifi'`,
+    [a.id],
+  );
+  await fund(a.id, 1_000_000);
+  await startVirusCamouflage(a.id, {
+    virusId: raidVirusId,
+    disguiseKind: "data",
+    packetId: raidPacket.rows[0]!.id,
+    dataQty: 8,
+  });
+  const raidClient = await pool.connect();
+  try {
+    await raidClient.query("BEGIN");
+    await raidClient.query(
+      `SELECT account_id FROM player_state WHERE account_id = $1 FOR UPDATE`,
+      [a.id],
+    );
+    const raid = await applyPoliceRaid(raidClient, a.id);
+    await raidClient.query("COMMIT");
+    assert(raid.confiscatedQty >= 5, "raid still seizes unprotected free data");
+  } catch (err) {
+    await raidClient.query("ROLLBACK");
+    throw err;
+  } finally {
+    raidClient.release();
+  }
+  const reservedAfterRaid = await pool.query<{ qty: number }>(
+    `SELECT COALESCE(SUM(qty), 0)::int AS qty FROM data_packets
+     WHERE owner_account_id = $1 AND reserved_by_virus_id = $2`,
+    [a.id, raidVirusId],
+  );
+  assert(
+    reservedAfterRaid.rows[0]?.qty === 8,
+    "police raid spares data reserved by camouflage",
+  );
+  await pool.query(
+    `UPDATE player_state SET police_lock_until = NULL WHERE account_id = $1`,
+    [a.id],
+  );
+  await pool.query(
+    `UPDATE viruses SET camouflage_ends_at = now() - interval '1 second'
+     WHERE id = $1`,
+    [raidVirusId],
+  );
+  await completeDueVirusWork();
+  const afterRaidCamo = await getVirusStatus(a.id);
+  assert(
+    afterRaidCamo.inventory.every((item) => item.id !== raidVirusId),
+    "camouflage still finishes after a police raid",
+  );
+  assert(
+    afterRaidCamo.infectedObjects.some(
+      (item) => item.kind === "data" && item.qty === 8,
+    ),
+    "raid does not consume the camouflage without an infected object",
+  );
+
+  const { rows: missingVirusRows } = await pool.query<{ id: string }>(
+    `INSERT INTO viruses (
+       creator_account_id, owner_account_id, virus_type, status,
+       camouflage_object_rule, disguise_kind, disguise_data_qty,
+       disguise_subject_kind, disguise_subject_id, disguise_subject_label,
+       camouflage_started_at, camouflage_ends_at
+     ) VALUES (
+       $1, $1, 'slow_hack', 'camouflaging', TRUE, 'data', 3,
+       'npc', 'npc-library-wifi', 'LibraryWifi',
+       now() - interval '5 hours', now() - interval '1 second'
+     )
+     RETURNING id`,
+    [a.id],
+  );
+  const missingVirusId = missingVirusRows[0]!.id;
+  await completeDueVirusWork();
+  const { rows: missingAfter } = await pool.query<{ status: string }>(
+    `SELECT status FROM viruses WHERE id = $1`,
+    [missingVirusId],
+  );
+  assert(
+    missingAfter[0]?.status === "ready",
+    "camouflage without reserved data returns the virus to ready",
   );
   const { rows: dropRows } = await pool.query<{ kind: string; detail: { source?: string } }>(
     `SELECT kind, detail FROM amarket_audit_log

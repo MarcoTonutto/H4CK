@@ -176,13 +176,15 @@ export async function applyPoliceRaid(
   accountId: string,
   nowMs: number = Date.now(),
 ): Promise<PoliceRaidResult> {
-  // Spare Backup snapshots and data reserved by running Scam/Sabotage jobs.
+  // Spare Backup snapshots, data reserved by running Scam/Sabotage jobs,
+  // and data reserved by a camouflage still in progress.
   const { rows: seized } = await client.query<{ id: string; qty: number }>(
     `DELETE FROM data_packets
      WHERE owner_account_id = $1
        AND still_occupies_memory = TRUE
        AND backed_up = FALSE
        AND reserved_by_job_id IS NULL
+       AND reserved_by_virus_id IS NULL
      RETURNING id, qty`,
     [accountId],
   );
