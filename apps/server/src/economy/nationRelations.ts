@@ -22,8 +22,6 @@ import type { PoolClient } from "pg";
 import { pool, query } from "../db/pool.js";
 import { loadAllPrefsMap } from "./nationPrefs.js";
 
-const NEWS_LIMIT = 24;
-
 function isRelationKind(value: string): value is NationRelationKind {
   return (
     value === "ally" ||
@@ -159,10 +157,7 @@ export async function liveNationPower(
   return powers.get(nationId) ?? 1;
 }
 
-export async function listNationRelationNews(
-  limit = NEWS_LIMIT,
-): Promise<GlobalNewsHeadline[]> {
-  const cap = Math.max(1, Math.min(40, Math.floor(limit)));
+export async function listNationRelationNews(): Promise<GlobalNewsHeadline[]> {
   const { rows } = await query<{
     id: string;
     nation_a: string;
@@ -172,9 +167,7 @@ export async function listNationRelationNews(
   }>(
     `SELECT id::text, nation_a, nation_b, title, body
      FROM nation_relation_news
-     ORDER BY created_at DESC
-     LIMIT $1`,
-    [cap],
+     ORDER BY created_at DESC, id DESC`,
   );
   const headlines: GlobalNewsHeadline[] = [];
   for (const row of rows) {
