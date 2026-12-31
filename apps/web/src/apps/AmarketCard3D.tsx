@@ -5,6 +5,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   AMARKET_CARD_BACK_PATH,
   type AmarketSeriesRarity,
@@ -181,14 +182,20 @@ export function AmarketCard3D({
   const faceName = showBack ? "Card back" : name;
   const facePath = showBack ? AMARKET_CARD_BACK_PATH : imagePath;
   const faceRarity = showBack ? "common" : rarity;
+  const ultraFront = !showBack && rarity === "ultra";
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  // Portal above the OS chrome. BigBlackMarket is a stacking context at
+  // z-index 15, so a fixed overlay left inside it stays under the status bar.
+  return createPortal(
     <div
       className={styles.overlay}
       role="dialog"
       aria-modal="true"
       aria-label={name}
       data-face={showBack ? "back" : "front"}
+      data-testid="amarket-card-3d"
     >
       <div className={styles.top}>
         <button type="button" className={styles.close} onClick={onClose}>
@@ -205,16 +212,24 @@ export function AmarketCard3D({
         </button>
       </div>
       <div className={styles.stage}>
-        <AmarketCardTilt
-          key={facePath}
-          name={faceName}
-          imagePath={facePath}
-          rarity={faceRarity}
-        />
+        <div
+          className={`${styles.cardMount}${ultraFront ? ` ${styles.ultraMount}` : ""}`}
+        >
+          {ultraFront ? (
+            <div className={styles.ultraBurst} aria-hidden />
+          ) : null}
+          <AmarketCardTilt
+            key={facePath}
+            name={faceName}
+            imagePath={facePath}
+            rarity={faceRarity}
+          />
+        </div>
       </div>
       <p className={styles.hint}>
         Drag to tilt. Tap Back to see the reverse. Close when done.
       </p>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -70,7 +70,7 @@ import {
 } from "../lib/bbmInventorySelect";
 import styles from "./BigBlackMarket.module.css";
 import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
-import { AmarketCard3D } from "./AmarketCard3D";
+import { AmarketCard3D, AmarketCardTilt } from "./AmarketCard3D";
 import { VanitySpecialModel } from "./VanitySpecialModel";
 
 
@@ -2005,10 +2005,26 @@ export function BbmItemDetail({
         <div
           className={`${styles.detailCard}${card.owned ? "" : ` ${styles.detailCardBlurred}`}`}
         >
-          {card.rarity === "ultra" && card.owned ? (
-            <div className={styles.ultraCardBurst}>
-              <img src={card.imagePath} alt={card.name} />
-            </div>
+          {card.owned ? (
+            card.rarity === "ultra" ? (
+              <div className={styles.ultraCardBurst}>
+                <AmarketCardTilt
+                  name={card.name}
+                  imagePath={card.imagePath}
+                  rarity={card.rarity}
+                  fill
+                  className={styles.detailCardTilt}
+                />
+              </div>
+            ) : (
+              <AmarketCardTilt
+                name={card.name}
+                imagePath={card.imagePath}
+                rarity={card.rarity}
+                fill
+                className={styles.detailCardTilt}
+              />
+            )
           ) : (
             <img src={card.imagePath} alt={card.name} />
           )}
