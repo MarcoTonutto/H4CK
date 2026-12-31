@@ -70,6 +70,7 @@ import {
   H4CK_PRICE,
   HQ_NATION_MULT,
   JOB_LIST,
+  MARKET_LISTING_MIN_PRICE,
   MARKET_LISTING_TTL_DAYS,
   MAX_EMPLOYEE_DAILY_SALARY,
   MEMORY_CAP_FIRST_SERVER,
@@ -160,6 +161,7 @@ const LIVE_BY_SOURCE: Record<string, readonly (number | string | boolean)[]> = {
     COMPANY_SECURITY_BANDS.elite.minSec,
   ],
   BIG_BLACK_MARKET_FEE_RATE: [BIG_BLACK_MARKET_FEE_RATE],
+  MARKET_LISTING_MIN_PRICE: [MARKET_LISTING_MIN_PRICE],
   MARKET_LISTING_TTL_DAYS: [MARKET_LISTING_TTL_DAYS],
   BITCH_CONTINUOUS_DELETE_HOURLY_FEE: [BITCH_CONTINUOUS_DELETE_HOURLY_FEE],
   BITCH_DELETE_UPGRADE_BASE_COST: [BITCH_DELETE_UPGRADE_BASE_COST],
@@ -438,6 +440,15 @@ describe("Game Wiki catalog", () => {
       true,
     );
     assert.equal(blob.includes("most expensive"), false);
+    assert.equal(blob.includes("a bounty can still be posted at 0"), true);
+    assert.equal(
+      blob.includes("a successful hack from aihelpers does finish a job"),
+      true,
+    );
+    assert.equal(
+      blob.includes("without h4ck a run can still be paid"),
+      true,
+    );
   });
 
   it("filters by every search word and keeps topic hits", () => {

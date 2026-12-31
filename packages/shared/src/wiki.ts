@@ -1549,6 +1549,7 @@ export function buildGameWiki(): WikiSection[] {
         "Inventory shows one data row for each target, with the total amount you hold. Cards and viruses stay one row each.",
         "Tap a row to open it. From that page you sell. Data can go to the game buyer, or onto a player list. A virus can be listed only if it is ready and not camouflaged.",
         "Bounty is a buy order. You ask for data, a card, or a ready virus, and you lock the money until someone fills it.",
+        `A player list costs at least ${money(MARKET_LISTING_MIN_PRICE)} money. A Bounty can still be posted at 0. Then the object moves and no money changes hands.`,
       ],
       entries: [
         entry(
@@ -1619,7 +1620,7 @@ export function buildGameWiki(): WikiSection[] {
           "All or nothing, at the posted price",
           ["MARKET_LISTING_TTL_DAYS", "BIG_BLACK_MARKET_FEE_RATE"],
           ["all-or-nothing"],
-          "The money is locked when you post the Bounty. If you cancel it, or it runs out of time, you get that money back. Virus Bounty needs ready viruses of the same type, not camouflaged.",
+          "The money is locked when you post the Bounty. If you cancel it, or it runs out of time, you get that money back. Virus Bounty needs ready viruses of the same type, not camouflaged. A Bounty can still use price 0. The lowest price of 1 is only for a player list.",
         ),
       ],
     },
@@ -1738,6 +1739,7 @@ export function buildGameWiki(): WikiSection[] {
         "The first crawler comes with the app. Later crawlers cost more and more.",
         "Pay in advance for the days you want a crawler to work. A crawler always steals from easy targets. You cannot pick the job or the risk.",
         "A crawler run needs a server. Without a server you can still buy a crawler and upgrade its Data Yield.",
+        "A crawler steal needs H4CK. Without H4CK a run can still be paid. The crawler stays on the run and does not steal.",
         "Easy means a high chance of success. The crawler picks a fair random target from the ones that fit. It does not switch to a harder target.",
         "Each crawler starts at Data Yield level 1. You can raise that crawler's Data Yield up to level 20. ServerHub Data Yield does not change crawler loot. The crawler upgrade does not need a server.",
         "Crawlers skip you, your own company, and players who still have the new player shield.",
@@ -2860,6 +2862,7 @@ export function buildGameWiki(): WikiSection[] {
         `Each job pays its own prize. Finish all ${MISSIONS_DAILY_COUNT} daily jobs to get a ${missionsPackLabel(MISSIONS_DAILY_BONUS_PACK)}, and all ${MISSIONS_WEEKLY_COUNT} weekly jobs to get a ${missionsPackLabel(MISSIONS_WEEKLY_BONUS_PACK)}.`,
         "The daily jobs ask for different actions on different targets. An action repeats only when there are not enough actions you can do.",
         "A daily job can also ask you to send a card or data to any player with Mail, or to buy a card or data on BigBlackMarket. You only get these jobs when you can do them. Bounties do not count.",
+        "A job that asks for a hack finishes when that hack succeeds. A steal from DataCrawlers does not finish a job. A successful hack from AIHelpers does finish a job.",
       ],
       entries: [
         entry(
