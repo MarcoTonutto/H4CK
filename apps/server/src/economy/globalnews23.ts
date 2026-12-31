@@ -7,26 +7,46 @@ import {
   type GlobalNewsHeadline,
   type GlobalNewsNationCard,
   type WorldNationId,
+  type NationRelationLists,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
 import {
-  deriveLiveFriends,
   ensureNationPrefsSeeded,
   listNationProductPrefs,
   topLiveSectorsForNation,
 } from "./nationPrefs.js";
+import {
+  listNationRelationNews,
+  loadLiveNationRelations,
+  syncNationRelationsFromPrefs,
+} from "./nationRelations.js";
 import { getCasynoNewsHeadline } from "./casyno.js";
 import { isAppInstalled } from "./store.js";
 
+function namedNations(ids: WorldNationId[]): Array<{
+  id: WorldNationId;
+  name: string;
+}> {
+  return ids.map((nid) => ({
+    id: nid,
+    name: WORLD_NATIONS[nid].name,
+  }));
+}
+
 async function nationCard(
   id: WorldNationId,
-  friendsMap: Map<WorldNationId, WorldNationId[]>,
+  relations: Map<WorldNationId, NationRelationLists>,
 ): Promise<GlobalNewsNationCard> {
   const n = WORLD_NATIONS[id];
   const products = await listNationProductPrefs(id);
   const topSectors = await topLiveSectorsForNation(id, 5);
-  const friendIds = friendsMap.get(id) ?? [];
+  const lists = relations.get(id) ?? {
+    allies: [],
+    friends: [],
+    indifferent: [],
+    enemies: [],
+  };
   const nationEffects = await listActiveTemporaryEffects(
     "state",
     stateWorldTargetId(id),
@@ -62,15 +82,11 @@ async function nationCard(
     axes: n.axes,
     topSectors,
     products,
-    friends: friendIds.map((fid) => ({
-      id: fid,
-      name: WORLD_NATIONS[fid].name,
-    })),
-    // Seed rivals stay narrative (not derived from prefs in MVP).
-    rivals: n.rivals.map((rid) => ({
-      id: rid,
-      name: WORLD_NATIONS[rid].name,
-    })),
+    allies: namedNations(lists.allies),
+    friends: namedNations(lists.friends),
+    indifferent: namedNations(lists.indifferent),
+    enemies: namedNations(lists.enemies),
+    rivals: namedNations(lists.enemies),
     servicesBlock,
     electoralInterference,
   };
@@ -116,38 +132,6 @@ async function buildHeadlines(
     });
   }
 
-  const seenFriend = new Set<string>();
-  for (const card of cards) {
-    for (const f of card.friends) {
-      const key = [card.id, f.id].sort().join(":");
-      if (seenFriend.has(key)) continue;
-      seenFriend.add(key);
-      headlines.push({
-        id: `friend-${key}`,
-        kind: "friendship",
-        title: `${card.name} ↔ ${f.name}`,
-        body: `Friendly nations with similar product tastes.`,
-        nationIds: [card.id, f.id],
-      });
-    }
-  }
-
-  const seenRival = new Set<string>();
-  for (const card of cards) {
-    for (const r of card.rivals) {
-      const key = [card.id, r.id].sort().join(":");
-      if (seenRival.has(key)) continue;
-      seenRival.add(key);
-      headlines.push({
-        id: `rival-${key}`,
-        kind: "rivalry",
-        title: `${card.name} vs ${r.name}`,
-        body: `Cold copy only. Rivalry comes from the seed world map.`,
-        nationIds: [card.id, r.id],
-      });
-    }
-  }
-
   return headlines;
 }
 
@@ -168,11 +152,14 @@ export async function getGlobalNews23Status(
   }
 
   await ensureNationPrefsSeeded();
-  const friendsMap = await deriveLiveFriends();
+  await syncNationRelationsFromPrefs();
+  const relations = await loadLiveNationRelations();
   const nations = await Promise.all(
-    WORLD_NATION_LIST.map((n) => nationCard(n.id, friendsMap)),
+    WORLD_NATION_LIST.map((n) => nationCard(n.id, relations)),
   );
   const headlines = await buildHeadlines(nations);
+  const relationNews = await listNationRelationNews();
+  headlines.unshift(...relationNews);
   const jackpotNews = await getCasynoNewsHeadline();
   if (jackpotNews) headlines.unshift(jackpotNews);
 
@@ -182,6 +169,6 @@ export async function getGlobalNews23Status(
     nations,
     headlines,
     gameDayUtc: clock.gameDayUtc,
-    note: "Live product preferences. Disinfo changes show here. Friend nations have similar tastes.",
+    note: "Live product preferences. Disinfo changes show here. Allies, friends, and enemies follow those tastes.",
   };
 }

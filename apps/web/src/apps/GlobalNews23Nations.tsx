@@ -391,6 +391,26 @@ export function GlobalNews23Nations({ nations, note }: Props) {
           </ol>
         </div>
         <div>
+          <p className={styles.colTitle}>Allies</p>
+          <ul>
+            {(selected.allies ?? []).length === 0 ? (
+              <li className={styles.muted}>None listed</li>
+            ) : (
+              selected.allies.map((f) => (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    className={styles.inlineLink}
+                    onClick={() => selectNation(f.id)}
+                  >
+                    {f.name}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+        <div>
           <p className={styles.colTitle}>Friends</p>
           <ul>
             {selected.friends.length === 0 ? (
@@ -411,12 +431,32 @@ export function GlobalNews23Nations({ nations, note }: Props) {
           </ul>
         </div>
         <div>
-          <p className={styles.colTitle}>Rivals</p>
+          <p className={styles.colTitle}>Indifferent</p>
           <ul>
-            {selected.rivals.length === 0 ? (
+            {(selected.indifferent ?? []).length === 0 ? (
               <li className={styles.muted}>None listed</li>
             ) : (
-              selected.rivals.map((r) => (
+              (selected.indifferent ?? []).map((n) => (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    className={styles.inlineLink}
+                    onClick={() => selectNation(n.id)}
+                  >
+                    {n.name}
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        </div>
+        <div>
+          <p className={styles.colTitle}>Enemies</p>
+          <ul>
+            {(selected.enemies ?? selected.rivals ?? []).length === 0 ? (
+              <li className={styles.muted}>None listed</li>
+            ) : (
+              (selected.enemies ?? selected.rivals).map((r) => (
                 <li key={r.id}>
                   <button
                     type="button"

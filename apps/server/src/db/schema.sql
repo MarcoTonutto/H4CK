@@ -447,7 +447,7 @@ CREATE TABLE IF NOT EXISTS world_targets (
   security        REAL NOT NULL DEFAULT 0.2
     CHECK (security >= 0 AND security <= 1),
   -- Absolute Sec for duration/success formulas
-  -- (NPC absolute; company 100+prod; state 250×temp power from geopolitics seed)
+  -- (NPC absolute; company 100+prod; state 250×power from live nation relations)
   sec_rating      INT NOT NULL DEFAULT 1 CHECK (sec_rating >= 1),
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -698,6 +698,36 @@ CREATE TABLE IF NOT EXISTS nation_sector_prefs (
 
 CREATE INDEX IF NOT EXISTS nation_sector_prefs_sector_idx
   ON nation_sector_prefs (sector_id);
+
+-- Live nation relations from product-taste similarity (migration 115).
+CREATE TABLE IF NOT EXISTS nation_relations (
+  nation_a    TEXT NOT NULL,
+  nation_b    TEXT NOT NULL,
+  relation    TEXT NOT NULL
+    CHECK (relation IN ('ally', 'friend', 'indifferent', 'enemy')),
+  similarity  REAL NOT NULL
+    CHECK (similarity >= 0 AND similarity <= 1),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (nation_a, nation_b),
+  CHECK (nation_a < nation_b)
+);
+
+CREATE TABLE IF NOT EXISTS nation_relation_news (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nation_a            TEXT NOT NULL,
+  nation_b            TEXT NOT NULL,
+  previous_relation   TEXT NOT NULL
+    CHECK (previous_relation IN ('ally', 'friend', 'indifferent', 'enemy')),
+  new_relation        TEXT NOT NULL
+    CHECK (new_relation IN ('ally', 'friend', 'indifferent', 'enemy')),
+  title               TEXT NOT NULL,
+  body                TEXT NOT NULL,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (nation_a < nation_b)
+);
+
+CREATE INDEX IF NOT EXISTS nation_relation_news_created_idx
+  ON nation_relation_news (created_at DESC);
 
 -- OS shell notification log
 CREATE TABLE IF NOT EXISTS os_notifications (

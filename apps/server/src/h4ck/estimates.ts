@@ -13,10 +13,12 @@ import {
   spySuccessChanceFromSteal,
   statePowerFromSeed,
   worldNpcStealDurationMsOverride,
+  nationPowerBounds,
   type HackTarget,
   type HackType,
   type TargetKind,
   type TemporaryEffectView,
+  type WorldNationId,
   WORLD_NATION_LIST,
   applyVirusHackMods,
 } from "@h4ck/shared";
@@ -38,9 +40,18 @@ function nationPowerBoundsFromSeed(): { min: number; max: number } {
 }
 
 /** Effective Sec for disinfo success: base Sec × soft strength mult (≤1.5). */
-export function disinfoEffectiveSec(targetId: string, baseSec: number): number {
+export function disinfoEffectiveSec(
+  targetId: string,
+  baseSec: number,
+  livePowers?: ReadonlyMap<WorldNationId, number>,
+): number {
   const nationId = nationIdFromStateTargetId(targetId);
   if (!nationId) return baseSec;
+  if (livePowers && livePowers.size > 0) {
+    const { min, max } = nationPowerBounds(livePowers);
+    const power = livePowers.get(nationId) ?? statePowerFromSeed(nationId);
+    return baseSec * disinfoStrengthMult(power, min, max);
+  }
   const { min, max } = nationPowerBoundsFromSeed();
   const mult = disinfoStrengthMult(statePowerFromSeed(nationId), min, max);
   return baseSec * mult;
@@ -135,6 +146,8 @@ export function estimateForTarget(
     victimBalance?: number;
     /** Active temporary effects on this subject (already loaded). */
     effects?: TemporaryEffectView[];
+    /** Live nation powers for Disinformation strength. */
+    nationPowers?: ReadonlyMap<WorldNationId, number>;
   },
 ): HackTarget["estimates"] {
   const effects = opts?.effects;
@@ -301,7 +314,11 @@ export function estimateForTarget(
       successChance: blockBase.successChance,
       durationMs: blockBase.durationMs,
     };
-    const disinfoSec = disinfoEffectiveSec(opts.targetId, secTarget);
+    const disinfoSec = disinfoEffectiveSec(
+      opts.targetId,
+      secTarget,
+      opts.nationPowers,
+    );
     const disinfoBase = withTemporaryEffects(
       {
         successChance: successChance(

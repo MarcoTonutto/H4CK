@@ -65,11 +65,15 @@ import {
 import {
   DISINFO_DAILY_DRIFT_PCT,
   DISINFO_DATA_SOFT_CAP,
-  DISINFO_FRIEND_TOP_K,
   DISINFO_SHIFT_FLOOR_PCT,
   DISINFO_STRENGTH_MULT_MAX,
   disinfoShiftPct,
 } from "./disinfo.js";
+import {
+  NATION_ALLY_SIMILARITY_MIN,
+  NATION_ENEMY_SIMILARITY_MAX,
+  NATION_FRIEND_SIMILARITY_MIN,
+} from "./nation-relations.js";
 import { ACCOUNTANT_PURCHASE_DISCOUNT } from "./economy.js";
 import {
   COMPANY_FOUNDING_COST,
@@ -692,7 +696,7 @@ export function buildGameWiki(): WikiSection[] {
       `A free weekly shop for cards, server parts, and viruses. Each week it sells ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types. Stock is shared. First buyer takes the piece. If you paid the old price, that money is not given back.`,
     entrepeniour: "Start your own company and look after your team.",
     globalnews23:
-      "Read about the nations, what people like, and which nations are friends. Download it from the Store.",
+      "Read about the nations, what people like, and which nations are allies, friends, or enemies. Download it from the Store.",
     figa: "A one button fight. Guard when you wait. Strike when the other fighter is open. Download it from the Store.",
     stockandtonic:
       "Buy and sell shares in player companies and in world companies.",
@@ -1521,11 +1525,26 @@ export function buildGameWiki(): WikiSection[] {
           [DISINFO_STRENGTH_MULT_MAX],
         ),
         entry(
-          "disinfo-friend-top",
-          "Friend nations shown from similar likes",
-          String(DISINFO_FRIEND_TOP_K),
-          ["DISINFO_FRIEND_TOP_K"],
-          [DISINFO_FRIEND_TOP_K],
+          "nation-ally-similarity",
+          "Nations count as allies when likeness is at least",
+          String(NATION_ALLY_SIMILARITY_MIN),
+          ["NATION_ALLY_SIMILARITY_MIN"],
+          [NATION_ALLY_SIMILARITY_MIN],
+        ),
+        entry(
+          "nation-friend-similarity",
+          "Nations count as friends when likeness is at least",
+          String(NATION_FRIEND_SIMILARITY_MIN),
+          ["NATION_FRIEND_SIMILARITY_MIN"],
+          [NATION_FRIEND_SIMILARITY_MIN],
+          "Below the ally floor.",
+        ),
+        entry(
+          "nation-enemy-similarity",
+          "Nations count as enemies when likeness is at most",
+          String(NATION_ENEMY_SIMILARITY_MAX),
+          ["NATION_ENEMY_SIMILARITY_MAX"],
+          [NATION_ENEMY_SIMILARITY_MAX],
         ),
         entry(
           "nation-recharge-frac",

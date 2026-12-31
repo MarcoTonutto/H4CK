@@ -11,7 +11,6 @@ import {
   affinityFromPreferencePct,
   applyDisinfoShift,
   clampPreferencePct,
-  deriveFriendsFromPrefs,
   disinfoShiftPct,
   nationModFromAffinity,
   nationSectorAffinity,
@@ -113,15 +112,22 @@ export async function getLiveNationMod(
 }
 
 /** Full preference map for friendship / GlobalNews23. */
-export async function loadAllPrefsMap(): Promise<
-  Map<WorldNationId, Map<IndustrySectorId, number>>
-> {
+export async function loadAllPrefsMap(
+  client?: PoolClient,
+): Promise<Map<WorldNationId, Map<IndustrySectorId, number>>> {
   await ensureNationPrefsSeeded();
-  const { rows } = await query<{
-    nation_id: string;
-    sector_id: string;
-    preference: number;
-  }>(`SELECT nation_id, sector_id, preference FROM nation_sector_prefs`);
+  const sql = `SELECT nation_id, sector_id, preference FROM nation_sector_prefs`;
+  const { rows } = client
+    ? await client.query<{
+        nation_id: string;
+        sector_id: string;
+        preference: number;
+      }>(sql)
+    : await query<{
+        nation_id: string;
+        sector_id: string;
+        preference: number;
+      }>(sql);
 
   const map = new Map<WorldNationId, Map<IndustrySectorId, number>>();
   for (const n of WORLD_NATION_LIST) {
@@ -148,8 +154,13 @@ export async function loadAllPrefsMap(): Promise<
 export async function deriveLiveFriends(): Promise<
   Map<WorldNationId, WorldNationId[]>
 > {
-  const prefs = await loadAllPrefsMap();
-  return deriveFriendsFromPrefs(prefs);
+  const { loadLiveNationRelations } = await import("./nationRelations.js");
+  const relations = await loadLiveNationRelations();
+  const out = new Map<WorldNationId, WorldNationId[]>();
+  for (const [id, lists] of relations) {
+    out.set(id, [...lists.allies, ...lists.friends]);
+  }
+  return out;
 }
 
 export async function topLiveSectorsForNation(
@@ -272,6 +283,8 @@ export async function applyDisinfoPreferenceShift(
      WHERE nation_id = $1 AND sector_id = $2`,
     [opts.nationId, opts.sectorId, after],
   );
+  const { syncNationRelationsFromPrefs } = await import("./nationRelations.js");
+  await syncNationRelationsFromPrefs(client);
   return { before, after, shiftPct, dataQty: opts.dataQty };
 }
 
@@ -330,6 +343,10 @@ export async function runMidnightNationPrefDrift(): Promise<{
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
       [DRIFT_WATERMARK_KEY, gameDay],
     );
+    const { syncNationRelationsFromPrefs } = await import(
+      "./nationRelations.js"
+    );
+    await syncNationRelationsFromPrefs(client);
     await client.query("COMMIT");
     return { settledDay: gameDay, rowsUpdated };
   } catch (err) {

@@ -14,10 +14,8 @@ import {
   type DeadDropDonutLevels,
   DEAD_DROP_DONUT_ZERO_LEVELS,
 } from "./dead-drop-donut.js";
-import {
-  statePowerPartsFromSeed,
-  type WorldNationId,
-} from "./world.js";
+import { statePowerPartsFromSeed } from "./nation-relations.js";
+import type { WorldNationId } from "./world.js";
 
 /** Failed hack Interception bump floor: people (players + NPCs) */
 export const INTERCEPTION_FAIL_PERSON_MIN = 0.05;
@@ -181,9 +179,9 @@ export function heatFailBumpForTarget(kind: TargetKind): number {
 }
 
 /**
- * Temp state power until live geopolitics:
+ * State power:
  * `power = (alleati × 5) + stati_amici + aziende_nel_territorio`.
- * Alpha callers pass precomputed power (or a documented proxy).
+ * Allies and friends come from product-taste similarity. Enemies do not enter.
  */
 export function stateTempPower(parts: {
   allies: number;
@@ -196,7 +194,7 @@ export function stateTempPower(parts: {
   return allies * 5 + friends + companies;
 }
 
-/** State power from shared geopolitics seed (ally cliques + friends + NPC company). */
+/** State power from seed tastes (allies + friends + NPC company). */
 export function statePowerFromSeed(nationId: WorldNationId): number {
   return stateTempPower(statePowerPartsFromSeed(nationId));
 }

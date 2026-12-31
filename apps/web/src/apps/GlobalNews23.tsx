@@ -189,7 +189,7 @@ export function GlobalNews23App({ onClose }: Props) {
         <div className={styles.titleBlock}>
           <h1 className={styles.brand}>GlobalNews23</h1>
           <p className={styles.edition}>
-            Read the world: nations, products, and friends.
+            Read the world: nations, products, and relations.
           </p>
         </div>
         <p className={styles.day}>{data?.gameDayUtc ?? "-"}</p>

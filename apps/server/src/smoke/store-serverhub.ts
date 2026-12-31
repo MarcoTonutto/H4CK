@@ -218,7 +218,7 @@ async function main() {
       bigblackmarket:
         "Trade data, collectible cards, and viruses. Your inventory lives here.",
       entrepeniour: "Found your company and manage your team.",
-      globalnews23: "Read the world: nations, products, and friends.",
+      globalnews23: "Read the world: nations, products, and relations.",
       figa: "One button duel: guard when still, strike when they are open, climb the arena leaderboard.",
     };
     for (const [id, expected] of Object.entries(blurbs)) {

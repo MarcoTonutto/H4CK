@@ -4,7 +4,6 @@ import {
   GAMBERO_ACCOUNT_ID,
   gamberoTutorialInProgress,
   nationIdFromStateTargetId,
-  statePowerFromSeed,
   worldCompanyAvailableMoney,
   worldNpcTargetAvailableMoney,
   type HackTarget,
@@ -32,6 +31,7 @@ import {
 } from "./playerCompanyTarget.js";
 import { resolveTargetSecurity } from "./targetSecurity.js";
 import { estimateForTarget } from "./estimates.js";
+import { loadLiveNationPowerMap } from "../economy/nationRelations.js";
 import { loadVirusHackMods } from "../economy/virusEffects.js";
 import {
   requireAiHelpersInstalled,
@@ -159,6 +159,7 @@ export async function listTargetsFor(
   const effectsBySubject = attacker
     ? await listAllActiveTemporaryEffectsGrouped()
     : new Map();
+  const nationPowers = await loadLiveNationPowerMap();
 
   const targets: HackTarget[] = [];
   for (const t of world) {
@@ -172,6 +173,12 @@ export async function listTargetsFor(
       ...(t.kind === "company" ? { ownedByViewer: false } : {}),
       hasUsableIntel: usableSubjects.has(`${t.kind}:${t.id}`),
     };
+    if (t.kind === "state") {
+      const nationId = nationIdFromStateTargetId(t.id);
+      base.power = nationId
+        ? (nationPowers.get(nationId) ?? 1)
+        : Math.max(1, Number(t.difficulty) || 1);
+    }
     if (attacker) {
       const secTarget = await resolveTargetSecurity({
         targetKind: t.kind,
@@ -188,6 +195,7 @@ export async function listTargetsFor(
         packetsHeld: packetQty.get(`${t.kind}:${t.id}`) ?? 0,
         victimBalance: balance,
         effects: effectsForSubject(effectsBySubject, t.kind, t.id, base),
+        nationPowers,
       });
     }
     targets.push(base);
@@ -324,6 +332,9 @@ async function buildHeldDataTargets(opts: {
     .slice(0, opts.limit);
 
   const results: HackTarget[] = [];
+  const nationPowers = opts.kinds.includes("state")
+    ? await loadLiveNationPowerMap()
+    : undefined;
   for (const [key] of heldKeys) {
     const sep = key.indexOf(":");
     const kind = key.slice(0, sep) as TargetKind;
@@ -348,12 +359,13 @@ async function buildHeldDataTargets(opts: {
       if (kind === "state") {
         const nationId = nationIdFromStateTargetId(id);
         base.power = nationId
-          ? statePowerFromSeed(nationId)
+          ? (nationPowers?.get(nationId) ?? 1)
           : Math.max(1, Number(world.difficulty) || 1);
       }
       base.estimates = estimateForTarget(opts.attacker, kind, secTarget, {
         targetId: id,
         packetsHeld: opts.packetQty.get(key) ?? 0,
+        nationPowers,
         victimBalance:
           kind === "npc"
             ? worldNpcTargetAvailableMoney(id, secTarget)
@@ -722,10 +734,11 @@ export async function searchTargetsFor(
        ORDER BY label`,
       [q],
     );
+    const nationPowers = await loadLiveNationPowerMap();
     const scored = states.map((t) => {
       const nationId = nationIdFromStateTargetId(t.id);
       const power = nationId
-        ? statePowerFromSeed(nationId)
+        ? (nationPowers.get(nationId) ?? 1)
         : Math.max(1, Number(t.difficulty) || 1);
       return { t, power };
     });
@@ -753,6 +766,7 @@ export async function searchTargetsFor(
         packetsHeld: packetQty.get(`state:${t.id}`) ?? 0,
         victimBalance: Number(t.money),
         effects: effectsForSubject(effectsBySubject, "state", t.id, base),
+        nationPowers,
       });
       pushIfAllowed(base);
     }

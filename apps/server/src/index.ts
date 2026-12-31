@@ -125,6 +125,10 @@ async function main() {
 
   try {
     await ensureNationPrefsSeeded();
+    const { syncNationRelationsFromPrefs } = await import(
+      "./economy/nationRelations.js"
+    );
+    await syncNationRelationsFromPrefs();
     app.log.info("Nation product preferences seeded");
   } catch (err) {
     app.log.warn({ err }, "Nation prefs seed skipped — run migrations");

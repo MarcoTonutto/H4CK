@@ -32,7 +32,11 @@ export interface GlobalNewsNationCard {
   }>;
   /** Full public product preference table (all 20 sectors). */
   products?: GlobalNewsProductPref[];
+  allies: Array<{ id: WorldNationId; name: string }>;
   friends: Array<{ id: WorldNationId; name: string }>;
+  indifferent: Array<{ id: WorldNationId; name: string }>;
+  enemies: Array<{ id: WorldNationId; name: string }>;
+  /** Same nations as `enemies`. Kept so older desk readers still see the list. */
   rivals: Array<{ id: WorldNationId; name: string }>;
   /**
    * Active Block Services effects on this nation (H4CK).
@@ -55,7 +59,7 @@ export interface GlobalNewsNationCard {
 
 export interface GlobalNewsHeadline {
   id: string;
-  kind: "bloc" | "affinity" | "friendship" | "rivalry" | "jackpot";
+  kind: "bloc" | "affinity" | "friendship" | "rivalry" | "jackpot" | "relation";
   title: string;
   body: string;
   nationIds: WorldNationId[];
