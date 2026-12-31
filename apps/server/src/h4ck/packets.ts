@@ -33,6 +33,19 @@ export interface PacketRow {
   infection_creator_account_id: string | null;
   infection_camouflager_account_id: string | null;
   infection_virus_type: string | null;
+  showcased: boolean;
+}
+
+/** Showcased data stays out of sale and listing even if the lock row is gone. */
+export function assertPacketNotShowcased(packet: {
+  showcased?: boolean | null;
+}): void {
+  if (packet.showcased) {
+    throw Object.assign(
+      new Error("This data is in the UserFaces showcase"),
+      { statusCode: 409, code: "DATA_SHOWCASED" },
+    );
+  }
 }
 
 /** Free for scam / sale / bounty / other jobs: not listed, not reserved, not locked. */

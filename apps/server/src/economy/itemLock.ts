@@ -164,6 +164,46 @@ export async function clearVirusLock(
   );
 }
 
+function showcaseLockedError(): Error {
+  return Object.assign(
+    new Error("This data is in the UserFaces showcase"),
+    { statusCode: 409, code: "DATA_SHOWCASED" },
+  );
+}
+
+/** Showcase lock stays until the owner removes the data from UserFaces. */
+async function assertShowcasedDataStaysLocked(
+  client: PoolClient,
+  accountId: string,
+  body: Extract<SetInventoryLockRequest, { kind: "data" }>,
+): Promise<void> {
+  if (body.packetId) {
+    const { rows } = await client.query<{ showcased: boolean }>(
+      `SELECT showcased FROM data_packets
+       WHERE id = $1 AND owner_account_id = $2
+         AND still_occupies_memory = TRUE`,
+      [body.packetId, accountId],
+    );
+    if (rows[0]?.showcased) throw showcaseLockedError();
+    return;
+  }
+  const { rows } = await client.query(
+    `SELECT 1 FROM data_packets
+     WHERE owner_account_id = $1
+       AND subject_kind = $2
+       AND subject_id = $3
+       AND still_occupies_memory = TRUE
+       AND showcased = TRUE
+       AND NOT (
+         infection_active = TRUE
+         AND infection_camouflager_account_id = $1
+       )
+     LIMIT 1`,
+    [accountId, body.subjectKind, body.subjectId],
+  );
+  if (rows.length > 0) throw showcaseLockedError();
+}
+
 async function requireMarket(accountId: string): Promise<void> {
   if (!(await isAppInstalled(accountId, "bigblackmarket"))) {
     throw Object.assign(
@@ -346,6 +386,9 @@ export async function setInventoryLock(
         [accountId, kind, itemKey],
       );
     } else {
+      if (body.kind === "data") {
+        await assertShowcasedDataStaysLocked(client, accountId, body);
+      }
       await client.query(
         `DELETE FROM inventory_item_locks
          WHERE account_id = $1 AND item_kind = $2 AND item_key = $3`,

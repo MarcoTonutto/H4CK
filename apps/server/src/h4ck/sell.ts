@@ -18,6 +18,7 @@ import { isPacketListed } from "../economy/market.js";
 import { isAppInstalled } from "../economy/store.js";
 import {
   consumeScamPacketsLocked,
+  assertPacketNotShowcased,
   getPacketForOwner,
   lockAllUsableScamPackets,
   lockUsableScamPacketsOnSubject,
@@ -58,6 +59,7 @@ export async function sellPacketToNpc(
     const player = await lockPlayer(client, accountId);
     assertNotPoliceLocked(player);
     const packet = await getPacketForOwner(client, accountId, packetId, true);
+    assertPacketNotShowcased(packet);
 
     if (
       !packet.usable_for_scam_sale ||
@@ -335,6 +337,15 @@ export async function sellNpcBatch(
       );
       const key = subjectKey(line.subjectKind, line.subjectId);
       const subjectPackets = bySubject.get(key) ?? [];
+      if (line.packetId) {
+        const packet = await getPacketForOwner(
+          client,
+          accountId,
+          line.packetId,
+          true,
+        );
+        assertPacketNotShowcased(packet);
+      }
       const packets = line.packetId
         ? subjectPackets.filter((packet) => packet.id === line.packetId)
         : subjectPackets.filter((packet) => !packet.infection_active);
