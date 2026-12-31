@@ -68,6 +68,7 @@ export const DEFAULT_HOME_APP_ORDER: OsAppId[] = [
   "fakenewser",
   "aihelpers",
   "casyno",
+  "amarket",
   "admin",
 ];
 

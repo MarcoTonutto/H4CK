@@ -74,6 +74,8 @@ interface MailRow {
   data_subject_label: string | null;
   card_id: string | null;
   card_qty: number;
+  pack_id: string | null;
+  component_id: string | null;
   infection_active: boolean;
   infection_virus_id: string | null;
   infection_creator_account_id: string | null;
@@ -98,6 +100,10 @@ const EMPTY_ATTACHMENT: MailAttachmentView = {
   cardId: null,
   cardName: null,
   cardQty: 0,
+  packId: null,
+  packName: null,
+  componentId: null,
+  componentName: null,
   virusId: null,
   virusName: null,
   virusVisible: false,
@@ -159,6 +165,8 @@ function mailHasAttachments(row: MailRow): boolean {
     Number(row.money_amount) > 0 ||
     row.data_qty > 0 ||
     Boolean(row.card_id) ||
+    Boolean(row.pack_id) ||
+    Boolean(row.component_id) ||
     Boolean(row.virus_id)
   );
 }
@@ -186,6 +194,10 @@ function attachmentFromRow(row: MailRow, viewerId: string): MailAttachmentView {
       ? (AMARKET_CARDS_BY_ID.get(shownCardId)?.name ?? shownCardId)
       : null,
     cardQty: shownCardId ? Math.max(1, row.card_qty || 1) : 0,
+    packId: row.pack_id,
+    packName: row.pack_id ? "Card pack" : null,
+    componentId: row.component_id,
+    componentName: row.component_id ? "Server component" : null,
     virusId: hideVirus ? null : row.virus_id,
     virusName:
       hideVirus || !row.virus_type
@@ -420,6 +432,22 @@ export async function getMailStatus(
     viruses: viruses
       .filter((v) => !virusLocks.has(v.id))
       .map((v) => virusView(v, accountId)),
+    packs: (await (await import("./inventoryItems.js")).loadPackViews(accountId))
+      .filter((pack) => !pack.listed && !pack.locked)
+      .map((pack) => ({
+        id: pack.id,
+        name: pack.infected ? `${pack.name} · Infected` : pack.name,
+        infected: pack.infected,
+      })),
+    components: (
+      await (await import("./inventoryItems.js")).loadComponentViews(accountId)
+    )
+      .filter((item) => !item.listed && !item.locked)
+      .map((item) => ({
+        id: item.id,
+        name: item.infected ? `${item.name} · Infected` : item.name,
+        infected: item.infected,
+      })),
     gamberoMission: mission,
     gameDayUtc: clock.gameDayUtc,
   };
@@ -660,6 +688,8 @@ export async function sendMail(
     cardQty?: number;
     infectedCardId?: string | null;
     virusId?: string | null;
+    packId?: string | null;
+    componentId?: string | null;
   },
 ): Promise<MailStatusResponse> {
   await requireMail(accountId);
@@ -776,6 +806,28 @@ export async function sendMail(
       await markMailMissionCardSent(client, accountId);
     }
 
+    const { takeHeldPack, takeHeldComponent } = await import(
+      "./inventoryItems.js"
+    );
+    if (input.packId) {
+      const pack = await takeHeldPack(client, accountId, input.packId);
+      await client.query(
+        `UPDATE inventory_packs SET status = 'in_mail' WHERE id = $1`,
+        [pack.id],
+      );
+    }
+    if (input.componentId) {
+      const component = await takeHeldComponent(
+        client,
+        accountId,
+        input.componentId,
+      );
+      await client.query(
+        `UPDATE inventory_components SET status = 'in_mail' WHERE id = $1`,
+        [component.id],
+      );
+    }
+
     let virusCamouflaged = false;
     if (input.virusId) {
       const { rows } = await client.query<VirusRow>(
@@ -804,6 +856,8 @@ export async function sendMail(
       money <= 0 &&
       dataQty <= 0 &&
       !input.cardId &&
+      !input.packId &&
+      !input.componentId &&
       !input.virusId
     ) {
       throw httpError("Write a message or attach something", 400);
@@ -816,8 +870,8 @@ export async function sendMail(
          card_id, card_qty, virus_id, virus_camouflaged,
          infection_active, infection_virus_id, infection_creator_account_id,
          infection_camouflager_account_id, infection_virus_type,
-         additional_infection
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+         additional_infection, pack_id, component_id
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
       [
         accountId,
         recipient.id,
@@ -838,6 +892,8 @@ export async function sendMail(
         mailInfection?.camouflagerAccountId ?? null,
         mailInfection?.virusType ?? null,
         additionalInfection ? JSON.stringify(additionalInfection) : null,
+        input.packId ?? null,
+        input.componentId ?? null,
       ],
     );
 
@@ -980,6 +1036,28 @@ export async function downloadMailAttachments(
          WHERE account_id = $1`,
         [accountId, mail.data_qty],
       );
+    }
+
+    if (mail.pack_id || mail.component_id) {
+      const { deliverObjectTo } = await import("./inventoryItems.js");
+      if (mail.pack_id) {
+        const stamp = await deliverObjectTo(
+          client,
+          "pack",
+          mail.pack_id,
+          accountId,
+        );
+        if (stamp) await infectRecipientFromObject(client, accountId, stamp);
+      }
+      if (mail.component_id) {
+        const stamp = await deliverObjectTo(
+          client,
+          "component",
+          mail.component_id,
+          accountId,
+        );
+        if (stamp) await infectRecipientFromObject(client, accountId, stamp);
+      }
     }
 
     if (mail.card_id) {

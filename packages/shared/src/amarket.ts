@@ -238,7 +238,46 @@ export const AMARKET_STORE_OFFER_COUNT_MIN = 2;
 export const AMARKET_STORE_OFFER_COUNT_MAX = 3;
 export const AMARKET_STORE_PRICE_COMMON = 10_000;
 export const AMARKET_STORE_PRICE_UNCOMMON = 20_000;
+/** Featured-cycle rare price before 31 December 2026. Weekly shop uses 100 000. */
 export const AMARKET_STORE_PRICE_RARE = 50_000;
+export const AMARKET_SHOP_PRICE_COMMON = 10_000;
+export const AMARKET_SHOP_PRICE_UNCOMMON = 20_000;
+export const AMARKET_SHOP_PRICE_RARE = 100_000;
+export const AMARKET_SHOP_CARD_STOCK_PER_PLAYER = {
+  common: 4,
+  uncommon: 2,
+  rare: 1,
+} as const;
+export const AMARKET_SHOP_VIRUS_PRICE = 420_000;
+export const AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE = 3;
+export const AMARKET_SHOP_STOCK_MIN = 1;
+export const AMARKET_SHOP_CONNECTED_DAYS = 7;
+
+export function amarketShopCardPrice(rarity: AmarketSeriesRarity): number {
+  if (rarity === "common") return AMARKET_SHOP_PRICE_COMMON;
+  if (rarity === "uncommon") return AMARKET_SHOP_PRICE_UNCOMMON;
+  return AMARKET_SHOP_PRICE_RARE;
+}
+
+/** Weekly stock: floor(players × rate), at least 1. */
+export function amarketWeeklyStock(
+  connectedPlayers: number,
+  perPlayer: number,
+): number {
+  const players = Math.max(0, Math.floor(connectedPlayers));
+  return Math.max(
+    AMARKET_SHOP_STOCK_MIN,
+    Math.floor(players * perPlayer),
+  );
+}
+
+export function amarketWeeklyVirusStock(connectedPlayers: number): number {
+  const players = Math.max(0, Math.floor(connectedPlayers));
+  return Math.max(
+    AMARKET_SHOP_STOCK_MIN,
+    Math.floor(players / AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE),
+  );
+}
 export const AMARKET_STORE_RARITY_WEIGHTS = {
   common: 70,
   uncommon: 25,
@@ -546,6 +585,9 @@ export interface AmarketStatusResponse {
   bounties: AmarketBountyView[];
   suggestedPrices: AmarketSuggestedPrice[];
   money: number;
+  packs?: import("./inventory-items.js").InventoryPackView[];
+  components?: import("./inventory-items.js").InventoryComponentView[];
+  objectListings?: import("./inventory-items.js").MarketObjectListingView[];
 }
 
 export interface AmarketBuyStoreOfferRequest {

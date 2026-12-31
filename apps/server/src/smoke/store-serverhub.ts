@@ -46,6 +46,7 @@ import {
   listInstalledAppIds,
   saveHomeLayout,
 } from "../economy/store.js";
+import { grantInventoryComponent } from "../economy/inventoryItems.js";
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -472,6 +473,39 @@ async function main() {
       Math.floor(FIRST_SERVER_COST * 0.97),
     "accountant −3%",
   );
+
+  await pool.query(
+    `UPDATE player_state SET power_level = 9, money = money + 100000000
+     WHERE account_id = $1`,
+    [accountId],
+  );
+  let missingPart = false;
+  try {
+    await upgradeServerAxis(accountId, "power");
+  } catch (err) {
+    missingPart =
+      err instanceof Error && /part|component|processor/i.test(err.message);
+  }
+  assert(missingPart, "CPU level 10 needs a processor");
+  const grantClient = await pool.connect();
+  try {
+    await grantClient.query("BEGIN");
+    await grantInventoryComponent(grantClient, accountId, "processor", 1);
+    await grantClient.query("COMMIT");
+  } catch (err) {
+    await grantClient.query("ROLLBACK");
+    throw err;
+  } finally {
+    grantClient.release();
+  }
+  const withPart = await upgradeServerAxis(accountId, "power");
+  assert(withPart.levelAfter === 10, "CPU reaches 10 with a processor");
+  const leftover = await pool.query<{ n: string }>(
+    `SELECT COUNT(*)::text AS n FROM inventory_components
+     WHERE account_id = $1 AND status = 'held'`,
+    [accountId],
+  );
+  assert(leftover.rows[0]?.n === "0", "the processor is consumed");
 
   await pool.query(`DELETE FROM accounts WHERE id = $1`, [accountId]);
 

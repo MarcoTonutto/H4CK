@@ -13,6 +13,8 @@ import {
   serverAxesStats,
   serverDailyUpkeep,
   stealLootUpgradeCost,
+  serverComponentForAxisUpgrade,
+  serverComponentLabel,
   type ServerAxisId,
   type ServerAxisTrackView,
   type ServerAxesLevels,
@@ -36,6 +38,10 @@ import {
   markPacketsBackedUp,
 } from "./police.js";
 import { isAppInstalled } from "./store.js";
+import {
+  consumeUpgradeComponent,
+  countFreeComponents,
+} from "./inventoryItems.js";
 
 interface ServerHubRow {
   money: string;
@@ -149,6 +155,45 @@ function buildAxisTracks(
   }));
 }
 
+async function enrichAxisComponents(
+  accountId: string,
+  axes: ServerAxisTrackView[],
+): Promise<ServerAxisTrackView[]> {
+  const client = await pool.connect();
+  try {
+    const out: ServerAxisTrackView[] = [];
+    for (const axis of axes) {
+      const need = serverComponentForAxisUpgrade(axis.id, axis.level);
+      if (!need) {
+        out.push({
+          ...axis,
+          nextComponentKind: null,
+          nextComponentLevel: null,
+          nextComponentName: null,
+          nextComponentOwned: 0,
+        });
+        continue;
+      }
+      const owned = await countFreeComponents(
+        client,
+        accountId,
+        need.kind,
+        need.level,
+      );
+      out.push({
+        ...axis,
+        nextComponentKind: need.kind,
+        nextComponentLevel: need.level,
+        nextComponentName: serverComponentLabel(need.kind, need.level),
+        nextComponentOwned: owned,
+      });
+    }
+    return out;
+  } finally {
+    client.release();
+  }
+}
+
 async function requireServerHub(accountId: string): Promise<void> {
   const installed = await isAppInstalled(accountId, "serverhub");
   if (!installed) {
@@ -192,11 +237,14 @@ export async function getServerHubStatus(
     memory: memoryStatusFromRow(row),
     levels,
     stats,
-    axes: buildAxisTracks(
-      row.has_server,
-      levels,
-      accountantDiscount,
-      row.memory_cap,
+    axes: await enrichAxisComponents(
+      accountId,
+      buildAxisTracks(
+        row.has_server,
+        levels,
+        accountantDiscount,
+        row.memory_cap,
+      ),
     ),
     firstServerCost: FIRST_SERVER_COST,
     firstServerCostNow: purchasePrice(FIRST_SERVER_COST, accountantDiscount),
@@ -327,6 +375,21 @@ export async function upgradeServerAxis(
       axis === "memory" && setHasServer
         ? "Purchased first server"
         : `ServerHub ${axis} upgrade → L${levelAfter}`;
+
+    const currentLevel =
+      axis === "memory"
+        ? row.memory_level
+        : axis === "power"
+          ? row.power_level
+          : axis === "speed"
+            ? row.speed_level
+            : axis === "loot"
+              ? row.loot_level
+              : row.security_level;
+    const need = serverComponentForAxisUpgrade(axis, currentLevel);
+    if (need) {
+      await consumeUpgradeComponent(client, accountId, need.kind, need.level);
+    }
 
     const { balanceAfter } = await applyMoneyDelta(
       client,

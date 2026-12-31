@@ -50,7 +50,7 @@ export function packetLockKey(packet: {
 
 export async function loadLockKeys(
   accountId: string,
-  kind: "data" | "card" | "virus",
+  kind: "data" | "card" | "virus" | "pack" | "component",
   client?: PoolClient,
 ): Promise<Set<string>> {
   const { rows } = await runner(client).query<{ item_key: string }>(
@@ -63,7 +63,7 @@ export async function loadLockKeys(
 
 export async function isItemLocked(
   accountId: string,
-  kind: "data" | "card" | "virus",
+  kind: "data" | "card" | "virus" | "pack" | "component",
   itemKey: string,
   client?: PoolClient,
 ): Promise<boolean> {
@@ -77,7 +77,7 @@ export async function isItemLocked(
 
 export async function assertItemUnlocked(
   accountId: string,
-  kind: "data" | "card" | "virus",
+  kind: "data" | "card" | "virus" | "pack" | "component",
   itemKey: string,
   client?: PoolClient,
 ): Promise<void> {
@@ -236,7 +236,7 @@ export async function setInventoryLock(
       [accountId],
     );
 
-    let kind: "data" | "card" | "virus";
+    let kind: "data" | "card" | "virus" | "pack" | "component";
     let itemKey: string;
     if (body.kind === "data") {
       kind = "data";
@@ -260,6 +260,36 @@ export async function setInventoryLock(
           subjectKind: body.subjectKind,
           subjectId: body.subjectId,
         });
+      }
+    } else if (body.kind === "pack") {
+      kind = "pack";
+      itemKey = body.packId;
+      if (body.locked) {
+        const { rows } = await client.query<{ id: string }>(
+          `SELECT id FROM inventory_packs
+           WHERE id = $1 AND account_id = $2 AND status <> 'consumed'
+           FOR UPDATE`,
+          [body.packId, accountId],
+        );
+        if (!rows[0]) {
+          throw Object.assign(new Error("Pack not found"), { statusCode: 404 });
+        }
+      }
+    } else if (body.kind === "component") {
+      kind = "component";
+      itemKey = body.componentId;
+      if (body.locked) {
+        const { rows } = await client.query<{ id: string }>(
+          `SELECT id FROM inventory_components
+           WHERE id = $1 AND account_id = $2 AND status <> 'consumed'
+           FOR UPDATE`,
+          [body.componentId, accountId],
+        );
+        if (!rows[0]) {
+          throw Object.assign(new Error("Component not found"), {
+            statusCode: 404,
+          });
+        }
       }
     } else if (body.kind === "card") {
       kind = "card";

@@ -15,7 +15,6 @@ import {
   amarketCardBuyerTotal,
   amarketCardSellerPayout,
   amarketSeriesPrize,
-  amarketStoreOffersForCycle,
 } from "@h4ck/shared";
 import { drawPackCards, drawPlayCard } from "../economy/amarketDraw.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -101,23 +100,27 @@ async function main() {
 
   let packBlocked = false;
   try {
-    await openAmarketPack(seller, "standard");
+    await openAmarketPack(seller, "00000000-0000-4000-8000-000000000000");
   } catch (err) {
     packBlocked =
-      err instanceof Error &&
-      ((err as { code?: string }).code === "PACKS_NOT_SOLD" ||
-        /not sold/i.test(err.message));
+      err instanceof Error && /not free|not found/i.test(err.message);
   }
-  assert.ok(packBlocked, "pack purchase must be rejected");
+  assert.ok(packBlocked, "opening a missing pack must be rejected");
 
   const granted = await grantAmarketPack(seller, "standard");
-  assert.equal(granted.cardIds.length, AMARKET_STANDARD_PACK_CARDS);
+  assert.equal(granted.cardIds.length, 0);
+  const opened = await openAmarketPack(seller, granted.packId);
+  assert.equal(opened.cards.length, AMARKET_STANDARD_PACK_CARDS);
   const { rows: packNotes } = await pool.query<{ kind: string }>(
     `SELECT kind FROM os_notifications WHERE account_id = $1`,
     [seller],
   );
   assert.ok(packNotes.some((r) => r.kind === "amarket_pack"));
-  assert.ok(packNotes.some((r) => r.kind === "amarket_card"));
+  const { rows: cardNotes } = await pool.query<{ kind: string }>(
+    `SELECT kind FROM os_notifications WHERE account_id = $1`,
+    [seller],
+  );
+  assert.ok(cardNotes.some((r) => r.kind === "amarket_card"));
 
   const DIST_N = 40_000;
   const TOL = 0.012;
@@ -283,80 +286,70 @@ async function main() {
   assert.equal(sold[0]!.status, "sold");
 
   const stStore = await getAmarketStatus(seller);
-  assert.ok(stStore.storeOffers.length >= 2 && stStore.storeOffers.length <= 3);
-  const sharedOffers = amarketStoreOffersForCycle(
-    stStore.storeRotation.cycleIndex,
-  );
-  assert.deepEqual(
-    stStore.storeOffers.map((o) => o.cardId),
-    sharedOffers.map((o) => o.cardId),
-  );
-  const stBuyerOffers = await getAmarketStatus(buyer);
-  assert.deepEqual(
-    stBuyerOffers.storeOffers.map((o) => o.cardId),
-    stStore.storeOffers.map((o) => o.cardId),
-  );
+  assert.equal(stStore.storeOffers.length, 0);
+  let moved = false;
+  try {
+    await buyAmarketStoreOffer(seller, AMARKET_SERIES[0]!.cards[0]!.id);
+  } catch (err) {
+    moved =
+      err instanceof Error &&
+      ((err as { code?: string }).code === "STORE_MOVED_TO_AMARKET" ||
+        /Amarket/i.test(err.message));
+  }
+  assert.ok(moved, "game cards are sold in Amarket");
 
-  const featured = stStore.storeOffers[0]!;
+  await installStoreApp(buyer, "amarket");
+  const { getAmarketShopStatus, buyAmarketShopSku } = await import(
+    "../economy/amarketShop.js"
+  );
+  const shop = await getAmarketShopStatus(buyer);
+  const featured = shop.offers.find(
+    (offer) => offer.category === "card" && offer.remaining > 0,
+  );
+  assert.ok(featured);
   const broke = await makeAccount("broke", featured.price - 1);
   await installStoreApp(broke, "bigblackmarket");
+  await installStoreApp(broke, "amarket");
   let fundsFail = false;
   try {
-    await buyAmarketStoreOffer(broke, featured.cardId);
+    await buyAmarketShopSku(broke, featured.sku);
   } catch (err) {
     fundsFail =
       err instanceof Error &&
       ((err as { code?: string }).code === "INSUFFICIENT_FUNDS" ||
         /not enough money/i.test(err.message));
   }
-  assert.ok(fundsFail, "insufficient funds must reject Store buy");
+  assert.ok(fundsFail, "insufficient funds must reject shop buy");
 
   const moneyBefore = await moneyOf(buyer);
-  await buyAmarketStoreOffer(buyer, featured.cardId);
+  await buyAmarketShopSku(buyer, featured.sku);
   const moneyAfter = await moneyOf(buyer);
   assert.equal(moneyBefore - moneyAfter, featured.price);
-  const afterBuy = await getAmarketStatus(buyer);
-  assert.equal(
-    afterBuy.storeOffers.find((o) => o.cardId === featured.cardId)
-      ?.purchasedByViewer,
-    true,
-  );
-  let secondFail = false;
-  try {
-    await buyAmarketStoreOffer(buyer, featured.cardId);
-  } catch (err) {
-    secondFail =
-      err instanceof Error &&
-      ((err as { code?: string }).code === "STORE_ALREADY_BOUGHT" ||
-        /already bought/i.test(err.message));
-  }
-  assert.ok(secondFail, "second Store buy same cycle must fail");
 
-  const featured2 = stStore.storeOffers[1]!;
-  const raceA = await makeAccount("sra", featured2.price + 50_000);
-  const raceB = await makeAccount("srb", featured2.price + 50_000);
+  const raceA = await makeAccount("sra", featured.price + 50_000);
+  const raceB = await makeAccount("srb", featured.price + 50_000);
   await installStoreApp(raceA, "bigblackmarket");
   await installStoreApp(raceB, "bigblackmarket");
+  await installStoreApp(raceA, "amarket");
+  await installStoreApp(raceB, "amarket");
+  const raceShop = await getAmarketShopStatus(raceA);
+  const raceOffer = raceShop.offers.find(
+    (offer) => offer.category === "card" && offer.remaining > 1,
+  );
+  assert.ok(raceOffer);
   await pool.query(
-    `UPDATE player_state SET money = $2 WHERE account_id = $1`,
-    [raceA, featured2.price],
+    `UPDATE amarket_shop_stock SET remaining = 1
+     WHERE week_start = $1 AND sku = $2`,
+    [raceShop.weekStartUtc, raceOffer.sku],
   );
   const storeRace = await Promise.allSettled([
-    buyAmarketStoreOffer(raceA, featured2.cardId),
-    buyAmarketStoreOffer(raceA, featured2.cardId),
+    buyAmarketShopSku(raceA, raceOffer.sku),
+    buyAmarketShopSku(raceB, raceOffer.sku),
   ]);
   const storeWins = storeRace.filter((r) => r.status === "fulfilled").length;
   const storeFails = storeRace.filter((r) => r.status === "rejected").length;
-  assert.equal(storeWins, 1, "exactly one Store race buy wins");
-  assert.equal(storeFails, 1, "exactly one Store race buy fails");
-
-  await buyAmarketStoreOffer(raceB, featured2.cardId);
-  const raceBStatus = await getAmarketStatus(raceB);
-  assert.equal(
-    raceBStatus.storeOffers.find((o) => o.cardId === featured2.cardId)
-      ?.purchasedByViewer,
-    true,
-  );
+  assert.equal(storeWins, 1, "exactly one shop race buy wins");
+  assert.equal(storeFails, 1, "exactly one shop race buy fails");
 
   console.log(
     "INTEGRATION OK: packs-blocked, play-odds, repeatable-set-prize-burn, list/cancel/buy-fees, bounty, double-buy-race, store-rotation",

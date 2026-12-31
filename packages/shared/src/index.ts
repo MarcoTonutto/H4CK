@@ -46,6 +46,8 @@ export * from "./disinfo.js";
 export * from "./figa.js";
 export * from "./stock-and-tonic.js";
 export * from "./amarket.js";
+export * from "./server-components.js";
+export * from "./inventory-items.js";
 export * from "./wiki.js";
 export * from "./admin.js";
 export * from "./player-bots.js";

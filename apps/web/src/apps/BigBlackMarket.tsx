@@ -5,6 +5,7 @@ import type {
   MarketBountySubjectKind,
   MarketPacketOption,
   MarketStatusResponse,
+  AmarketOpenPackResponse,
   AmarketStatusResponse,
   VirusStatusResponse,
 } from "@h4ck/shared";
@@ -38,6 +39,7 @@ import { PlayerName } from "../components/PlayerName";
 import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
+import { AmarketPackOpening } from "./AmarketPackOpening";
 import styles from "./BigBlackMarket.module.css";
 
 interface Props {
@@ -84,13 +86,16 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const [detail, setDetail] = useState<BbmDetailTarget | null>(null);
   const [cards, setCards] = useState<AmarketStatusResponse | null>(null);
   const [viruses, setViruses] = useState<VirusStatusResponse | null>(null);
-  const [storeKind, setStoreKind] = useState<"all" | "data" | "cards" | "viruses">(
-    "all",
-  );
+  const [storeKind, setStoreKind] = useState<
+    "all" | "data" | "cards" | "viruses" | "packs" | "parts"
+  >("all");
   const [storeQuery, setStoreQuery] = useState("");
   const [inventoryKind, setInventoryKind] = useState<
-    "all" | "data" | "cards" | "viruses"
+    "all" | "data" | "cards" | "viruses" | "packs" | "parts"
   >("all");
+  const [packOpen, setPackOpen] = useState<AmarketOpenPackResponse | null>(
+    null,
+  );
   const [inventoryQuery, setInventoryQuery] = useState("");
   const [dataBountyChoices, setDataBountyChoices] = useState<
     Record<string, string>
@@ -322,7 +327,9 @@ export function BigBlackMarketApp({ onClose }: Props) {
         </button>
         <div className={styles.brandBlock}>
           <p className={styles.brand}>BigBlackMarket</p>
-          <p className={styles.tagline}>Data, cards, and viruses. One inventory.</p>
+          <p className={styles.tagline}>
+            Data, cards, packs, parts, and viruses. One inventory.
+          </p>
         </div>
       </header>
 
@@ -354,7 +361,8 @@ export function BigBlackMarketApp({ onClose }: Props) {
         {data?.installed ? (
           <>
             <p className={styles.note}>
-              The only market and inventory. Data, cards, and viruses live here.
+              The only market and inventory. Data, cards, packs, parts, and
+              viruses live here. Game cards and parts are sold in Amarket.
               Selling data also frees Disk space.
             </p>
             <p className={styles.meta}>
@@ -425,8 +433,23 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   onReload={reload}
                   onError={setError}
                   setBusy={setBusy}
+                  onPackOpened={(opened) => {
+                    setPackOpen(opened);
+                    setDetail(null);
+                  }}
                 />
               </>
+            ) : null}
+            {packOpen ? (
+              <AmarketPackOpening
+                kind={packOpen.cards.length > 3 ? "premium" : "standard"}
+                cards={packOpen.cards.map((card) => ({
+                  ...card,
+                  isNew: true,
+                }))}
+                onClose={() => setPackOpen(null)}
+                onOpenAnother={() => setPackOpen(null)}
+              />
             ) : null}
 
             {!detail && tab === "store" ? (

@@ -219,6 +219,12 @@ export function ServerHubApp({ onClose }: Props) {
                         </span>
                       </div>
                       <p className={styles.axisBlurb}>{axis.blurb}</p>
+                      {axis.nextComponentName ? (
+                        <p className={styles.axisBlurb}>
+                          Needs one {axis.nextComponentName}. You have{" "}
+                          {axis.nextComponentOwned ?? 0}.
+                        </p>
+                      ) : null}
                       <ServerAxisViz
                         axis={axis.id}
                         level={axis.level}
@@ -227,7 +233,14 @@ export function ServerHubApp({ onClose }: Props) {
                       <button
                         type="button"
                         className={styles.axisBuy}
-                        disabled={!canBuy || busy !== null}
+                        disabled={
+                          !canBuy ||
+                          busy !== null ||
+                          Boolean(
+                            axis.nextComponentName &&
+                              (axis.nextComponentOwned ?? 0) < 1,
+                          )
+                        }
                         aria-busy={busy === axis.id}
                         onClick={() => void onUpgrade(axis.id)}
                       >

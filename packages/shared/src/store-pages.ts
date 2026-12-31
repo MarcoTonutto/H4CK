@@ -69,7 +69,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Your server, Disk, and Backup",
     about: [
       "ServerHub is the machine you run. Buy the first server, then raise Disk, CPU, Bandwidth, Firewall, and Data Yield.",
-      "Disk is how much data you can hold. CPU is hack power. Bandwidth is hack speed. Firewall is defense. Data Yield is how much a steal brings. Backup copies data so police cannot take that copy. The server also charges a daily fee at midnight.",
+      "Disk is how much data you can hold. CPU is hack power. Bandwidth is hack speed. Firewall is defense. Data Yield is how much a steal brings. Backup copies data so police cannot take that copy. The server also charges a daily fee at midnight. From level 10, each upgrade also uses one matching server part from BigBlackMarket inventory.",
     ],
     screenshots: [
       shot("serverhub.webp", "ServerHub Disk meter and upgrade list"),
@@ -99,10 +99,10 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
   },
   bigblackmarket: {
     id: "bigblackmarket",
-    subtitle: "Market and inventory for data, cards, and viruses",
+    subtitle: "Market and inventory for data, cards, packs, parts, and viruses",
     about: [
-      "BigBlackMarket is the market and the inventory. Store lists data, cards, and viruses together. Inventory holds what you already have. Cards and the album sit here too.",
-      "Open a row in Inventory to sell. Data can go to the game buyer or onto a player listing. A virus can be listed only when it is ready and not camouflaged. Bounty is a buy order: you lock the money until someone fills it.",
+      "BigBlackMarket is the market and the inventory. Store lists player data, cards, packs, server parts, and viruses together. Inventory holds what you already have. Cards and the album sit here too. Game cards and new parts are sold in Amarket.",
+      "Open a row in Inventory to sell. A pack can also be opened there. Data can go to the game buyer or onto a player listing. A virus can be listed only when it is ready and not camouflaged. Bounty is a buy order: you lock the money until someone fills it.",
     ],
     screenshots: [
       shot(
@@ -201,10 +201,10 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
   },
   mail: {
     id: "mail",
-    subtitle: "Letters, money, data, cards, and viruses",
+    subtitle: "Letters, money, data, cards, packs, parts, and viruses",
     about: [
       "Mail is a mailbox. Inbox holds letters until you open them. Compose writes a new letter to another player by UserFaces name.",
-      "A letter needs a title. You can attach money, data, a card, or a virus. Those things stay on the letter until the other player downloads them. From an open letter you can reply.",
+      "A letter needs a title. You can attach money, data, a card, a pack, a server part, or a virus. Those things stay on the letter until the other player downloads them. From an open letter you can reply.",
     ],
     screenshots: [
       shot("mail.webp", "Mail Inbox with an unread letter"),
@@ -216,7 +216,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     subtitle: "Build a payload and disguise it",
     about: [
       "Virus is the bench where you make a payload. Create spends data and waits while the virus builds. If a virus is building, Crafting is the first tab and shows the time left.",
-      "Camouflage uses up a ready virus and infects the data you chose or one card. You can see the infected mark on your groups. Other players cannot see those inventory marks. When you list a card or data on BigBlackMarket, only you can see whether it has a virus attached. Infections lists who is carrying a virus. You sell a virus only in BigBlackMarket, and only when it is ready and not camouflaged.",
+      "Camouflage uses up a ready virus and infects the data you chose, one card, one pack, or one server part. You can see the infected mark on your groups. Other players cannot see those inventory marks. When you list a card or data on BigBlackMarket, only you can see whether it has a virus attached. Infections lists who is carrying a virus. You sell a virus only in BigBlackMarket, and only when it is ready and not camouflaged.",
     ],
     screenshots: [
       shot("virus.webp", "Virus Create tab with the five payload types"),
@@ -265,6 +265,17 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     ],
     screenshots: [
       shot("casyno.webp", "Casyno slot machine with the jackpot, reels, and bet controls"),
+    ],
+  },
+  amarket: {
+    id: "amarket",
+    subtitle: "Weekly shop for cards, parts, and viruses",
+    about: [
+      "Amarket is a free weekly shop. It sells collectible cards, ServerHub parts, and ready viruses. Stock is shared by every player and restocks on Monday. The first buyer takes the piece.",
+      "Cards, parts, and viruses you buy land in BigBlackMarket. You need that app installed to keep them. Packs from Missions stay in Inventory until you open them.",
+    ],
+    screenshots: [
+      shot("amarket.webp", "Amarket weekly shop with cards, parts, and viruses"),
     ],
   },
 };

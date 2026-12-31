@@ -26,6 +26,7 @@ export const OS_APP_IDS = [
   "fakenewser",
   "aihelpers",
   "casyno",
+  "amarket",
   "admin",
 ] as const;
 
@@ -154,6 +155,12 @@ export const OS_APPS: Record<
   casyno: {
     name: "Casyno",
     label: "Casyno",
+    preinstalled: false,
+    system: false,
+  },
+  amarket: {
+    name: "Amarket",
+    label: "Shop",
     preinstalled: false,
     system: false,
   },

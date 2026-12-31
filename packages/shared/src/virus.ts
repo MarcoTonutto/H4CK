@@ -98,7 +98,12 @@ export function isVirusTypeId(value: string): value is VirusTypeId {
   return (VIRUS_TYPE_IDS as readonly string[]).includes(value);
 }
 
-export type VirusDisguiseKind = "card" | "data" | "card_and_data";
+export type VirusDisguiseKind =
+  | "card"
+  | "data"
+  | "card_and_data"
+  | "pack"
+  | "component";
 
 export type VirusItemStatus =
   | "crafting"
@@ -302,6 +307,8 @@ export interface VirusStatusResponse {
   crafting: VirusItemView[];
   outgoingInfections: VirusInfectionView[];
   cards: Array<{ cardId: string; name: string; availableQty: number }>;
+  packs: Array<{ id: string; name: string }>;
+  components: Array<{ id: string; name: string }>;
   packets: Array<{
     id: string;
     subjectLabel: string;
@@ -309,7 +316,7 @@ export interface VirusStatusResponse {
   }>;
   /** Camouflager-only: infected groups this player still holds. */
   infectedObjects: Array<{
-    kind: "data" | "card";
+    kind: "data" | "card" | "pack" | "component";
     label: string;
     qty: number;
   }>;
@@ -324,6 +331,10 @@ export interface MailAttachmentView {
   cardId: string | null;
   cardName: string | null;
   cardQty: number;
+  packId: string | null;
+  packName: string | null;
+  componentId: string | null;
+  componentName: string | null;
   /** Visible virus only. Camouflaged viruses omit this for the recipient. */
   virusId: string | null;
   virusName: string | null;
@@ -370,6 +381,8 @@ export interface MailStatusResponse {
     groupId?: string;
   }>;
   viruses: VirusItemView[];
+  packs: Array<{ id: string; name: string; infected?: boolean }>;
+  components: Array<{ id: string; name: string; infected?: boolean }>;
   gamberoMission: {
     active: boolean;
     mailInstalled: boolean;

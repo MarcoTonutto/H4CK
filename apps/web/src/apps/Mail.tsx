@@ -38,6 +38,12 @@ function attachmentLines(msg: MailMessageView): string[] {
   if (msg.attachment.cardName) {
     lines.push(`Card ${msg.attachment.cardName}`);
   }
+  if (msg.attachment.packName) {
+    lines.push(`Pack ${msg.attachment.packName}`);
+  }
+  if (msg.attachment.componentName) {
+    lines.push(`Part ${msg.attachment.componentName}`);
+  }
   if (msg.attachment.virusVisible) {
     lines.push(`Virus ${msg.attachment.virusName}`);
   }
@@ -66,6 +72,8 @@ export function MailApp({ onClose }: Props) {
   const [dataQty, setDataQty] = useState(0);
   const [cardId, setCardId] = useState("");
   const [virusId, setVirusId] = useState("");
+  const [packId, setPackId] = useState("");
+  const [componentId, setComponentId] = useState("");
   const [replyToNick, setReplyToNick] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
@@ -117,6 +125,8 @@ export function MailApp({ onClose }: Props) {
     setDataQty(0);
     setCardId("");
     setVirusId("");
+    setPackId("");
+    setComponentId("");
     setReplyToNick(null);
     setToHits([]);
     setToSearchBusy(false);
@@ -203,6 +213,8 @@ export function MailApp({ onClose }: Props) {
             : 1
           : undefined,
         virusId: virusId || null,
+        packId: packId || null,
+        componentId: componentId || null,
       });
       setData(next);
       resetCompose();
@@ -583,6 +595,36 @@ export function MailApp({ onClose }: Props) {
                       {v.youAreCreator && v.camouflaged
                         ? `${v.name} (camouflaged)`
                         : v.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className={styles.row}>
+              <label>
+                Pack
+                <select
+                  value={packId}
+                  onChange={(e) => setPackId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {(data.packs ?? []).map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {pack.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Part
+                <select
+                  value={componentId}
+                  onChange={(e) => setComponentId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {(data.components ?? []).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
                     </option>
                   ))}
                 </select>

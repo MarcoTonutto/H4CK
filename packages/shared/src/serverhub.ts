@@ -277,6 +277,11 @@ export interface ServerAxisTrackView {
   nextCostNow: number | null;
   /** Short EN blurb */
   blurb: string;
+  /** Component needed for the next upgrade, or null below level 10. */
+  nextComponentKind?: string | null;
+  nextComponentLevel?: number | null;
+  nextComponentName?: string | null;
+  nextComponentOwned?: number;
 }
 
 export interface ServerHubStatusResponse {

@@ -24,18 +24,21 @@ import {
 } from "@h4ck/shared";
 import {
   buyAmarketListing,
-  buyAmarketStoreOffer,
+  buyObjectListing,
   cancelAmarketBounty,
   cancelAmarketListing,
   cancelMarketListing,
   cancelMarketVirusBounty,
+  cancelObjectListing,
   createAmarketBounty,
   createAmarketListing,
   createMarketListing,
   createMarketVirusBounty,
+  createObjectListing,
   fillAmarketBounty,
   fillMarketVirusBounty,
   listVirusOnMarket,
+  openAmarketPack,
   sellPacketNpc,
   sellPacketNpcBatch,
   setInventoryLock,
@@ -83,7 +86,7 @@ function virusStatusLabel(status: VirusItemStatus): string {
   return status;
 }
 
-type StoreKind = "all" | "data" | "cards" | "viruses";
+type StoreKind = "all" | "data" | "cards" | "viruses" | "packs" | "parts";
 
 export function BbmStoreFilters({
   kind,
@@ -105,6 +108,8 @@ export function BbmStoreFilters({
             ["data", "Data"],
             ["cards", "Cards"],
             ["viruses", "Viruses"],
+            ["packs", "Packs"],
+            ["parts", "Parts"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -154,18 +159,6 @@ type StoreTile =
     }
   | {
       key: string;
-      kind: "card-offer";
-      sortName: string;
-      cardId: string;
-      cardName: string;
-      rarity: string;
-      imagePath: string;
-      qty: number;
-      buyerPays: number;
-      purchased: boolean;
-    }
-  | {
-      key: string;
       kind: "card-listing";
       sortName: string;
       listingId: string;
@@ -186,6 +179,19 @@ type StoreTile =
       mine: boolean;
       qty: number;
       buyerPays: number;
+    }
+  | {
+      key: string;
+      kind: "object";
+      sortName: string;
+      listingId: string;
+      name: string;
+      objectKind: "pack" | "component";
+      sellerNick: string;
+      mine: boolean;
+      qty: number;
+      buyerPays: number;
+      hasVirus?: boolean;
     };
 
 function CardVirusStatus({ hasVirus }: { hasVirus: boolean }) {
@@ -230,6 +236,8 @@ export function BbmStore({
   const showData = kind === "all" || kind === "data";
   const showCards = kind === "all" || kind === "cards";
   const showViruses = kind === "all" || kind === "viruses";
+  const showPacks = kind === "all" || kind === "packs";
+  const showParts = kind === "all" || kind === "parts";
 
   const tiles: StoreTile[] = [];
 
@@ -253,23 +261,6 @@ export function BbmStore({
   }
 
   if (showCards && cards) {
-    for (const offer of cards.storeOffers) {
-      if (q && !`${offer.cardName} ${offer.rarity}`.toLowerCase().includes(q)) {
-        continue;
-      }
-      tiles.push({
-        key: `offer:${offer.cardId}`,
-        kind: "card-offer",
-        sortName: offer.cardName,
-        cardId: offer.cardId,
-        cardName: offer.cardName,
-        rarity: offer.rarity,
-        imagePath: offer.imagePath,
-        qty: 1,
-        buyerPays: offer.price,
-        purchased: offer.purchasedByViewer,
-      });
-    }
     for (const listing of cards.listings) {
       if (listing.mine) continue;
       if (listing.listingKind === "virus") continue;
@@ -318,6 +309,32 @@ export function BbmStore({
     }
   }
 
+  if ((showPacks || showParts) && cards?.objectListings) {
+    for (const listing of cards.objectListings) {
+      if (listing.objectKind === "pack" && !showPacks) continue;
+      if (listing.objectKind === "component" && !showParts) continue;
+      if (
+        q &&
+        !`${listing.name} ${listing.sellerNick}`.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      tiles.push({
+        key: `object:${listing.id}`,
+        kind: "object",
+        sortName: listing.name,
+        listingId: listing.id,
+        name: listing.name,
+        objectKind: listing.objectKind,
+        sellerNick: listing.sellerNick,
+        mine: listing.mine,
+        qty: 1,
+        buyerPays: amarketCardBuyerTotal(listing.price),
+        hasVirus: listing.hasVirus,
+      });
+    }
+  }
+
   tiles.sort((left, right) => {
     const byName = left.sortName.localeCompare(right.sortName);
     if (byName !== 0) return byName;
@@ -358,7 +375,7 @@ export function BbmStore({
               data-kind={tile.kind}
             >
               <div className={styles.cardTilePreview}>
-                {tile.kind === "card-offer" || tile.kind === "card-listing" ? (
+                {tile.kind === "card-listing" ? (
                   <img
                     src={tile.imagePath}
                     alt={tile.cardName}
@@ -368,6 +385,8 @@ export function BbmStore({
                   isVirusTypeId(tile.virusType) ? (
                     <VirusUsb virusType={tile.virusType} size="store" />
                   ) : null
+                ) : tile.kind === "object" ? (
+                  <span>{tile.objectKind === "pack" ? "Pack" : "Part"}</span>
                 ) : tile.listing.mine && tile.listing.camouflagedVirus ? (
                   <CamouflagedVirusIcon />
                 ) : (
@@ -382,12 +401,14 @@ export function BbmStore({
                   />
                 ) : tile.kind === "virus" ? (
                   tile.virusName
+                ) : tile.kind === "object" ? (
+                  tile.name
                 ) : (
                   tile.cardName
                 )}
               </strong>
               <span>
-                {tile.kind === "card-offer" || tile.kind === "card-listing"
+                {tile.kind === "card-listing"
                   ? `${tile.rarity} · ×${tile.qty}`
                   : `×${tile.qty}`}
               </span>
@@ -400,15 +421,19 @@ export function BbmStore({
                   <span>{formatExpiry(tile.listing.expiresAt)}</span>
                 </>
               ) : null}
-              {tile.kind === "virus" ? (
+              {tile.kind === "virus" || tile.kind === "object" ? (
                 <span>
                   <PlayerName nick={tile.sellerNick} />
                   {tile.mine ? " (you)" : ""}
                 </span>
               ) : null}
+              {tile.kind === "object" && tile.mine && tile.hasVirus !== undefined ? (
+                <CardVirusStatus hasVirus={tile.hasVirus} />
+              ) : null}
               <span>{formatMoney(tile.buyerPays)}</span>
               {(tile.kind === "data" && tile.listing.mine) ||
-              (tile.kind === "virus" && tile.mine) ? (
+              (tile.kind === "virus" && tile.mine) ||
+              (tile.kind === "object" && tile.mine) ? (
                 <button
                   type="button"
                   className={styles.secondary}
@@ -417,6 +442,10 @@ export function BbmStore({
                     void run(tile.key, async () => {
                       if (tile.kind === "data") {
                         await onCancelData(tile.listing);
+                        return;
+                      }
+                      if (tile.kind === "object") {
+                        await cancelObjectListing(tile.listingId);
                         return;
                       }
                       await cancelAmarketListing(tile.listingId);
@@ -435,7 +464,6 @@ export function BbmStore({
                   className={styles.primary}
                   disabled={
                     busy !== null ||
-                    (tile.kind === "card-offer" && tile.purchased) ||
                     money < tile.buyerPays ||
                     (tile.kind === "data" && diskFull)
                   }
@@ -445,8 +473,8 @@ export function BbmStore({
                         await onBuyData(tile.listing);
                         return;
                       }
-                      if (tile.kind === "card-offer") {
-                        await buyAmarketStoreOffer(tile.cardId);
+                      if (tile.kind === "object") {
+                        await buyObjectListing(tile.listingId);
                         return;
                       }
                       await buyAmarketListing(tile.listingId);
@@ -455,11 +483,7 @@ export function BbmStore({
                 >
                   <BusyLabel
                     busy={busy === tile.key}
-                    idle={
-                      tile.kind === "card-offer" && tile.purchased
-                        ? "Bought"
-                        : "Buy"
-                    }
+                    idle="Buy"
                     pending="Buying…"
                   />
                 </button>
@@ -480,7 +504,9 @@ export type BbmDetailTarget =
       packetId?: string;
     }
   | { kind: "virus"; id: string }
-  | { kind: "card"; id: string; infectedCardId?: string };
+  | { kind: "card"; id: string; infectedCardId?: string }
+  | { kind: "pack"; id: string }
+  | { kind: "component"; id: string };
 
 function DataInventoryRow({
   group,
@@ -1025,6 +1051,74 @@ export function BbmInventory({
           )}
         </section>
       ) : null}
+      {kind === "all" || kind === "packs" ? (
+        <section className={styles.panel}>
+          <h2 className={styles.panelTitle}>Packs</h2>
+          {(cards?.packs ?? []).length === 0 ? (
+            <p className={styles.empty}>No packs in inventory.</p>
+          ) : (
+            <ul className={styles.list}>
+              {(cards?.packs ?? [])
+                .filter((pack) =>
+                  !q ? true : pack.name.toLowerCase().includes(q),
+                )
+                .map((pack) => (
+                  <li key={pack.id}>
+                    <button
+                      type="button"
+                      className={styles.row}
+                      onClick={() => onOpen({ kind: "pack", id: pack.id })}
+                    >
+                      <div className={styles.rowInfo}>
+                        <p className={styles.rowTitle}>{pack.name}</p>
+                        <p className={styles.rowMeta}>
+                          {pack.listed ? "Listed" : "Held"}
+                          {pack.infected ? " · Infected" : ""}
+                          {pack.locked ? " · Locked" : ""}
+                        </p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+      {kind === "all" || kind === "parts" ? (
+        <section className={styles.panel}>
+          <h2 className={styles.panelTitle}>Server parts</h2>
+          {(cards?.components ?? []).length === 0 ? (
+            <p className={styles.empty}>No server parts in inventory.</p>
+          ) : (
+            <ul className={styles.list}>
+              {(cards?.components ?? [])
+                .filter((item) =>
+                  !q ? true : item.name.toLowerCase().includes(q),
+                )
+                .map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={styles.row}
+                      onClick={() =>
+                        onOpen({ kind: "component", id: item.id })
+                      }
+                    >
+                      <div className={styles.rowInfo}>
+                        <p className={styles.rowTitle}>{item.name}</p>
+                        <p className={styles.rowMeta}>
+                          {item.listed ? "Listed" : "Held"}
+                          {item.infected ? " · Infected" : ""}
+                          {item.locked ? " · Locked" : ""}
+                        </p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </>
   );
 }
@@ -1142,6 +1236,7 @@ export function BbmItemDetail({
   onReload,
   onError,
   setBusy,
+  onPackOpened,
 }: {
   target: BbmDetailTarget;
   packets: MarketPacketOption[];
@@ -1153,6 +1248,7 @@ export function BbmItemDetail({
   onReload: () => Promise<void>;
   onError: (message: string) => void;
   setBusy: (value: string | null) => void;
+  onPackOpened?: (opened: import("@h4ck/shared").AmarketOpenPackResponse) => void;
 }) {
   const [editableQty, setQty] = useState(1);
   const [pricePerUnit, setPricePerUnit] = useState("130");
@@ -1161,6 +1257,7 @@ export function BbmItemDetail({
   const [cardPrice, setCardPrice] = useState("");
   const [virusPrice, setVirusPrice] = useState("");
   const [priceError, setPriceError] = useState(false);
+  const [objectPrice, setObjectPrice] = useState("");
 
   const dataGroup =
     target.kind === "data"
@@ -1177,6 +1274,15 @@ export function BbmItemDetail({
       : null;
   const albumCard =
     target.kind === "card" ? findAlbumCard(cards, target.id) : null;
+  const pack =
+    target.kind === "pack"
+      ? ((cards?.packs ?? []).find((row) => row.id === target.id) ?? null)
+      : null;
+  const component =
+    target.kind === "component"
+      ? ((cards?.components ?? []).find((row) => row.id === target.id) ??
+        null)
+      : null;
   const selectedInfectedCardId =
     target.kind === "card" ? target.infectedCardId : undefined;
   const selectedInfectedCard = selectedInfectedCardId
@@ -1761,6 +1867,120 @@ export function BbmItemDetail({
                 copy again.
               </p>
             )}
+          </>
+        )}
+      </section>
+    );
+  }
+
+  if (target.kind === "pack" || target.kind === "component") {
+    const item = target.kind === "pack" ? pack : component;
+    if (!item) {
+      return (
+        <section className={styles.panel}>
+          <h2 className={styles.panelTitle}>
+            {target.kind === "pack" ? "Pack" : "Server part"}
+          </h2>
+          <p className={styles.empty}>This item is no longer in inventory.</p>
+        </section>
+      );
+    }
+    const listing = (cards?.objectListings ?? []).find(
+      (row) => row.objectId === item.id && row.mine,
+    );
+    return (
+      <section className={styles.panel}>
+        <h2 className={styles.panelTitle}>{item.name}</h2>
+        <p className={styles.meta}>
+          {item.listed ? "Listed on BigBlackMarket" : "Held"}
+          {item.infected ? " · Infected" : ""}
+        </p>
+        {item.locked ? <p className={styles.lockedNotice}>Locked</p> : null}
+        <ItemLockControls
+          locked={item.locked}
+          busy={busy}
+          lockKey={`lock-${target.kind}`}
+          onToggle={() => {
+            void run(`lock-${target.kind}`, async () => {
+              await setInventoryLock(
+                target.kind === "pack"
+                  ? { kind: "pack", packId: item.id, locked: !item.locked }
+                  : {
+                      kind: "component",
+                      componentId: item.id,
+                      locked: !item.locked,
+                    },
+              );
+            });
+          }}
+        />
+        {target.kind === "pack" && !item.listed && !item.locked ? (
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={busy !== null}
+            onClick={() =>
+              void run("open-pack", async () => {
+                const opened = await openAmarketPack(item.id);
+                onPackOpened?.(opened);
+              })
+            }
+          >
+            <BusyLabel
+              busy={busy === "open-pack"}
+              idle="Open pack"
+              pending="Opening..."
+            />
+          </button>
+        ) : null}
+        {listing ? (
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled={busy !== null}
+            onClick={() =>
+              void run(`cancel-object:${listing.id}`, async () => {
+                await cancelObjectListing(listing.id);
+              })
+            }
+          >
+            Cancel listing
+          </button>
+        ) : item.locked ? null : (
+          <>
+            <label className={styles.label}>
+              Total price
+              <input
+                className={styles.input}
+                type="number"
+                min={MARKET_LISTING_MIN_PRICE}
+                step={1}
+                value={objectPrice}
+                disabled={busy !== null}
+                onChange={(e) => setObjectPrice(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy !== null}
+              onClick={() => {
+                const price = Number(objectPrice);
+                if (!isValidMarketListingPrice(price)) {
+                  onError("Price must be a whole number of 1 or more");
+                  return;
+                }
+                void run("list-object", async () => {
+                  await createObjectListing({
+                    objectKind: target.kind,
+                    objectId: item.id,
+                    price,
+                  });
+                });
+              }}
+            >
+              List on BigBlackMarket
+            </button>
           </>
         )}
       </section>
