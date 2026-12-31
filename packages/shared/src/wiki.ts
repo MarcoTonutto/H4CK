@@ -1579,7 +1579,7 @@ export function buildGameWiki(): WikiSection[] {
         "The app has three tabs: Store, Inventory, and Bounty. There is no Sell tab.",
         "Store shows data, player cards, packs, server parts, and viruses in one list. Game cards and new parts are sold in Amarket. Filters named All, Data, Cards, Viruses, Packs, and Parts show one kind.",
         "Player listings use the same tile. You cannot tell a clean item from an infected item from the public tile.",
-        "Inventory shows one data row for each target, with the total amount you hold. Cards, packs, parts, and viruses stay one row each.",
+        "Inventory shows one data row for each target, with the total amount you hold. Cards, packs, parts, and viruses stay one row each. Inventory shows only the cards you own. The Binder sits in Inventory. It lists each series and the cards still missing. Missing cards show the name and a blurred preview. The Binder cannot be sold, traded, or discarded.",
         "Tap a row to open it. From that page you sell. A pack can also be opened there. Data can go to the game buyer, or onto a player list. A virus can be listed only if it is ready and not camouflaged.",
         "Bounty is a buy order. You ask for data, a card, or a ready virus, and you lock the money until someone fills it.",
         `A player list costs at least ${money(MARKET_LISTING_MIN_PRICE)} money. A Bounty can still be posted at 0. Then the object moves and no money changes hands.`,
@@ -2533,10 +2533,10 @@ export function buildGameWiki(): WikiSection[] {
       title: "Collectible cards",
       chip: "Cards",
       summary:
-        "Amarket is a free weekly shop. Each week it sells a few cards, parts, and virus types. Cards, album, and packs live in BigBlackMarket.",
+        "Amarket is a free weekly shop. Each week it sells a few cards, parts, and virus types. Cards, Binder, and packs live in BigBlackMarket.",
       guide: [
-        "You need BigBlackMarket installed to get cards from play, to open the album, to keep shop buys, and to claim set prizes.",
-        "While you play, some actions can drop a card. The album sits in Inventory.",
+        "You need BigBlackMarket installed to get cards from play, to open the Binder, to keep shop buys, and to claim set prizes.",
+        "While you play, some actions can drop a card. Inventory shows only the cards you own. The Binder in Inventory lists each series and the cards still missing.",
         "When a set is complete, you get the prize. Each card in the set loses one copy, so you can fill the set again.",
         "Buy cards in Amarket, from players, or from a Bounty. Packs from Missions stay closed until you open them in Inventory. You can sell, mail, or camouflage a closed pack.",
       ],

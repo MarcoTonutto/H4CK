@@ -496,6 +496,11 @@ describe("Game Wiki catalog", () => {
     assert.equal(blob.includes("weekly shop"), true);
     assert.equal(blob.includes("amarket is free"), true);
     assert.equal(blob.includes("one row for each target"), true);
+    assert.equal(blob.includes("the binder sits in inventory"), true);
+    assert.equal(
+      blob.includes("the binder cannot be sold, traded, or discarded"),
+      true,
+    );
     assert.equal(blob.includes("same tile"), true);
     assert.equal(blob.includes("ready virus"), true);
     assert.equal(blob.includes("not camouflaged"), true);

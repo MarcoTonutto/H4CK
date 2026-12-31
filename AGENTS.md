@@ -35,7 +35,7 @@ Nomi app sempre per esteso: ServerHub, GlobalNews23, B.I.T.C.H., DataCrawlers, B
 | **F.I.G.A.** (duello a un tasto + classifica) | `figa.ts` | `economy/figa.ts`, `routes/figa.ts` | `figa_player`, `figa_meta`, `figa_runs` |
 | **Stock&Tonic** (borsa aziende giocatore) | `stock-and-tonic.ts` | `economy/stockAndTonic*.ts`, `routes/stockAndTonic.ts` (+ IPO/dividendi in Entrepeniour) | `stock_listings`, `stock_holdings`, `stock_price_history`, `stock_dividend_history`, `stock_trades` |
 | **Amarket** (negozio settimanale gratis: carte, componenti, virus) | `amarket.ts`, `server-components.ts`, `inventory-items.ts` | `economy/amarketShop.ts`, `economy/amarket.ts`, `routes/amarket.ts` | `amarket_shop_*`, `inventory_packs`, `inventory_components` |
-| **Carte collezionabili** (album, drop, scambi giocatore; dentro BigBlackMarket) | `amarket.ts` | `economy/amarket*.ts`, `routes/amarket.ts` | `amarket_*` |
+| **Carte collezionabili** (Binder, drop, scambi giocatore; dentro BigBlackMarket) | `amarket.ts` | `economy/amarket*.ts`, `routes/amarket.ts` | `amarket_*` |
 | **Syndicate Coordinator** (gruppi di hacker) | `syndicate.ts` | `economy/syndicate.ts`, `routes/syndicate.ts` | `syndicates`, `syndicate_*` |
 | **Syndicate Coordinator** (roster / cassa / attacchi di gruppo / chat) | `syndicate.ts` | `economy/syndicate*.ts`, `routes/syndicate.ts`, Admin syndicate | `syndicates`, `syndicate_*`, migrazioni `065`/`066`/`069`/`074` |
 | **Admin** (solo admin; command line grant/revoke/invite) | `admin.ts` | `economy/admin.ts`, `routes/admin.ts`, `scripts/admin-*.ts` | `accounts.is_admin` / `blocked_at`, `admin_audit_log`, `invite_codes` |
@@ -72,7 +72,7 @@ Percorsi relativi a `packages/shared/src/` (tutti re-esportati da `index.ts`):
 | `stock-and-tonic.ts` | Stock&Tonic: IPO, fee 2%, prezzo fair/trade/midnight, dividendi, archivio delisting, tipi API |
 | `admin.ts` | Admin: tipi API, conferma cancellazione `DELETE`, azioni audit, tipi invito (niente classifica F.I.G.A.) |
 | `virus.ts` | Mail, Virus, Antivirus: prezzi Store, creazione, camuffamento, scansione, tipi API |
-| `amarket.ts` | Drop, album, negozio settimanale Amarket, scambi e tipi API delle carte |
+| `amarket.ts` | Drop, Binder, negozio settimanale Amarket, scambi e tipi API delle carte |
 | `server-components.ts` / `inventory-items.ts` | Componenti ServerHub e oggetti inventario pacchetto/componente |
 | `fakenewser.ts` | FakeNewser: prezzo Store, tipi di hack solo nazione, tipi API |
 | `ai-helpers.ts` | AIHelpers: prezzo Store, pausa, Data Yield, tipi API |

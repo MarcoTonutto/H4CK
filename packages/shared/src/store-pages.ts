@@ -107,7 +107,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
     id: "bigblackmarket",
     subtitle: "Market and inventory for data, cards, packs, parts, and viruses",
     about: [
-      "BigBlackMarket is the market and the inventory. Store lists player data, cards, packs, server parts, and viruses together. Inventory holds what you already have. Cards and the album sit here too. Game cards and new parts are sold in Amarket.",
+      "BigBlackMarket is the market and the inventory. Store lists player data, cards, packs, server parts, and viruses together. Inventory holds what you already have. Cards and the Binder sit here too. Game cards and new parts are sold in Amarket.",
       "Open a row in Inventory to sell. A pack can also be opened there. Data can go to the game buyer or onto a player listing. A virus can be listed only when it is ready and not camouflaged. Bounty is a buy order: you lock the money until someone fills it.",
     ],
     screenshots: [
@@ -117,7 +117,7 @@ export const STORE_APP_PAGES: Record<StoreCatalogId, StoreAppPage> = {
       ),
       shot(
         "bigblackmarket-inventory.webp",
-        "BigBlackMarket Inventory with data dossiers, colored virus USB sticks, and album",
+        "BigBlackMarket Inventory with data dossiers, colored virus USB sticks, cards, and Binder",
       ),
     ],
   },

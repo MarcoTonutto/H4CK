@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### BigBlackMarket: Binder and owned cards in Inventory (2026-12-31)
+
+- Inventory shows only the cards you own. The Binder sits in Inventory and lists each series, including the cards still missing. Missing cards show the name and a blurred preview. Owned cards stay visible in the Binder as they are.
+- The Binder cannot be sold, traded, or discarded.
+
 ### Amarket: weekly shop prices, assortment, and band chances (2026-12-31)
 
 - Server parts on Amarket now cost 100 000, 500 000, 2 200 000, 10 600 000, and 50 000 000 for levels 1 to 5. Weekly stock of those parts stays as it was.
