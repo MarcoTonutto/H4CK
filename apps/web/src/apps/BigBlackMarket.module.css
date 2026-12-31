@@ -1081,6 +1081,46 @@
   color: var(--bbm-dim);
 }
 
+.binderRow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--bbm-line-hot);
+  background: rgb(28 16 20 / 70%);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.binderRow .rowTitle {
+  margin: 0;
+}
+
+.binderRow .rowMeta {
+  margin: 4px 0 0;
+}
+
+.cardTileBlurred {
+  overflow: hidden;
+}
+
+.cardTileBlurred img {
+  filter: blur(8px);
+  transform: scale(1.14);
+}
+
+.detailCardBlurred {
+  overflow: hidden;
+}
+
+.detailCardBlurred img {
+  filter: blur(10px);
+}
+
 .cardTileButton .infectedBadge {
   margin-left: 0;
   align-self: flex-start;

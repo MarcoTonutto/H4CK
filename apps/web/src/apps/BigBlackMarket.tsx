@@ -422,9 +422,17 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   type="button"
                   className={`${styles.secondary} ${styles.detailBack}`}
                   disabled={busy !== null}
-                  onClick={() => setDetail(null)}
+                  onClick={() => {
+                    if (detail.kind === "card" && detail.fromBinder) {
+                      setDetail({ kind: "binder" });
+                      return;
+                    }
+                    setDetail(null);
+                  }}
                 >
-                  Back to inventory
+                  {detail.kind === "card" && detail.fromBinder
+                    ? "Back to Binder"
+                    : "Back to inventory"}
                 </button>
                 <BbmItemDetail
                   target={detail}
@@ -437,6 +445,7 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   onReload={reload}
                   onError={setError}
                   setBusy={setBusy}
+                  onOpen={setDetail}
                   onPackOpened={(opened) => {
                     setPackOpen(opened);
                     setDetail(null);

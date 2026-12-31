@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
-  AMARKET_CARD_BACK_PATH,
   BIG_BLACK_MARKET_FEE_RATE,
   MARKET_LISTING_MIN_PRICE,
   MARKET_LISTING_TTL_DAYS,
@@ -553,7 +552,8 @@ export type BbmDetailTarget =
       packetId?: string;
     }
   | { kind: "virus"; id: string }
-  | { kind: "card"; id: string; infectedCardId?: string }
+  | { kind: "card"; id: string; infectedCardId?: string; fromBinder?: boolean }
+  | { kind: "binder" }
   | { kind: "pack"; id: string }
   | { kind: "component"; id: string }
   | { kind: "special"; id: string };
@@ -1009,128 +1009,146 @@ export function BbmInventory({
       ) : null}
       {kind === "all" || kind === "cards" ? (
         <section className={styles.panel}>
-          <h2 className={styles.panelTitle}>Cards and album</h2>
+          <h2 className={styles.panelTitle}>Cards</h2>
           {cards ? (
-            cards.series.map((series) => (
-              <div key={series.seriesId} className={styles.seriesBlock}>
-                <p className={styles.hint}>
-                  {series.name} · {series.ownedUnique}/{series.totalCards} · prize{" "}
-                  {formatMoney(series.prize)}
-                  {series.timesCompleted > 0
-                    ? ` · completed ${series.timesCompleted}`
-                    : ""}
-                </p>
-                <ul className={styles.cardGrid}>
-                  {series.cards
-                    .filter((card) =>
-                      kind === "cards" && q
-                        ? cardRows.some((row) => row.cardId === card.cardId) ||
-                          !card.owned
-                        : true,
-                    )
-                    .flatMap((card) => {
-                      const infected = card.infectedCards ?? [];
-                      const cleanQty = card.cleanQty ?? card.qty;
-                      const cleanListed =
-                        card.cleanListedQty ?? card.listedQty;
-                      const rows: Array<{
-                        key: string;
-                        infectedCardId?: string;
-                        qty: number;
-                        listed: number;
-                      }> = [];
-                      if (!card.owned || cleanQty > 0 || infected.length === 0) {
-                        rows.push({
-                          key: card.cardId,
-                          qty: cleanQty,
-                          listed: cleanListed,
-                        });
-                      }
-                      for (const item of infected) {
-                        rows.push({
-                          key: item.id,
-                          infectedCardId: item.id,
-                          qty: item.qty,
-                          listed: item.listed ? item.qty : 0,
-                        });
-                      }
-                      return rows.map((row) => (
-                        <li
-                          key={row.key}
-                          data-testid={
-                            row.infectedCardId
-                              ? "inventory-infected-card"
-                              : "inventory-card"
+            <>
+              {!q || "binder".includes(q) ? (
+                <button
+                  type="button"
+                  className={styles.binderRow}
+                  data-testid="bbm-inventory-binder"
+                  onClick={() => onOpen({ kind: "binder" })}
+                >
+                  <div className={styles.rowInfo}>
+                    <p className={styles.rowTitle}>Binder</p>
+                    <p className={styles.rowMeta}>
+                      Series progress. Cannot be sold, traded, or discarded.
+                    </p>
+                  </div>
+                </button>
+              ) : null}
+              {cardRows.length === 0 &&
+              (cards.ultraCards ?? []).filter((card) =>
+                !q ? true : card.name.toLowerCase().includes(q),
+              ).length === 0 ? (
+                <p className={styles.empty}>No cards in inventory.</p>
+              ) : (
+                cards.series.map((series) => {
+                  const ownedInSeries = series.cards.filter(
+                    (card) =>
+                      card.owned &&
+                      cardRows.some((row) => row.cardId === card.cardId),
+                  );
+                  if (ownedInSeries.length === 0) return null;
+                  return (
+                    <div key={series.seriesId} className={styles.seriesBlock}>
+                      <p className={styles.hint}>{series.name}</p>
+                      <ul className={styles.cardGrid}>
+                        {ownedInSeries.flatMap((card) => {
+                          const infected = card.infectedCards ?? [];
+                          const cleanQty = card.cleanQty ?? card.qty;
+                          const cleanListed =
+                            card.cleanListedQty ?? card.listedQty;
+                          const rows: Array<{
+                            key: string;
+                            infectedCardId?: string;
+                            qty: number;
+                            listed: number;
+                          }> = [];
+                          if (cleanQty > 0 || infected.length === 0) {
+                            rows.push({
+                              key: card.cardId,
+                              qty: cleanQty,
+                              listed: cleanListed,
+                            });
                           }
-                        >
-                          <button
-                            type="button"
-                            className={styles.cardTileButton}
-                            onClick={() =>
-                              onOpen({
-                                kind: "card",
-                                id: card.cardId,
-                                ...(row.infectedCardId
-                                  ? { infectedCardId: row.infectedCardId }
-                                  : {}),
-                              })
-                            }
-                          >
-                            <img
-                              src={
-                                card.owned
-                                  ? card.imagePath
-                                  : AMARKET_CARD_BACK_PATH
+                          for (const item of infected) {
+                            rows.push({
+                              key: item.id,
+                              infectedCardId: item.id,
+                              qty: item.qty,
+                              listed: item.listed ? item.qty : 0,
+                            });
+                          }
+                          return rows.map((row) => (
+                            <li
+                              key={row.key}
+                              data-testid={
+                                row.infectedCardId
+                                  ? "inventory-infected-card"
+                                  : "inventory-card"
                               }
-                              alt={card.owned ? card.name : "Hidden card"}
-                            />
-                            <strong>
-                              {card.owned
-                                ? row.infectedCardId
-                                  ? `${formatMoney(row.qty)} ${card.name} infected`
-                                  : card.name
-                                : "???"}
-                            </strong>
-                            <span>
-                              {card.owned
-                                ? `×${formatMoney(row.qty)}${row.listed ? ` · listed ${formatMoney(row.listed)}` : ""}`
-                                : "Missing"}
-                            </span>
-                            {row.infectedCardId ? (
-                              <span className={styles.infectedBadge}>
-                                Infected
-                              </span>
-                            ) : null}
-                            {card.owned && card.locked ? (
-                              <span className={styles.lockedBadge}>Locked</span>
-                            ) : null}
-                          </button>
-                        </li>
-                      ));
-                    })}
-                </ul>
-              </div>
-            ))
+                            >
+                              <button
+                                type="button"
+                                className={styles.cardTileButton}
+                                onClick={() =>
+                                  onOpen({
+                                    kind: "card",
+                                    id: card.cardId,
+                                    ...(row.infectedCardId
+                                      ? { infectedCardId: row.infectedCardId }
+                                      : {}),
+                                  })
+                                }
+                              >
+                                <img src={card.imagePath} alt={card.name} />
+                                <strong>
+                                  {row.infectedCardId
+                                    ? `${formatMoney(row.qty)} ${card.name} infected`
+                                    : card.name}
+                                </strong>
+                                <span>
+                                  {`×${formatMoney(row.qty)}${row.listed ? ` · listed ${formatMoney(row.listed)}` : ""}`}
+                                </span>
+                                {row.infectedCardId ? (
+                                  <span className={styles.infectedBadge}>
+                                    Infected
+                                  </span>
+                                ) : null}
+                                {card.locked ? (
+                                  <span className={styles.lockedBadge}>
+                                    Locked
+                                  </span>
+                                ) : null}
+                              </button>
+                            </li>
+                          ));
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })
+              )}
+            </>
           ) : (
-            <p className={styles.empty}>Card album is unavailable.</p>
+            <p className={styles.empty}>Cards are unavailable.</p>
           )}
-          {(cards?.ultraCards ?? []).length > 0 ? (
+          {(cards?.ultraCards ?? []).filter((card) =>
+            !q ? true : card.name.toLowerCase().includes(q),
+          ).length > 0 ? (
             <div className={styles.seriesBlock}>
               <p className={styles.hint}>Ultra Rare · no set prize</p>
               <ul className={styles.cardGrid}>
-                {(cards?.ultraCards ?? []).map((card) => (
-                  <li key={card.cardId}>
-                    <button
-                      type="button"
-                      className={styles.cardTile}
-                      onClick={() => onOpen({ kind: "card", id: card.cardId })}
-                    >
-                      <img src={card.imagePath} alt={card.name} />
-                      <strong>{card.name}</strong>
-                      <span>×{formatMoney(card.qty)}</span>
-                    </button>
-                  </li>
-                ))}
+                {(cards?.ultraCards ?? [])
+                  .filter((card) =>
+                    !q ? true : card.name.toLowerCase().includes(q),
+                  )
+                  .map((card) => (
+                    <li key={card.cardId} data-testid="inventory-card">
+                      <button
+                        type="button"
+                        className={styles.cardTileButton}
+                        onClick={() =>
+                          onOpen({ kind: "card", id: card.cardId })
+                        }
+                      >
+                        <img src={card.imagePath} alt={card.name} />
+                        <strong>{card.name}</strong>
+                        <span>×{formatMoney(card.qty)}</span>
+                      </button>
+                    </li>
+                  ))}
               </ul>
             </div>
           ) : null}
@@ -1378,6 +1396,7 @@ export function BbmItemDetail({
   onError,
   setBusy,
   onPackOpened,
+  onOpen,
 }: {
   target: BbmDetailTarget;
   packets: MarketPacketOption[];
@@ -1390,6 +1409,7 @@ export function BbmItemDetail({
   onError: (message: string) => void;
   setBusy: (value: string | null) => void;
   onPackOpened?: (opened: import("@h4ck/shared").AmarketOpenPackResponse) => void;
+  onOpen?: (target: BbmDetailTarget) => void;
 }) {
   const [editableQty, setQty] = useState(1);
   const [pricePerUnit, setPricePerUnit] = useState("130");
@@ -1510,7 +1530,11 @@ export function BbmItemDetail({
   }, [
     target.kind,
     target.kind === "data" ? target.subjectKind : "",
-    target.kind === "data" ? target.subjectId : target.id,
+    target.kind === "data"
+      ? target.subjectId
+      : target.kind === "binder"
+        ? "binder"
+        : target.id,
     target.kind === "data" ? (target.packetId ?? "") : "",
   ]);
 
@@ -1534,6 +1558,137 @@ export function BbmItemDetail({
     } finally {
       setBusy(null);
     }
+  }
+
+  if (target.kind === "binder") {
+    if (!cards) {
+      return (
+        <section className={styles.panel}>
+          <h2 className={styles.panelTitle}>Binder</h2>
+          <p className={styles.empty}>Cards are unavailable.</p>
+        </section>
+      );
+    }
+    return (
+      <section className={styles.panel} data-testid="bbm-binder">
+        <h2 className={styles.panelTitle}>Binder</h2>
+        <p className={styles.hint}>
+          Each series shows the cards you own and the cards still missing.
+          Missing cards show the name and a blurred preview. This Binder
+          cannot be sold, traded, or discarded.
+        </p>
+        {cards.series.map((series) => {
+          const missing = series.totalCards - series.ownedUnique;
+          return (
+            <div key={series.seriesId} className={styles.seriesBlock}>
+              <p className={styles.hint}>
+                {series.name} · {series.ownedUnique}/{series.totalCards}
+                {missing > 0
+                  ? ` · ${missing} missing`
+                  : " · complete"}
+                {` · prize ${formatMoney(series.prize)}`}
+                {series.timesCompleted > 0
+                  ? ` · completed ${series.timesCompleted}`
+                  : ""}
+              </p>
+              <ul className={styles.cardGrid}>
+                {series.cards.flatMap((card) => {
+                  if (!card.owned) {
+                    return [
+                      <li
+                        key={card.cardId}
+                        data-testid="binder-missing-card"
+                      >
+                        <button
+                          type="button"
+                          className={`${styles.cardTileButton} ${styles.cardTileBlurred}`}
+                          onClick={() =>
+                            onOpen?.({
+                              kind: "card",
+                              id: card.cardId,
+                              fromBinder: true,
+                            })
+                          }
+                        >
+                          <img src={card.imagePath} alt={card.name} />
+                          <strong>{card.name}</strong>
+                          <span>Missing</span>
+                        </button>
+                      </li>,
+                    ];
+                  }
+                  const infected = card.infectedCards ?? [];
+                  const cleanQty = card.cleanQty ?? card.qty;
+                  const cleanListed = card.cleanListedQty ?? card.listedQty;
+                  const rows: Array<{
+                    key: string;
+                    infectedCardId?: string;
+                    qty: number;
+                    listed: number;
+                  }> = [];
+                  if (cleanQty > 0 || infected.length === 0) {
+                    rows.push({
+                      key: card.cardId,
+                      qty: cleanQty,
+                      listed: cleanListed,
+                    });
+                  }
+                  for (const item of infected) {
+                    rows.push({
+                      key: item.id,
+                      infectedCardId: item.id,
+                      qty: item.qty,
+                      listed: item.listed ? item.qty : 0,
+                    });
+                  }
+                  return rows.map((row) => (
+                    <li
+                      key={row.key}
+                      data-testid={
+                        row.infectedCardId
+                          ? "binder-infected-card"
+                          : "binder-owned-card"
+                      }
+                    >
+                      <button
+                        type="button"
+                        className={styles.cardTileButton}
+                        onClick={() =>
+                          onOpen?.({
+                            kind: "card",
+                            id: card.cardId,
+                            fromBinder: true,
+                            ...(row.infectedCardId
+                              ? { infectedCardId: row.infectedCardId }
+                              : {}),
+                          })
+                        }
+                      >
+                        <img src={card.imagePath} alt={card.name} />
+                        <strong>
+                          {row.infectedCardId
+                            ? `${formatMoney(row.qty)} ${card.name} infected`
+                            : card.name}
+                        </strong>
+                        <span>
+                          {`×${formatMoney(row.qty)}${row.listed ? ` · listed ${formatMoney(row.listed)}` : ""}`}
+                        </span>
+                        {row.infectedCardId ? (
+                          <span className={styles.infectedBadge}>Infected</span>
+                        ) : null}
+                        {card.locked ? (
+                          <span className={styles.lockedBadge}>Locked</span>
+                        ) : null}
+                      </button>
+                    </li>
+                  ));
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </section>
+    );
   }
 
   if (target.kind === "data") {
@@ -1829,9 +1984,7 @@ export function BbmItemDetail({
         <section className={styles.panel}>
           <h2 className={styles.panelTitle}>Card</h2>
           <p className={styles.empty}>
-            {selectedInfectedCardId
-              ? "This card is no longer in your inventory."
-              : "This card is no longer in the album."}
+            This card is no longer in your inventory.
           </p>
         </section>
       );
@@ -1849,23 +2002,22 @@ export function BbmItemDetail({
             onClose={() => setCardViewer(false)}
           />
         ) : null}
-        <div className={styles.detailCard}>
+        <div
+          className={`${styles.detailCard}${card.owned ? "" : ` ${styles.detailCardBlurred}`}`}
+        >
           {card.rarity === "ultra" && card.owned ? (
             <div className={styles.ultraCardBurst}>
               <img src={card.imagePath} alt={card.name} />
             </div>
           ) : (
-            <img
-              src={card.owned ? card.imagePath : AMARKET_CARD_BACK_PATH}
-              alt={card.owned ? card.name : "Hidden card"}
-            />
+            <img src={card.imagePath} alt={card.name} />
           )}
           <h2 className={styles.panelTitle}>
             {card.owned
               ? selectedInfectedCardId
                 ? `${card.name} infected`
                 : card.name
-              : "???"}
+              : card.name}
           </h2>
           <p className={styles.meta}>
             {card.seriesName} · {card.rarity}
@@ -1903,7 +2055,8 @@ export function BbmItemDetail({
         </div>
         {!card.owned ? (
           <p className={styles.hint}>
-            You do not own this card yet. It cannot be sold.
+            You do not own this card yet. The preview is blurred. It cannot be
+            sold.
           </p>
         ) : (
           <>

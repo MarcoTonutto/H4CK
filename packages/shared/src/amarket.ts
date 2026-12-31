@@ -1,5 +1,5 @@
 /**
- * Amarket: collectible cards, inventory album, and player card trade.
+ * Amarket: collectible cards, inventory Binder, and player card trade.
  * Numbers from Marco (inventory, set prizes, play drops).
  */
 
@@ -16,7 +16,7 @@ import {
 
 export const AMARKET_APP_ID = "amarket" as const;
 
-/** Shared card-back art (album gaps, 3D flip) */
+/** Shared card-back art (card flip and pack opening) */
 export const AMARKET_CARD_BACK_PATH = "/amarket/cards/back.webp";
 
 /** Set completion prizes. Paid each time the set is completed; cards then burn one copy. */
