@@ -94,6 +94,10 @@ export const VIRUS_CREATE_MS: Record<VirusTypeId, number> = {
   thin_loot: 6 * DAY_MS,
 };
 
+export function virusCreateDays(virusType: VirusTypeId): number {
+  return VIRUS_CREATE_MS[virusType] / DAY_MS;
+}
+
 export function isVirusTypeId(value: string): value is VirusTypeId {
   return (VIRUS_TYPE_IDS as readonly string[]).includes(value);
 }

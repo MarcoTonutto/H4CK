@@ -12,9 +12,11 @@ import {
   amarketShopCardPrice,
   amarketShopCardSkus,
   amarketShopComponentSkus,
+  amarketShopVirusPrice,
   amarketShopVirusSkus,
   amarketWeeklyStock,
   amarketWeeklyVirusStock,
+  isVirusTypeId,
 } from "@h4ck/shared";
 import { hashPassword } from "../auth/crypto.js";
 import { pool } from "../db/pool.js";
@@ -165,15 +167,19 @@ async function main() {
       amarketWeeklyStock(trimmed.connectedPlayers, partRate),
     );
   }
-  const virus = virusOffers[0];
-  assert.ok(virus);
-  assert.equal(virus.price, 420_000);
-  if (virus.stock !== 3) {
-    assert.equal(
-      virus.stock,
-      amarketWeeklyVirusStock(trimmed.connectedPlayers),
-    );
+  for (const virusOffer of virusOffers) {
+    assert.ok(virusOffer.virusType);
+    assert.ok(isVirusTypeId(virusOffer.virusType));
+    assert.equal(virusOffer.price, amarketShopVirusPrice(virusOffer.virusType));
+    if (virusOffer.stock !== 3) {
+      assert.equal(
+        virusOffer.stock,
+        amarketWeeklyVirusStock(trimmed.connectedPlayers),
+      );
+    }
   }
+  const virus = virusOffers.find((offer) => offer.remaining > 0);
+  assert.ok(virus, "a shop virus still has weekly stock");
 
   const hiddenCard = amarketShopCardSkus().find(
     (sku) => !cardOffers.some((offer) => offer.sku === sku),
@@ -201,6 +207,29 @@ async function main() {
         row.kind === part.componentKind && row.level === part.componentLevel,
     ),
   );
+  const moneyBeforeVirus = (
+    await pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [a],
+    )
+  ).rows[0];
+  await buyAmarketShopSku(a, virus.sku);
+  const moneyAfterVirus = (
+    await pool.query<{ money: string }>(
+      `SELECT money::text FROM player_state WHERE account_id = $1`,
+      [a],
+    )
+  ).rows[0];
+  assert.equal(
+    Number(moneyBeforeVirus?.money ?? 0) - Number(moneyAfterVirus?.money ?? 0),
+    virus.price,
+  );
+  const ownedVirus = await pool.query<{ n: string }>(
+    `SELECT COUNT(*)::text AS n FROM viruses
+     WHERE owner_account_id = $1 AND virus_type = $2 AND status = 'ready'`,
+    [a, virus.virusType],
+  );
+  assert.equal(Number(ownedVirus.rows[0]?.n ?? 0), 1);
 
   const granted = await grantAmarketPack(a, "standard");
   assert.ok(granted.packId);

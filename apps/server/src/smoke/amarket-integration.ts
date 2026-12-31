@@ -15,6 +15,8 @@ import {
   amarketCardBuyerTotal,
   amarketCardSellerPayout,
   amarketSeriesPrize,
+  amarketShopVirusPrice,
+  isVirusTypeId,
 } from "@h4ck/shared";
 import { drawPackCards, drawPlayCard } from "../economy/amarketDraw.js";
 import { hashPassword } from "../auth/crypto.js";
@@ -315,6 +317,13 @@ async function main() {
     shop.offers.filter((offer) => offer.category === "virus").length,
     2,
   );
+  for (const virusOffer of shop.offers.filter(
+    (offer) => offer.category === "virus",
+  )) {
+    assert.ok(virusOffer.virusType);
+    assert.ok(isVirusTypeId(virusOffer.virusType));
+    assert.equal(virusOffer.price, amarketShopVirusPrice(virusOffer.virusType));
+  }
   const featured = shop.offers.find(
     (offer) => offer.category === "card" && offer.remaining > 0,
   );
