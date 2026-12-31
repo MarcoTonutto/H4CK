@@ -92,19 +92,33 @@ async function main() {
 
   const shop = await getAmarketShopStatus(a);
   assert.equal(shop.installed, true);
-  const common = shop.offers.find(
+  const commonSample = shop.offers.find(
     (offer) => offer.category === "card" && offer.rarity === "common",
   );
-  assert.ok(common);
+  assert.ok(commonSample);
   assert.equal(
-    common.stock,
+    commonSample.stock,
     amarketWeeklyStock(shop.connectedPlayers, 4),
   );
-  const part = shop.offers.find(
+  const common = shop.offers.find(
+    (offer) =>
+      offer.category === "card" &&
+      offer.rarity === "common" &&
+      offer.remaining > 0,
+  );
+  assert.ok(common, "a common shop card still has weekly stock");
+  const partSample = shop.offers.find(
     (offer) => offer.sku === "component:hard_disk:1",
   );
-  assert.ok(part);
-  assert.equal(part.stock, amarketWeeklyStock(shop.connectedPlayers, 4));
+  assert.ok(partSample);
+  assert.equal(partSample.stock, amarketWeeklyStock(shop.connectedPlayers, 4));
+  const part = shop.offers.find(
+    (offer) =>
+      offer.category === "component" &&
+      offer.componentLevel === 1 &&
+      offer.remaining > 0,
+  );
+  assert.ok(part, "a level 1 component still has weekly stock");
   const virus = shop.offers.find((offer) => offer.category === "virus");
   assert.ok(virus);
 
