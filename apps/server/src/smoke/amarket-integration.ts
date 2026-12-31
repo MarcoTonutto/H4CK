@@ -338,23 +338,26 @@ async function main() {
   const moneyAfter = await moneyOf(buyer);
   assert.equal(moneyBefore - moneyAfter, featured.price);
 
-  const shopSet = AMARKET_SERIES[0]!;
   const shopCloser = await makeAccount("setshop", 500_000);
   await installStoreApp(shopCloser, "bigblackmarket");
   await installStoreApp(shopCloser, "amarket");
-  for (const card of shopSet.cards.slice(0, 9)) {
+  const closerShop = await getAmarketShopStatus(shopCloser);
+  const lastOffer = closerShop.offers.find(
+    (offer) => offer.category === "card" && offer.cardId && offer.remaining > 0,
+  );
+  assert.ok(lastOffer?.cardId, "a weekly shop card is still available");
+  const shopSet = AMARKET_SERIES.find((series) =>
+    series.cards.some((card) => card.id === lastOffer.cardId),
+  );
+  assert.ok(shopSet, "shop card belongs to a set");
+  for (const card of shopSet.cards) {
+    if (card.id === lastOffer.cardId) continue;
     await pool.query(
       `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
        VALUES ($1, $2, 1, 0)`,
       [shopCloser, card.id],
     );
   }
-  const lastShopCard = shopSet.cards[9]!;
-  const closerShop = await getAmarketShopStatus(shopCloser);
-  const lastOffer = closerShop.offers.find(
-    (offer) => offer.cardId === lastShopCard.id && offer.remaining > 0,
-  );
-  assert.ok(lastOffer, "last set card is still in the weekly shop");
   const closerBefore = await moneyOf(shopCloser);
   await buyAmarketShopSku(shopCloser, lastOffer.sku);
   assert.equal(
