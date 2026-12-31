@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Virus: longer creation times (2026-12-31)
+
+- Creating a virus now takes 3 days for Data Siphon, 6 days for Thin Loot, 9 days for Slow Hack, 12 days for Dull Hack, and 15 days for Cash Siphon. Cost, effects, and camouflage stay as they were.
+- A virus already in creation keeps the end time saved when it started. The new times apply only to creations started after this change.
+
 ### Casyno: new wins and fixed jackpot chance (2026-12-30)
 
 - Normal wins, the same at every bet: 2 times the bet in 1 of 8 spins, 5 times in 1 of 25, 20 times in 1 of 160, 100 times in 1 of 800, and 500 times in 1 of 2 000. On average they return 95 of every 100 bet

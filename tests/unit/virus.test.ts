@@ -37,11 +37,11 @@ describe("virus mail antivirus", () => {
     assert.equal(VIRUS_CAMOUFLAGE_COST, 100_000);
     assert.equal(VIRUS_CAMOUFLAGE_MS, 4 * 60 * 60 * 1000);
     assert.equal(VIRUS_SIPHON_INTERVAL_MS, 3 * 60 * 60 * 1000);
-    assert.equal(VIRUS_CREATE_MS.cash_siphon, 6 * 86_400_000);
-    assert.equal(VIRUS_CREATE_MS.data_siphon, 1 * 86_400_000);
-    assert.equal(VIRUS_CREATE_MS.slow_hack, 3 * 86_400_000);
-    assert.equal(VIRUS_CREATE_MS.dull_hack, 5 * 86_400_000);
-    assert.equal(VIRUS_CREATE_MS.thin_loot, 2 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.cash_siphon, 15 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.data_siphon, 3 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.slow_hack, 9 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.dull_hack, 12 * 86_400_000);
+    assert.equal(VIRUS_CREATE_MS.thin_loot, 6 * 86_400_000);
     assert.equal(
       VIRUS_TYPE_BLURBS.cash_siphon,
       "Every 3 hours steals 5% of the infected player's money.",
