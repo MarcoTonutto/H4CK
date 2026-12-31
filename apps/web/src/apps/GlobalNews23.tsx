@@ -9,7 +9,8 @@ import {
   POPUP_ADS,
   type FakeAd,
 } from "./globalNews23Ads";
-import { GlobalNews23Nations } from "./GlobalNews23Nations";
+import { GlobalNews23Map } from "./GlobalNews23Map";
+import { GlobalNews23NationDesk } from "./GlobalNews23NationDesk";
 import styles from "./GlobalNews23.module.css";
 
 interface Props {
@@ -102,7 +103,7 @@ export function GlobalNews23App({ onClose }: Props) {
   const [data, setData] = useState<GlobalNews23StatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"headlines" | "nations">("headlines");
+  const [tab, setTab] = useState<"headlines" | "map" | "nations">("headlines");
   /** Index into POPUP_ADS; equals length when the chain is finished. */
   const [modalStep, setModalStep] = useState(0);
   const [chainArmed, setChainArmed] = useState(false);
@@ -173,6 +174,7 @@ export function GlobalNews23App({ onClose }: Props) {
     <div
       className={styles.shell}
       data-app="globalnews23"
+      data-tab={tab}
       role="dialog"
       aria-modal="true"
     >
@@ -204,6 +206,15 @@ export function GlobalNews23App({ onClose }: Props) {
           onClick={() => setTab("headlines")}
         >
           Headlines
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "map"}
+          data-active={tab === "map" ? "true" : "false"}
+          onClick={() => setTab("map")}
+        >
+          Map
         </button>
         <button
           type="button"
@@ -272,8 +283,15 @@ export function GlobalNews23App({ onClose }: Props) {
               </section>
             ) : null}
 
+            {data?.installed && tab === "map" ? (
+              <GlobalNews23Map nations={data.nations} />
+            ) : null}
+
             {data?.installed && tab === "nations" ? (
-              <GlobalNews23Nations nations={data.nations} note={data.note} />
+              <GlobalNews23NationDesk
+                nations={data.nations}
+                note={data.note}
+              />
             ) : null}
           </main>
         </div>

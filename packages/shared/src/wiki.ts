@@ -796,7 +796,7 @@ export function buildGameWiki(): WikiSection[] {
         nationSizeDataStock(nation.size),
         nationSizeMoney(nation.size),
       ],
-      `Group: ${nation.bloc}. At the start this nation holds ${nationSizeDataStock(nation.size)} data and ${money(nationSizeMoney(nation.size))} money.`,
+      `Alliance follows live product tastes. At the start this nation holds ${nationSizeDataStock(nation.size)} data and ${money(nationSizeMoney(nation.size))} money.`,
     ),
   );
 

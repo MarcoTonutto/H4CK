@@ -8,6 +8,8 @@ import {
   type GlobalNewsNationCard,
   type WorldNationId,
   type NationRelationLists,
+  allianceNameForNation,
+  deriveAllianceGroups,
 } from "@h4ck/shared";
 import { getGlobalClock } from "../clock.js";
 import { listActiveTemporaryEffects } from "../h4ck/temporaryEffects.js";
@@ -37,6 +39,7 @@ function namedNations(ids: WorldNationId[]): Array<{
 async function nationCard(
   id: WorldNationId,
   relations: Map<WorldNationId, NationRelationLists>,
+  allianceName: string,
 ): Promise<GlobalNewsNationCard> {
   const n = WORLD_NATIONS[id];
   const products = await listNationProductPrefs(id);
@@ -79,6 +82,7 @@ async function nationCard(
     size: n.size,
     hackDifficulty: n.hackDifficulty,
     bloc: n.bloc,
+    allianceName,
     axes: n.axes,
     topSectors,
     products,
@@ -94,26 +98,20 @@ async function nationCard(
 
 async function buildHeadlines(
   cards: GlobalNewsNationCard[],
+  relations: Map<WorldNationId, NationRelationLists>,
 ): Promise<GlobalNewsHeadline[]> {
   const headlines: GlobalNewsHeadline[] = [];
 
-  const blocs = new Map<string, WorldNationId[]>();
-  for (const n of WORLD_NATION_LIST) {
-    const list = blocs.get(n.bloc) ?? [];
-    list.push(n.id);
-    blocs.set(n.bloc, list);
-  }
-  for (const [bloc, ids] of blocs) {
-    if (ids.length < 2) continue;
-    const names = ids.map((id) => WORLD_NATIONS[id].name);
+  for (const group of deriveAllianceGroups(relations)) {
+    const names = group.memberIds.map((id) => WORLD_NATIONS[id].name);
     headlines.push({
-      id: `bloc-${bloc.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+      id: `alliance-${group.id}`,
       kind: "bloc",
-      title: `${bloc}: ${ids.length} capitals on the desk`,
-      body: `Wire desk notes alignment across ${names.slice(0, 4).join(", ")}${
+      title: `${group.name}: ${group.memberIds.length} capitals on the desk`,
+      body: `Allied tastes currently bind ${names.slice(0, 4).join(", ")}${
         names.length > 4 ? ` and ${names.length - 4} more` : ""
       }.`,
-      nationIds: ids,
+      nationIds: group.memberIds,
     });
   }
 
@@ -154,10 +152,13 @@ export async function getGlobalNews23Status(
   await ensureNationPrefsSeeded();
   await syncNationRelationsFromPrefs();
   const relations = await loadLiveNationRelations();
+  const groups = deriveAllianceGroups(relations);
   const nations = await Promise.all(
-    WORLD_NATION_LIST.map((n) => nationCard(n.id, relations)),
+    WORLD_NATION_LIST.map((n) =>
+      nationCard(n.id, relations, allianceNameForNation(n.id, groups)),
+    ),
   );
-  const headlines = await buildHeadlines(nations);
+  const headlines = await buildHeadlines(nations, relations);
   const relationNews = await listNationRelationNews();
   headlines.unshift(...relationNews);
   const jackpotNews = await getCasynoNewsHeadline();

@@ -19,7 +19,10 @@ export interface GlobalNewsNationCard {
   name: string;
   size: string;
   hackDifficulty: string;
+  /** Narrative seed group. Live alliance name is `allianceName`. */
   bloc: string;
+  /** Live alliance from current tastes. "No alliance" when the nation stands alone. */
+  allianceName: string;
   axes: {
     economy: string;
     power: string;
