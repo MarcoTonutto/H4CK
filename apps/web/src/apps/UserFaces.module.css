@@ -81,8 +81,15 @@
   min-height: var(--os-touch-min, 44px);
 }
 
+/* PlayerName wraps the nick; the wrapper must shrink for the ellipsis to show. */
+.headerIdentity > [role="link"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .headerNick {
   display: block;
+  min-width: 0;
   font-family: var(--app-font-userfaces-display);
   font-size: 0.98rem;
   font-weight: 800;
@@ -107,11 +114,7 @@
 }
 
 .wordmark {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 0 auto;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
@@ -146,11 +149,12 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
 .iconBtn {
   position: relative;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -200,6 +204,7 @@
 
 .avatarWrap {
   position: relative;
+  flex-shrink: 0;
 }
 
 .avatarBtn {
@@ -1157,14 +1162,24 @@
 }
 
 @media (max-width: 520px) {
+  .topBar {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+
   .wordmark {
     font-size: 0.98rem;
-    margin-right: 4px;
+    margin-right: 0;
+  }
+
+  .topActions {
+    gap: 0;
   }
 
   .headerProfile {
-    max-width: min(148px, 38vw);
-    gap: 6px;
+    max-width: none;
+    margin-left: 0;
+    gap: 4px;
   }
 
   .headerBio {
