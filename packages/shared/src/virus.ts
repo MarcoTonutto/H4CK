@@ -87,11 +87,11 @@ export const VIRUS_TYPE_COLORS: Record<VirusTypeId, string> = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const VIRUS_CREATE_MS: Record<VirusTypeId, number> = {
-  cash_siphon: 6 * DAY_MS,
-  data_siphon: 1 * DAY_MS,
-  slow_hack: 3 * DAY_MS,
-  dull_hack: 5 * DAY_MS,
-  thin_loot: 2 * DAY_MS,
+  cash_siphon: 15 * DAY_MS,
+  data_siphon: 3 * DAY_MS,
+  slow_hack: 9 * DAY_MS,
+  dull_hack: 12 * DAY_MS,
+  thin_loot: 6 * DAY_MS,
 };
 
 export function isVirusTypeId(value: string): value is VirusTypeId {
