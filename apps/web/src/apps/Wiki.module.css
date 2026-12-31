@@ -258,10 +258,55 @@
 }
 
 .guide {
-  margin: 0 0 8px;
+  margin: 0 0 12px;
   color: #243044;
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: 1.55;
+}
+
+.tableWrap {
+  margin: 14px 0 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #d7c7a3;
+  border-radius: 8px;
+  background: #fffdf6;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 280px;
+}
+
+.tableCaption {
+  caption-side: top;
+  text-align: left;
+  padding: 10px 12px 6px;
+  font-weight: 700;
+  color: #1d3557;
+}
+
+.table th,
+.table td {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid #e4d3b0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
+.table th {
+  font-weight: 700;
+  color: #1d3557;
+  background: #f3ead4;
+}
+
+.table td {
+  color: #1d2430;
 }
 
 .list {

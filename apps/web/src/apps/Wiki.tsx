@@ -31,10 +31,13 @@ export function WikiApp({ onClose }: Props) {
     return searched.filter((section) => section.id === activeSection);
   }, [activeSection, searched]);
 
-  const resultCount = visible.reduce(
-    (sum, section) => sum + section.entries.length,
-    0,
-  );
+  const resultCount = visible.reduce((sum, section) => {
+    const tableRows =
+      section.tables?.reduce((count, table) => count + table.rows.length, 0) ??
+      0;
+    const shownEntries = searching ? section.entries.length : 0;
+    return sum + section.guide.length + tableRows + shownEntries;
+  }, 0);
 
   const activeChip = catalog.find((section) => section.id === activeSection);
 
@@ -138,7 +141,7 @@ export function WikiApp({ onClose }: Props) {
                 : "All topics."}{" "}
           {visible.length === 0
             ? "No pages match."
-            : `${visible.length} ${visible.length === 1 ? "topic" : "topics"}, ${resultCount} ${resultCount === 1 ? "fact" : "facts"}.`}
+            : `${visible.length} ${visible.length === 1 ? "topic" : "topics"}, ${resultCount} ${resultCount === 1 ? "line" : "lines"}.`}
         </p>
 
         {tocMoreLeft || tocMoreRight ? (
@@ -224,17 +227,48 @@ export function WikiApp({ onClose }: Props) {
                   {paragraph}
                 </p>
               ))}
-              <ul className={styles.list}>
-                {section.entries.map((row) => (
-                  <li key={row.id} className={styles.row}>
-                    <div className={styles.rowLabel}>{row.label}</div>
-                    <div className={styles.rowValue}>{row.value}</div>
-                    {row.note ? (
-                      <p className={styles.rowNote}>{row.note}</p>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
+              {section.tables?.map((wikiTable) => (
+                <div key={wikiTable.id} className={styles.tableWrap}>
+                  <table className={styles.table}>
+                    <caption className={styles.tableCaption}>
+                      {wikiTable.caption}
+                    </caption>
+                    <thead>
+                      <tr>
+                        {wikiTable.headers.map((header) => (
+                          <th key={header} scope="col">
+                            {header}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {wikiTable.rows.map((row, rowIndex) => (
+                        <tr key={`${wikiTable.id}-${rowIndex}`}>
+                          {row.map((cell, cellIndex) => (
+                            <td key={`${wikiTable.id}-${rowIndex}-${cellIndex}`}>
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+              {searching ? (
+                <ul className={styles.list}>
+                  {section.entries.map((row) => (
+                    <li key={row.id} className={styles.row}>
+                      <div className={styles.rowLabel}>{row.label}</div>
+                      <div className={styles.rowValue}>{row.value}</div>
+                      {row.note ? (
+                        <p className={styles.rowNote}>{row.note}</p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </section>
           ))
         )}

@@ -52,6 +52,16 @@ import {
   AMARKET_SUGGESTED_SALES_WINDOW,
 } from "./amarket.js";
 import {
+  VANITY_SPECIAL_DAILY_ONE_IN,
+  VANITY_SPECIAL_PRICE,
+  VANITY_SPECIAL_STOCK,
+  VANITY_SPECIALS,
+  VANITY_ULTRA_CARD_CHANCE,
+  VANITY_ULTRA_CARD_PRICE,
+  VANITY_ULTRA_CARD_STOCK,
+  VANITY_ULTRA_CARDS,
+} from "./vanity.js";
+import {
   SERVER_COMPONENT_DECODER_MAX_LEVEL,
   SERVER_COMPONENT_PRICES,
   SERVER_COMPONENT_STOCK_PER_PLAYER,
@@ -411,6 +421,13 @@ export interface WikiEntry {
   note?: string;
 }
 
+export interface WikiTable {
+  id: string;
+  caption: string;
+  headers: readonly string[];
+  rows: readonly (readonly string[])[];
+}
+
 export interface WikiSection {
   id: string;
   title: string;
@@ -419,6 +436,8 @@ export interface WikiSection {
   summary: string;
   /** Plain explanation of what to do and what happens */
   guide: readonly string[];
+  /** A few tables for prices, lists, and other numbers that read better in columns */
+  tables?: readonly WikiTable[];
   entries: WikiEntry[];
 }
 
@@ -459,6 +478,15 @@ function entry(
   note?: string,
 ): WikiEntry {
   return { id, label, value, sources, rawValues, note };
+}
+
+function table(
+  id: string,
+  caption: string,
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+): WikiTable {
+  return { id, caption, headers, rows };
 }
 
 function jobPerkNote(jobId: string, perkDeferred: boolean): string {
@@ -627,6 +655,14 @@ export const WIKI_REQUIRED_SOURCES: readonly string[] = [
   "HARDENED_RACK_NPC_SEC",
   "DUNA_THE_DOG_NPC_SEC",
   "FIGA_LEADERBOARD_TOP",
+  "VANITY_SPECIALS",
+  "VANITY_SPECIAL_DAILY_ONE_IN",
+  "VANITY_SPECIAL_STOCK",
+  "VANITY_SPECIAL_PRICE",
+  "VANITY_ULTRA_CARDS",
+  "VANITY_ULTRA_CARD_CHANCE",
+  "VANITY_ULTRA_CARD_STOCK",
+  "VANITY_ULTRA_CARD_PRICE",
 ] as const;
 
 /** Section ids the Wiki UI and drift test expect. */
@@ -645,6 +681,7 @@ export const WIKI_SECTION_IDS = [
   "figa",
   "casyno",
   "collectible-cards",
+  "userfaces",
   "workworkwork",
   "world",
   "syndicate",
@@ -693,7 +730,7 @@ export function buildGameWiki(): WikiSection[] {
     bigblackmarket:
       "The market for data, collectible cards, packs, server parts, and ready viruses. Your inventory lives here too. Gambero can open this app for free during the tutorial.",
     amarket:
-      `A free weekly shop for cards, server parts, and viruses. Each week it sells ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types. Stock is shared. First buyer takes the piece. If you paid the old price, that money is not given back.`,
+      `A free daily shop for cards, server parts, viruses, and rare special objects. Each game day it sells ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types. Stock is shared. First buyer takes the piece. If you paid the old price, that money is not given back.`,
     entrepeniour: "Start your own company and look after your team.",
     globalnews23:
       "Read about the nations, what people like, and which nations are allies, friends, or enemies. Download it from the Store.",
@@ -841,19 +878,143 @@ export function buildGameWiki(): WikiSection[] {
     ),
   );
 
+  const storeTable = table(
+    "store-apps",
+    "Apps you can get from the Store",
+    ["App", "Price", "What it is for"],
+    STORE_CATALOG_LIST.map((listing) => [
+      listing.name,
+      listing.free ? "Free" : `${money(listing.price)} money`,
+      listing.blurb,
+    ]),
+  );
+
+  const securityBandTable = table(
+    "defense-bands",
+    "Security bands for people and companies",
+    ["Band", "People", "Companies"],
+    SECURITY_BAND_IDS.map((band) => [
+      bandWords[band],
+      `${NPC_SECURITY_BANDS[band].minSec} to ${NPC_SECURITY_BANDS[band].maxSec}`,
+      `${COMPANY_SECURITY_BANDS[band].minSec} to ${COMPANY_SECURITY_BANDS[band].maxSec}`,
+    ]),
+  );
+
+  const jobTable = table(
+    "www-jobs",
+    "Game jobs and daily pay",
+    ["Job", "Pay each day", "Extra help"],
+    JOB_LIST.map((job) => [
+      job.name,
+      `${money(job.dailySalary)} money`,
+      jobPerkNote(job.id, job.perkDeferred) || "The daily pay is the whole job.",
+    ]),
+  );
+
+  const nationTable = table(
+    "world-nations",
+    "Nations in the starting world",
+    ["Nation", "Size", "Hack", "Starting data", "Starting money"],
+    WORLD_NATION_LIST.map((nation) => [
+      nation.name,
+      nation.size,
+      nation.hackDifficulty,
+      String(nationSizeDataStock(nation.size)),
+      money(nationSizeMoney(nation.size)),
+    ]),
+  );
+
+  const companyTable = table(
+    "world-companies",
+    "World companies",
+    ["Company", "Where it sits"],
+    [
+      ...WORLD_NPC_COMPANY_LIST.map((row) => [
+        row.companyLabel,
+        row.nationName,
+      ]),
+      ...extraCompanyEntries.map((row) => [row.label, "No nation seat"]),
+    ],
+  );
+
+  const casynoWinTable = table(
+    "casyno-wins",
+    "Casyno wins and how often they land",
+    ["Three matching symbols", "Paid back", "On average"],
+    [
+      ...CASYNO_WINS.map((win) => [
+        win.symbol === "cherry" ? "cherries" : `${win.symbol}s`,
+        `${money(win.multiplier)} times the bet`,
+        `1 spin in ${money(win.oneIn)}`,
+      ]),
+      [
+        "crowns",
+        "The whole jackpot",
+        `1 spin in ${money(CASYNO_JACKPOT_ONE_IN)}`,
+      ],
+    ],
+  );
+
+  const amarketPriceTable = table(
+    "amarket-prices",
+    "Amarket prices on a game day",
+    ["Item", "Price"],
+    [
+      ["Common card", `${money(AMARKET_SHOP_PRICE_COMMON)} money`],
+      ["Uncommon card", `${money(AMARKET_SHOP_PRICE_UNCOMMON)} money`],
+      ["Rare card", `${money(AMARKET_SHOP_PRICE_RARE)} money`],
+      [
+        "Ultra rare card, when one appears",
+        `${money(VANITY_ULTRA_CARD_PRICE)} money`,
+      ],
+      ["Server part level 1", `${money(SERVER_COMPONENT_PRICES[1]!)} money`],
+      ["Server part level 2", `${money(SERVER_COMPONENT_PRICES[2]!)} money`],
+      ["Server part level 3", `${money(SERVER_COMPONENT_PRICES[3]!)} money`],
+      ["Server part level 4", `${money(SERVER_COMPONENT_PRICES[4]!)} money`],
+      ["Server part level 5", `${money(SERVER_COMPONENT_PRICES[5]!)} money`],
+      ...VIRUS_TYPE_IDS.map((id) => [
+        VIRUS_TYPE_NAMES[id],
+        `${money(amarketShopVirusPrice(id))} money`,
+      ]),
+      [
+        "Special object, when one appears",
+        `${money(VANITY_SPECIAL_PRICE)} money`,
+      ],
+    ],
+  );
+
+  const seriesTable = table(
+    "amarket-sets",
+    "Card sets and set prizes",
+    ["Set", "Rarity", "Cards", "Prize"],
+    AMARKET_SERIES.map((seriesRow) => [
+      seriesRow.name,
+      seriesRow.rarity,
+      String(seriesRow.cards.length),
+      `${money(
+        seriesRow.rarity === "common"
+          ? AMARKET_SERIES_PRIZE_COMMON
+          : seriesRow.rarity === "uncommon"
+            ? AMARKET_SERIES_PRIZE_UNCOMMON
+            : AMARKET_SERIES_PRIZE_RARE,
+      )} money`,
+    ]),
+  );
+
   return [
     {
       id: "store",
       title: "Store",
       chip: "Store",
       summary:
-        "The Store is where you get apps. Some apps are free. You still download them.",
+        "The Store is the shop for apps. Some apps cost nothing, and you still download them.",
       guide: [
-        "Open the Store from the home screen. Tap an app, then tap Get.",
-        "A free app still needs that tap. It will not appear by itself, except apps Gambero gives you.",
-        "UserFaces is already on your home screen. Admin is not in the Store.",
-        "Amarket is free. It is a weekly shop for cards, server parts, and viruses.",
+        "Open the Store from the home screen when you want a new app. Tap the app, read what it does, then tap Get. A free app still needs that tap. It will not appear on the home screen by itself, except the apps Gambero already gives you during the tutorial.",
+        "UserFaces is already on the home screen, so you can pick a public name and talk to other players from the start. Admin is only for administrators, so you will not find it in the Store.",
+        "Amarket is free. It is a daily shop for cards, server parts, viruses, and rare special objects. If you once paid the old Amarket price, that money is not given back.",
+        `If you work as Accountant, many Store unlocks and other purchases cost ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} less. The table lists every app you can get from the Store.`,
       ],
+      tables: [storeTable],
       entries: storeEntries,
     },
     {
@@ -861,14 +1022,28 @@ export function buildGameWiki(): WikiSection[] {
       title: "ServerHub",
       chip: "ServerHub",
       summary:
-        "ServerHub is your computer. It holds data, makes hacks stronger, and can back data up.",
+        "ServerHub is your computer. It holds data, makes hacks stronger, and can copy data so police cannot take that copy.",
       guide: [
-        "Without a server you can hold only a little data, and your hack power is weak.",
-        "Buy the first server. Then raise Disk, CPU, Bandwidth, Firewall, and Data Yield.",
-        "Disk is how much data you can hold. CPU is hack power. Bandwidth is hack speed. Firewall is your defense. Data Yield is how much data a steal brings.",
-        "At midnight the server asks for a daily fee. Keep some money ready.",
-        `Raising any ServerHub upgrade to level ${NEWBIE_SERVER_LEVEL_EXIT} ends your new player shield for good.`,
-        `From level ${SERVER_COMPONENT_UPGRADE_FROM_LEVEL}, each upgrade also uses one matching server part. Disk uses a hard disk. CPU uses a processor. Bandwidth uses a network card. Firewall uses a firewall module. Data Yield uses a decoder. Levels 10 to 14 need part level 1, 15 to 19 need level 2, 20 to 24 need level 3, 25 to 29 need level 4, and 30 or higher need level 5. Data Yield stops at 20, so a decoder only goes to level ${SERVER_COMPONENT_DECODER_MAX_LEVEL}.`,
+        `Without a server you can hold only ${MEMORY_CAP_NO_SERVER} data, and your hack power stays at ${NO_SERVER_AXIS_STAT}. If Disk is full, you cannot steal more until you sell or delete some.`,
+        `The first server costs ${money(FIRST_SERVER_COST)} money. After that, Disk on the first server holds ${money(MEMORY_CAP_FIRST_SERVER)} data. Each Disk level then multiplies that space by ${MEMORY_CAP_PER_LEVEL}, and each Disk upgrade costs ${MEMORY_COST_MULT} times the last one.`,
+        "CPU is hack power. Bandwidth is hack speed. Firewall is your defense. Data Yield is how much data a steal you start yourself brings home. With a server, CPU, Bandwidth, and Firewall start at 10 and grow as you raise them.",
+        `The first CPU, Bandwidth, or Firewall upgrade costs ${money(axisUpgradeCost(0, "power"))} money. Later CPU and Firewall upgrades cost ${AXIS_UPGRADE_COST_MULT} times the last one. Later Bandwidth upgrades cost ${SPEED_UPGRADE_COST_MULT} times the last one.`,
+        `A Backup copies data so police cannot take that copy. A later Backup costs ${money(BACKUP_COST)} money. Gambero gives you the first Backup for free. At midnight the server asks for a daily fee that starts at ${SERVER_UPKEEP_BASE} money and grows as CPU, Bandwidth, and Firewall grow. Keep some money ready.`,
+        `Raising any ServerHub upgrade to level ${NEWBIE_SERVER_LEVEL_EXIT} ends your new player shield for good. From level ${SERVER_COMPONENT_UPGRADE_FROM_LEVEL}, each upgrade also uses one matching server part from BigBlackMarket inventory. Disk uses a Hard Disk. CPU uses a Processor. Bandwidth uses a Network Card. Firewall uses a Firewall Module. Data Yield uses a Decoder. Levels 10 to 14 need part level 1, 15 to 19 need level 2, 20 to 24 need level 3, 25 to 29 need level 4, and 30 or higher need level 5. Data Yield stops at 20, so a Decoder only goes to level ${SERVER_COMPONENT_DECODER_MAX_LEVEL}.`,
+      ],
+      tables: [
+        table(
+          "serverhub-axes",
+          "What each ServerHub upgrade does",
+          ["Upgrade", "What it changes"],
+          [
+            ["Disk", "How much data you can hold"],
+            ["CPU", "Hack power, so hacks succeed more often"],
+            ["Bandwidth", "Hack speed, so the same target finishes sooner"],
+            ["Firewall", "Your defense when someone hacks you"],
+            ["Data Yield", "How much data one of your own steals brings"],
+          ],
+        ),
       ],
       entries: [
         entry(
@@ -996,12 +1171,14 @@ export function buildGameWiki(): WikiSection[] {
       title: "H4CK",
       chip: "H4CK",
       summary:
-        "H4CK is where you pick a target, then pick a job. Wait until the job ends. Then you see if it worked.",
+        "H4CK is where you pick a person, a company, or a nation, then pick a job. You wait until the job ends, then you see if it worked.",
       guide: [
-        "First pick who you want to hit. Then pick the job. Some jobs need data from that target. Some jobs cost money.",
-        "Steal copies data. Scam uses your data on that target to take money. Spy shows hidden facts about a person. Disinformation, Block Services, and Electoral Interference run from FakeNewser.",
-        "You can stop a running manual hack. You get back the money and the reserved data. Nothing happens to the target.",
-        "History shows hacks that already finished, including hacks from DataCrawlers.",
+        "First pick who you want to hit. Then pick the job. Steal copies data. Scam uses data you already hold on that target to take money. Spy shows hidden facts about a person, costs no money, and uses no data. Hidden Port, if it works, makes later hacks on that same target easier and faster for a while. Sabotage works only on companies and also needs data from that company. Counter-hack is free: use it on yourself, your company, or another player.",
+        `Disinformation, Block Services, and Electoral Interference run from FakeNewser, not from H4CK. They share the same slots as your manual hacks. With no Parallel Threads upgrade you can run ${PARALLEL_THREADS_BASE_SLOTS} manual hack at a time. The first Parallel Threads upgrade costs ${money(PARALLEL_THREADS_BASE_COST)} money, and each later one costs ${PARALLEL_THREADS_COST_MULTIPLIER} times the last, so you can run one more manual hack at the same time, even on the same target.`,
+        `Steal takes ${STEAL_TIME_MULT} times the base time. Disinformation takes ${DISINFO_TIME_MULT} times the base time. After the tutorial, Steal, Spy, or Hidden Port against a person waits at least ${HACK_TIME_FLOOR_PLAYER_MIN} minutes. Steal against a company or a nation waits at least ${HACK_TIME_FLOOR_HARD_MIN} minutes. A Scam lasts ${SCAM_DURATION_MIN_MINUTES} to ${SCAM_DURATION_MAX_MINUTES} minutes. A harder target takes longer. Faster Bandwidth makes the same target faster.`,
+        "Success uses your CPU against the target security level. More CPU helps. A higher security level hurts. There is no free success floor. Network Technician gives a little extra success. Software Engineer makes hacks finish a little sooner. Spy gets extra success on top of Steal, and Spy success cannot go above its cap.",
+        "H4CK shows a time light and a success light before you start. Green time means the job should finish soon. Red time means it will take longer. Green success means the chance is high. Red success means the chance is low. You can stop a running manual hack. You get back the money and the reserved data, and nothing happens to the target. History shows hacks that already finished, including hacks from DataCrawlers.",
+        `Hidden Port costs ${money(HIDDEN_PORT_COST)} money and lasts ${msToHours(HIDDEN_PORT_EFFECT_MS)}. Sabotage costs ${money(SABOTAGE_COST)} money, uses ${SABOTAGE_PACKETS_CONSUMED} data, and lasts ${msToHours(SABOTAGE_EFFECT_MS)}. Block Services costs ${money(BLOCK_SERVICES_COST)} money. Electoral Interference costs ${money(ELECTORAL_INTERFERENCE_COST)} money. Counter-hack takes ${msToMinutes(COUNTER_HACK_JOB_MS)}, and a successful shield lasts ${msToHours(COUNTER_HACK_EFFECT_MS)}. While the shield is on, attackers lose some success and their hacks take longer. A new success does not add a second shield and does not restart the shield that is already on.`,
       ],
       entries: [
         entry(
@@ -1335,12 +1512,14 @@ export function buildGameWiki(): WikiSection[] {
       title: "Defense and security",
       chip: "Defense",
       summary:
-        "Every target has a security level. A higher level makes hacks harder.",
+        "Every target has a security level. A higher level makes hacks harder and slower.",
       guide: [
-        "People, companies, and nations do not share the same security level.",
-        "A player with no server is very easy. A player with a server uses Firewall as the security level.",
-        "DunaTheDog is the tutorial person. HardenedRack is a very hard person.",
+        "People, companies, and nations do not share the same security level. A player with no server is very easy. A player with a server uses Firewall as the security level. Company security level is 100 plus how much the workers produce.",
+        `Game people can hold from ${money(NPC_AVAILABLE_MONEY_MIN)} to ${money(NPC_AVAILABLE_MONEY_MAX)} money, growing with security level. A scam does not empty that money. World companies can hold from ${money(COMPANY_AVAILABLE_MONEY_MIN)} to ${money(COMPANY_AVAILABLE_MONEY_MAX)} money.`,
+        `${DUNA_THE_DOG_NPC_LABEL} is the tutorial person, with security level ${DUNA_THE_DOG_NPC_SEC} and ${money(DUNA_THE_DOG_NPC_MONEY)} money. During the Gambero tutorial, a Steal on DunaTheDog takes ${DUNA_THE_DOG_STEAL_DURATION_MS / 1000} seconds. After the tutorial it waits at least ${HACK_TIME_FLOOR_PLAYER_MIN} minutes, like other people. ${HARDENED_RACK_NPC_LABEL} is the hardest game person in the starting world, with security level ${HARDENED_RACK_NPC_SEC} and ${money(HARDENED_RACK_NPC_MONEY)} money.`,
+        "The table lists the security bands for people and for companies.",
       ],
+      tables: [securityBandTable],
       entries: [
         ...securityBandEntries,
         entry(
@@ -1392,13 +1571,27 @@ export function buildGameWiki(): WikiSection[] {
       title: "Steal, Scam, and data",
       chip: "Data",
       summary:
-        "Steal copies data onto your Disk. Scam burns that data to take money. You sell data in BigBlackMarket.",
+        "Steal copies data onto your Disk. Scam uses that data to take money, and a successful Scam uses the data up. You sell data in BigBlackMarket.",
       guide: [
-        "A successful Steal copies data. The target does not lose that data. You can steal the same target again.",
-        "Scam needs data you already hold on that target. Pick how much data to use. That data is locked while the Scam runs. If the Scam works, the data is used up.",
-        "Sell data in BigBlackMarket. H4CK does not sell data.",
-        `New players have a shield. It ends when any ServerHub upgrade reaches level ${NEWBIE_SERVER_LEVEL_EXIT} or after ${NEWBIE_PROTECTION_DAYS} play days, whichever comes first. The data you hold does not end it, even if someone gives it to you or you buy it. After the shield ends, it never comes back.`,
-        `For a player's first ${NEW_PLAYER_SCAM_LIMIT_DAYS} days, even after the shield ends, all Scams on that player together can take at most ${pct(NEW_PLAYER_SCAM_DAILY_LIMIT_FRACTION)} of their midnight balance each day. A Scam that would take more cannot start. The count starts over at midnight. Steal, viruses, and Scams on companies are not limited.`,
+        `A successful Steal copies data. The target does not lose that data, so you can steal the same target again. At Data Yield level 0, one Steal brings ${STEAL_QTY_MIN} to ${STEAL_QTY_MAX} data. Raise Data Yield in ServerHub to get more from each Steal you start yourself. The highest Data Yield level is ${STEAL_LOOT_MAX_LEVEL}. The first Data Yield upgrade costs ${money(STEAL_LOOT_BASE_COST)} money, then ${STEAL_LOOT_COST_MULT} times more each level, then the list price is rounded. Each crawler uses its own Data Yield. Group steals in a syndicate use their own amount.`,
+        `Scam needs data you already hold on that target. Pick how much data to use. That data is locked while the Scam runs. If the Scam works, the data is used up. With 1 data the take is ${pct(SCAM_PCT_MIN, 2)}. With 100 data it is ${pct(scamPctFromPackets(100), 2)}. With 1.000 data it is ${pct(scamPctFromPackets(1000), 2)}. The biggest take is ${pct(SCAM_PCT_CAP)}, and you reach it at ${money(SCAM_PACKETS_FOR_CAP)} data. Between those amounts, each extra data raises the take by the same amount.`,
+        `Sell data in BigBlackMarket. H4CK does not sell data. The game buyer pays ${money(NPC_DATA_SALE_PRICE_PER_UNIT)} money for each data, and that sale is instant.`,
+        `New players have a shield. It ends when any ServerHub upgrade reaches level ${NEWBIE_SERVER_LEVEL_EXIT} or after ${NEWBIE_PROTECTION_DAYS} play days, whichever comes first. The data you hold does not end it, even if someone gives it to you or you buy it. After the shield ends, it never comes back. Direct attacks on a shielded player are blocked. Counter-hack is still allowed. Automations and Missions skip a shielded player.`,
+        `For a player's first ${NEW_PLAYER_SCAM_LIMIT_DAYS} days, even after the shield ends, all Scams on that player together can take at most ${pct(NEW_PLAYER_SCAM_DAILY_LIMIT_FRACTION)} of their midnight balance each day. A Scam that would take more cannot start, and the amount is not reduced. If a running Scam would go over the limit when it ends, it fails, returns the data, and does not raise Interception. The count starts over at midnight. Steal, viruses, and Scams on companies are not limited.`,
+        `Disinformation lives in FakeNewser. Holding more than ${money(DISINFO_DATA_SOFT_CAP)} data on a nation does not push harder. Each day what a nation likes can drift a little either way. Two nations are allies when their likes are at least ${NATION_ALLY_SIMILARITY_MIN} alike, friends from ${NATION_FRIEND_SIMILARITY_MIN} up to but not including ${NATION_ALLY_SIMILARITY_MIN}, enemies at ${NATION_ENEMY_SIMILARITY_MAX} or below, and otherwise indifferent. The relation is the same in both directions. When a relation changes, GlobalNews23 prints an article. Each day a nation also gains money from company work, and the companies do not lose that money.`,
+      ],
+      tables: [
+        table(
+          "scam-takes",
+          "How much a Scam takes",
+          ["Data used", "Share of available money"],
+          [
+            ["1", pct(SCAM_PCT_MIN, 2)],
+            ["100", pct(scamPctFromPackets(100), 2)],
+            ["1.000", pct(scamPctFromPackets(1000), 2)],
+            [money(SCAM_PACKETS_FOR_CAP), pct(SCAM_PCT_CAP)],
+          ],
+        ),
       ],
       entries: [
         entry(
@@ -1593,15 +1786,13 @@ export function buildGameWiki(): WikiSection[] {
       title: "BigBlackMarket",
       chip: "Market",
       summary:
-        "BigBlackMarket is the only market and inventory for data, cards, packs, server parts, and viruses.",
+        "BigBlackMarket is the only market and inventory for data, cards, packs, server parts, special objects, and viruses.",
       guide: [
-        "The app has three tabs: Store, Inventory, and Bounty. There is no Sell tab.",
-        "Store shows data, player cards, packs, server parts, and viruses in one list. Game cards and new parts are sold in Amarket. Filters named All, Data, Cards, Viruses, Packs, and Parts show one kind.",
-        "Player listings use the same tile. You cannot tell a clean item from an infected item from the public tile.",
-        "Inventory shows one data row for each target, with the total amount you hold. Cards, packs, parts, and viruses stay one row each. Inventory shows only the cards you own. The Binder sits in Inventory. It lists each series and the cards still missing. Missing cards show the name and a blurred preview. The Binder cannot be sold, traded, or discarded.",
-        "Tap a row to open it. From that page you sell. A pack can also be opened there. Data can go to the game buyer, or onto a player list. A virus can be listed only if it is ready and not camouflaged.",
-        "Bounty is a buy order. You ask for data, a card, or a ready virus, and you lock the money until someone fills it.",
-        `A player list costs at least ${money(MARKET_LISTING_MIN_PRICE)} money. A Bounty can still be posted at 0. Then the object moves and no money changes hands.`,
+        `Download BigBlackMarket from the Store for ${money(BIG_BLACK_MARKET_PRICE)} money. Gambero can open it for free during the tutorial. The app has three tabs: Store, Inventory, and Bounty. There is no Sell tab.`,
+        "Store shows data, player cards, packs, server parts, special objects, and viruses in one list. Game cards, new parts, viruses, and special objects are sold in Amarket. Filters named All, Data, Cards, Viruses, Packs, Parts, and Specials show one kind. Player listings use the same tile, so you cannot tell a clean item from an infected item from the public tile. Only the seller sees whether a listed card, data group, pack, part, or special object has a virus.",
+        "Inventory shows one data row for each target, with the total amount you hold. Cards, packs, parts, special objects, and viruses stay one row each. Inventory shows only the cards you own. The Binder sits in Inventory. It lists each series and the cards still missing. Missing cards show the name and a blurred preview. The Binder cannot be sold, traded, or discarded. In the data inventory, Select all unlocked data ticks the free data. Locked data stays out. Tap a row to open it. From that page you sell. A pack can also be opened there. Data can go to the game buyer, or onto a player list. A virus can be listed only if it is a ready virus that is not camouflaged. A camouflaged virus stays in Inventory. If a camouflaged virus was already listed, the list closes and the virus comes back to the seller.",
+        `A player list stays up for ${MARKET_LISTING_TTL_DAYS} days. The buyer fee and the seller fee are each ${pct(BIG_BLACK_MARKET_FEE_RATE)}. A player list costs at least ${money(MARKET_LISTING_MIN_PRICE)} money. For data, the app asks for this much or more for each data. A Bounty is a buy order. You ask for data, a card, or a ready virus of the same type, not camouflaged, and you lock the money until someone fills it. Fill is all or nothing, at the posted price. If you cancel it, or it runs out of time, you get that money back. A Bounty can still be posted at 0. Then the object moves and no money changes hands.`,
+        "An item you put on the UserFaces showcase leaves this inventory and stays locked until you take it back. You cannot sell it, list it, send it with Mail, or camouflage it while it is on the showcase.",
       ],
       entries: [
         entry(
@@ -1683,9 +1874,9 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "B.I.T.C.H. shows who holds copies of your data, and can delete those copies.",
       guide: [
-        "Scan to see holders. Then delete copies if you want.",
-        "Continuous delete runs for the hours you pay in advance. Stopping early does not give the money back.",
-        "Each upgrade makes continuous delete faster, and also more expensive each hour.",
+        `Download B.I.T.C.H. from the Store for ${money(BITCH_PRICE)} money. Scan to see who holds copies of your data. Then delete copies if you want.`,
+        `Continuous delete runs for ${BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS} to ${BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS} hours that you pay in advance. Stopping early does not give the money back. At level 0 it costs ${money(BITCH_CONTINUOUS_DELETE_HOURLY_FEE)} money each hour, and each upgrade doubles that hourly price. At level 0 it deletes ${BITCH_DELETE_PER_HOUR_MIN} to ${BITCH_DELETE_PER_HOUR_MAX} copies each hour.`,
+        `The first continuous delete upgrade costs ${money(BITCH_DELETE_UPGRADE_BASE_COST)} money. Each later upgrade costs ${BITCH_DELETE_UPGRADE_COST_MULT} times the last one. Each upgrade makes continuous delete faster, and also more expensive each hour.`,
       ],
       entries: [
         entry(
@@ -1786,16 +1977,24 @@ export function buildGameWiki(): WikiSection[] {
       title: "DataCrawlers",
       chip: "DataCrawlers",
       summary:
-        "DataCrawlers steal data while you do other work.",
+        "DataCrawlers steal data while you do other work. Each crawler only steals from easy targets.",
       guide: [
-        "The first crawler comes with the app. Later crawlers cost more and more.",
-        "Pay in advance for the days you want a crawler to work. A crawler always steals from easy targets. You cannot pick the job or the risk.",
-        "A crawler run needs a server. Without a server you can still buy a crawler and upgrade its Data Yield.",
-        "A crawler steal needs H4CK. Without H4CK a run can still be paid. The crawler stays on the run and does not steal.",
-        "Easy means a high chance of success. The crawler picks a fair random target from the ones that fit. It does not switch to a harder target.",
-        "Each crawler starts at Data Yield level 1. You can raise that crawler's Data Yield up to level 20. ServerHub Data Yield does not change crawler loot. The crawler upgrade does not need a server.",
-        "Crawlers skip you, your own company, and players who still have the new player shield.",
-        "Hack alerts from crawlers start off. You can turn alerts on for one crawler.",
+        `Download DataCrawlers from the Store for ${money(AI_AGENTS_PRICE)} money. The first crawler comes with the app. The second crawler costs ${money(AI_AGENT_BASE_COST)} money. After that, each new crawler costs ${AI_AGENT_COST_RADIX} times the one before. You can own up to ${AI_AGENT_MAX_OWNED} crawlers.`,
+        `Pay in advance for ${AI_AGENT_RUN_DAYS_MIN} to ${AI_AGENT_RUN_DAYS_MAX} days. One day costs ${money(AI_AGENT_RUN_COST_DAY1)} money. A crawler always steals from easy targets. You cannot pick the job or the risk. Easy means success of at least ${pct(AI_RISK_EASY_MIN_CHANCE)}. The crawler picks a fair random target from the ones that fit. It does not switch to a harder target.`,
+        "A crawler run needs a server. Without a server you can still buy a crawler and upgrade its Data Yield. A crawler steal needs H4CK. Without H4CK a run can still be paid. The crawler stays on the run and does not steal.",
+        `Each crawler starts at Data Yield level ${CRAWLER_DATA_YIELD_START_LEVEL}. You can raise that crawler's Data Yield up to level ${CRAWLER_DATA_YIELD_MAX_LEVEL}. ServerHub Data Yield does not change crawler loot. The crawler upgrade does not need a server. Failed crawler hacks raise Interception the same way as your own failed hacks.`,
+        "Crawlers skip you, your own company, and players who still have the new player shield. Hack alerts from crawlers start off. You can turn alerts on for one crawler.",
+      ],
+      tables: [
+        table(
+          "crawler-prices",
+          "Price of the first crawlers",
+          ["Crawler", "Price"],
+          [1, 2, 3, 4, 5].map((n) => [
+            String(n),
+            `${money(aiAgentPurchaseCost(n))} money`,
+          ]),
+        ),
       ],
       entries: [
         entry(
@@ -1924,12 +2123,11 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "AIHelpers repeat one chosen hack on one chosen target while you do other work.",
       guide: [
-        `The first helper comes with the app. The second helper costs ${money(aiHelperPurchaseCost(2))} money. From the third to the tenth helper, each one costs ${AI_HELPER_PURCHASE_MULTIPLIER} times the previous one. You can own up to the helper cap, separate from your crawlers.`,
+        `Download AIHelpers from the Store for ${money(AI_HELPERS_PRICE)} money. The first helper comes with the app. The second helper costs ${money(aiHelperPurchaseCost(2))} money. From the third to the tenth helper, each one costs ${AI_HELPER_PURCHASE_MULTIPLIER} times the previous one. You can own up to ${AI_HELPER_MAX_OWNED} helpers, separate from your crawlers.`,
         "Pick one target and one hack that fits that target. Hidden Port is not on the helper list. For Scam you choose how many data units the helper uses. For Disinformation you choose the product and up or down.",
-        "A run needs a server, plus H4CK or FakeNewser for the chosen hack. Pay in advance for the days. The helper strikes at the start, then waits its pause after each attack ends.",
+        `A run needs a server, plus H4CK or FakeNewser for the chosen hack. Pay in advance for ${AI_HELPER_RUN_DAYS_MIN} to ${AI_HELPER_RUN_DAYS_MAX} days, at ${money(AI_HELPER_RUN_COST_PER_DAY)} money each day. The helper strikes at the start, then waits its pause after each attack ends. The pause starts at ${msToHours(helperPauseMs(HELPER_PAUSE_START_LEVEL))} and can be shortened down to ${msToHours(HELPER_PAUSE_MIN_MS)}. The first pause upgrade costs ${money(helperPauseUpgradeCost(HELPER_PAUSE_START_LEVEL) ?? 0)} money. Each later pause upgrade costs three times the previous one, before discounts.`,
         "If the target cannot be hit, that strike is skipped and the helper tries again after the pause. Stop does not refund. Change the target, the hack, or an upgrade only while the helper is idle.",
-        "Each attack pays the start costs already in the game for that hack, on top of the daily run cost. Accountant and Hub Subsidy apply to helper upgrades the same way they apply to crawler upgrades.",
-        "Electoral Interference and Zombie Proxies apply to helper hits the same way they apply to your own hits and crawler hits. A Hidden Port you plant by hand still uses the Hidden Port rules already in the game.",
+        "Each attack pays the start costs already in the game for that hack, on top of the daily run cost. Accountant and Hub Subsidy apply to helper upgrades the same way they apply to crawler upgrades. Electoral Interference and Zombie Proxies apply to helper hits the same way they apply to your own hits and crawler hits. A Hidden Port you plant by hand still uses the Hidden Port rules already in the game. A successful hack from AIHelpers does finish a job.",
       ],
       entries: [
         entry(
@@ -2003,13 +2201,11 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "Stock&Tonic is the share market for player companies and world companies.",
       guide: [
-        "A player company can put shares on the market after it is old enough and has enough cash.",
-        "World companies are already on the market.",
-        "Buying and selling both cost a small fee.",
-        "The money you pay for shares goes into the company cash.",
-        "When you sell, the company cash pays you. If the cash does not cover every share you chose, the sale is refused. A founder who spends the cash leaves less for sales.",
-        `The fair price is the company cash plus recent profit, split over ${money(STOCK_IPO_TOTAL_SHARES)} shares.`,
-        "The founder cannot sell right after the company goes on the market, and cannot buy the founder own shares.",
+        `Download Stock&Tonic from the Store for ${money(STOCK_AND_TONIC_PRICE)} money. A player company can put shares on the market after it is ${STOCK_IPO_MIN_AGE_DAYS} days old and has at least ${money(STOCK_IPO_MIN_CASH)} money in cash. World companies are already on the market.`,
+        `When a player company goes on the market, it makes ${money(STOCK_IPO_TOTAL_SHARES)} shares. The game bank keeps ${STOCK_IPO_BANK_SHARE_NUM} out of ${STOCK_IPO_BANK_SHARE_DEN}, which is ${money(stockIpoBankShares())} shares. The founder keeps ${money(stockIpoFounderShares())} shares.`,
+        `Buying and selling both cost a fee of ${pct(STOCK_AND_TONIC_FEE_RATE)}. The money you pay for shares goes into the company cash. When you sell, the company cash pays you. If the cash does not cover every share you chose, the sale is refused. The share page shows how many shares the cash can cover. A founder who spends the cash leaves less for sales.`,
+        `The fair price looks at company cash plus ${STOCK_EARNINGS_MULTIPLE_DAYS} days of recent daily profit, split over the shares. The lowest share price is ${STOCK_PRICE_FLOOR} money. Each player can trade at most ${money(STOCK_MAX_TRADE_QTY)} shares of one title in a day. Buys and sells count together, and the count resets at midnight.`,
+        `The founder cannot sell for ${STOCK_FOUNDER_SELL_LOCK_DAYS} days after the company goes on the market, and cannot buy the founder own shares. An automatic dividend amount stays locked for ${STOCK_DIVIDEND_VALUE_LOCK_DAYS} days after each change.`,
       ],
       entries: [
         entry(
@@ -2139,10 +2335,10 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "Entrepeniour is where you start a company, hire people, and pay them.",
       guide: [
-        "Starting a company is free. The paid part is the Entrepeniour app.",
-        "A new company has a small team limit. Extra seats raise that limit and cost a lot.",
-        "Workers get paid at midnight. If the company cannot pay everyone, nobody is paid that day.",
-        "If company cash stays below zero for too many days, the company closes.",
+        `Download Entrepeniour from the Store for ${money(ENTREPENIOUR_PRICE)} money. Starting a company is ${COMPANY_FOUNDING_COST === 0 ? "free" : `${money(COMPANY_FOUNDING_COST)} money`}. A new company starts with ${INITIAL_EMPLOYEE_CAP} worker seats. Each extra seat adds ${EMPLOYEE_CAP_PER_EXTRA_SEAT} workers. The first extra seat costs ${money(SEAT_OPEN_BASE_COST)} money, and each later extra seat costs ${SEAT_OPEN_COST_MULTIPLIER} times the last one. Each seat also costs ${money(SEAT_DAILY_MANAGEMENT_COST)} money each day.`,
+        `You can set daily pay for one person from ${money(MIN_EMPLOYEE_DAILY_SALARY)} money upward. There is no game limit on the high side, only a computer number limit. A new worker starts at ${money(DEFAULT_EMPLOYEE_DAILY_SALARY)} money each day. Workers get paid at midnight. If the company cannot pay everyone, nobody is paid that day.`,
+        `The smallest money gift into the company is ${money(MIN_COMPANY_INVEST)} money. Moving the main office costs ${money(HQ_MOVE_COST)} money. A company whose main office sits in a nation gets a nation bonus of ${HQ_NATION_MULT} times. If company cash stays below zero for ${COMPANY_NEGATIVE_WARNING_DAYS} days you get a warning. After ${COMPANY_NEGATIVE_CLOSE_DAYS} days below zero, the company closes.`,
+        "A worker who logs in on a day gains output. A missed day loses output. Company chat opens from the top bar while you work at a player company.",
       ],
       entries: [
         entry(
@@ -2317,10 +2513,10 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "F.I.G.A. is a one button fight. Wait to guard. Tap to strike.",
       guide: [
-        "The fight starts with 3, 2, 1, GO.",
-        "If you do not tap, you guard. If you tap, you strike, then you are open for a moment.",
-        "If the other fighter blocks you twice in a row, the guard breaks.",
-        "Win fights to climb levels and score. The best score sits on the board. When first place changes, the new first place gets a prize.",
+        `Download F.I.G.A. from the Store. It is free. The fight starts with ${FIGA_COUNTDOWN_LABELS.join(", ")}. If you do not tap, you guard. If you tap, you strike for ${ticksToSeconds(FIGA_ATTACK_TICKS)}, then you are open for ${ticksToSeconds(FIGA_EXPOSED_TICKS)}.`,
+        `You start with ${FIGA_PLAYER_MAX_HP} health. The first enemy starts with ${FIGA_ENEMY_BASE_HP} health, and enemy health grows a little each round. One landed strike does ${FIGA_DAMAGE} damage. If the other fighter blocks you ${FIGA_GUARD_BREAK_HITS} times in a row, the guard breaks.`,
+        `Win fights to climb levels and score. A fight gives ${FIGA_LEVEL_BASE_POINTS_PER_LEVEL} times the fight level as base points, plus a speed bonus if you finish quickly. The full speed bonus needs a fight of ${ticksToSeconds(FIGA_SPEED_BONUS_FULL_TICKS)} or less. There is no speed bonus if the fight lasts ${ticksToSeconds(FIGA_SPEED_BONUS_ZERO_TICKS)} or more. The best ${FIGA_LEADERBOARD_TOP} scores sit on the board. When first place changes, the new first place gets ${money(FIGA_CHAMPION_PRIZE)} money. The game will save at most ${FIGA_MAX_LEVEL} fights in one run. The fights themselves can keep going.`,
+        "The computer fighter is imperfect. Early wins make it a bit sharper. Later wins add less. It reacts, and sometimes it misses when you are open.",
       ],
       entries: [
         entry(
@@ -2497,13 +2693,13 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "Casyno is a slot machine with wins from small to large and one jackpot shared by all players.",
       guide: [
-        "You can download Casyno for free from the Store after the tutorial. Type any whole bet and press Spin. Each press is one spin. There are no automatic spins.",
+        `You can download Casyno for free from the Store after the tutorial. Type any whole bet from ${money(CASYNO_MIN_BET)} to ${money(CASYNO_MAX_BET)} money and press Spin. Each press is one spin. There are no automatic spins.`,
         `Three matching symbols win. The prize is the total you get back, bet included. On average normal wins pay back ${Math.round(casynoNormalReturn() * 100)} for every 100 bet, so over time you lose money.`,
         `Of what is left after normal wins, ${pct(CASYNO_JACKPOT_SHARE)} goes into the shared jackpot and ${pct(1 - CASYNO_JACKPOT_SHARE)} leaves the game. Every spin adds the same fixed part of its bet to the jackpot.`,
-        `Every spin has the same chances, whatever you bet. On average the jackpot comes out once in ${money(CASYNO_JACKPOT_ONE_IN)} spins. The winner takes the whole jackpot, and it starts again from zero.`,
-        "Everyone can see the name of the latest jackpot winner and the amount in Casyno. GlobalNews23 also prints an article about it.",
-        "Every bet and every win shows in MoneyBank. Only a jackpot sends an alert. Discounts do not apply to bets.",
+        `Every spin has the same chances, whatever you bet. On average the jackpot comes out once in ${money(CASYNO_JACKPOT_ONE_IN)} spins. The winner takes the whole jackpot, and it starts again from zero. The table lists the normal wins and the jackpot.`,
+        "Everyone can see the name of the latest jackpot winner and the amount in Casyno. GlobalNews23 also prints an article about it. Every bet and every win shows in MoneyBank. Only a jackpot sends an alert. Discounts do not apply to bets.",
       ],
+      tables: [casynoWinTable],
       entries: [
         entry(
           "casyno-bet",
@@ -2549,16 +2745,21 @@ export function buildGameWiki(): WikiSection[] {
     },
     {
       id: "collectible-cards",
-      title: "Collectible cards",
+      title: "Amarket and collectible cards",
       chip: "Cards",
       summary:
-        "Amarket is a free weekly shop. Each week it sells a few cards, parts, and virus types. Cards, Binder, and packs live in BigBlackMarket.",
+        "Amarket is a free daily shop. Cards, Binder, packs, parts, viruses, and special objects live in BigBlackMarket.",
       guide: [
-        "You need BigBlackMarket installed to get cards from play, to open the Binder, to keep shop buys, and to claim set prizes.",
-        "While you play, some actions can drop a card. Inventory shows only the cards you own. The Binder in Inventory lists each series and the cards still missing.",
-        "When a set is complete, you get the prize. Each card in the set loses one copy, so you can fill the set again.",
-        "Buy cards in Amarket, from players, or from a Bounty. Packs from Missions stay closed until you open them in Inventory. You can sell, mail, or camouflage a closed pack.",
+        `Download Amarket from the Store. It is free. You need BigBlackMarket installed to get cards from play, to open the Binder, to keep shop buys, and to claim set prizes. Each game day Amarket puts ${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types on sale. Each slot first picks a band, then one remaining item in that band. The rest stay off the shelf until a later day. If the day is already open, the shelf stays the same until the next game day.`,
+        `Stock is shared by every player. The first buyer takes the piece. Restock uses players connected in the last ${AMARKET_SHOP_CONNECTED_DAYS} days, with at least 1 piece for each card, each part, and each virus type on sale that day. Common cards get ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.common} for each connected player, uncommon ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.uncommon}, rare ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.rare}. Part stock for each connected player is level 1 ${SERVER_COMPONENT_STOCK_PER_PLAYER[1]}, level 2 ${SERVER_COMPONENT_STOCK_PER_PLAYER[2]}, level 3 ${SERVER_COMPONENT_STOCK_PER_PLAYER[3]}, level 4 half, level 5 one quarter. Virus stock is 1 for every ${AMARKET_SHOP_VIRUS_PLAYERS_PER_PIECE} connected players.`,
+        `Card band chance for each shop slot is common ${AMARKET_SHOP_CARD_BAND_WEIGHTS.common} percent, uncommon ${AMARKET_SHOP_CARD_BAND_WEIGHTS.uncommon} percent, rare ${AMARKET_SHOP_CARD_BAND_WEIGHTS.rare} percent. Part band chance is level 1 ${AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[1]} percent, level 2 ${AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[2]} percent, level 3 ${AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[3]} percent, level 4 ${AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[4]} percent, level 5 ${AMARKET_SHOP_COMPONENT_LEVEL_WEIGHTS[5]} percent. Virus type chance is ${VIRUS_TYPE_NAMES.data_siphon} ${AMARKET_SHOP_VIRUS_TYPE_WEIGHTS.data_siphon} percent, ${VIRUS_TYPE_NAMES.thin_loot} ${AMARKET_SHOP_VIRUS_TYPE_WEIGHTS.thin_loot} percent, ${VIRUS_TYPE_NAMES.slow_hack} ${AMARKET_SHOP_VIRUS_TYPE_WEIGHTS.slow_hack} percent, ${VIRUS_TYPE_NAMES.dull_hack} ${AMARKET_SHOP_VIRUS_TYPE_WEIGHTS.dull_hack} percent, ${VIRUS_TYPE_NAMES.cash_siphon} ${AMARKET_SHOP_VIRUS_TYPE_WEIGHTS.cash_siphon} percent.`,
+        `On Amarket, each virus shows as a USB stick that turns in the shop and in the detail page. A virus price is ${money(AMARKET_SHOP_VIRUS_PRICE_PER_CREATE_DAY)} money for each creation day of that type. The price table lists the cards, the parts, the viruses, and the rare extras.`,
+        `There are ${VANITY_SPECIALS.length} special objects. Each game day, each one has 1 chance in ${money(VANITY_SPECIAL_DAILY_ONE_IN)} to appear on Amarket, with stock ${VANITY_SPECIAL_STOCK} and price ${money(VANITY_SPECIAL_PRICE)} money. Some are shown in three dimensions, some as a picture. You can sell them, send them with Mail, put them on the UserFaces showcase, and camouflage a virus onto them.`,
+        `There are ${VANITY_ULTRA_CARDS.length} ultra rare cards: ${VANITY_ULTRA_CARDS.map((card) => card.name).join(", ")}. Each game day there is a ${pct(VANITY_ULTRA_CARD_CHANCE, 2)} chance that one of them appears on Amarket, in the Cards tab, beside the ${AMARKET_SHOP_WEEK_CARD_COUNT} regular cards. When one appears, stock is ${VANITY_ULTRA_CARD_STOCK} and the price is ${money(VANITY_ULTRA_CARD_PRICE)} money. They do not sit in the five Binder sets, and they do not come from play drops. In BigBlackMarket, an ultra rare card has a strong visual effect on the detail page.`,
+        `While you play, some actions can drop a card, at 1 in ${AMARKET_PLAY_DROP_ONE_IN}. A finished virus craft can drop a card too. When a card drops, it is common ${AMARKET_PLAY_RARITY_WEIGHTS.common} percent, uncommon ${AMARKET_PLAY_RARITY_WEIGHTS.uncommon} percent, rare ${AMARKET_PLAY_RARITY_WEIGHTS.rare} percent. Inventory shows only the cards you own. The Binder in Inventory lists each series and the cards still missing. When a set is complete, you get the prize, even if the last card arrived from Amarket or Mail, and even if you open the Binder after the set was already complete. Each card in the set loses one copy, so you can fill the set again.`,
+        "Buy cards in Amarket, from players, or from a Bounty. Packs from Missions stay closed until you open them in Inventory. You can sell, mail, or camouflage a closed pack. Suggested prices look at recent sales, and fall back to a floor when there are not enough sales.",
       ],
+      tables: [amarketPriceTable, seriesTable],
       entries: [
         entry(
           "amarket-prize-common",
@@ -2603,14 +2804,14 @@ export function buildGameWiki(): WikiSection[] {
         entry(
           "amarket-shop-restock",
           "Amarket restocks",
-          `Every Monday, from players connected in the last ${AMARKET_SHOP_CONNECTED_DAYS} days`,
+          `Every game day, from players connected in the last ${AMARKET_SHOP_CONNECTED_DAYS} days`,
           ["AMARKET_SHOP_CONNECTED_DAYS"],
           [AMARKET_SHOP_CONNECTED_DAYS],
-          "Stock is at least 1 for each card, each part, and each virus type on sale that week.",
+          "Stock is at least 1 for each card, each part, and each virus type on sale that day. The shop opens every game day.",
         ),
         entry(
           "amarket-shop-week-assortment",
-          "Amarket puts on sale each week",
+          "Amarket puts on sale each game day",
           `${AMARKET_SHOP_WEEK_CARD_COUNT} cards, ${AMARKET_SHOP_WEEK_COMPONENT_COUNT} parts, and ${AMARKET_SHOP_WEEK_VIRUS_COUNT} virus types`,
           [
             "AMARKET_SHOP_WEEK_CARD_COUNT",
@@ -2622,7 +2823,7 @@ export function buildGameWiki(): WikiSection[] {
             AMARKET_SHOP_WEEK_COMPONENT_COUNT,
             AMARKET_SHOP_WEEK_VIRUS_COUNT,
           ],
-          "Each slot first picks a band, then one remaining item in that band. The other cards, parts, and virus types stay off the shelf until a later week.",
+          "Each slot first picks a band, then one remaining item in that band. The other cards, parts, and virus types stay off the shelf until a later day. An ultra rare card, if it appears, sits beside those cards.",
         ),
         entry(
           "amarket-shop-card-bands",
@@ -2678,7 +2879,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-shop-card-stock",
-          "Weekly card stock for each card on sale",
+          "Daily card stock for each card on sale",
           `common ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.common} for each connected player, uncommon ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.uncommon}, rare ${AMARKET_SHOP_CARD_STOCK_PER_PLAYER.rare}`,
           ["AMARKET_SHOP_CARD_STOCK_PER_PLAYER"],
           [
@@ -2689,7 +2890,7 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "amarket-shop-part-stock",
-          "Weekly part stock for each part on sale",
+          "Daily part stock for each part on sale",
           `level 1 ${SERVER_COMPONENT_STOCK_PER_PLAYER[1]}, level 2 ${SERVER_COMPONENT_STOCK_PER_PLAYER[2]}, level 3 ${SERVER_COMPONENT_STOCK_PER_PLAYER[3]}, level 4 half, level 5 one quarter, for each connected player`,
           ["SERVER_COMPONENT_STOCK_PER_PLAYER"],
           [
@@ -2773,6 +2974,103 @@ export function buildGameWiki(): WikiSection[] {
           [AMARKET_SERIES.length],
         ),
         ...amarketSeriesEntries,
+        entry(
+          "vanity-special-count",
+          "Special objects",
+          String(VANITY_SPECIALS.length),
+          ["VANITY_SPECIALS"],
+          [VANITY_SPECIALS.length],
+          `Each game day each special object has 1 chance in ${money(VANITY_SPECIAL_DAILY_ONE_IN)} to appear, with stock ${VANITY_SPECIAL_STOCK} and price ${money(VANITY_SPECIAL_PRICE)} money.`,
+        ),
+        entry(
+          "vanity-special-chance",
+          "Chance that one special object appears on a game day",
+          `1 in ${money(VANITY_SPECIAL_DAILY_ONE_IN)}`,
+          ["VANITY_SPECIAL_DAILY_ONE_IN"],
+          [VANITY_SPECIAL_DAILY_ONE_IN],
+        ),
+        entry(
+          "vanity-special-stock",
+          "Stock of a special object when it appears",
+          String(VANITY_SPECIAL_STOCK),
+          ["VANITY_SPECIAL_STOCK"],
+          [VANITY_SPECIAL_STOCK],
+        ),
+        entry(
+          "vanity-special-price",
+          "Price of a special object",
+          `${money(VANITY_SPECIAL_PRICE)} money`,
+          ["VANITY_SPECIAL_PRICE"],
+          [VANITY_SPECIAL_PRICE],
+        ),
+        entry(
+          "vanity-ultra-count",
+          "Ultra rare cards",
+          String(VANITY_ULTRA_CARDS.length),
+          ["VANITY_ULTRA_CARDS"],
+          [VANITY_ULTRA_CARDS.length],
+          VANITY_ULTRA_CARDS.map((card) => card.name).join(", "),
+        ),
+        entry(
+          "vanity-ultra-chance",
+          "Chance that an ultra rare card appears on a game day",
+          pct(VANITY_ULTRA_CARD_CHANCE, 2),
+          ["VANITY_ULTRA_CARD_CHANCE"],
+          [VANITY_ULTRA_CARD_CHANCE],
+        ),
+        entry(
+          "vanity-ultra-stock",
+          "Stock of an ultra rare card when it appears",
+          String(VANITY_ULTRA_CARD_STOCK),
+          ["VANITY_ULTRA_CARD_STOCK"],
+          [VANITY_ULTRA_CARD_STOCK],
+        ),
+        entry(
+          "vanity-ultra-price",
+          "Price of an ultra rare card",
+          `${money(VANITY_ULTRA_CARD_PRICE)} money`,
+          ["VANITY_ULTRA_CARD_PRICE"],
+          [VANITY_ULTRA_CARD_PRICE],
+        ),
+      ],
+    },
+    {
+      id: "userfaces",
+      title: "UserFaces",
+      chip: "UserFaces",
+      summary:
+        "UserFaces is your public name, your chat, and the showcase of things you want other players to see.",
+      guide: [
+        "UserFaces is already on the home screen. Pick a public name, then search for people, send messages, and open profiles. Home shows showcase posts when someone adds an item. You can tap a heart on a post.",
+        "A player profile has two tabs: Data and Photos. Without a successful Spy, the Data tab stays open, but the hidden stats stay scrambled and unread. After Spy, you see a frozen picture of those facts, including the ServerHub upgrades. Spy again in H4CK if you want a newer picture. You always see your own Data tab.",
+        "Photos shows the showcase. Anyone who opens the profile can see those photos, even without Spy. From your own profile you can add any inventory item: data, a card, a virus, a pack, a server part, or a special object. The item leaves your inventory and stays locked until you remove it. It then appears in Photos, and a post appears on Home.",
+        "While an item is on the showcase, sale, Mail, virus camouflage, theft, and trades cannot touch it. You cannot unlock showcased data. A Steal copies new data and does not take the showcased copy. Police can still seize showcased data that is not in Backup.",
+      ],
+      entries: [
+        entry(
+          "userfaces-tabs",
+          "Player profile tabs",
+          "Data and Photos",
+          ["VANITY_SPECIALS"],
+          ["data-photos"],
+          "Home shows showcase posts with a heart.",
+        ),
+        entry(
+          "userfaces-data-spy",
+          "Data tab without Spy",
+          "Scrambled until Spy succeeds in H4CK",
+          ["SPY_SUCCESS_BONUS"],
+          [SPY_SUCCESS_BONUS],
+          "You see your own Data tab. Other players see scrambled facts until Spy works.",
+        ),
+        entry(
+          "userfaces-showcase-lock",
+          "Item on the showcase",
+          "Leaves inventory and stays locked",
+          ["VANITY_SPECIAL_PRICE"],
+          [VANITY_SPECIAL_PRICE],
+          "Remove it from Photos to put it back in inventory. Sale, Mail, virus, theft, and trades cannot touch it while it is shown.",
+        ),
       ],
     },
     {
@@ -2782,10 +3080,10 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "WorkWorkWork is the job board. Take a job, log in, and get paid.",
       guide: [
-        "Pick one game job, or work at a player company. You cannot do both at once.",
-        "If you miss a day, you may still get part of the pay for a while.",
-        "The Gambero tutorial job step finishes with any current job, even a job at another player company.",
+        `Download WorkWorkWork from the Store for ${money(WORKWORKWORK_PRICE)} money. Gambero can open it for free during the tutorial. Pick one game job, or work at a player company. You cannot do both at once. The table lists the game jobs, the daily pay, and the extra help when the job has one.`,
+        `If you miss a day, you may still get ${pct(SALARY_PARTIAL_RATE)} of the pay, for up to ${SALARY_ABSENCE_CAP_DAYS} missed days. After that, missed days pay nothing until you log in again. The Gambero tutorial job step finishes with any current job, even a job at another player company.`,
       ],
+      tables: [jobTable],
       entries: [
         entry(
           "www-unlock",
@@ -2818,10 +3116,11 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "The world has nations and world companies. Players can also start their own companies.",
       guide: [
-        "There are 23 nations. Each nation has one world company that sits there.",
-        "Two more world companies have no nation seat: SoftPay Inc. and QuickLoan Co.",
-        "Stock&Tonic lists all of these world companies, plus player companies that go on the market.",
+        `There are ${WORLD_NATION_LIST.length} nations. Each nation has one world company that sits there. Two more world companies have no nation seat: SoftPay Inc. and QuickLoan Co. That makes ${worldCompanyCount} world companies in all. Stock&Tonic lists all of these world companies, plus player companies that go on the market. You can still hack a world company with no nation seat and buy its shares.`,
+        `GlobalNews23 lists each nation's allies, friends, indifferent nations, and enemies from how alike their likes are. The same pair always has the same relation in both directions. There is no cap on how many friends a nation can have.`,
+        "The first table lists the nations, their size, how hard they are to hack, and what they hold at the start. The second table lists the world companies.",
       ],
+      tables: [nationTable, companyTable],
       entries: [
         entry(
           "world-nation-count",
@@ -2857,13 +3156,10 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "A syndicate is a hacker crew. You share a vault, attack together, and chat.",
       guide: [
-        "Buy the app, then pay from your own money to start a crew. Or search and ask to join.",
-        "The leader or the Vice can accept or refuse a join request.",
-        "Group attacks need empty seats. Company attacks and nation attacks use different seat counts.",
-        "Group attacks can be a Steal or a Scam.",
-        "A group Scam uses all the shared data on that target, up to the Scam limit. It takes the same share of money as a Scam in H4CK. Player companies and nations lose that money. World companies keep theirs.",
-        "More than one group attack can be open on the same target, up to the crew limit.",
-        "Cipher chat opens from the top bar while you are in a crew. Company chat opens from the top bar while you work at a player company.",
+        `Download Syndicate Coordinator from the Store for ${money(SYNDICATE_COORDINATOR_PRICE)} money. Then pay ${money(SYNDICATE_CREATE_COST)} money from your own wallet to start a crew, or search and ask to join. A crew can have up to ${SYNDICATE_MAX_MEMBERS} members. The leader or the Vice can accept or refuse a join request. After leaving or being kicked, you wait ${msToHours(SYNDICATE_LEAVE_COOLDOWN_MS)} before you can join another crew.`,
+        `Group attacks need empty seats. A company group attack uses ${SYNDICATE_GROUP_ATTACK_SLOTS_COMPANY} seats. A nation group attack uses ${SYNDICATE_GROUP_ATTACK_SLOTS_NATION} seats. Group attacks can be a Steal or a Scam. After every seat is filled, the crew waits ${msToHours(SYNDICATE_GROUP_ATTACK_PREP_MS)}. At most ${SYNDICATE_MAX_CONCURRENT_GROUP_ATTACKS} group attacks can be open at once, including more than one on the same target.`,
+        `A group Steal copies ${SYNDICATE_GROUP_STEAL_QTY_MIN} to ${SYNDICATE_GROUP_STEAL_QTY_MAX} data into the syndicate inventory, not onto your own Disk. A group Scam uses all the shared data on that target, up to the Scam limit. It takes the same share of money as a Scam in H4CK, and the same daily limit on a new player. Player companies and nations lose that money. World companies keep theirs. Group attacks do not finish Missions jobs.`,
+        `Crew upgrades are paid from the vault. The first combat upgrade costs ${money(SYNDICATE_UPGRADE_COMBAT_BASE_COST)} money, then ${SYNDICATE_UPGRADE_COST_MULT} times more, up to level ${SYNDICATE_UPGRADE_MAX_LEVEL}. Quiet Channel follows the same price growth. The biggest purchase discount from the syndicate plus Accountant is ${pct(SYNDICATE_DISCOUNT_CAP)}. Cipher chat opens from the top bar while you are in a crew. Crew chat keeps ${SYNDICATE_CHAT_HISTORY_BASE} messages, plus ${SYNDICATE_CHAT_HISTORY_PER_QUIET_LEVEL} for each Quiet Channel level. Unread crew messages stay on the Cipher icon, not on the Messages tray.`,
       ],
       entries: [
         entry(
@@ -3006,14 +3302,23 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "Failed hacks raise Interception. Police can lock you. Missions give jobs after the tutorial.",
       guide: [
-        "When a hack fails, Interception goes up. Harder targets raise it more.",
-        "If Interception gets high enough, police can lock you and take data that is not backed up.",
-        "Dead Drop Donut upgrades stay even if you remove the app. You need the app to buy more.",
-        `After the tutorial, Gambero opens Missions. There are ${MISSIONS_DAILY_COUNT} daily jobs and ${MISSIONS_WEEKLY_COUNT} weekly jobs, each group on its own page.`,
-        `Each job pays its own prize. Finish all ${MISSIONS_DAILY_COUNT} daily jobs to get a ${missionsPackLabel(MISSIONS_DAILY_BONUS_PACK)}, and all ${MISSIONS_WEEKLY_COUNT} weekly jobs to get a ${missionsPackLabel(MISSIONS_WEEKLY_BONUS_PACK)}.`,
-        "The daily jobs ask for different actions on different targets. An action repeats only when there are not enough actions you can do.",
-        "A daily job can also ask you to send a card or data to any player with Mail, or to buy a card on Amarket or BigBlackMarket, or to buy data on BigBlackMarket. You only get these jobs when you can do them. Bounties do not count.",
-        "A job that asks for a hack finishes when that hack succeeds. A steal from DataCrawlers does not finish a job. A successful hack from AIHelpers does finish a job.",
+        `When a hack fails, Interception goes up. The rise sits between a low number and a high number. A harder fail sits closer to the high number. Against people the rise is ${pct(INTERCEPTION_FAIL_PERSON_MIN)} to ${pct(INTERCEPTION_FAIL_PERSON_MAX)}. Against companies it is ${pct(INTERCEPTION_FAIL_COMPANY_MIN)} to ${pct(INTERCEPTION_FAIL_COMPANY_MAX)}. Against nations it is ${pct(INTERCEPTION_FAIL_NATION_MIN)} to ${pct(INTERCEPTION_FAIL_NATION_MAX)}. A failed Counter-hack does not raise Interception. If nothing else happens, Interception falls back to zero in ${msToDays(TRACKING_DECAY_MS)}. Lay Low makes this wait shorter.`,
+        `If Interception gets high enough, police can lock you and take data that is not backed up, including data in camouflage and data on the UserFaces showcase. The lock starts at ${msToMinutes(POLICE_LOCK_BASE_MS)}, grows by ${msToMinutes(POLICE_LOCK_PER_10_DATA_MS)} for each 10 data taken, and cannot last longer than ${msToHours(POLICE_LOCK_CAP_MS)}. After a raid, Interception falls to ${pct(TRACKING_AFTER_POLICE)}. Burner Identity can lower this leftover amount. Backup copies stay.`,
+        `Dead Drop Donut costs ${money(DEAD_DROP_DONUT_PRICE)} money in the Store. It has four upgrades: Log Wipe, Zombie Proxies, Lay Low, and Burner Identity. Each upgrade goes up to level ${DEAD_DROP_DONUT_MAX_LEVEL}. Each level cuts the matching effect by ${pct(DEAD_DROP_DONUT_REDUCTION_PER_LEVEL)}, so at the highest level half of the original effect is still left. The upgrades stay even if you remove the app. You need the app to buy more. Level prices are the same for all four upgrades: ${DEAD_DROP_DONUT_LEVEL_COSTS.map((c) => money(c)).join(", ")} money.`,
+        `Gambero ends the tutorial with a last prize of ${money(GAMBERO_FINAL_MISSION_REWARD)} money, then opens Missions. Missions is free. There are ${MISSIONS_DAILY_COUNT} daily jobs and ${MISSIONS_WEEKLY_COUNT} weekly jobs, each group on its own page. Each job pays its own prize. A daily prize is 1/${MISSIONS_DAILY_REWARD_DIVISOR} of the cheapest ServerHub upgrade you can buy now. A weekly prize is ${MISSIONS_WEEKLY_REWARD_NUMERATOR}/${MISSIONS_WEEKLY_REWARD_DENOMINATOR} of that same cheapest upgrade, rounded. Finish all ${MISSIONS_DAILY_COUNT} daily jobs to get a ${missionsPackLabel(MISSIONS_DAILY_BONUS_PACK)}, and all ${MISSIONS_WEEKLY_COUNT} weekly jobs to get a ${missionsPackLabel(MISSIONS_WEEKLY_BONUS_PACK)}. The prize packs arrive closed.`,
+        `The daily jobs ask for different actions on different targets. An action repeats only when there are not enough actions you can do. A daily job can also ask you to send a card or at least ${MISSIONS_TRADE_DATA_MIN} data to any player with Mail, or to buy a card on Amarket or BigBlackMarket, or to buy at least ${MISSIONS_TRADE_DATA_MIN} data. You only get these jobs when you can do them. Shop buys, player lists, and infected objects count. Bounties do not count. All of the data must go in a single Mail or come from a single purchase.`,
+        "A job that asks for a hack finishes when that hack succeeds. A steal from DataCrawlers does not finish a job. A successful hack from AIHelpers does finish a job. Daily jobs, and weekly jobs with two targets, pick targets a little above your Firewall. A hard weekly job picks a stronger target. When too few targets fit, the closest ones fill the gap.",
+      ],
+      tables: [
+        table(
+          "dead-drop-prices",
+          "Dead Drop Donut level prices, same for all four upgrades",
+          ["Level", "Price"],
+          DEAD_DROP_DONUT_LEVEL_COSTS.map((cost, index) => [
+            String(index + 1),
+            `${money(cost)} money`,
+          ]),
+        ),
       ],
       entries: [
         entry(
@@ -3220,11 +3525,23 @@ export function buildGameWiki(): WikiSection[] {
       summary:
         "Mail sends letters and gifts. Virus makes trouble for other players. Antivirus finds and removes viruses.",
       guide: [
-        "Mail is free. Write a title. Money, data, cards, packs, server parts, and viruses stay on the letter until the other player downloads them.",
-        "Virus uses tabs: Create, Camouflage, and Infections. If a virus is building, Crafting is the first tab and shows a dial. If nothing is building, Crafting is hidden.",
-        "You sell viruses only in BigBlackMarket, and only if the virus is ready and not camouflaged.",
-        "Camouflage uses up the virus and infects the data you chose, one card, one pack, or one server part. The next player who receives that object can get the virus. In Inventory, Mail, and Virus you can see which of your groups are infected. Other players cannot see those inventory marks. On Compose, open Inventory to attach data, a card, a pack, a server part, or a virus. In that window you see whether a chosen copy of a card, data, pack, or part has a virus. The player who receives the letter cannot see the virus before downloading. When you list a card, data, pack, or part on BigBlackMarket, only you can see whether it has a virus attached.",
-        `Antivirus scan costs half of the cheapest ServerHub upgrade you can buy now, rounded down. Removing one virus costs the same as a scan. Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price. If you start a new scan, the last findings stay on screen until the new scan finishes.`,
+        "Mail is free. Write a title. Money, data, cards, packs, server parts, special objects, and viruses stay on the letter until the other player downloads them. A letter stays closed until you open it. You can reply from an open letter. On Compose, Attach from inventory opens the inventory window so you can choose the gifts. Who sends the letter can see whether a chosen copy has a virus. The player who receives the letter cannot see the virus before downloading.",
+        `Download Virus from the Store for ${money(VIRUS_PRICE)} money. Virus uses tabs: Create, Camouflage, and Infections. If a virus is building, Crafting is the first tab and shows a dial. If nothing is building, Crafting is hidden. Making a virus uses ${money(VIRUS_CREATE_DATA_COST)} data. You choose which free data to use. The data can come from different targets. The table lists how long each virus takes to make.`,
+        `Cash Siphon and Data Siphon run every ${msToHours(VIRUS_SIPHON_INTERVAL_MS)}. Each run delivers the same amount as before. The amount is not split across the hours. Cash Siphon takes ${pct(VIRUS_MONEY_STEAL_FRACTION)} of the infected player money, and the infected player is not told. Data Siphon copies data about the infected player, like a steal at the Data Yield of the player who delivered the virus. Their packets stay. Slow Hack makes the infected player hacks ${VIRUS_HACK_DURATION_MULT} times longer. Dull Hack cuts the infected player hack success by ${pct(VIRUS_HACK_SUCCESS_DELTA_PP)}. Thin Loot leaves the infected player with ${pct(VIRUS_STEAL_LOOT_KEEP)} of the data they steal. The loot of Cash Siphon and Data Siphon goes to the player who camouflaged the virus.`,
+        `You sell viruses only in BigBlackMarket, and only if the virus is ready and not camouflaged. A virus in sale shows as disabled in the Virus app. Camouflage costs ${money(VIRUS_CAMOUFLAGE_COST)} money and takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. The virus is used up. The chosen data becomes one infected group, or the chosen card, pack, server part, or special object becomes infected. Each camouflage of cards infects one card. Each infected card is separate from clean copies, so you choose which copy to sell, send, or give to a Bounty. In Inventory, Mail, and Virus you can see which of your groups are infected. Other players cannot see those inventory marks. When you list a card, data, pack, part, or special object on BigBlackMarket, only you can see whether it has a virus attached. A shielded new player who receives an infected object still gets infected, and keeps the shield against attacks until the shield ends.`,
+        `Download Antivirus from the Store for ${money(ANTIVIRUS_PRICE)} money. A scan costs half of the cheapest ServerHub upgrade you can buy now, rounded down. Removing one virus costs the same as a scan. Accountant still takes ${pct(ACCOUNTANT_PURCHASE_DISCOUNT)} off. Hub Subsidy does not change this price. A scan takes ${msToHours(ANTIVIRUS_SCAN_BASE_MS)}, plus ${msToHours(ANTIVIRUS_SCAN_PER_VIRUS_MS)} for each virus it finds. The scan shows the name of the player who camouflaged the virus. If you start a new scan, the last findings stay on screen until the new scan finishes. If police take an object that is in camouflage and not backed up, the virus is lost with the object.`,
+        `FakeNewser costs ${money(FAKENEWSER_PRICE)} money. Nation Disinformation, Block Services, and Electoral Interference start there. The jobs keep the same costs, times, and results they had in H4CK.`,
+      ],
+      tables: [
+        table(
+          "virus-create-times",
+          "Time to make each virus",
+          ["Virus", "Time"],
+          VIRUS_TYPE_IDS.map((id) => [
+            VIRUS_TYPE_NAMES[id],
+            msToDays(VIRUS_CREATE_MS[id]),
+          ]),
+        ),
       ],
       entries: [
         entry(
@@ -3333,7 +3650,7 @@ export function buildGameWiki(): WikiSection[] {
           `${money(VIRUS_CAMOUFLAGE_COST)} money`,
           ["VIRUS_CAMOUFLAGE_COST"],
           [VIRUS_CAMOUFLAGE_COST],
-          `Camouflage takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. The virus is used up. The chosen data becomes one infected group, or the chosen card, pack, or server part becomes infected.`,
+          `Camouflage takes ${msToHours(VIRUS_CAMOUFLAGE_MS)}. The virus is used up. The chosen data becomes one infected group, or the chosen card, pack, server part, or special object becomes infected.`,
         ),
         entry(
           "virus-camouflage-time",
@@ -3411,6 +3728,12 @@ export function wikiSourceSet(
   return set;
 }
 
+export function wikiTableBlob(tableRow: WikiTable): string {
+  return [tableRow.caption, ...tableRow.headers, ...tableRow.rows.flat()].join(
+    " ",
+  );
+}
+
 function wikiSearchTokens(query: string): string[] {
   return query
     .trim()
@@ -3435,9 +3758,13 @@ function wikiBlobMatches(blob: string, tokens: readonly string[]): boolean {
 }
 
 function wikiSectionBlob(section: WikiSection): string {
-  return [section.title, section.chip, section.summary, ...section.guide].join(
-    " ",
-  );
+  return [
+    section.title,
+    section.chip,
+    section.summary,
+    ...section.guide,
+    ...(section.tables ?? []).map(wikiTableBlob),
+  ].join(" ");
 }
 
 function wikiEntryBlob(row: WikiEntry): string {
