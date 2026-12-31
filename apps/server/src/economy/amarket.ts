@@ -346,6 +346,14 @@ async function claimCompletedSeries(
   return paid;
 }
 
+/** Settle completed sets inside an open transaction after a card grant. */
+export async function settleCompletedAmarketSeries(
+  client: PoolClient,
+  accountId: string,
+): Promise<Array<{ seriesId: string; amount: number }>> {
+  return claimCompletedSeries(client, accountId);
+}
+
 /** Test helper: settle completed sets after holdings were written directly. */
 export async function claimAmarketCompletedSeries(
   accountId: string,
@@ -732,6 +740,8 @@ export async function getAmarketStatus(
   const clock = getGlobalClock();
   const client = await pool.connect();
   try {
+    await client.query("BEGIN");
+    await claimCompletedSeries(client, accountId);
     const series = await buildSeriesProgress(client, accountId);
     const { rows: listingRows } = await client.query<{
       id: string;
@@ -831,7 +841,7 @@ export async function getAmarketStatus(
     const { loadPackViews, loadComponentViews, listObjectListings } =
       await import("./inventoryItems.js");
 
-    return {
+    const status = {
       gameDayUtc: clock.gameDayUtc,
       series,
       storeOffers: [],
@@ -844,6 +854,11 @@ export async function getAmarketStatus(
       components: await loadComponentViews(accountId),
       objectListings: await listObjectListings(accountId),
     };
+    await client.query("COMMIT");
+    return status;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
   } finally {
     client.release();
   }

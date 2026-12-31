@@ -33,6 +33,7 @@ import { randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getGlobalClock } from "../clock.js";
 import { pool } from "../db/pool.js";
+import { settleCompletedAmarketSeries } from "./amarket.js";
 import { grantInventoryComponent } from "./inventoryItems.js";
 import { applyMoneyDelta } from "./ledger.js";
 import { assertAccountNotPoliceLocked } from "./police.js";
@@ -394,6 +395,7 @@ export async function buyAmarketShopSku(
 
     if (offer.category === "card" && offer.cardId) {
       await addCardHolding(client, accountId, offer.cardId);
+      await settleCompletedAmarketSeries(client, accountId);
     } else if (
       offer.category === "component" &&
       offer.componentKind &&

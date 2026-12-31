@@ -338,6 +338,62 @@ async function main() {
   const moneyAfter = await moneyOf(buyer);
   assert.equal(moneyBefore - moneyAfter, featured.price);
 
+  const shopSet = AMARKET_SERIES[0]!;
+  const shopCloser = await makeAccount("setshop", 500_000);
+  await installStoreApp(shopCloser, "bigblackmarket");
+  await installStoreApp(shopCloser, "amarket");
+  for (const card of shopSet.cards.slice(0, 9)) {
+    await pool.query(
+      `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+       VALUES ($1, $2, 1, 0)`,
+      [shopCloser, card.id],
+    );
+  }
+  const lastShopCard = shopSet.cards[9]!;
+  const closerShop = await getAmarketShopStatus(shopCloser);
+  const lastOffer = closerShop.offers.find(
+    (offer) => offer.cardId === lastShopCard.id && offer.remaining > 0,
+  );
+  assert.ok(lastOffer, "last set card is still in the weekly shop");
+  const closerBefore = await moneyOf(shopCloser);
+  await buyAmarketShopSku(shopCloser, lastOffer.sku);
+  assert.equal(
+    await moneyOf(shopCloser),
+    closerBefore - lastOffer.price + amarketSeriesPrize(shopSet.rarity),
+    "shop buy that completes a set pays the prize",
+  );
+  for (const card of shopSet.cards) {
+    assert.equal(
+      await qtyOf(shopCloser, card.id),
+      0,
+      "shop set completion burns one copy of each card",
+    );
+  }
+
+  const stuck = await makeAccount("setstuck", 500_000);
+  await installStoreApp(stuck, "bigblackmarket");
+  for (const card of shopSet.cards) {
+    await pool.query(
+      `INSERT INTO amarket_holdings (account_id, card_id, qty, listed_qty)
+       VALUES ($1, $2, 1, 0)`,
+      [stuck, card.id],
+    );
+  }
+  const stuckBefore = await moneyOf(stuck);
+  const stuckStatus = await getAmarketStatus(stuck);
+  assert.equal(
+    await moneyOf(stuck),
+    stuckBefore + amarketSeriesPrize(shopSet.rarity),
+    "opening the album pays a set that was already complete",
+  );
+  assert.equal(
+    stuckStatus.series.find((row) => row.seriesId === shopSet.id)?.timesCompleted,
+    1,
+  );
+  for (const card of shopSet.cards) {
+    assert.equal(await qtyOf(stuck, card.id), 0);
+  }
+
   const raceA = await makeAccount("sra", featured.price + 50_000);
   const raceB = await makeAccount("srb", featured.price + 50_000);
   await installStoreApp(raceA, "bigblackmarket");
