@@ -164,7 +164,7 @@ export const STORE_CATALOG: Record<StoreCatalogId, StoreListing> = {
   globalnews23: {
     id: "globalnews23",
     name: "GlobalNews23",
-    blurb: "Read the world: nations, products, and friends.",
+    blurb: "Read the world: nations, products, and relations.",
     price: GLOBALNEWS23_PRICE,
     free: true,
   },

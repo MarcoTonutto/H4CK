@@ -30,7 +30,6 @@ import {
   scamMinutes,
   scamPacketsConsumed,
   scamPctFromPackets,
-  statePowerFromSeed,
   stateTargetSecurity,
   stealSuccessChance,
   AI_RISK_EASY_MIN_CHANCE,
@@ -1334,7 +1333,8 @@ async function main() {
       );
     }
     const top = nations.results[0]!;
-    const goliaPower = statePowerFromSeed("golia");
+    const { liveNationPower } = await import("../economy/nationRelations.js");
+    const goliaPower = await liveNationPower("golia");
     assert(
       (top.power ?? 0) >= goliaPower || top.id === "state-golia",
       "top nation power is among strongest seeds",
@@ -1355,7 +1355,8 @@ async function main() {
   // --- Steal uses raw chance (no floor); same as scam/disinfo base ---
   {
     const hardNationId = "golia";
-    const hardSec = stateTargetSecurity(statePowerFromSeed(hardNationId));
+    const { liveNationPower } = await import("../economy/nationRelations.js");
+    const hardSec = stateTargetSecurity(await liveNationPower(hardNationId));
     const raw = hackSuccessChance(1, hardSec); // low-level, no server
     assert(raw < 0.05, `hard nation raw chance tiny (got ${raw})`);
     assert(

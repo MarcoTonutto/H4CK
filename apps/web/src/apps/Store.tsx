@@ -106,7 +106,7 @@ const FEATURED: FeaturedSlide[] = [
     id: "news",
     eyebrow: "WORLD DESK",
     title: "GlobalNews23",
-    copy: "Read the world: nations, products, and friends.",
+    copy: "Read the world: nations, products, and relations.",
     theme: "violet",
     appId: "globalnews23",
     artLabel: "GN",

@@ -64,7 +64,10 @@ export interface WorldNation {
   bloc: string;
   /** Preferred industry sectors from seed industries */
   preferredSectors: IndustrySectorId[];
-  /** Ally / friend nation ids (undirected seed graph, listed both ways where needed) */
+  /**
+   * Narrative seed lists only. Live relations come from product-taste
+   * similarity, not from these arrays.
+   */
   friends: WorldNationId[];
   rivals: WorldNationId[];
 }
@@ -503,16 +506,6 @@ export function stateWorldTargetId(nationId: WorldNationId): string {
   return `state-${nationId}`;
 }
 
-/**
- * Tight alliance cliques from mondo.md (“Alleanza stretta”).
- * Each clique member counts the other members as allies (×5 in temp power).
- */
-export const WORLD_ALLY_CLIQUES: readonly (readonly WorldNationId[])[] = [
-  ["berendir", "unidas", "samassa"],
-  ["goro", "tuscaria", "golia"],
-  ["parateni", "malla", "domo"],
-] as const;
-
 /** NPC company world_targets id seated in each nation (1:1 seed). */
 export const NPC_COMPANY_BY_NATION: Record<WorldNationId, string> = {
   golia: "company-karnavex-arms",
@@ -588,41 +581,6 @@ export const WORLD_NPC_COMPANY_LIST: readonly {
     companyLabel: NPC_COMPANY_LABELS[companyId] ?? companyId,
   };
 });
-
-function allyIdsFor(nationId: WorldNationId): WorldNationId[] {
-  for (const clique of WORLD_ALLY_CLIQUES) {
-    if (clique.includes(nationId)) {
-      return clique.filter((id) => id !== nationId);
-    }
-  }
-  return [];
-}
-
-/**
- * Temp power parts from shared geopolitics seed.
- * Allies = tight-clique partners; friends = other `friends[]` edges;
- * companies = NPC company in territory (alpha: always 1).
- */
-export function statePowerPartsFromSeed(nationId: WorldNationId): {
-  allies: number;
-  friendlyStates: number;
-  companiesInTerritory: number;
-  allyIds: WorldNationId[];
-  friendIds: WorldNationId[];
-} {
-  const nation = WORLD_NATIONS[nationId];
-  const allyIds = allyIdsFor(nationId);
-  const allySet = new Set<string>(allyIds);
-  const friendIds = nation.friends.filter((id) => !allySet.has(id));
-  const companiesInTerritory = NPC_COMPANY_BY_NATION[nationId] ? 1 : 0;
-  return {
-    allies: allyIds.length,
-    friendlyStates: friendIds.length,
-    companiesInTerritory,
-    allyIds,
-    friendIds,
-  };
-}
 
 /** Parse `state-<nationId>` → nation id when valid. */
 export function nationIdFromStateTargetId(

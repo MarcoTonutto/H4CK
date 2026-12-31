@@ -9,7 +9,6 @@ import {
   disinfoShiftPct,
   hackDurationMinutes,
   preferenceSimilarity,
-  statePowerFromSeed,
   stateTargetSecurity,
   stateWorldTargetId,
 } from "@h4ck/shared";
@@ -21,6 +20,11 @@ import {
   getPreferencePct,
   getLiveNationMod,
 } from "../economy/nationPrefs.js";
+import {
+  liveNationPower,
+  syncNationRelationsFromPrefs,
+} from "../economy/nationRelations.js";
+import { getGlobalNews23Status } from "../economy/globalnews23.js";
 import {
   forceCompleteJob,
   startHack,
@@ -88,6 +92,7 @@ async function main() {
      SET preference = 40, updated_at = now()
      WHERE nation_id = 'golia' AND sector_id = 'defense'`,
   );
+  await syncNationRelationsFromPrefs();
   const before = await getPreferencePct("golia", "defense");
   assert(before > 0 && before < 100, "seeded pref room to rise");
 
@@ -138,7 +143,7 @@ async function main() {
   assert(job.disinfoSectorId === "defense", "sector on job");
   assert(job.disinfoDirection === "up", "direction on job");
 
-  const goliaSec = stateTargetSecurity(statePowerFromSeed("golia"));
+  const goliaSec = stateTargetSecurity(await liveNationPower("golia"));
   const speed = axisStat(true, 20);
   const expectedMin = hackDurationMinutes({
     hackType: "disinfo",
@@ -170,6 +175,91 @@ async function main() {
 
   const modAfter = await getLiveNationMod("golia", "defense", true);
   assert(modAfter >= modBefore, "nationMod reacts immediately");
+
+  await installStoreApp(accountId, "globalnews23");
+  const news = await getGlobalNews23Status(accountId);
+  const goliaCard = news.nations.find((n) => n.id === "golia");
+  assert(goliaCard, "GlobalNews23 lists Golia");
+  assert(Array.isArray(goliaCard.allies), "allies from live tastes");
+  assert(Array.isArray(goliaCard.friends), "friends from live tastes");
+  assert(Array.isArray(goliaCard.enemies), "enemies from live tastes");
+  assert(
+    goliaCard.allies.length +
+      goliaCard.friends.length +
+      goliaCard.indifferent.length +
+      goliaCard.enemies.length ===
+      22,
+    "every other nation has one relation",
+  );
+  const goro = news.nations.find((n) => n.id === "goro");
+  assert(goro, "GlobalNews23 lists Goro");
+  assert(
+    goro.allies.some((a) => a.id === "golia") ===
+      goliaCard.allies.some((a) => a.id === "goro"),
+    "ally relation is reciprocal",
+  );
+
+  const { INDUSTRY_SECTOR_IDS, WORLD_NATION_LIST, nationSectorAffinity } =
+    await import("@h4ck/shared");
+  for (const nation of WORLD_NATION_LIST) {
+    for (const sectorId of INDUSTRY_SECTOR_IDS) {
+      await pool.query(
+        `UPDATE nation_sector_prefs
+         SET preference = $3, updated_at = now()
+         WHERE nation_id = $1 AND sector_id = $2`,
+        [nation.id, sectorId, nationSectorAffinity(nation.id, sectorId) * 100],
+      );
+    }
+  }
+  await syncNationRelationsFromPrefs();
+  const newsBeforeForce = await getGlobalNews23Status(accountId);
+  const relationNewsBefore = newsBeforeForce.headlines.filter(
+    (h) => h.kind === "relation",
+  ).length;
+  await pool.query(
+    `UPDATE nation_sector_prefs
+     SET preference = 0, updated_at = now()
+     WHERE nation_id = 'golia'`,
+  );
+  await pool.query(
+    `UPDATE nation_sector_prefs
+     SET preference = 100, updated_at = now()
+     WHERE nation_id = 'domo'`,
+  );
+  await syncNationRelationsFromPrefs();
+  const afterShift = await getGlobalNews23Status(accountId);
+  const goliaAfter = afterShift.nations.find((n) => n.id === "golia");
+  assert(goliaAfter, "Golia still listed after taste rewrite");
+  assert(
+    goliaAfter.enemies.some((e) => e.id === "domo"),
+    "Golia and Domo become enemies when tastes split",
+  );
+  assert(
+    afterShift.headlines.some(
+      (h) =>
+        h.kind === "relation" &&
+        h.nationIds.includes("golia") &&
+        h.nationIds.includes("domo"),
+    ),
+    "relation change writes a GlobalNews23 article",
+  );
+  assert(
+    afterShift.headlines.filter((h) => h.kind === "relation").length >
+      relationNewsBefore,
+    "forced taste split adds a relation headline",
+  );
+
+  for (const nation of WORLD_NATION_LIST) {
+    for (const sectorId of INDUSTRY_SECTOR_IDS) {
+      await pool.query(
+        `UPDATE nation_sector_prefs
+         SET preference = $3, updated_at = now()
+         WHERE nation_id = $1 AND sector_id = $2`,
+        [nation.id, sectorId, nationSectorAffinity(nation.id, sectorId) * 100],
+      );
+    }
+  }
+  await syncNationRelationsFromPrefs();
 
   // Nation-only validation
   let blocked = false;

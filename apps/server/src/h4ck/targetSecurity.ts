@@ -8,7 +8,6 @@ import {
   nationIdFromStateTargetId,
   npcTargetSecurity,
   playerTargetSecurity,
-  statePowerFromSeed,
   stateTargetSecurity,
   type TargetKind,
 } from "@h4ck/shared";
@@ -109,6 +108,17 @@ export async function resolveTargetSecurity(opts: {
 
   if (!world) return 1;
 
+  // Nation security follows live allies and friends, not the stored seed.
+  if (world.kind === "state" || opts.targetKind === "state") {
+    const nationId = nationIdFromStateTargetId(opts.targetId);
+    if (nationId) {
+      const { liveNationPower } = await import("../economy/nationRelations.js");
+      return stateTargetSecurity(
+        await liveNationPower(nationId, opts.client),
+      );
+    }
+  }
+
   // Prefer seeded absolute Sec when present (pyramid bands).
   const rated = Number(world.sec_rating);
   if (Number.isFinite(rated) && rated >= 1) {
@@ -121,11 +131,6 @@ export async function resolveTargetSecurity(opts: {
   if (opts.targetKind === "company") {
     const prod = companyLevelFromDataStock(Number(world.data_stock));
     return companyTargetSecurity(prod);
-  }
-  // state — prefer shared seed power when id is `state-<nationId>`
-  const nationId = nationIdFromStateTargetId(opts.targetId);
-  if (nationId) {
-    return stateTargetSecurity(statePowerFromSeed(nationId));
   }
   const power = statePowerForSecurity(
     Number(world.difficulty),

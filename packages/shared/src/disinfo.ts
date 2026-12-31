@@ -5,14 +5,7 @@
  * (DISINFO_TIME_MULT lives in hack.ts; value 2.5.)
  */
 
-import {
-  INDUSTRY_SECTOR_IDS,
-  type IndustrySectorId,
-} from "./sectors.js";
-import {
-  WORLD_NATION_LIST,
-  type WorldNationId,
-} from "./world.js";
+import type { WorldNationId } from "./world.js";
 
 /** Soft data soft-cap for shift curve (≥ this → ~1% points). */
 export const DISINFO_DATA_SOFT_CAP = 1000;
@@ -25,9 +18,6 @@ export const DISINFO_DAILY_DRIFT_PCT = 0.1;
 
 /** Soft success difficulty mult on strongest nations (weakest = 1). */
 export const DISINFO_STRENGTH_MULT_MAX = 1.5;
-
-/** How many most-similar nations become friends (display / GlobalNews23). */
-export const DISINFO_FRIEND_TOP_K = 4;
 
 export type DisinfoDirection = "up" | "down";
 
@@ -116,50 +106,6 @@ export function preferenceSimilarity(
     sumAbs += Math.abs((a[i] ?? 0) - (b[i] ?? 0));
   }
   return Math.min(1, Math.max(0, 1 - sumAbs / n / 100));
-}
-
-/**
- * Friends from preference-vector similarity (L1 mean):
- * each nation gets the top-K most similar others (stable id tie-break).
- * GlobalNews23 friends list uses this; seed rivals stay narrative-only.
- */
-export function deriveFriendsFromPrefs(
-  prefsByNation: ReadonlyMap<
-    WorldNationId,
-    ReadonlyMap<IndustrySectorId, number>
-  >,
-  opts?: { topK?: number },
-): Map<WorldNationId, WorldNationId[]> {
-  const topK = Math.max(1, opts?.topK ?? DISINFO_FRIEND_TOP_K);
-  const ids = WORLD_NATION_LIST.map((n) => n.id);
-  const vectors = new Map<WorldNationId, number[]>();
-  for (const id of ids) {
-    const row = prefsByNation.get(id);
-    vectors.set(
-      id,
-      INDUSTRY_SECTOR_IDS.map((sid) => row?.get(sid) ?? 50),
-    );
-  }
-
-  const out = new Map<WorldNationId, WorldNationId[]>();
-  for (const id of ids) {
-    const self = vectors.get(id)!;
-    const ranked = ids
-      .filter((other) => other !== id)
-      .map((other) => ({
-        id: other,
-        sim: preferenceSimilarity(self, vectors.get(other)!),
-      }))
-      .sort(
-        (a, b) =>
-          b.sim - a.sim || a.id.localeCompare(b.id),
-      );
-    out.set(
-      id,
-      ranked.slice(0, topK).map((r) => r.id),
-    );
-  }
-  return out;
 }
 
 /** Random daily drift delta in ±DISINFO_DAILY_DRIFT_PCT. */

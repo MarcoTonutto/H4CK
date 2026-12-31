@@ -120,6 +120,7 @@ function migrationFile(name: string): string {
  * 094 moves card trade onto BigBlackMarket and adds virus bounties.
  * 095 closes BigBlackMarket listings of camouflaged viruses and returns them.
  * 097 adds inventory_item_locks for BigBlackMarket data, card, and virus lock.
+ * 115 adds nation_relations and nation_relation_news for taste-based alliances.
  * 098 rebases Stock&Tonic prices onto the corrected scale: player × 1 000
  *     from the pre-098 production prices (fair divisor 1 000), world ÷ 10
  *     (fair divisor 10 000). If the unused 10 000 player rebase already ran
@@ -635,6 +636,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   {
     id: "114_amarket_daily_shop",
     resolveSql: () => migrationFile("114_amarket_daily_shop.sql"),
+  },
+  {
+    id: "115_nation_relations",
+    resolveSql: () => migrationFile("115_nation_relations.sql"),
   },
 ];
 

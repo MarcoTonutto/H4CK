@@ -14,12 +14,16 @@ import {
   isSecurityPyramid,
   securityBandForCompany,
   securityBandForNpc,
-  statePowerFromSeed,
   stateTargetSecurity,
   stateWorldTargetId,
   type SecurityBandId,
 } from "@h4ck/shared";
 import { pool } from "../db/pool.js";
+import { ensureNationPrefsSeeded } from "../economy/nationPrefs.js";
+import {
+  liveNationPower,
+  syncNationRelationsFromPrefs,
+} from "../economy/nationRelations.js";
 import { syncWorldNpcCompanyMoney } from "../economy/worldTargetMoney.js";
 import { resolveTargetSecurity } from "../h4ck/targetSecurity.js";
 
@@ -140,7 +144,10 @@ async function main() {
     "CivicNet Domo stays soft",
   );
 
-  // 23 nation states: ids + Sec wired to seed temp power; placeholders gone
+  await ensureNationPrefsSeeded();
+  await syncNationRelationsFromPrefs();
+
+  // 23 nation states: ids + Sec wired to live taste power; placeholders gone
   const { rows: states } = await pool.query<{
     id: string;
     sec_rating: number;
@@ -157,10 +164,10 @@ async function main() {
     const id = stateWorldTargetId(nationId);
     const row = states.find((s) => s.id === id);
     assert(row, `missing state target ${id}`);
-    const expected = stateTargetSecurity(statePowerFromSeed(nationId));
+    const expected = stateTargetSecurity(await liveNationPower(nationId));
     assert(
       row.sec_rating === expected,
-      `${id} sec_rating ${row.sec_rating} ≠ seed ${expected}`,
+      `${id} sec_rating ${row.sec_rating} ≠ live ${expected}`,
     );
     const wired = await resolveTargetSecurity({
       targetKind: "state",

@@ -590,10 +590,21 @@ export async function startHack(
         tutorialInProgress,
         syndicateDurationMult: synDuration,
       });
+      const nationPowers =
+        opts.hackType === "disinfo" ||
+        opts.hackType === "electoral_interference"
+          ? await (
+              await import("../economy/nationRelations.js")
+            ).loadLiveNationPowerMap(client)
+          : undefined;
       const chanceSec =
         opts.hackType === "disinfo" ||
         opts.hackType === "electoral_interference"
-          ? disinfoEffectiveSec(target.resolvedId, target.secTarget)
+          ? disinfoEffectiveSec(
+              target.resolvedId,
+              target.secTarget,
+              nationPowers,
+            )
           : target.secTarget;
       const baseChance = successChance(
         power,
