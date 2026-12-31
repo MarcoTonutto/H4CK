@@ -11,7 +11,7 @@ import { AMARKET_CARDS_BY_ID } from "@h4ck/shared";
 import { camouflageVirus, craftVirus, fetchVirus } from "../api/client";
 import { BusyLabel, LoadingBlock } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
-import { DataDossier, VirusUsb } from "./BbmInventoryIcons";
+import { DataDossier, ServerPartFromName, VirusUsb } from "./BbmInventoryIcons";
 import styles from "./Virus.module.css";
 import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
@@ -814,6 +814,16 @@ export function VirusApp({ onClose }: Props) {
                     ))}
                   </select>
                 </label>
+                {componentId ? (
+                  <ServerPartFromName
+                    name={
+                      (data.components ?? []).find(
+                        (item) => item.id === componentId,
+                      )?.name ?? ""
+                    }
+                    size="detail"
+                  />
+                ) : null}
               </div>
             ) : (
               <div className={styles.row}>

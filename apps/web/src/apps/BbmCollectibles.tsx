@@ -49,6 +49,7 @@ import { SubjectName } from "../components/SubjectName";
 import {
   CamouflagedVirusIcon,
   DataDossier,
+  ServerPart,
   VirusUsb,
 } from "./BbmInventoryIcons";
 import {
@@ -185,6 +186,8 @@ type StoreTile =
       listingId: string;
       name: string;
       objectKind: "pack" | "component";
+      componentKind?: string;
+      componentLevel?: number;
       sellerNick: string;
       mine: boolean;
       qty: number;
@@ -324,6 +327,8 @@ export function BbmStore({
         listingId: listing.id,
         name: listing.name,
         objectKind: listing.objectKind,
+        componentKind: listing.componentKind,
+        componentLevel: listing.componentLevel,
         sellerNick: listing.sellerNick,
         mine: listing.mine,
         qty: 1,
@@ -384,7 +389,17 @@ export function BbmStore({
                     <VirusUsb virusType={tile.virusType} size="store" />
                   ) : null
                 ) : tile.kind === "object" ? (
-                  <span>{tile.objectKind === "pack" ? "Pack" : "Part"}</span>
+                  tile.objectKind === "component" &&
+                  tile.componentKind &&
+                  tile.componentLevel ? (
+                    <ServerPart
+                      kind={tile.componentKind}
+                      level={tile.componentLevel}
+                      size="store"
+                    />
+                  ) : (
+                    <span>{tile.objectKind === "pack" ? "Pack" : "Part"}</span>
+                  )
                 ) : tile.listing.mine && tile.listing.camouflagedVirus ? (
                   <CamouflagedVirusIcon />
                 ) : (
@@ -1097,11 +1112,16 @@ export function BbmInventory({
                   <li key={item.id}>
                     <button
                       type="button"
-                      className={styles.row}
+                      className={styles.rowButton}
                       onClick={() =>
                         onOpen({ kind: "component", id: item.id })
                       }
                     >
+                      <ServerPart
+                        kind={item.kind}
+                        level={item.level}
+                        size="row"
+                      />
                       <div className={styles.rowInfo}>
                         <p className={styles.rowTitle}>{item.name}</p>
                         <p className={styles.rowMeta}>
@@ -1888,12 +1908,23 @@ export function BbmItemDetail({
     );
     return (
       <section className={styles.panel}>
-        <h2 className={styles.panelTitle}>{item.name}</h2>
-        <p className={styles.meta}>
-          {item.listed ? "Listed on BigBlackMarket" : "Held"}
-          {item.infected ? " · Infected" : ""}
-        </p>
-        {item.locked ? <p className={styles.lockedNotice}>Locked</p> : null}
+        <div className={styles.detailHero}>
+          {target.kind === "component" && component ? (
+            <ServerPart
+              kind={component.kind}
+              level={component.level}
+              size="detail"
+            />
+          ) : null}
+          <div>
+            <h2 className={styles.panelTitle}>{item.name}</h2>
+            <p className={styles.meta}>
+              {item.listed ? "Listed on BigBlackMarket" : "Held"}
+              {item.infected ? " · Infected" : ""}
+            </p>
+            {item.locked ? <p className={styles.lockedNotice}>Locked</p> : null}
+          </div>
+        </div>
         <ItemLockControls
           locked={item.locked}
           busy={busy}
