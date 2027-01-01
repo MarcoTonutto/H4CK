@@ -19,6 +19,11 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### Casyno: 75 percent of every bet feeds the jackpot (2027-01-01)
+
+- Every spin now adds 75 percent of its bet to the shared jackpot, whether it wins or loses. The other 25 percent is burned. A bet of 100 adds 75 and a bet of 1 000 000 adds 750 000. Before, only 0.75 percent of the bet reached the jackpot
+- Normal wins, jackpot chance, and stored jackpot stay as they were. No migration
+
 ### Amarket shop and BigBlackMarket phone filters (2026-12-31)
 
 - Each game day the shop puts 4 cards on sale. Parts stay at 6 and virus types stay at 2. Stock, prices, and band weights stay as already decided. Restock stays daily.

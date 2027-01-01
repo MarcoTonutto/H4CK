@@ -112,12 +112,12 @@ async function main() {
     const loss = await spinCasyno(a.id, 1_000, LOSS);
     assert.equal(loss.outcome, "loss");
     assert.equal(loss.money, 99_000, "no Accountant discount on bets");
-    assert.equal(loss.jackpot, 7);
+    assert.equal(loss.jackpot, 750);
 
     const win = await spinCasyno(a.id, 1_000, WIN_2);
     assert.equal(win.payout, 2_000);
     assert.equal(win.money, 100_000);
-    assert.equal((await getCasynoStatus(b.id)).jackpot, 15, "shared jackpot");
+    assert.equal((await getCasynoStatus(b.id)).jackpot, 1_500, "shared jackpot");
 
     const big = await spinCasyno(b.id, 101, WIN_500);
     assert.equal(big.payout, 50_500);
@@ -141,19 +141,19 @@ async function main() {
 
     const jackpot = await spinCasyno(a.id, 200, JACKPOT);
     assert.equal(jackpot.outcome, "jackpot");
-    assert.equal(jackpot.payout, 17);
-    assert.equal(jackpot.money, 99_817);
+    assert.equal(jackpot.payout, 1_725);
+    assert.equal(jackpot.money, 101_525);
     assert.equal(await units(), 0);
     const seen = await getCasynoStatus(b.id);
     assert.equal(seen.lastWinner?.name, a.nick);
-    assert.equal(seen.lastWinner?.amount, 17);
+    assert.equal(seen.lastWinner?.amount, 1_725);
     const sent = await alerts(a.id);
     assert.equal(sent.length, 1);
     assert.match(sent[0]!, /Casyno jackpot/);
 
     const news = (await getGlobalNews23Status(b.id)).headlines[0]!;
     assert.equal(news.kind, "jackpot");
-    assert.ok(news.title.includes(a.nick) && news.body.includes("17"));
+    assert.ok(news.title.includes(a.nick) && news.body.includes("1.725"));
 
     await pool.query(
       `UPDATE player_state SET money = 1000 WHERE account_id = $1`,

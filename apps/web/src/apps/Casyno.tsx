@@ -439,10 +439,10 @@ export function CasynoApp({ onClose }: Props) {
                 every 100 bet.
               </p>
               <p>
-                Of the rest, {Math.round(rules.jackpotShare * 100)} percent
+                Of every bet, {Math.round(rules.jackpotShare * 100)} percent
                 feeds the jackpot shared by all players and{" "}
-                {Math.round((1 - rules.jackpotShare) * 100)} percent leaves the
-                game. The winner takes the whole jackpot.
+                {Math.round((1 - rules.jackpotShare) * 100)} percent is burned.
+                The winner takes the whole jackpot.
               </p>
               <p>
                 The jackpot winner is shown here and in GlobalNews23. Every spin
