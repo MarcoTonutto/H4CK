@@ -153,7 +153,7 @@ async function main() {
 
     const news = (await getGlobalNews23Status(b.id)).headlines[0]!;
     assert.equal(news.kind, "jackpot");
-    assert.ok(news.title.includes(a.nick) && news.body.includes("1 725"));
+    assert.ok(news.title.includes(a.nick) && news.body.includes("1.725"));
 
     await pool.query(
       `UPDATE player_state SET money = 1000 WHERE account_id = $1`,
