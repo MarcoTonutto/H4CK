@@ -24,7 +24,7 @@ describe("Casyno", () => {
     }
   });
 
-  it("pays back 99 of 100 and sends 0.75 to the jackpot", () => {
+  it("pays back 99 of 100 and sends 75 percent of the bet to the jackpot", () => {
     assert.deepEqual(
       CASYNO_WINS.map((w) => [w.multiplier, w.oneIn]),
       [
@@ -37,9 +37,17 @@ describe("Casyno", () => {
     );
     assert.equal(casynoNormalReturn(), 0.99);
     assert.equal(CASYNO_JACKPOT_UNITS_PER_MONEY, 10_000);
-    assert.equal(casynoJackpotContributionUnits(100), 7_500);
-    assert.equal(casynoJackpotContributionUnits(101), 7_575);
-    assert.equal(casynoJackpotContributionUnits(1_000_000), 75_000_000);
+    for (const [bet, jackpot] of [
+      [100, 75],
+      [101, 75.75],
+      [1_000, 750],
+      [1_000_000, 750_000],
+    ] as const) {
+      assert.equal(
+        casynoJackpotContributionUnits(bet),
+        jackpot * CASYNO_JACKPOT_UNITS_PER_MONEY,
+      );
+    }
   });
 
   it("draws every win and the jackpot at the stated frequency", () => {

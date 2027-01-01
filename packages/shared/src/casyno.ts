@@ -45,7 +45,7 @@ export const CASYNO_JACKPOT_ONE_IN = 100_000;
 /** Size of one draw. Every frequency above divides it exactly. */
 export const CASYNO_ROLL_RANGE = 100_000;
 
-/** Share of what is left after normal wins. The rest leaves the game. */
+/** Share of every bet that goes into the jackpot. The rest is burned. */
 export const CASYNO_JACKPOT_SHARE = 0.75;
 
 /** The jackpot is stored in ten-thousandths so every contribution stays exact. */
@@ -68,11 +68,8 @@ export function casynoNormalReturn(): number {
 }
 
 export function casynoJackpotContributionUnits(bet: number): number {
-  const left = CASYNO_ROLL_RANGE - paidPerRollRange();
-  const sharePercent = Math.round(CASYNO_JACKPOT_SHARE * 100);
   return Math.round(
-    (bet * left * sharePercent * CASYNO_JACKPOT_UNITS_PER_MONEY) /
-      (CASYNO_ROLL_RANGE * 100),
+    bet * CASYNO_JACKPOT_SHARE * CASYNO_JACKPOT_UNITS_PER_MONEY,
   );
 }
 

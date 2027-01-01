@@ -2694,8 +2694,8 @@ export function buildGameWiki(): WikiSection[] {
         "Casyno is a slot machine with wins from small to large and one jackpot shared by all players.",
       guide: [
         `You can download Casyno for free from the Store after the tutorial. Type any whole bet from ${money(CASYNO_MIN_BET)} to ${money(CASYNO_MAX_BET)} money and press Spin. Each press is one spin. There are no automatic spins.`,
-        `Three matching symbols win. The prize is the total you get back, bet included. On average normal wins pay back ${Math.round(casynoNormalReturn() * 100)} for every 100 bet, so over time you lose money.`,
-        `Of what is left after normal wins, ${pct(CASYNO_JACKPOT_SHARE)} goes into the shared jackpot and ${pct(1 - CASYNO_JACKPOT_SHARE)} leaves the game. Every spin adds the same fixed part of its bet to the jackpot.`,
+        `Three matching symbols win. The prize is the total you get back, bet included. On average normal wins pay back ${Math.round(casynoNormalReturn() * 100)} for every 100 bet.`,
+        `Of every bet, ${pct(CASYNO_JACKPOT_SHARE)} goes into the shared jackpot and ${pct(1 - CASYNO_JACKPOT_SHARE)} is burned, whether the spin wins or loses.`,
         `Every spin has the same chances, whatever you bet. On average the jackpot comes out once in ${money(CASYNO_JACKPOT_ONE_IN)} spins. The winner takes the whole jackpot, and it starts again from zero. The table lists the normal wins and the jackpot.`,
         "Everyone can see the name of the latest jackpot winner and the amount in Casyno. GlobalNews23 also prints an article about it. Every bet and every win shows in MoneyBank. Only a jackpot sends an alert. Discounts do not apply to bets.",
       ],
@@ -2727,11 +2727,11 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "casyno-jackpot-share",
-          "Share of the rest that goes to the jackpot",
+          "Share of every bet that goes to the jackpot",
           pct(CASYNO_JACKPOT_SHARE),
           ["CASYNO_JACKPOT_SHARE"],
           [CASYNO_JACKPOT_SHARE],
-          `The other ${pct(1 - CASYNO_JACKPOT_SHARE)} leaves the game.`,
+          `The other ${pct(1 - CASYNO_JACKPOT_SHARE)} is burned.`,
         ),
         entry(
           "casyno-jackpot-chance",
