@@ -417,6 +417,8 @@ export async function setBitchContinuousDelete(
 
     if (!enabled) {
       // Manual stop: prepaid time is spent (same as AI Agents). No refund.
+      // Hours already completed still get their round before the state clears.
+      await runDueDeleteRounds(client, settings, new Date());
       await client.query(
         `UPDATE bitch_settings
          SET ${clearContinuousDeleteSql()},
@@ -546,6 +548,63 @@ export async function upgradeBitchContinuousDelete(
   return getBitchStatus(accountId);
 }
 
+/**
+ * Runs one deletion round for every completed paid hour that has not had one.
+ * Hours are counted from the session start, so a late worker tick neither
+ * delays the following hours nor loses one, and the hour ending at expiry
+ * still counts. The caller must hold the settings row FOR UPDATE.
+ */
+async function runDueDeleteRounds(
+  client: PoolClient,
+  row: SettingsRow,
+  now: Date,
+): Promise<number> {
+  if (!row.continuous_delete_enabled || !row.continuous_delete_on_at) return 0;
+  const onAt = row.continuous_delete_on_at.getTime();
+  const endsAt = row.continuous_delete_ends_at?.getTime() ?? Infinity;
+  const paidUntil = Math.min(now.getTime(), endsAt);
+  const dueHours = Math.floor((paidUntil - onAt) / HOUR_MS);
+  const lastRound = row.last_delete_tick_at?.getTime() ?? onAt;
+  const doneHours = Math.max(0, Math.floor((lastRound - onAt) / HOUR_MS));
+  if (dueHours <= doneHours) return 0;
+
+  const sessionLevel =
+    row.continuous_delete_session_upgrade_level ??
+    row.continuous_delete_upgrade_level ??
+    0;
+  const range = bitchDeletePerHourRange(sessionLevel);
+
+  let deleted = 0;
+  for (let hour = doneHours; hour < dueHours; hour++) {
+    const want = randomDeleteCount(range.min, range.max);
+    if (want === 0) continue;
+    const { rows: candidates } = await client.query<{ id: string }>(
+      `SELECT id FROM data_packets
+       WHERE subject_kind = 'player'
+         AND subject_id = $1
+         AND owner_account_id <> $1::uuid
+       ORDER BY random()
+       LIMIT $2
+       FOR UPDATE SKIP LOCKED`,
+      [row.account_id, want],
+    );
+    deleted += await deleteForeignCopies(
+      client,
+      row.account_id,
+      candidates.map((c) => c.id),
+    );
+  }
+
+  await client.query(
+    `UPDATE bitch_settings
+     SET last_delete_tick_at = $2,
+         updated_at = now()
+     WHERE account_id = $1`,
+    [row.account_id, new Date(onAt + dueHours * HOUR_MS)],
+  );
+  return deleted;
+}
+
 async function maybeDigest(
   accountId: string,
   settings: SettingsRow,
@@ -627,6 +686,9 @@ async function tickOneAccount(
       return { deleted, expired };
     }
 
+    // Before the expiry check: the last paid hour ends exactly at expiry.
+    deleted = await runDueDeleteRounds(client, row, now);
+
     const endsAt = row.continuous_delete_ends_at?.getTime() ?? null;
     if (endsAt != null && now.getTime() >= endsAt) {
       await client.query(
@@ -644,40 +706,6 @@ async function tickOneAccount(
         href: { app: "bitch" },
       });
       return { deleted, expired: true };
-    }
-
-    const lastTick = row.last_delete_tick_at?.getTime() ?? row.continuous_delete_on_at.getTime();
-    if (now.getTime() - lastTick >= HOUR_MS) {
-      const sessionLevel =
-        row.continuous_delete_session_upgrade_level ??
-        row.continuous_delete_upgrade_level ??
-        0;
-      const range = bitchDeletePerHourRange(sessionLevel);
-      const want = randomDeleteCount(range.min, range.max);
-      if (want > 0) {
-        const { rows: candidates } = await client.query<{ id: string }>(
-          `SELECT id FROM data_packets
-           WHERE subject_kind = 'player'
-             AND subject_id = $1
-             AND owner_account_id <> $1::uuid
-           ORDER BY random()
-           LIMIT $2
-           FOR UPDATE SKIP LOCKED`,
-          [accountId, want],
-        );
-        deleted = await deleteForeignCopies(
-          client,
-          accountId,
-          candidates.map((c) => c.id),
-        );
-      }
-      await client.query(
-        `UPDATE bitch_settings
-         SET last_delete_tick_at = $2,
-             updated_at = now()
-         WHERE account_id = $1`,
-        [accountId, now],
-      );
     }
 
     await client.query("COMMIT");

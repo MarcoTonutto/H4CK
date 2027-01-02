@@ -1,8 +1,10 @@
 /**
  * Local smoke for B.I.T.C.H.: unlock, scan holders, prepaid continuous delete,
- * upgrades, early stop without refund, insufficient funds, expiry.
+ * upgrades, early stop without refund, insufficient funds, expiry, and one
+ * deletion round per paid hour.
  */
 import "dotenv/config";
+import { mock } from "node:test";
 import {
   BITCH_CONTINUOUS_DELETE_HOURLY_FEE,
   BITCH_DELETE_UPGRADE_BASE_COST,
@@ -26,6 +28,8 @@ import {
   upgradeBitchContinuousDelete,
 } from "../economy/bitch.js";
 import { installStoreApp } from "../economy/store.js";
+
+const HOUR_MS = 60 * 60 * 1000;
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`SMOKE FAIL: ${msg}`);
@@ -102,6 +106,110 @@ async function moneyOf(accountId: string): Promise<number> {
     [accountId],
   );
   return Number(rows[0]!.money);
+}
+
+async function startRun(tag: string, hours: number) {
+  const owner = await makeAccount(`${tag}-owner`);
+  const holder = await makeAccount(`${tag}-holder`);
+  for (let i = 0; i < 25; i++) await plantForeignCopy(holder, owner, 1);
+  await fund(owner, BITCH_PRICE + hours * BITCH_CONTINUOUS_DELETE_HOURLY_FEE);
+  await installStoreApp(owner, "bitch");
+  await setBitchContinuousDelete(owner, true, hours);
+  assert((await moneyOf(owner)) === 0, `${tag}: paid ${hours}h`);
+  return { owner, holder };
+}
+
+async function expectCopies(
+  run: { owner: string; holder: string },
+  expected: number,
+  label: string,
+): Promise<void> {
+  const { rows } = await pool.query<{ copies: string; memory: string }>(
+    `SELECT
+       (SELECT count(*) FROM data_packets
+         WHERE owner_account_id = $1 AND subject_id = $2)::text AS copies,
+       (SELECT memory_used FROM player_state
+         WHERE account_id = $1)::text AS memory`,
+    [run.holder, run.owner],
+  );
+  const copies = Number(rows[0]!.copies);
+  assert(copies === expected, `${label}: ${copies} copies, not ${expected}`);
+  assert(Number(rows[0]!.memory) === expected, `${label}: holder memory`);
+}
+
+async function expectOff(accountId: string, label: string): Promise<void> {
+  const status = await getBitchStatus(accountId);
+  assert(!status.continuousDeleteEnabled, `${label}: still on`);
+}
+
+/** Moves only the application clock; no database row is edited by hand. */
+async function checkHourlyRounds(): Promise<void> {
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  // Top of the level 0 range: every round removes exactly 5 copies.
+  mock.method(Math, "random", () => 0.999999);
+  const seconds = (n: number) => mock.timers.tick(n * 1000);
+
+  const single = await startRun("one-hour", 1);
+  seconds(3599);
+  await tickBitch();
+  await expectCopies(single, 25, "1h run before the hour ends");
+  seconds(8);
+  await tickBitch();
+  await expectCopies(single, 20, "1h run at expiry");
+  await expectOff(single.owner, "1h run");
+  seconds(3600);
+  await tickBitch();
+  await expectCopies(single, 20, "1h run after expiry");
+
+  // Worker ticks land a few uneven seconds after each paid hour.
+  const three = await startRun("three-hours", 3);
+  seconds(3614);
+  await tickBitch();
+  await expectCopies(three, 20, "3h run, hour 1");
+  seconds(3591);
+  await tickBitch();
+  await expectCopies(three, 15, "3h run, hour 2");
+  seconds(3604);
+  await tickBitch();
+  await expectCopies(three, 10, "3h run, hour 3 (expiry)");
+  await expectOff(three.owner, "3h run");
+  seconds(7200);
+  await tickBitch();
+  await expectCopies(three, 10, "3h run after expiry");
+
+  const down = await startRun("worker-down", 4);
+  seconds(10 * 3600);
+  await tickBitch();
+  await expectCopies(down, 5, "4h run with the worker down past expiry");
+  await expectOff(down.owner, "worker down");
+
+  const early = await startRun("early-stop", 5);
+  seconds(3601);
+  await tickBitch();
+  seconds(3600);
+  // Hour 2 has ended but the worker has not ticked yet.
+  await setBitchContinuousDelete(early.owner, false);
+  await expectCopies(early, 15, "stop after 2 full hours");
+  assert((await moneyOf(early.owner)) === 0, "stop does not refund");
+  seconds(4 * 3600);
+  await tickBitch();
+  await expectCopies(early, 15, "nothing after stop");
+
+  const partial = await startRun("first-hour-stop", 2);
+  seconds(3599);
+  await setBitchContinuousDelete(partial.owner, false);
+  await expectCopies(partial, 25, "stop inside the first hour");
+
+  const race = await startRun("stop-race", 2);
+  seconds(3601);
+  await Promise.all([
+    tickBitch(),
+    setBitchContinuousDelete(race.owner, false),
+  ]);
+  await expectCopies(race, 20, "worker and stop at the same time");
+
+  mock.restoreAll();
+  mock.timers.reset();
 }
 
 async function main() {
@@ -211,6 +319,7 @@ async function main() {
   assert(!status.continuousDeleteEnabled, "still off after failed turn on");
 
   // Prepaid turn on: 3 hours × 1000 = 3000
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
   await fund(victim, 50_000);
   status = await setBitchContinuousDelete(victim, true, 3);
   assert(status.continuousDeleteEnabled, "delete on");
@@ -220,13 +329,8 @@ async function main() {
   assert(status.money === 47_000, `money after prepaid ${status.money}`);
   assert(status.continuousDeleteEndsAt, "ends at set");
 
-  // Force hourly delete window (range 0..5 so deleted can be 0)
-  await pool.query(
-    `UPDATE bitch_settings
-     SET last_delete_tick_at = now() - interval '2 hours'
-     WHERE account_id = $1`,
-    [victim],
-  );
+  // First paid hour ends (range 0..5 so deleted can be 0)
+  mock.timers.tick(HOUR_MS);
   const tick = await tickBitch();
   assert(tick.deleted >= 0 && tick.deleted <= 5, `deleted ${tick.deleted}`);
 
@@ -296,12 +400,7 @@ async function main() {
   );
 
   // Expiry auto-off
-  await pool.query(
-    `UPDATE bitch_settings
-     SET continuous_delete_ends_at = now() - interval '1 minute'
-     WHERE account_id = $1`,
-    [victim],
-  );
+  mock.timers.tick(2 * HOUR_MS);
   const expireTick = await tickBitch();
   assert(expireTick.expired >= 1, "session expired");
   status = await getBitchStatus(victim);
@@ -315,6 +414,9 @@ async function main() {
   assert(status.constants.sessionDeletePerHourMin === 15, "session min 15");
   assert(status.constants.sessionDeletePerHourMax === 50, "session max 50");
   await setBitchContinuousDelete(victim, false);
+  mock.timers.reset();
+
+  await checkHourlyRounds();
 
   console.log("SMOKE OK: bitch");
   await pool.end();
