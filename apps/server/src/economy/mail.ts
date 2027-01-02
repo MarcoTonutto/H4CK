@@ -446,6 +446,7 @@ export async function getMailStatus(
       .filter((pack) => !pack.listed && !pack.locked)
       .map((pack) => ({
         id: pack.id,
+        kind: pack.kind,
         name: pack.infected ? `${pack.name} · Infected` : pack.name,
         infected: pack.infected,
       })),

@@ -5,7 +5,7 @@ import type {
   MarketBountySubjectKind,
   MarketPacketOption,
   MarketStatusResponse,
-  AmarketOpenPackResponse,
+  AmarketPackKind,
   AmarketStatusResponse,
   VirusStatusResponse,
 } from "@h4ck/shared";
@@ -39,7 +39,10 @@ import { PlayerName } from "../components/PlayerName";
 import { SubjectName } from "../components/SubjectName";
 import { BusyLabel, LoadingBlock, Skeleton } from "../components/Loading";
 import { resolveLoadPhase } from "../lib/loadState";
-import { AmarketPackOpening } from "./AmarketPackOpening";
+import {
+  AmarketPackOpening,
+  type PackRevealCard,
+} from "./AmarketPackOpening";
 import styles from "./BigBlackMarket.module.css";
 import { formatMoney, parseGroupedInteger } from "../lib/formatMoney";
 
@@ -91,9 +94,10 @@ export function BigBlackMarketApp({ onClose }: Props) {
   const [inventoryKind, setInventoryKind] = useState<
     "all" | "data" | "cards" | "viruses" | "packs" | "parts" | "specials"
   >("all");
-  const [packOpen, setPackOpen] = useState<AmarketOpenPackResponse | null>(
-    null,
-  );
+  const [packOpen, setPackOpen] = useState<{
+    kind: AmarketPackKind;
+    cards: PackRevealCard[];
+  } | null>(null);
   const [inventoryQuery, setInventoryQuery] = useState("");
   const [dataBountyChoices, setDataBountyChoices] = useState<
     Record<string, string>
@@ -446,8 +450,21 @@ export function BigBlackMarketApp({ onClose }: Props) {
                   onError={setError}
                   setBusy={setBusy}
                   onOpen={setDetail}
-                  onPackOpened={(opened) => {
-                    setPackOpen(opened);
+                  onPackOpened={(opened, kind) => {
+                    // `cards` is still the album from before this pack.
+                    const ownedBefore = new Set(
+                      (cards?.series ?? [])
+                        .flatMap((series) => series.cards)
+                        .filter((card) => card.qty > 0)
+                        .map((card) => card.cardId),
+                    );
+                    setPackOpen({
+                      kind,
+                      cards: opened.cards.map((card) => ({
+                        ...card,
+                        isNew: !ownedBefore.has(card.cardId),
+                      })),
+                    });
                     setDetail(null);
                   }}
                 />
@@ -455,13 +472,15 @@ export function BigBlackMarketApp({ onClose }: Props) {
             ) : null}
             {packOpen ? (
               <AmarketPackOpening
-                kind={packOpen.cards.length > 3 ? "premium" : "standard"}
-                cards={packOpen.cards.map((card) => ({
-                  ...card,
-                  isNew: true,
-                }))}
+                kind={packOpen.kind}
+                cards={packOpen.cards}
                 onClose={() => setPackOpen(null)}
-                onOpenAnother={() => setPackOpen(null)}
+                onOpenAnother={() => {
+                  setPackOpen(null);
+                  setTab("inventory");
+                  setInventoryKind("packs");
+                  setInventoryQuery("");
+                }}
               />
             ) : null}
 
