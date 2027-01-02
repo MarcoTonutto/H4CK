@@ -8,6 +8,7 @@ import {
   BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS,
   BITCH_DELETE_UPGRADE_BASE_COST,
   BITCH_DELETE_UPGRADE_COST_MULT,
+  BITCH_DELETE_UPGRADE_MAX_LEVEL,
   BITCH_PRICE,
   bitchContinuousDeleteHourlyFee,
   bitchContinuousDeletePrepaidCost,
@@ -234,34 +235,72 @@ async function refreshOwnerMemory(
 }
 
 /**
- * Delete foreign copies of `subjectAccountId`'s data owned by others.
- * Includes backup-flagged packets. Never touches the subject's own inventory
- * of others' data.
+ * Remove up to `want` data about `subjectAccountId` from packets other players
+ * hold. Showcased packets are never touched. Packets are drawn at random, and
+ * the last one keeps whatever the roll does not need. The caller passes a
+ * positive `want`. Returns the data removed.
  */
-async function deleteForeignCopies(
+async function removeForeignData(
   client: PoolClient,
   subjectAccountId: string,
-  packetIds: string[],
+  want: number,
 ): Promise<number> {
-  if (packetIds.length === 0) return 0;
-  const { rows } = await client.query<{
+  // Every packet holds at least 1 data, so `want` packets can fill the roll.
+  const { rows: packets } = await client.query<{
     id: string;
     owner_account_id: string;
+    qty: number;
+    reserved_by_virus_id: string | null;
   }>(
-    `DELETE FROM data_packets
-     WHERE id = ANY($1::uuid[])
-       AND subject_kind = 'player'
-       AND subject_id = $2
-       AND owner_account_id <> $2::uuid
+    `SELECT id, owner_account_id, qty, reserved_by_virus_id
+     FROM data_packets
+     WHERE subject_kind = 'player'
+       AND subject_id = $1
+       AND owner_account_id <> $1::uuid
        AND showcased = FALSE
-     RETURNING id, owner_account_id`,
-    [packetIds, subjectAccountId],
+     ORDER BY random()
+     LIMIT $2
+     FOR UPDATE SKIP LOCKED`,
+    [subjectAccountId, want],
   );
-  const owners = new Set(rows.map((r) => r.owner_account_id));
+
+  let remaining = want;
+  const owners = new Set<string>();
+  for (const packet of packets) {
+    if (remaining <= 0) break;
+    const take = Math.min(packet.qty, remaining);
+    if (take === packet.qty) {
+      await client.query(`DELETE FROM data_packets WHERE id = $1`, [packet.id]);
+    } else {
+      await client.query(
+        `UPDATE data_packets SET qty = qty - $2 WHERE id = $1`,
+        [packet.id, take],
+      );
+      // A listing sells a fixed quantity, so it cannot outlive a smaller packet.
+      await client.query(
+        `UPDATE market_listings SET status = 'cancelled'
+         WHERE packet_id = $1 AND status = 'active'`,
+        [packet.id],
+      );
+    }
+    if (packet.reserved_by_virus_id) {
+      // The virus keeps its own count of the data it is disguised as.
+      await client.query(
+        `UPDATE viruses
+         SET disguise_data_qty = GREATEST(0, disguise_data_qty - $2),
+             updated_at = now()
+         WHERE id = $1`,
+        [packet.reserved_by_virus_id, take],
+      );
+    }
+    owners.add(packet.owner_account_id);
+    remaining -= take;
+  }
+
   for (const ownerId of owners) {
     await refreshOwnerMemory(client, ownerId);
   }
-  return rows.length;
+  return want - remaining;
 }
 
 function randomDeleteCount(min: number, max: number): number {
@@ -278,10 +317,20 @@ function buildConstants(
   const permanent = bitchDeletePerHourRange(upgradeLevel);
   const sessionLv = sessionLevel ?? upgradeLevel;
   const session = bitchDeletePerHourRange(sessionLv);
+  const nextUpgradeCost = bitchDeleteNextUpgradeCost(upgradeLevel);
+  const next =
+    nextUpgradeCost == null
+      ? null
+      : bitchDeletePerHourRange(upgradeLevel + 1);
   return {
     unlockPrice: BITCH_PRICE,
     hourlyFee: bitchContinuousDeleteHourlyFee(upgradeLevel),
-    nextUpgradeCost: bitchDeleteNextUpgradeCost(upgradeLevel),
+    nextUpgradeCost,
+    nextHourlyFee:
+      next == null ? null : bitchContinuousDeleteHourlyFee(upgradeLevel + 1),
+    nextDeletePerHourMin: next?.min ?? null,
+    nextDeletePerHourMax: next?.max ?? null,
+    upgradeMaxLevel: BITCH_DELETE_UPGRADE_MAX_LEVEL,
     deletePerHourMin: permanent.min,
     deletePerHourMax: permanent.max,
     sessionDeletePerHourMin: session.min,
@@ -578,21 +627,7 @@ async function runDueDeleteRounds(
   for (let hour = doneHours; hour < dueHours; hour++) {
     const want = randomDeleteCount(range.min, range.max);
     if (want === 0) continue;
-    const { rows: candidates } = await client.query<{ id: string }>(
-      `SELECT id FROM data_packets
-       WHERE subject_kind = 'player'
-         AND subject_id = $1
-         AND owner_account_id <> $1::uuid
-       ORDER BY random()
-       LIMIT $2
-       FOR UPDATE SKIP LOCKED`,
-      [row.account_id, want],
-    );
-    deleted += await deleteForeignCopies(
-      client,
-      row.account_id,
-      candidates.map((c) => c.id),
-    );
+    deleted += await removeForeignData(client, row.account_id, want);
   }
 
   await client.query(

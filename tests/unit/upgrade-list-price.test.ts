@@ -7,7 +7,6 @@ import { describe, it } from "node:test";
 import {
   aiAgentPurchaseCost,
   axisUpgradeCost,
-  bitchDeleteUpgradeCost,
   deadDropDonutUpgradeCost,
   memoryUpgradeCost,
   nextSeatOpenCost,
@@ -114,12 +113,10 @@ describe("listini upgrade tondi", () => {
     });
   });
 
-  it("Parallel Threads, Dead Drop Donut, B.I.T.C.H., Syndicate, agenti, sedi", () => {
+  it("Parallel Threads, Dead Drop Donut, Syndicate, agenti, sedi", () => {
     assert.equal(parallelThreadsUpgradeCost(5), 3_130_000);
     assert.equal(parallelThreadsUpgradeCost(18), 3_810_000_000_000_000);
     assert.equal(deadDropDonutUpgradeCost(5), 12_500_000);
-    assert.equal(bitchDeleteUpgradeCost(6), 313_000_000);
-    assert.equal(bitchDeleteUpgradeCost(15), 610_000_000_000_000);
     assert.equal(syndicateUpgradeNextCost("combined_odds", 4), 313_000_000);
     assert.equal(syndicateUpgradeNextCost("quiet_channel", 4), 31_300_000);
     assert.equal(aiAgentPurchaseCost(9), 219_000_000);

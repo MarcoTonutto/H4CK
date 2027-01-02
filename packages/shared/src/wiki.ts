@@ -369,12 +369,10 @@ import {
   BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS,
   BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS,
   BITCH_CONTINUOUS_DELETE_HOURLY_FEE,
-  BITCH_DELETE_PER_HOUR_MAX,
-  BITCH_DELETE_PER_HOUR_MIN,
+  BITCH_CONTINUOUS_DELETE_HOURLY_FEE_MULT,
   BITCH_DELETE_UPGRADE_BASE_COST,
   BITCH_DELETE_UPGRADE_COST_MULT,
-  BITCH_DELETE_UPGRADE_MAX_BONUS,
-  BITCH_DELETE_UPGRADE_MIN_BONUS,
+  BITCH_DELETE_UPGRADE_MAX_LEVEL,
   BITCH_PRICE,
   ENTREPENIOUR_PRICE,
   FIGA_PRICE,
@@ -909,6 +907,21 @@ export function buildGameWiki(): WikiSection[] {
       `${money(job.dailySalary)} money`,
       jobPerkNote(job.id, job.perkDeferred) || "The daily pay is the whole job.",
     ]),
+  );
+
+  const bitchLevelTable = table(
+    "bitch-levels",
+    "B.I.T.C.H. continuous delete levels",
+    ["Level", "Data each hour", "Money each hour", "Upgrade price"],
+    Array.from({ length: BITCH_DELETE_UPGRADE_MAX_LEVEL + 1 }, (_, level) => {
+      const range = bitchDeletePerHourRange(level);
+      return [
+        String(level),
+        `${range.min} to ${range.max}`,
+        money(bitchContinuousDeleteHourlyFee(level)),
+        level === 0 ? "None" : money(bitchDeleteUpgradeCost(level)),
+      ];
+    }),
   );
 
   const nationTable = table(
@@ -1875,9 +1888,10 @@ export function buildGameWiki(): WikiSection[] {
         "B.I.T.C.H. shows who holds copies of your data, and can delete those copies.",
       guide: [
         `Download B.I.T.C.H. from the Store for ${money(BITCH_PRICE)} money. Scan to see who holds copies of your data. Then delete copies if you want.`,
-        `Continuous delete runs for ${BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS} to ${BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS} hours that you pay in advance. Stopping early does not give the money back. At level 0 it costs ${money(BITCH_CONTINUOUS_DELETE_HOURLY_FEE)} money each hour, and each upgrade doubles that hourly price. At level 0 it deletes ${BITCH_DELETE_PER_HOUR_MIN} to ${BITCH_DELETE_PER_HOUR_MAX} copies each hour.`,
-        `The first continuous delete upgrade costs ${money(BITCH_DELETE_UPGRADE_BASE_COST)} money. Each later upgrade costs ${BITCH_DELETE_UPGRADE_COST_MULT} times the last one. Each upgrade makes continuous delete faster, and also more expensive each hour.`,
+        `Continuous delete runs for ${BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS} to ${BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS} hours that you pay in advance. Stopping early does not give the money back. At level 0 it costs ${money(BITCH_CONTINUOUS_DELETE_HOURLY_FEE)} money each hour. At level 0 it deletes ${bitchDeletePerHourRange(0).min} to ${bitchDeletePerHourRange(0).max} data each hour. Data Yield does not change this amount. Showcased data is never deleted. If a BigBlackMarket listing loses only part of its data, the listing is cancelled and the rest stays with the seller.`,
+        `You can upgrade continuous delete up to level ${BITCH_DELETE_UPGRADE_MAX_LEVEL}. The first upgrade costs ${money(BITCH_DELETE_UPGRADE_BASE_COST)} money. Each later upgrade costs ${BITCH_DELETE_UPGRADE_COST_MULT} times the last one. Each upgrade deletes more data each hour, and multiplies the hourly price by ${BITCH_CONTINUOUS_DELETE_HOURLY_FEE_MULT}.`,
       ],
+      tables: [bitchLevelTable],
       entries: [
         entry(
           "bitch-unlock",
@@ -1892,7 +1906,7 @@ export function buildGameWiki(): WikiSection[] {
           `${money(BITCH_CONTINUOUS_DELETE_HOURLY_FEE)} money`,
           ["BITCH_CONTINUOUS_DELETE_HOURLY_FEE"],
           [BITCH_CONTINUOUS_DELETE_HOURLY_FEE],
-          "Each upgrade doubles this hourly price.",
+          `Each upgrade multiplies this hourly price by ${BITCH_CONTINUOUS_DELETE_HOURLY_FEE_MULT}.`,
         ),
         entry(
           "bitch-hourly-l1",
@@ -1916,38 +1930,27 @@ export function buildGameWiki(): WikiSection[] {
         ),
         entry(
           "bitch-delete-range-l0",
-          "Deletes each hour at level 0",
-          `${BITCH_DELETE_PER_HOUR_MIN} to ${BITCH_DELETE_PER_HOUR_MAX}`,
-          ["BITCH_DELETE_PER_HOUR_MIN", "BITCH_DELETE_PER_HOUR_MAX"],
-          [BITCH_DELETE_PER_HOUR_MIN, BITCH_DELETE_PER_HOUR_MAX],
+          "Data deleted each hour at level 0",
+          `${bitchDeletePerHourRange(0).min} to ${bitchDeletePerHourRange(0).max}`,
+          ["BITCH_DELETE_DATA_PER_HOUR", "bitchDeletePerHourRange"],
+          [bitchDeletePerHourRange(0).min, bitchDeletePerHourRange(0).max],
         ),
         entry(
-          "bitch-delete-range-l1",
-          "Deletes each hour at level 1",
-          `${bitchDeletePerHourRange(1).min} to ${bitchDeletePerHourRange(1).max}`,
+          "bitch-delete-range-top",
+          `Data deleted each hour at level ${BITCH_DELETE_UPGRADE_MAX_LEVEL}`,
+          `${bitchDeletePerHourRange(BITCH_DELETE_UPGRADE_MAX_LEVEL).min} to ${bitchDeletePerHourRange(BITCH_DELETE_UPGRADE_MAX_LEVEL).max}`,
+          ["BITCH_DELETE_DATA_PER_HOUR", "bitchDeletePerHourRange"],
           [
-            "BITCH_DELETE_UPGRADE_MIN_BONUS",
-            "BITCH_DELETE_UPGRADE_MAX_BONUS",
-            "bitchDeletePerHourRange",
-          ],
-          [
-            bitchDeletePerHourRange(1).min,
-            bitchDeletePerHourRange(1).max,
+            bitchDeletePerHourRange(BITCH_DELETE_UPGRADE_MAX_LEVEL).min,
+            bitchDeletePerHourRange(BITCH_DELETE_UPGRADE_MAX_LEVEL).max,
           ],
         ),
         entry(
-          "bitch-upgrade-min-bonus",
-          "Each upgrade adds to the lowest deletes each hour",
-          String(BITCH_DELETE_UPGRADE_MIN_BONUS),
-          ["BITCH_DELETE_UPGRADE_MIN_BONUS"],
-          [BITCH_DELETE_UPGRADE_MIN_BONUS],
-        ),
-        entry(
-          "bitch-upgrade-max-bonus",
-          "Each upgrade adds to the highest deletes each hour",
-          String(BITCH_DELETE_UPGRADE_MAX_BONUS),
-          ["BITCH_DELETE_UPGRADE_MAX_BONUS"],
-          [BITCH_DELETE_UPGRADE_MAX_BONUS],
+          "bitch-upgrade-max-level",
+          "Highest continuous delete level",
+          String(BITCH_DELETE_UPGRADE_MAX_LEVEL),
+          ["BITCH_DELETE_UPGRADE_MAX_LEVEL"],
+          [BITCH_DELETE_UPGRADE_MAX_LEVEL],
         ),
         entry(
           "bitch-upgrade-base",
