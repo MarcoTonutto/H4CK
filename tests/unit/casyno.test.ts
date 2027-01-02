@@ -24,18 +24,18 @@ describe("Casyno", () => {
     }
   });
 
-  it("pays back 99 of 100 and sends 75 percent of the bet to the jackpot", () => {
+  it("has the confirmed table and sends 75 percent of the bet to the jackpot", () => {
     assert.deepEqual(
-      CASYNO_WINS.map((w) => [w.multiplier, w.oneIn]),
+      CASYNO_WINS.map((w) => [w.symbol, w.multiplier, w.oneIn]),
       [
-        [2, 5],
-        [5, 20],
-        [20, 125],
-        [100, 1_250],
-        [500, 5_000],
+        ["lemon", 3, 12],
+        ["cherry", 5, 15],
+        ["bell", 12, 50],
+        ["diamond", 50, 500],
+        ["seven", 300, 6_000],
       ],
     );
-    assert.equal(casynoNormalReturn(), 0.99);
+    assert.equal(casynoNormalReturn(), 292 / 300);
     assert.equal(CASYNO_JACKPOT_UNITS_PER_MONEY, 10_000);
     for (const [bet, jackpot] of [
       [100, 75],
@@ -52,23 +52,25 @@ describe("Casyno", () => {
 
   it("draws every win and the jackpot at the stated frequency", () => {
     assert.equal(CASYNO_JACKPOT_ONE_IN, 100_000);
-    const counts = new Map<number, number>();
-    let jackpots = 0;
+    const counts = new Map<string, number>();
     let paid = 0;
     for (let roll = 0; roll < CASYNO_ROLL_RANGE; roll += 1) {
       const outcome = casynoOutcomeForRoll(roll);
-      if (outcome.kind === "jackpot") jackpots += 1;
-      if (outcome.kind === "win") {
-        const m = outcome.win.multiplier;
-        counts.set(m, (counts.get(m) ?? 0) + 1);
-        paid += m;
-      }
+      const key = outcome.kind === "win" ? outcome.win.symbol : outcome.kind;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (outcome.kind === "win") paid += outcome.win.multiplier;
     }
-    assert.equal(jackpots * CASYNO_JACKPOT_ONE_IN, CASYNO_ROLL_RANGE);
-    for (const win of CASYNO_WINS) {
-      assert.equal(counts.get(win.multiplier)! * win.oneIn, CASYNO_ROLL_RANGE);
+    for (const [key, oneIn] of [
+      ["lemon", 12],
+      ["cherry", 15],
+      ["bell", 50],
+      ["diamond", 500],
+      ["seven", 6_000],
+      ["jackpot", 100_000],
+    ] as const) {
+      assert.equal(counts.get(key)! * oneIn, CASYNO_ROLL_RANGE, key);
     }
-    assert.equal(paid / CASYNO_ROLL_RANGE, 0.99);
+    assert.equal(paid / CASYNO_ROLL_RANGE, 292 / 300);
   });
 
   it("never shows three matching symbols on a loss", () => {

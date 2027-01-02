@@ -28,6 +28,12 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 - A BigBlackMarket listing whose packet loses part of its data is cancelled, and the rest stays with the seller. A virus disguised as that data keeps the matching count
 - Accounts keep the level they already have. A run already prepaid at turn-on uses the new range of its level. No migration
 
+### Casyno: new odds for normal wins (2027-01-02)
+
+- Three lemons pay 3 times the bet, 1 spin in 12. Three cherries pay 5 times, 1 in 15. Three bells pay 12 times, 1 in 50. Three diamonds pay 50 times, 1 in 500. Three sevens pay 300 times, 1 in 6 000. Each prize includes the bet
+- On average normal wins pay back about 97 for every 100 bet, before it was 99
+- Jackpot rule, jackpot chance, and stored jackpot stay as they were. No migration
+
 ### Casyno: 75 percent of every bet feeds the jackpot (2027-01-01)
 
 - Every spin now adds 75 percent of its bet to the shared jackpot, whether it wins or loses. The other 25 percent is burned. A bet of 100 adds 75 and a bet of 1 000 000 adds 750 000. Before, only 0.75 percent of the bet reached the jackpot
