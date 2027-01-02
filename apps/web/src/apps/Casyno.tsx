@@ -435,8 +435,8 @@ export function CasynoApp({ onClose }: Props) {
               <h2>How it works</h2>
               <p>
                 Prizes are the total you get back, bet included. On average
-                normal wins pay back {Math.round(rules.normalReturn * 100)} for
-                every 100 bet.
+                normal wins pay back about{" "}
+                {Math.round(rules.normalReturn * 100)} for every 100 bet.
               </p>
               <p>
                 Of every bet, {Math.round(rules.jackpotShare * 100)} percent

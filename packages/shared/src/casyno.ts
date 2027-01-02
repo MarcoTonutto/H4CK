@@ -32,18 +32,18 @@ export interface CasynoWin {
 }
 
 export const CASYNO_WINS: readonly CasynoWin[] = [
-  { symbol: "lemon", multiplier: 2, oneIn: 5 },
-  { symbol: "cherry", multiplier: 5, oneIn: 20 },
-  { symbol: "bell", multiplier: 20, oneIn: 125 },
-  { symbol: "diamond", multiplier: 100, oneIn: 1_250 },
-  { symbol: "seven", multiplier: 500, oneIn: 5_000 },
+  { symbol: "lemon", multiplier: 3, oneIn: 12 },
+  { symbol: "cherry", multiplier: 5, oneIn: 15 },
+  { symbol: "bell", multiplier: 12, oneIn: 50 },
+  { symbol: "diamond", multiplier: 50, oneIn: 500 },
+  { symbol: "seven", multiplier: 300, oneIn: 6_000 },
 ];
 
 /** On average one jackpot in this many spins, at every bet. */
 export const CASYNO_JACKPOT_ONE_IN = 100_000;
 
 /** Size of one draw. Every frequency above divides it exactly. */
-export const CASYNO_ROLL_RANGE = 100_000;
+export const CASYNO_ROLL_RANGE = 300_000;
 
 /** Share of every bet that goes into the jackpot. The rest is burned. */
 export const CASYNO_JACKPOT_SHARE = 0.75;
