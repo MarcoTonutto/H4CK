@@ -10,6 +10,7 @@ import {
   ServerPartFromName,
   VirusUsb,
 } from "./BbmInventoryIcons";
+import { packImageSrc } from "./AmarketPackOpening";
 import styles from "./Mail.module.css";
 
 export interface MailAttachSelection {
@@ -407,6 +408,11 @@ export function MailAttachInventory({
                           data-testid="mail-attach-pack-choice"
                           onClick={() => pickOne("packId", pack.id)}
                         >
+                          <img
+                            className={styles.attachCardArt}
+                            src={packImageSrc(pack.kind)}
+                            alt=""
+                          />
                           <span className={styles.attachItemText}>
                             <strong>{copyNameWithoutMark(pack.name)}</strong>
                             <CopyVirusStatus infected={infected} />

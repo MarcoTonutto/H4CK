@@ -873,6 +873,23 @@
   flex-shrink: 0;
 }
 
+.packArt {
+  display: block;
+  object-fit: cover;
+  background: #080a0e;
+  flex-shrink: 0;
+}
+
+.packArt[data-size="row"] {
+  width: 42px;
+  height: 56px;
+}
+
+.packArt[data-size="detail"] {
+  width: 168px;
+  height: 224px;
+}
+
 .cardTile strong {
   font-size: 0.78rem;
   line-height: 1.3;

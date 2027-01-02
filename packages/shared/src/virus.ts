@@ -14,6 +14,7 @@ import {
 } from "./steal-loot.js";
 import { CHAT_MESSAGE_MAX } from "./userfaces.js";
 import type { TargetKind } from "./hack-types.js";
+import type { AmarketPackKind } from "./amarket.js";
 
 export const MAIL_APP_ID = "mail" as const;
 export const VIRUS_APP_ID = "virus" as const;
@@ -390,7 +391,12 @@ export interface MailStatusResponse {
     groupId?: string;
   }>;
   viruses: VirusItemView[];
-  packs: Array<{ id: string; name: string; infected?: boolean }>;
+  packs: Array<{
+    id: string;
+    kind: AmarketPackKind;
+    name: string;
+    infected?: boolean;
+  }>;
   components: Array<{ id: string; name: string; infected?: boolean }>;
   specials: Array<{ id: string; name: string; infected?: boolean }>;
   gamberoMission: {

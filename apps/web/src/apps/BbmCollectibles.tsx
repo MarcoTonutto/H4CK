@@ -13,6 +13,8 @@ import {
   npcSalePrice,
   type AmarketBountyView,
   type AmarketInfectedCardView,
+  type AmarketOpenPackResponse,
+  type AmarketPackKind,
   type AmarketStatusResponse,
   type MarketListing,
   type MarketPacketOption,
@@ -48,6 +50,7 @@ import { SubjectName } from "../components/SubjectName";
 import {
   CamouflagedVirusIcon,
   DataDossier,
+  PackArt,
   ServerPart,
   VirusUsb,
 } from "./BbmInventoryIcons";
@@ -201,6 +204,7 @@ type StoreTile =
       listingId: string;
       name: string;
       objectKind: "pack" | "component" | "special";
+      packKind?: AmarketPackKind;
       specialId?: string;
       media?: "3d" | "2d";
       assetPath?: string;
@@ -348,6 +352,7 @@ export function BbmStore({
         listingId: listing.id,
         name: listing.name,
         objectKind: listing.objectKind,
+        packKind: listing.packKind,
         componentKind: listing.componentKind,
         componentLevel: listing.componentLevel,
         specialId: listing.specialId,
@@ -414,7 +419,9 @@ export function BbmStore({
                     <VirusUsb virusType={tile.virusType} size="store" />
                   ) : null
                 ) : tile.kind === "object" ? (
-                  tile.objectKind === "component" &&
+                  tile.objectKind === "pack" && tile.packKind ? (
+                    <PackArt kind={tile.packKind} size="store" />
+                  ) : tile.objectKind === "component" &&
                   tile.componentKind &&
                   tile.componentLevel ? (
                     <ServerPart
@@ -434,11 +441,7 @@ export function BbmStore({
                     />
                   ) : (
                     <span>
-                      {tile.objectKind === "pack"
-                        ? "Pack"
-                        : tile.objectKind === "special"
-                          ? "Special"
-                          : "Part"}
+                      {tile.objectKind === "special" ? "Special" : "Part"}
                     </span>
                   )
                 ) : tile.listing.mine && tile.listing.camouflagedVirus ? (
@@ -1175,9 +1178,10 @@ export function BbmInventory({
                   <li key={pack.id}>
                     <button
                       type="button"
-                      className={styles.row}
+                      className={styles.rowButton}
                       onClick={() => onOpen({ kind: "pack", id: pack.id })}
                     >
+                      <PackArt kind={pack.kind} size="row" />
                       <div className={styles.rowInfo}>
                         <p className={styles.rowTitle}>{pack.name}</p>
                         <p className={styles.rowMeta}>
@@ -1414,7 +1418,10 @@ export function BbmItemDetail({
   onReload: () => Promise<void>;
   onError: (message: string) => void;
   setBusy: (value: string | null) => void;
-  onPackOpened?: (opened: import("@h4ck/shared").AmarketOpenPackResponse) => void;
+  onPackOpened?: (
+    opened: AmarketOpenPackResponse,
+    kind: AmarketPackKind,
+  ) => void;
   onOpen?: (target: BbmDetailTarget) => void;
 }) {
   const [editableQty, setQty] = useState(1);
@@ -2251,6 +2258,9 @@ export function BbmItemDetail({
     return (
       <section className={styles.panel}>
         <div className={styles.detailHero}>
+          {target.kind === "pack" && pack ? (
+            <PackArt kind={pack.kind} size="detail" />
+          ) : null}
           {target.kind === "component" && component ? (
             <ServerPart
               kind={component.kind}
@@ -2299,15 +2309,15 @@ export function BbmItemDetail({
             });
           }}
         />
-        {target.kind === "pack" && !item.listed && !item.locked ? (
+        {target.kind === "pack" && pack && !item.listed && !item.locked ? (
           <button
             type="button"
             className={styles.primary}
             disabled={busy !== null}
             onClick={() =>
               void run("open-pack", async () => {
-                const opened = await openAmarketPack(item.id);
-                onPackOpened?.(opened);
+                const opened = await openAmarketPack(pack.id);
+                onPackOpened?.(opened, pack.kind);
               })
             }
           >

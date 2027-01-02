@@ -1,11 +1,17 @@
-import type { TargetKind } from "@h4ck/shared";
+import {
+  packDisplayName,
+  type AmarketPackKind,
+  type TargetKind,
+} from "@h4ck/shared";
 import {
   DATA_DOSSIER_STORE_SRC,
   dataDossierAlt,
   dataDossierFamily,
 } from "../lib/bbmDataDossier";
+import { packImageSrc } from "./AmarketPackOpening";
 import { VirusUsbStick } from "./BbmVirusUsb";
 import { parseServerPartLabel, ServerPartModel } from "./ServerPartModel";
+import styles from "./BigBlackMarket.module.css";
 
 export function DataDossier({
   kind,
@@ -70,6 +76,25 @@ export function DataDossier({
         </>
       ) : null}
     </svg>
+  );
+}
+
+export function PackArt({
+  kind,
+  size,
+}: {
+  kind: AmarketPackKind;
+  size: "store" | "row" | "detail";
+}) {
+  return (
+    <img
+      className={styles.packArt}
+      src={packImageSrc(kind)}
+      alt={packDisplayName(kind)}
+      data-testid="bbm-pack-art"
+      data-pack={kind}
+      data-size={size}
+    />
   );
 }
 
