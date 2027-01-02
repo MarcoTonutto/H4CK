@@ -19,6 +19,15 @@ Checkpoint alpha: documents and masters realigned to `main`; product version str
 
 ## Unreleased
 
+### B.I.T.C.H. continuous delete: new levels, counted in data (2027-01-02)
+
+- Each paid hour removes a whole number of data rolled inside the level range, no longer a number of packets. A larger packet only loses what the roll needs. Data Yield does not change the amount
+- Levels stop at 10. Data each hour from level 0 to 10: 0 to 5, 2 to 9, 4 to 15, 6 to 25, 10 to 41, 17 to 69, 28 to 117, 47 to 197, 79 to 333, 134 to 563, 225 to 951
+- The hourly price starts at 1 000 and triples each level, up to 59 049 000 at level 10
+- The first upgrade costs 100 000 and each further one triples, up to 1 968 300 000 for level 10. These prices are exact, without list rounding
+- A BigBlackMarket listing whose packet loses part of its data is cancelled, and the rest stays with the seller. A virus disguised as that data keeps the matching count
+- Accounts keep the level they already have. A run already prepaid at turn-on uses the new range of its level. No migration
+
 ### Casyno: 75 percent of every bet feeds the jackpot (2027-01-01)
 
 - Every spin now adds 75 percent of its bet to the shared jackpot, whether it wins or loses. The other 25 percent is burned. A bet of 100 adds 75 and a bet of 1 000 000 adds 750 000. Before, only 0.75 percent of the bet reached the jackpot

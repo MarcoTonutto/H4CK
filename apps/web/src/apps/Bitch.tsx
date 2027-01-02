@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  BITCH_DELETE_UPGRADE_MAX_BONUS,
-  BITCH_DELETE_UPGRADE_MIN_BONUS,
-  type BitchStatusResponse,
-} from "@h4ck/shared";
+import { type BitchStatusResponse } from "@h4ck/shared";
 import {
   fetchBitch,
   setBitchContinuousDelete,
@@ -133,7 +129,7 @@ export function BitchApp({ onClose }: Props) {
     }
     if (
       !window.confirm(
-        `Turn on continuous delete for ${formatDurationHours(durationHours)}?\nPrepaid cost ${formatMoney(prepaid)} (no refund if you stop early).\nRemoves ${data.constants.sessionDeletePerHourMin} to ${data.constants.sessionDeletePerHourMax} foreign copies of your data each hour.`,
+        `Turn on continuous delete for ${formatDurationHours(durationHours)}?\nPrepaid cost ${formatMoney(prepaid)} (no refund if you stop early).\nRemoves ${data.constants.sessionDeletePerHourMin} to ${data.constants.sessionDeletePerHourMax} of your data held by others each hour.`,
       )
     ) {
       return;
@@ -171,9 +167,15 @@ export function BitchApp({ onClose }: Props) {
 
   async function onUpgrade() {
     if (!data || busy || data.constants.nextUpgradeCost == null) return;
+    const {
+      nextUpgradeCost,
+      nextHourlyFee,
+      nextDeletePerHourMin,
+      nextDeletePerHourMax,
+    } = data.constants;
     if (
       !window.confirm(
-        `Buy continuous delete upgrade for ${formatMoney(data.constants.nextUpgradeCost)}?\nHourly cost doubles. Removal range becomes ${data.constants.deletePerHourMin + BITCH_DELETE_UPGRADE_MIN_BONUS} to ${data.constants.deletePerHourMax + BITCH_DELETE_UPGRADE_MAX_BONUS}.\nIf a session is already running, the new range and rate apply on the next turn on.`,
+        `Buy continuous delete upgrade for ${formatMoney(nextUpgradeCost)}?\nHourly rate becomes ${formatMoney(nextHourlyFee ?? 0)}. Removal range becomes ${formatMoney(nextDeletePerHourMin ?? 0)} to ${formatMoney(nextDeletePerHourMax ?? 0)} data each hour.\nIf a session is already running, the new range and rate apply on the next turn on.`,
       )
     ) {
       return;
@@ -375,8 +377,8 @@ export function BitchApp({ onClose }: Props) {
                   Pay upfront for the hours you pick (hours times hourly rate).
                   Each hour removes{" "}
                   {data.constants.sessionDeletePerHourMin} to{" "}
-                  {data.constants.sessionDeletePerHourMax} copies, including
-                  backed up copies. Only your data held by others is removed.
+                  {data.constants.sessionDeletePerHourMax} data, including
+                  backed up data. Only your data held by others is removed.
                 </p>
               </details>
 
@@ -395,7 +397,7 @@ export function BitchApp({ onClose }: Props) {
                       ? new Date(data.continuousDeleteEndsAt).toLocaleString()
                       : "soon"}
                     . Removes {data.constants.sessionDeletePerHourMin} to{" "}
-                    {data.constants.sessionDeletePerHourMax} copies each hour.
+                    {data.constants.sessionDeletePerHourMax} data each hour.
                   </p>
                   <button
                     type="button"
@@ -453,13 +455,14 @@ export function BitchApp({ onClose }: Props) {
             <section className={styles.panel}>
               <h2 className={styles.panelTitle}>Delete upgrades</h2>
               <p className={styles.panelCopy}>
-                Level {data.deleteUpgradeLevel}. Each upgrade doubles the hourly
-                rate and raises the removal range by 5 minimum and 15 maximum.
-                Upgrades stay on this account.
+                Level {data.deleteUpgradeLevel} of{" "}
+                {data.constants.upgradeMaxLevel}. Each upgrade raises the hourly
+                rate and removes more data each hour. Upgrades stay on this
+                account.
               </p>
               <p className={styles.rowHint}>
                 Current range {data.constants.deletePerHourMin} to{" "}
-                {data.constants.deletePerHourMax} copies per hour. Hourly rate{" "}
+                {data.constants.deletePerHourMax} data per hour. Hourly rate{" "}
                 {formatMoney(data.constants.hourlyFee)}.
               </p>
               {data.constants.nextUpgradeCost != null ? (

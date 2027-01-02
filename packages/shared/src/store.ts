@@ -62,22 +62,38 @@ export const AI_AGENTS_PRICE = 10_000;
 /** Store unlock — B.I.T.C.H. (Ban Invasive Trackers & Clear History) */
 export const BITCH_PRICE = 50_000;
 /**
- * Continuous delete base hourly rate at upgrade level 0.
+ * Continuous delete hourly rate at upgrade level 0.
  * Prepaid at turn-on: hours chosen × hourly rate for the account level.
- * Each upgrade doubles this rate (1000, 2000, 4000, …).
  */
 export const BITCH_CONTINUOUS_DELETE_HOURLY_FEE = 1_000;
+/** Each upgrade level multiplies the hourly rate by this. */
+export const BITCH_CONTINUOUS_DELETE_HOURLY_FEE_MULT = 3;
 /** First continuous-delete upgrade price (level 0 → 1) */
 export const BITCH_DELETE_UPGRADE_BASE_COST = 100_000;
 /** Each further continuous-delete upgrade costs this × the previous */
-export const BITCH_DELETE_UPGRADE_COST_MULT = 5;
-/** Base delete-per-hour range at upgrade level 0 (inclusive) */
-export const BITCH_DELETE_PER_HOUR_MIN = 0;
-export const BITCH_DELETE_PER_HOUR_MAX = 5;
-/** Each upgrade adds this to the delete-per-hour minimum */
-export const BITCH_DELETE_UPGRADE_MIN_BONUS = 5;
-/** Each upgrade adds this to the delete-per-hour maximum */
-export const BITCH_DELETE_UPGRADE_MAX_BONUS = 15;
+export const BITCH_DELETE_UPGRADE_COST_MULT = 3;
+/** Highest continuous-delete upgrade level that can be bought */
+export const BITCH_DELETE_UPGRADE_MAX_LEVEL = 10;
+/**
+ * Data removed each hour, inclusive, indexed by upgrade level.
+ * These integers are the design values: do not derive them from a formula.
+ */
+export const BITCH_DELETE_DATA_PER_HOUR: readonly {
+  readonly min: number;
+  readonly max: number;
+}[] = [
+  { min: 0, max: 5 },
+  { min: 2, max: 9 },
+  { min: 4, max: 15 },
+  { min: 6, max: 25 },
+  { min: 10, max: 41 },
+  { min: 17, max: 69 },
+  { min: 28, max: 117 },
+  { min: 47, max: 197 },
+  { min: 79, max: 333 },
+  { min: 134, max: 563 },
+  { min: 225, max: 951 },
+];
 /** Prepaid continuous-delete duration slider bounds (hours) */
 export const BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS = 1;
 export const BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS = 168;

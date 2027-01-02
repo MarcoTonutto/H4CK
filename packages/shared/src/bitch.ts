@@ -5,22 +5,21 @@
  * upgrade level), like AI Agents runs. Early stop does not refund. Upgrade
  * level is permanent per account. Cost and delete-per-hour range for an active
  * session are snapshotted at turn-on; an upgrade bought mid-session applies to
- * the next turn-on for both cost and removal interval.
+ * the next turn-on for both cost and removal interval. Ranges count data, not
+ * packets. B.I.T.C.H. prices are exact: they skip the upgrade list rounding.
  */
 
 import {
   BITCH_CONTINUOUS_DELETE_DURATION_MAX_HOURS,
   BITCH_CONTINUOUS_DELETE_DURATION_MIN_HOURS,
   BITCH_CONTINUOUS_DELETE_HOURLY_FEE,
-  BITCH_DELETE_PER_HOUR_MAX,
-  BITCH_DELETE_PER_HOUR_MIN,
+  BITCH_CONTINUOUS_DELETE_HOURLY_FEE_MULT,
+  BITCH_DELETE_DATA_PER_HOUR,
   BITCH_DELETE_UPGRADE_BASE_COST,
   BITCH_DELETE_UPGRADE_COST_MULT,
-  BITCH_DELETE_UPGRADE_MAX_BONUS,
-  BITCH_DELETE_UPGRADE_MIN_BONUS,
+  BITCH_DELETE_UPGRADE_MAX_LEVEL,
   BITCH_PRICE,
 } from "./store.js";
-import { roundUpgradeListPrice } from "./upgrade-price.js";
 
 /** Daily holder snapshot for the B.I.T.C.H. stacked-area chart */
 export interface BitchHolderSnapshot {
@@ -94,11 +93,17 @@ export interface BitchStatusResponse {
     unlockPrice: number;
     /** Hourly fee at the account's current permanent upgrade level */
     hourlyFee: number;
-    /** Cost to buy the next upgrade, or null when overflow-capped */
+    /** Cost to buy the next upgrade, or null at the highest level */
     nextUpgradeCost: number | null;
-    /** Delete-per-hour min at current permanent level (preview) */
+    /** Hourly fee after the next upgrade, or null at the highest level */
+    nextHourlyFee: number | null;
+    /** Data removed each hour after the next upgrade, or null at the highest level */
+    nextDeletePerHourMin: number | null;
+    nextDeletePerHourMax: number | null;
+    upgradeMaxLevel: number;
+    /** Data removed each hour, minimum at current permanent level (preview) */
     deletePerHourMin: number;
-    /** Delete-per-hour max at current permanent level (preview) */
+    /** Data removed each hour, maximum at current permanent level (preview) */
     deletePerHourMax: number;
     /**
      * Delete-per-hour min locked for the active session (same as preview when
@@ -116,72 +121,57 @@ export interface BitchStatusResponse {
 }
 
 /**
- * Highest upgrade level whose next-purchase cost still fits in a safe
- * JavaScript integer (and thus in applyMoneyDelta). Level 0 = no upgrades.
- * Buying level 16 would overflow MAX_SAFE_INTEGER (base × 5^15).
+ * Level whose price and range apply. Accounts stored above the highest level
+ * keep their level and use the highest row of the table.
  */
-export const BITCH_DELETE_UPGRADE_MAX_LEVEL_SAFE = 15;
-
-/** Hourly fee at a permanent upgrade level (doubles each level). */
-export function bitchContinuousDeleteHourlyFee(level: number): number {
-  const lv = Math.max(0, Math.floor(level));
-  const fee =
-    BigInt(BITCH_CONTINUOUS_DELETE_HOURLY_FEE) * 2n ** BigInt(lv);
-  if (fee > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new Error(
-      `B.I.T.C.H. hourly fee at level ${lv} exceeds safe integer money`,
-    );
-  }
-  return Number(fee);
+function bitchDeleteTableLevel(level: number): number {
+  return Math.min(
+    BITCH_DELETE_UPGRADE_MAX_LEVEL,
+    Math.max(0, Math.floor(level)),
+  );
 }
 
-/** Inclusive delete-per-hour range at an upgrade level. */
+/** Hourly fee at a permanent upgrade level. */
+export function bitchContinuousDeleteHourlyFee(level: number): number {
+  return (
+    BITCH_CONTINUOUS_DELETE_HOURLY_FEE *
+    BITCH_CONTINUOUS_DELETE_HOURLY_FEE_MULT ** bitchDeleteTableLevel(level)
+  );
+}
+
+/** Inclusive range of data removed each hour at an upgrade level. */
 export function bitchDeletePerHourRange(level: number): {
   min: number;
   max: number;
 } {
-  const lv = Math.max(0, Math.floor(level));
-  return {
-    min: BITCH_DELETE_PER_HOUR_MIN + BITCH_DELETE_UPGRADE_MIN_BONUS * lv,
-    max: BITCH_DELETE_PER_HOUR_MAX + BITCH_DELETE_UPGRADE_MAX_BONUS * lv,
-  };
+  const { min, max } = BITCH_DELETE_DATA_PER_HOUR[bitchDeleteTableLevel(level)]!;
+  return { min, max };
 }
 
-/**
- * Wallet cost of the nth continuous-delete upgrade (1-indexed:
- * first = 100000, second = 500000, …).
- */
+/** Wallet cost of the nth continuous-delete upgrade (1-indexed). */
 export function bitchDeleteUpgradeCost(nth: number): number {
   const n = Math.floor(nth);
-  if (n < 1) {
-    throw new Error("B.I.T.C.H. delete upgrade index must be ≥ 1");
-  }
-  const cost =
-    BigInt(BITCH_DELETE_UPGRADE_BASE_COST) *
-    BigInt(BITCH_DELETE_UPGRADE_COST_MULT) ** BigInt(n - 1);
-  if (cost > BigInt(Number.MAX_SAFE_INTEGER)) {
+  if (n < 1 || n > BITCH_DELETE_UPGRADE_MAX_LEVEL) {
     throw new Error(
-      `B.I.T.C.H. delete upgrade ${n} exceeds safe integer money`,
+      `B.I.T.C.H. delete upgrade index must be 1 to ${BITCH_DELETE_UPGRADE_MAX_LEVEL}`,
     );
   }
-  return roundUpgradeListPrice(Number(cost));
+  return (
+    BITCH_DELETE_UPGRADE_BASE_COST *
+    BITCH_DELETE_UPGRADE_COST_MULT ** (n - 1)
+  );
 }
 
 /**
  * Cost to buy the next upgrade given the current stored level
- * (0 → first upgrade). Null when the next price would overflow safe integer.
+ * (0 → first upgrade). Null at the highest level.
  */
 export function bitchDeleteNextUpgradeCost(
   currentLevel: number,
 ): number | null {
   const level = Math.max(0, Math.floor(currentLevel));
-  const next = level + 1;
-  if (next > BITCH_DELETE_UPGRADE_MAX_LEVEL_SAFE) return null;
-  try {
-    return bitchDeleteUpgradeCost(next);
-  } catch {
-    return null;
-  }
+  if (level >= BITCH_DELETE_UPGRADE_MAX_LEVEL) return null;
+  return bitchDeleteUpgradeCost(level + 1);
 }
 
 /** Prepaid turn-on cost for a chosen duration at a given upgrade level. */
